@@ -1,0 +1,436 @@
+{% doc %}
+  Variant picker.
+
+  Renders one fieldset per product option. Colour options render as true-colour
+  swatches rather than text labels, which the research calls out specifically:
+  a shopper should see the actual shade, not read the word "olive".
+
+  Combinations that do not exist are hidden; combinations that exist but are
+  sold out are struck through rather than removed, so the shopper can see what
+  is temporarily unavailable instead of wondering where it went.
+
+  @param {object} product - The product
+  @param {string} section_id - The parent section id
+  @param {string} [style] - 'buttons' or 'dropdown'
+{% enddoc %}
+
+{%- liquid
+  comment
+    Shopify names the option "Title" on any product that has no real options.
+    Normally has_only_default_variant catches that, but it only fires when the
+    value is literally "Default Title". A CSV import that writes the product
+    name into that column instead leaves a product with one option called
+    "Title" and one variant, and the picker then renders a row reading
+    "Title  Selling Plans Ski Wax" as though it were a choice. It is not a
+    choice, there is nothing else to pick, so it is suppressed.
+  endcomment
+  assign only_title_option = false
+  if product.options.size == 1
+    assign first_option = product.options.first | downcase
+    if first_option == 'title'
+      assign only_title_option = true
+    endif
+  endif
+-%}
+
+{%- unless product.has_only_default_variant or only_title_option -%}
+  {%- assign style = style | default: 'buttons' -%}
+
+  {%- liquid
+    comment
+      The colour lookup table is captured once per product rather than once per
+      option value: it is a 17KB string and this product has 28 colours. Skipped
+      entirely when the product has no colour option, so a size-only product
+      pays nothing for it.
+    endcomment
+    assign has_color_option = false
+    for option in product.options_with_values
+      assign option_name_check = option.name | downcase
+      if option_name_check contains 'color' or option_name_check contains 'colour'
+        assign has_color_option = true
+      endif
+    endfor
+
+    assign swatch_color_map = ''
+    if has_color_option
+      capture swatch_color_map
+        render 'swatch-colors'
+      endcapture
+    endif
+  -%}
+
+  {%- liquid
+    # Funnel fix V2: the reason shown when a shopper taps a sold-out value.
+    # theme.js (VariantPicker.explain) fills [value], [other] and [option].
+    assign msg_sold_out = 'products.product.value_sold_out' | t: value: '[value]', option: '[option]'
+    assign msg_sold_out_in = 'products.product.value_sold_out_in' | t: value: '[value]', other: '[other]', option: '[option]'
+  -%}
+  <variant-picker
+    class="variant-picker"
+    data-section="{{ section_id }}"
+    data-url="{{ product.url }}"
+    data-msg-sold-out="{{ msg_sold_out | escape }}"
+    data-msg-sold-out-in="{{ msg_sold_out_in | escape }}"
+  >
+    {%- for option in product.options_with_values -%}
+      {%- liquid
+        assign option_name = option.name | downcase
+        assign is_swatch = false
+        if option_name contains 'color' or option_name contains 'colour'
+          assign is_swatch = true
+        endif
+        assign option_index = forloop.index
+
+        # Funnel fix V1 (2026-09-17). The size is the shopper's call. Ticking
+        # option.selected_value (selected_or_first_available_variant) put
+        # XS(0/2) in the bag of every shopper who never touched this row. A
+        # size row with more than one value renders with nothing ticked; the
+        # colour keeps its preselection. sections/main-product.liquid makes
+        # the same test for the form's id and the button label.
+        assign needs_choice = false
+        if option_name contains 'size' and option.values.size > 1
+          assign needs_choice = true
+        endif
+      -%}
+
+      <fieldset
+        class="variant-picker__option"
+        data-option-name="{{ option_name | escape }}"
+        {%- if needs_choice %}
+          data-requires-choice
+          data-choice-prompt="{{ 'products.product.select_size' | t | escape }}"
+          data-choice-message="{{ 'products.product.select_size_message' | t | escape }}"
+        {%- endif %}
+      >
+        <legend class="variant-picker__label">
+          <span class="label">{{ option.name }}</span>
+          {%- if is_swatch or style == 'buttons' -%}
+            <span class="variant-picker__selected" data-option-selected>
+              {%- if needs_choice -%}
+                {{ 'products.product.select_size' | t }}
+              {%- else -%}
+                {{ option.selected_value }}
+              {%- endif -%}
+            </span>
+          {%- endif -%}
+        </legend>
+
+        {%- if style == 'dropdown' and is_swatch == false -%}
+          <select
+            class="variant-picker__select"
+            name="option{{ option_index }}"
+            aria-label="{{ option.name }}"
+          >
+            {%- if needs_choice -%}
+              <option value="" selected disabled>{{ 'products.product.select_size' | t }}</option>
+            {%- endif -%}
+            {%- for value in option.values -%}
+              <option
+                value="{{ value | escape }}"
+                {% if value == option.selected_value and needs_choice == false %}selected{% endif %}
+              >
+                {{ value }}
+              </option>
+            {%- endfor -%}
+          </select>
+        {%- else -%}
+          <div class="variant-picker__values{% if is_swatch %} variant-picker__values--swatch{% endif %}">
+            {%- for value in option.values -%}
+              {%- liquid
+                assign input_id = section_id | append: '-opt' | append: option_index | append: '-' | append: forloop.index
+
+                # A swatch is only a swatch if it shows the colour. Shopify's own
+                # swatch on the option value is authoritative and is used whenever
+                # the merchant has set one. Nothing in this catalogue has one, so
+                # without the name lookup below every colour painted itself with
+                # the same grey fallback and a row of 28 identical dots told the
+                # shopper nothing at all. See snippets/swatch-colors.liquid.
+                assign swatch_hex = ''
+                if is_swatch and value.swatch.color == blank and value.swatch.image == blank
+                  assign swatch_key = value.name | downcase | strip | replace: '  ', ' '
+                  assign swatch_sep = '|' | append: swatch_key | append: '>'
+                  assign swatch_parts = swatch_color_map | split: swatch_sep
+                  if swatch_parts.size > 1
+                    assign swatch_hex = swatch_parts[1] | split: '|' | first | strip
+                  endif
+                endif
+              -%}
+              <label
+                class="variant-picker__value{% if is_swatch %} variant-picker__value--swatch{% endif %}"
+                for="{{ input_id }}"
+                {% if is_swatch %}title="{{ value | escape }}"{% endif %}
+                style="
+                  {% if value.swatch.color %}--swatch: {{ value.swatch.color }};{% elsif swatch_hex != blank %}--swatch: {{ swatch_hex }};{% endif %}
+                  {% if value.swatch.image %}--swatch-image: url({{ value.swatch.image | image_url: width: 100 }});{% endif %}
+                "
+              >
+                <input
+                  type="radio"
+                  id="{{ input_id }}"
+                  name="{{ section_id }}-option{{ option_index }}"
+                  value="{{ value | escape }}"
+                  class="visually-hidden"
+                  {% if value == option.selected_value and needs_choice == false %}checked{% endif %}
+                >
+                {%- if is_swatch -%}
+                  <span class="variant-picker__swatch" aria-hidden="true"></span>
+                  <span class="visually-hidden">{{ value }}</span>
+                {%- else -%}
+                  <span class="variant-picker__value-text">{{ value }}</span>
+                {%- endif -%}
+              </label>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+        {%- comment -%}
+          Funnel fix V1/V2: says why ("Please select a size.", "M(8/10) is sold
+          out in Carbon. Try another size."). Always in the DOM, empty until
+          theme.js writes to it, so screen readers announce the change.
+        {%- endcomment -%}
+        <p class="variant-picker__note" data-option-note aria-live="polite"></p>
+      </fieldset>
+    {%- endfor -%}
+
+    <script type="application/json" data-variant-data>
+      [
+        {%- for variant in product.variants -%}
+          {
+            "id": {{ variant.id }},
+            "available": {{ variant.available | json }},
+            "options": {{ variant.options | json }},
+            "price": {{ variant.price }},
+            "compare_at_price": {{ variant.compare_at_price | default: 0 | json }},
+            "sku": {{ variant.sku | json }},
+            "featured_media": {% if variant.featured_media %}{ "id": {{ variant.featured_media.id }} }{% else %}null{% endif %}
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      ]
+    </script>
+  </variant-picker>
+{%- endunless -%}
+
+{%- comment -%}
+  The hidden name="id" input is deliberately NOT here. It lives inside the
+  form in sections/main-product.liquid, because this snippet renders nothing
+  at all for single-variant products and a merchant deleting the empty-looking
+  block would otherwise break add-to-cart.
+{%- endcomment -%}
+
+{% stylesheet %}
+  .variant-picker {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .variant-picker__option {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .variant-picker__label {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 0;
+    margin-block-end: var(--space-3);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .variant-picker__label .label {
+    color: var(--color-text-muted);
+  }
+
+  .variant-picker__selected {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .variant-picker__values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .variant-picker__value {
+    position: relative;
+    cursor: pointer;
+  }
+
+  /* The visible swatch dot is 40px (below the 44px tap target minimum), so the
+     label itself -- the actual hit target -- gets a 44px floor and centers the
+     smaller dot inside it. Keeps the swatch's visual size intact. */
+  .variant-picker__value--swatch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .variant-picker__value-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: var(--space-4);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .variant-picker__value:hover .variant-picker__value-text {
+    border-color: rgb(var(--color-text-rgb) / 0.45);
+  }
+
+  .variant-picker__value:has(input:checked) .variant-picker__value-text {
+    border-color: var(--color-text);
+    background-color: var(--color-text);
+    color: var(--color-background);
+  }
+
+  .variant-picker__value:has(input:focus-visible) .variant-picker__value-text,
+  .variant-picker__value:has(input:focus-visible) .variant-picker__swatch {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Swatches ---------- */
+
+  .variant-picker__swatch {
+    display: block;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-pill);
+    background-color: var(--swatch, rgb(var(--color-text-rgb) / 0.12));
+    background-image: var(--swatch-image, none);
+    background-size: cover;
+    background-position: center;
+    box-shadow: inset 0 0 0 1px rgb(var(--color-text-rgb) / 0.16);
+    transition: box-shadow var(--transition-fast);
+  }
+
+  .variant-picker__value--swatch:has(input:checked) .variant-picker__swatch {
+    box-shadow:
+      inset 0 0 0 1px rgb(var(--color-text-rgb) / 0.16),
+      0 0 0 2px var(--color-background),
+      0 0 0 4px var(--color-text);
+  }
+
+  /* Mobile: smaller swatch dots so a long colour list fits in few rows.
+     Funnel fix V2: the label, which is the real tap target, is 44x44 on a
+     phone (it was 32x32 with 4px gaps, and MIDA logged ~75 sessions of missed
+     swatch taps). The hit areas touch, so the row has no dead gaps between
+     them; the dots keep their small size inside. 18 colours take three rows
+     at 390px instead of two. */
+  @media screen and (max-width: 749px) {
+    .variant-picker__values--swatch {
+      gap: 0;
+    }
+
+    .variant-picker__value--swatch {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .variant-picker__swatch {
+      width: 28px;
+      height: 28px;
+    }
+
+    .variant-picker__value--swatch:has(input:checked) .variant-picker__swatch {
+      box-shadow:
+        inset 0 0 0 1px rgb(var(--color-text-rgb) / 0.16),
+        0 0 0 2px var(--color-background),
+        0 0 0 3px var(--color-text);
+    }
+  }
+
+  /* ---------- Availability states ---------- */
+
+  /* Exists but sold out: keep it visible, strike it through. */
+  .variant-picker__value.is-unavailable .variant-picker__value-text {
+    color: var(--color-text-muted);
+    background-image: linear-gradient(
+      to top left,
+      transparent 47%,
+      currentcolor 47%,
+      currentcolor 53%,
+      transparent 53%
+    );
+  }
+
+  .variant-picker__value.is-unavailable .variant-picker__value-text {
+    border-style: dashed;
+  }
+
+  .variant-picker__value.is-unavailable .variant-picker__swatch {
+    opacity: 0.35;
+  }
+
+  /* Funnel fix V2: a sold-out colour is struck through as well as dimmed, so
+     it reads as unavailable and not merely pale. */
+  .variant-picker__value--swatch.is-unavailable::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2px;
+    height: 34px;
+    border-radius: 1px;
+    background-color: rgb(var(--color-text-rgb) / 0.7);
+    transform: translate(-50%, -50%) rotate(45deg);
+    pointer-events: none;
+  }
+
+  @media screen and (max-width: 749px) {
+    .variant-picker__value--swatch.is-unavailable::after {
+      height: 26px;
+    }
+  }
+
+  /* Combination does not exist at all: remove it. */
+  .variant-picker__value.is-nonexistent {
+    display: none;
+  }
+
+  /* ---------- Funnel fix V1: a row that still needs a choice ---------- */
+
+  .variant-picker__option[data-requires-choice]:not(:has(input:checked)) .variant-picker__selected {
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-normal, 400);
+  }
+
+  .variant-picker__option.is-missing .variant-picker__selected {
+    color: var(--color-sale);
+  }
+
+  .variant-picker__option.is-missing .variant-picker__value-text,
+  .variant-picker__option.is-missing .variant-picker__select {
+    border-color: var(--color-sale);
+  }
+
+  /* The row's live region: empty (and zero height) until theme.js writes a
+     reason into it. Not display:none, so the change is announced. */
+  .variant-picker__note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    line-height: 1.35;
+    color: var(--color-text-muted);
+  }
+
+  .variant-picker__note:empty {
+    margin: 0;
+  }
+
+  .variant-picker__note[data-kind='missing'] {
+    color: var(--color-sale);
+    font-weight: var(--font-weight-medium);
+  }
+{% endstylesheet %}

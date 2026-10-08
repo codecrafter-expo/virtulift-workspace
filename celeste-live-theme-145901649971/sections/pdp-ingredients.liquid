@@ -1,0 +1,318 @@
+{% comment %}
+  WHAT: PDP "what's inside" ingredient breakdown, a photo, name, amount, tag
+  and description per ingredient. This is the full visual story, distinct
+  from the compact "Ingredients list" block available inside
+  main-product.liquid. Self-hides entirely when no block has a name, so an
+  unconfigured instance never renders an empty titled band.
+
+  USE WHEN: a garment has
+  ingredients worth slowing a shopper down to read, below the fold on the
+  product page.
+  DO NOT USE WHEN: the product has no distinct formula/ingredient list, or a
+  compact bullet list is enough, the "Ingredients list" block inside
+  main-product.liquid covers that case instead.
+  KEY SETTINGS: Layout, alternating rows suits 3-4 hero ingredients with a
+  strong photo each, grid suits a longer list.
+  REQUIRES: at least one block with a real ingredient name. The preset ships
+  three ingredients with real example copy, replace with the client's formula.
+{% endcomment %}
+
+{%- liquid
+  assign ingredient_blocks = section.blocks | where: 'type', 'ingredient'
+  assign has_ingredient = false
+  for block in ingredient_blocks
+    if block.settings.name != blank
+      assign has_ingredient = true
+    endif
+  endfor
+-%}
+
+{%- if has_ingredient -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+  >
+    <div class="pdp-ingredients" data-reveal-group>
+      {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+        <div class="pdp-ingredients__header">
+          {%- if section.settings.heading != blank -%}
+            <h2 class="pdp-ingredients__heading h2 balance">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="pdp-ingredients__subheading text-lg muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div
+        class="pdp-ingredients__list pdp-ingredients__list--{{ section.settings.layout }}"
+        style="--pdp-ingredients-columns: {{ section.settings.columns_desktop }};"
+      >
+        {%- for block in ingredient_blocks -%}
+          {%- if block.settings.name != blank -%}
+            <div class="pdp-ingredients__item" data-reveal {{ block.shopify_attributes }}>
+              <div class="pdp-ingredients__media">
+                {% render 'image',
+                  image: block.settings.image,
+                  ratio: 'square',
+                  width: 700,
+                  sizes: '(min-width: 750px) 30vw, 90vw',
+                  class: 'pdp-ingredients__image',
+                  placeholder: 'product-1'
+                %}
+              </div>
+              <div class="pdp-ingredients__body">
+                {%- if block.settings.tag != blank -%}
+                  <span class="badge badge--soft pdp-ingredients__tag">{{ block.settings.tag }}</span>
+                {%- endif -%}
+                <div class="pdp-ingredients__title-row">
+                  <h3 class="pdp-ingredients__name h4">{{ block.settings.name }}</h3>
+                  {%- if block.settings.amount != blank -%}
+                    <span class="pdp-ingredients__amount">{{ block.settings.amount }}</span>
+                  {%- endif -%}
+                </div>
+                {%- if block.settings.description != blank -%}
+                  <p class="pdp-ingredients__description muted">{{ block.settings.description }}</p>
+                {%- endif -%}
+              </div>
+            </div>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+
+      {%- if section.settings.footnote != blank -%}
+        <p class="pdp-ingredients__footnote text-sm muted">{{ section.settings.footnote }}</p>
+      {%- endif -%}
+    </div>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .pdp-ingredients {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+  }
+
+  .pdp-ingredients__header {
+    max-width: var(--narrow-width);
+    text-align: center;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .pdp-ingredients__list--grid {
+    display: grid;
+    gap: var(--space-8) var(--space-6);
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .pdp-ingredients__list--grid {
+      grid-template-columns: repeat(var(--pdp-ingredients-columns, 3), minmax(0, 1fr));
+    }
+  }
+
+  .pdp-ingredients__list--grid .pdp-ingredients__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    /* Grid items default to a content-based minimum width even inside a
+       minmax(0, 1fr) track, so a long merchant-entered ingredient name (a
+       single unbreakable word/parenthetical like "(Methylcobalamin)") could
+       force this column wider than its track and leak a horizontal scroll
+       onto the whole page at narrower desktop columns counts. min-width: 0
+       lets the item actually shrink to its track and wrap normally instead. */
+    min-width: 0;
+  }
+
+  .pdp-ingredients__list--alternating {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+
+  .pdp-ingredients__list--alternating .pdp-ingredients__item {
+    display: grid;
+    gap: var(--space-6);
+    align-items: center;
+  }
+
+  @media screen and (min-width: 750px) {
+    .pdp-ingredients__list--alternating .pdp-ingredients__item {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    .pdp-ingredients__list--alternating .pdp-ingredients__item:nth-child(even) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+
+    .pdp-ingredients__list--alternating .pdp-ingredients__item:nth-child(even) .pdp-ingredients__media {
+      order: 2;
+    }
+  }
+
+  .pdp-ingredients__media {
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .pdp-ingredients__list--alternating .pdp-ingredients__image {
+    width: 100%;
+  }
+
+  .pdp-ingredients__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .pdp-ingredients__tag {
+    align-self: flex-start;
+    margin-block-end: var(--space-1);
+  }
+
+  .pdp-ingredients__title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .pdp-ingredients__name {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .pdp-ingredients__amount {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pdp-ingredients__description {
+    margin: 0;
+  }
+
+  .pdp-ingredients__footnote {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    text-align: center;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "PDP: Materials",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "What it is made of"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Every material published in full, including the trims. Nothing hidden behind a fabric name."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "grid", "label": "Grid" },
+        { "value": "alternating", "label": "Alternating rows" }
+      ],
+      "default": "grid",
+      "info": "Alternating rows suits 3-4 hero ingredients with a strong photo each."
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Grid columns on desktop",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3,
+      "visible_if": "{{ section.settings.layout == 'grid' }}"
+    },
+    {
+      "type": "text",
+      "id": "footnote",
+      "label": "Footnote",
+      "default": "Trims and thread are counted separately and are not included in the recycled figure."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 72
+    }
+  ],
+  "blocks": [
+    {
+      "type": "ingredient",
+      "name": "Ingredient",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "text",
+          "id": "name",
+          "label": "Name",
+          "default": "Cloudform main body"
+        },
+        {
+          "type": "text",
+          "id": "amount",
+          "label": "Amount",
+          "default": "240gsm"
+        },
+        {
+          "type": "textarea",
+          "id": "description",
+          "label": "Description",
+          "default": "78% recycled nylon, 22% elastane. Four way stretch, brushed on the inside."
+        },
+        {
+          "type": "text",
+          "id": "tag",
+          "label": "Tag",
+          "default": "Wear tested"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "PDP: Materials",
+      "blocks": [
+        { "type": "ingredient" },
+        { "type": "ingredient", "settings": { "name": "Magnesium Glycinate", "amount": "200mg", "description": "A gentle, highly absorbable form of magnesium that supports relaxation and sleep quality.", "tag": "Bioavailable" } },
+        { "type": "ingredient", "settings": { "name": "L-Theanine", "amount": "150mg", "description": "An amino acid found in green tea that promotes a calm, clear-headed focus without drowsiness.", "tag": "Fast acting" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

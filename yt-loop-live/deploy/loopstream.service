@@ -1,0 +1,46 @@
+# /etc/systemd/system/loopstream.service
+#
+# The Linux equivalent of 3_stream.ps1's supervisor. systemd does the restart
+# logic, so the unit is just the raw ffmpeg call.
+#
+#   sudo cp loopstream.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now loopstream
+#   journalctl -u loopstream -f
+
+[Unit]
+Description=YouTube 24/7 loop stream
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=loop
+WorkingDirectory=/opt/yt-loop
+
+# Stream key lives in a root-owned 0600 file, NOT in this unit — unit files
+# are world-readable.
+EnvironmentFile=/etc/yt-loop.env
+
+ExecStart=/usr/bin/ffmpeg -hide_banner -loglevel warning -stats -stats_period 300 \
+  -re -stream_loop -1 -fflags +genpts \
+  -f concat -safe 0 -i /opt/yt-loop/playlist.txt \
+  -c:v libx264 -preset veryfast \
+  -b:v 2500k -minrate 2500k -maxrate 2500k -bufsize 5000k \
+  -pix_fmt yuv420p -profile:v high -level 4.0 \
+  -g 60 -keyint_min 60 -sc_threshold 0 -r 30 \
+  -c:a aac -b:a 128k -ar 44100 -ac 2 \
+  -f flv -flvflags no_duration_filesize \
+  "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}"
+
+Restart=always
+RestartSec=5
+# Don't let a crash-loop hammer YouTube's ingest and get the IP throttled.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+Nice=-5
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

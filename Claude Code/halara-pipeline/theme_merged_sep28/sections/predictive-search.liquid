@@ -1,0 +1,228 @@
+{% comment %}
+  WHAT: Predictive search results fragment, the markup dropped into the
+  header's search drawer results container.
+
+  USE WHEN: never manually invoked. The <predictive-search> custom
+  element in theme.js, embedded in header.liquid's search drawer, fetches
+  this section through the Section Rendering API
+  (/search/suggest?section_id=predictive-search) and swaps its
+  [data-search-results] markup into the drawer's own.
+  DO NOT USE WHEN: never add or remove via the theme editor, never place
+  as a normal page section, it has no color_scheme or padding_block
+  because it is not merchant-configurable this way.
+  KEY SETTINGS: none, schema settings is an empty array, all presentation
+  is fixed in this file's own stylesheet.
+  REQUIRES: predictive_search.performed context, only populated on a real
+  predictive-search request. The collection and article result groups
+  only appear when the header's data-resources attribute requests them,
+  itself driven by the global search_show_collections /
+  search_show_articles / search_show_pages settings.
+{% endcomment %}
+
+<div data-search-results>
+  {%- if predictive_search.performed -%}
+    {%- liquid
+      assign has_results = false
+      if predictive_search.resources.products.size > 0
+        assign has_results = true
+      elsif predictive_search.resources.collections.size > 0
+        assign has_results = true
+      elsif predictive_search.resources.pages.size > 0
+        assign has_results = true
+      elsif predictive_search.resources.articles.size > 0
+        assign has_results = true
+      endif
+    -%}
+
+    {%- if has_results -%}
+      <div class="predictive-search__results">
+        {%- if predictive_search.resources.products.size > 0 -%}
+          <div class="predictive-search__group">
+            <p class="predictive-search__group-heading label">{{ 'sections.search.products' | t }}</p>
+            <ul class="predictive-search__products">
+              {%- for product in predictive_search.resources.products -%}
+                <li class="predictive-search__product">
+                  <a href="{{ product.url }}" class="predictive-search__product-link">
+                    <span class="predictive-search__product-media">
+                      {% render 'image',
+                        image: product.featured_image,
+                        ratio: 'square',
+                        width: 160,
+                        sizes: '56px',
+                        placeholder: 'product-1'
+                      %}
+                    </span>
+                    <span class="predictive-search__product-info">
+                      <span class="predictive-search__product-title">{{ product.title }}</span>
+                      {% render 'price', product: product, size: 'small' %}
+                    </span>
+                  </a>
+                </li>
+              {%- endfor -%}
+            </ul>
+          </div>
+        {%- endif -%}
+
+        {%- if predictive_search.resources.collections.size > 0 -%}
+          <div class="predictive-search__group">
+            <p class="predictive-search__group-heading label">{{ 'sections.search.collections' | t }}</p>
+            <ul class="predictive-search__list">
+              {%- for collection in predictive_search.resources.collections -%}
+                <li><a href="{{ collection.url }}">{{ collection.title }}</a></li>
+              {%- endfor -%}
+            </ul>
+          </div>
+        {%- endif -%}
+
+        {%- if predictive_search.resources.pages.size > 0 -%}
+          <div class="predictive-search__group">
+            <p class="predictive-search__group-heading label">{{ 'sections.search.pages' | t }}</p>
+            <ul class="predictive-search__list">
+              {%- for page in predictive_search.resources.pages -%}
+                <li><a href="{{ page.url }}">{{ page.title }}</a></li>
+              {%- endfor -%}
+            </ul>
+          </div>
+        {%- endif -%}
+
+        {%- if predictive_search.resources.articles.size > 0 -%}
+          <div class="predictive-search__group">
+            <p class="predictive-search__group-heading label">{{ 'sections.search.articles' | t }}</p>
+            <ul class="predictive-search__list">
+              {%- for article in predictive_search.resources.articles -%}
+                <li><a href="{{ article.url }}">{{ article.title }}</a></li>
+              {%- endfor -%}
+            </ul>
+          </div>
+        {%- endif -%}
+
+        <a
+          href="{{ routes.search_url }}?q={{ predictive_search.terms | url_encode }}"
+          class="predictive-search__view-all"
+        >
+          {{ 'sections.search.view_all_results' | t }}
+          {% render 'icon', icon: 'arrow-right', size: 14 %}
+        </a>
+      </div>
+    {%- else -%}
+      <div class="predictive-search__empty">
+        <p class="predictive-search__empty-title">
+          {{ 'sections.search.no_results' | t: terms: predictive_search.terms }}
+        </p>
+        <p class="predictive-search__empty-subtext muted text-sm">
+          {{ 'sections.search.no_results_subtext' | t }}
+        </p>
+      </div>
+    {%- endif -%}
+  {%- endif -%}
+</div>
+
+{% stylesheet %}
+  .predictive-search__results {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .predictive-search__group {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .predictive-search__group-heading {
+    color: var(--color-text-muted);
+  }
+
+  .predictive-search__products {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .predictive-search__product-link {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    border-radius: var(--radius-input);
+    text-decoration: none;
+    color: inherit;
+    transition: background-color var(--transition-fast);
+  }
+
+  .predictive-search__product-link:hover,
+  .predictive-search__product-link:focus-visible {
+    background-color: rgb(var(--color-text-rgb) / 0.05);
+  }
+
+  .predictive-search__product-media .media {
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .predictive-search__product-info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .predictive-search__product-title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+  }
+
+  .predictive-search__list {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .predictive-search__list a {
+    display: block;
+    padding: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    border-radius: var(--radius-input);
+    font-size: var(--text-sm);
+    text-decoration: none;
+    color: var(--color-text);
+    transition: background-color var(--transition-fast);
+  }
+
+  .predictive-search__list a:hover,
+  .predictive-search__list a:focus-visible {
+    background-color: rgb(var(--color-text-rgb) / 0.05);
+    color: var(--color-accent);
+  }
+
+  .predictive-search__view-all {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    margin-block-start: var(--space-2);
+    border-block-start: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    color: var(--color-accent);
+  }
+
+  .predictive-search__empty {
+    display: grid;
+    gap: var(--space-2);
+    padding-block: var(--space-6);
+    text-align: center;
+  }
+
+  .predictive-search__empty-title {
+    font-weight: var(--font-weight-medium);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Predictive search",
+  "settings": []
+}
+{% endschema %}

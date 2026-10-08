@@ -1,0 +1,222 @@
+{%- comment -%}
+  HL QUICK DATA - everything the quick view needs about one product, as JSON.
+
+  Fetched by handle through the Section Rendering API:
+      /products/<handle>?section_id=hl-quick-data
+  An unplaced section renders this way, so it costs nothing until a "+" is tapped.
+
+  WHY THIS REPLACED /products/<handle>.js. That endpoint is fine for price and availability and
+  carries nothing else the quick view now needs:
+    - SWATCH COLOURS. The swatches were product photographs in circles; they should be the colour.
+      The hex comes from snippets/hl-swatch-hex.liquid, which is the store's canonical lookup
+      (custom.pdp_swatch_hex_map, then a name list, then the native swatch). None of it is in JSON.
+    - PER-COLOUR GALLERIES. Choosing a colour changed the main photo but left the thumbnail strip on
+      the previous colour, because a variant carries ONE featured_image and .js has no media alt
+      text. Shopify cannot attach a gallery to a variant, so the convention on this store is media
+      ALT TEXT naming the colour - see the one-media-per-variant note. Grouping media by alt is the
+      only way to get a real per-colour strip, and it needs Liquid.
+    - THE PROMO. It is resolved from the product's DISCOUNT COLLECTIONS, which only Liquid can
+      read - see the block below. The product's own promo_text is not trusted.
+
+  Emitting JSON rather than markup keeps the picking logic in one place (assets/hl-quick.js) instead
+  of splitting it between Liquid and JS, which is how the two would drift.
+{%- endcomment -%}
+{%- liquid
+  assign colour_names = 'color,colour' | split: ','
+  assign colour_opt = nil
+  for opt in product.options_with_values
+    assign lower = opt.name | downcase | strip
+    if colour_names contains lower
+      assign colour_opt = opt
+    endif
+  endfor
+
+  comment
+    ==========================================================================================
+    THE OFFER IS DERIVED FROM THE DISCOUNTS THAT ACTUALLY EXIST - NOT FROM promo_text.
+
+    promo_text and the `promo:` tags on this catalogue are UNBACKED COPY. Audited 2026-09-29
+    against automaticDiscountNodes: the store has exactly SEVEN active automatic discounts -
+
+        Buy 2, Get 1 Free     BXGY       -> collection `buy-2-get-1-free`     (87 products)
+        Buy 2, Save 10%       10%, min 2 -> collection `offer-volume-break`  (100 products)
+        Buy 3, Save 20%       20%, min 3 -> collection `offer-volume-break`
+        2/3/4/6-Pack price    fixed amounts off, used by the pack products
+
+    "Buy 3 Get 4th Free" DOES NOT EXIST. It was on the product as a tag and this sheet printed it
+    verbatim, so the quick view promised a fourth item free that the cart would never give, and it
+    contradicted the rail card next to it, which was reading the real BXGY collection.
+    "Buy 2 For $69 ,4 For $138" does not exist either - see PACK-PRICING-SCOPE.md.
+
+    So membership of the two discount collections IS the offer. A product in neither gets no badge,
+    which is correct: it genuinely has no multi-buy offer. The rail card (snippets/hl-rec-card.liquid)
+    resolves it exactly the same way, so the card and this sheet cannot disagree.
+    ==========================================================================================
+  endcomment
+  assign coll_b2g1 = section.settings.offer_b2g1_collection | default: 'buy-2-get-1-free'
+  assign coll_vol = section.settings.offer_volume_collection | default: 'offer-volume-break'
+  assign promo = ''
+  for c in product.collections
+    if c.handle == coll_b2g1
+      assign promo = section.settings.label_b2g1 | default: 'Buy 2, Get 1 Free'
+      break
+    endif
+  endfor
+  if promo == blank
+    for c in product.collections
+      if c.handle == coll_vol
+        assign promo = section.settings.label_volume | default: 'Buy 2, 10% Off | Buy 3, 20% Off'
+        break
+      endif
+    endfor
+  endif
+
+  comment
+    ==========================================================================================
+    THE PRODUCT FAMILY - options that live on a DIFFERENT product.
+
+    This catalogue splits one garment family across several products: the 7/8 and Full Length
+    leggings are one product, but Capri, Pedal Pusher and the 5"/7"/9" bikers are each their own,
+    and 1X/2X/3X live on a separate plus-size product. The PDP already knows this - the mapping is
+    authored on the product as two JSON metafields, and this sheet now emits them so the quick view
+    can offer the SAME choices the product page does instead of silently showing a shorter list:
+
+      custom.pdp_length_links     [{label, handle, sold_out, exists}, ...]
+      custom.pdp_plus_size_links  [{label, handle, variant_id, sold_out, exists}, ...]
+
+    Entries with exists:false are dropped here rather than in JS, so a broken link never reaches
+    the sheet. sold_out is passed through so the chip can be struck like any other dead option.
+    ==========================================================================================
+  endcomment
+  assign len_links = product.metafields.custom.pdp_length_links.value
+  assign plus_links = product.metafields.custom.pdp_plus_size_links.value
+  assign axis_label = product.metafields.custom.pdp_axis_label | default: 'Length'
+  comment
+    The chart flag came from a data attribute on the rail card, so a family swap inside the sheet -
+    where there is no card - lost it and the Size Guide vanished. It belongs to the product.
+  endcomment
+  assign has_chart = false
+  if product.metafields.custom.pdp_size_chart_data != blank
+    assign has_chart = true
+  endif
+
+  assign rating = product.metafields.air_reviews_product.review_avg | default: product.metafields.reviews.rating.value.rating
+  assign rcount = product.metafields.air_reviews_product.review_count | default: product.metafields.reviews.rating_count
+-%}
+{
+  "handle": {{ product.handle | json }},
+  {%- comment -%}
+    The PDP h1 and the rail card both render custom.pdp_title_override; this sheet rendered
+    product.title, so opening the quick view for flex-wide-leg-jean showed "Flex(TM) Wide-Leg Jean"
+    while the card and the page it links to both say "Flex(TM) High Waisted Pockets Washed Casual
+    Wide Leg Jeans". Same product, three surfaces, two names.
+  {%- endcomment -%}
+  "title": {{ product.title | json }},
+  "url": {{ product.url | json }},
+  "price": {{ product.price | json }},
+  "compare_at": {{ product.compare_at_price | json }},
+  "available": {{ product.available | json }},
+  "promo": {{ promo | default: '' | json }},
+  "axis_label": {{ axis_label | json }},
+  "has_chart": {{ has_chart | json }},
+  "length_links": [
+    {%- assign emitted = 0 -%}
+    {%- for l in len_links -%}
+      {%- if l.exists -%}
+        {%- if emitted > 0 -%},{%- endif -%}
+        {"label": {{ l.label | json }}, "handle": {{ l.handle | json }}, "sold_out": {{ l.sold_out | default: false | json }}}
+        {%- assign emitted = emitted | plus: 1 -%}
+      {%- endif -%}
+    {%- endfor -%}
+  ],
+  "plus_size_links": [
+    {%- assign emitted = 0 -%}
+    {%- for l in plus_links -%}
+      {%- if l.exists -%}
+        {%- if emitted > 0 -%},{%- endif -%}
+        {"label": {{ l.label | json }}, "handle": {{ l.handle | json }}, "variant_id": {{ l.variant_id | default: 0 | json }}, "sold_out": {{ l.sold_out | default: false | json }}}
+        {%- assign emitted = emitted | plus: 1 -%}
+      {%- endif -%}
+    {%- endfor -%}
+  ],
+  "rating": {
+    "value": {{ rating | default: '' | json }},
+    "count": {{ rcount | default: '' | json }}
+  },
+  "options": [
+    {%- for opt in product.options_with_values -%}
+      {%- assign lower = opt.name | downcase | strip -%}
+      {%- assign is_colour = false -%}
+      {%- if colour_names contains lower -%}{%- assign is_colour = true -%}{%- endif -%}
+      {
+        "name": {{ opt.name | json }},
+        "colour": {{ is_colour | json }},
+        "values": [
+          {%- for v in opt.values -%}
+            {%- capture hex -%}{%- render 'hl-swatch-hex', product: product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}
+            {
+              "value": {{ v.name | json }},
+              "hex": {{ hex | strip | json }},
+              "image": {%- if v.swatch.image -%}{{ v.swatch.image | image_url: width: 80 | json }}{%- else -%}null{%- endif -%}
+            }{%- unless forloop.last -%},{%- endunless -%}
+          {%- endfor -%}
+        ]
+      }{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ],
+  "variants": [
+    {%- for v in product.variants -%}
+      {
+        "id": {{ v.id | json }},
+        "options": {{ v.options | json }},
+        "available": {{ v.available | json }},
+        "price": {{ v.price | json }},
+        "compare_at": {{ v.compare_at_price | json }},
+        "image": {%- if v.featured_media -%}{{ v.featured_media.preview_image | image_url: width: 800 | json }}{%- else -%}null{%- endif -%}
+      }{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ],
+  {%- comment -%}
+    Media grouped by the colour named in its ALT TEXT. A product with no alt-text convention simply
+    produces empty groups and the quick view falls back to the whole gallery, so this never leaves
+    the strip empty.
+  {%- endcomment -%}
+  "colour_media": {
+    {%- if colour_opt -%}
+      {%- for v in colour_opt.values -%}
+        {%- assign needle = v.name | downcase -%}
+        {{ v.name | json }}: [
+          {%- assign shown = 0 -%}
+          {%- for m in product.media -%}
+            {%- assign alt = m.alt | default: '' | downcase -%}
+            {%- if alt contains needle -%}
+              {%- if shown > 0 -%},{%- endif -%}
+              {{ m.preview_image | image_url: width: 800 | json }}
+              {%- assign shown = shown | plus: 1 -%}
+            {%- endif -%}
+          {%- endfor -%}
+        ]{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    {%- endif -%}
+  },
+  "images": [
+    {%- for m in product.media limit: 12 -%}
+      {{ m.preview_image | image_url: width: 800 | json }}{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ]
+}
+
+{% schema %}
+{
+  "name": "Halara quick view data",
+  "tag": "div",
+  "class": "section-hl-quick-data",
+  "settings": [
+    { "type": "text", "id": "offer_b2g1_collection", "label": "BXGY offer collection", "default": "buy-2-get-1-free", "info": "Handle of the collection the \"Buy 2, Get 1 Free\" automatic discount is scoped to. A product in it shows that badge." },
+    { "type": "text", "id": "label_b2g1", "label": "BXGY badge text", "default": "Buy 2, Get 1 Free" },
+    { "type": "text", "id": "offer_volume_collection", "label": "Volume-break offer collection", "default": "offer-volume-break", "info": "Handle of the collection the \"Buy 2, Save 10%\" and \"Buy 3, Save 20%\" automatic discounts are scoped to." },
+    { "type": "text", "id": "label_volume", "label": "Volume-break badge text", "default": "Buy 2, 10% Off | Buy 3, 20% Off" },
+    { "type": "paragraph", "content": "Emits one product as JSON for the quick view, fetched by handle through the Section Rendering API. It exists because swatch colours, per-colour galleries and the promo line are Liquid-only. Nothing to configure." }
+  ]
+}
+{% endschema %}

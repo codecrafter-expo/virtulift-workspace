@@ -1,0 +1,1 @@
+{"in": 0, "mute": true, "out": 3.2, "src": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\cards\\sv_title2.png", "type": "clip"}

@@ -1,0 +1,334 @@
+{%- comment -%}
+  snippets/hl-bag-pack.liquid - the True Classic cart row, rebuilt to their measured spec.
+
+  Measured from trueclassictees.com's own cart at a 375px viewport on 2026-10-05
+  (their DOM + computed styles, not from screenshots):
+
+    .cart-item               padding 0 15px, gap 5px, margin 15px 0
+    main image               86 x 108, border-radius 10px, x=16
+    info column              x=109
+    .cart-item__name         13.6px / 15.2px, weight 700, margin-bottom 2px
+    .cart-item__variant-title 12px / 18px, weight 400
+    .cart-item__price-wrapper 14px / 21px, text-align right
+    .cart-item__quantity     margin-top 10px; qty-wrapper margin-right 10px
+    summary h3               14px / 21px, weight 400, margin-top 16px, height 21
+    .cart-item__component-item   height 39px
+    .cart-item__component-image  32 x 32, border-radius 4px
+    .cart-item__component-body   x=147  (6px gap from the thumb)
+    .cart-item__component-title  13px / 19.5px, weight 400
+    .cart-item__component-color  weight 700
+    markup: <span class="...component-color">Charcoal Heather Gray</span>, Small
+    text colour throughout: rgb(12, 10, 9)
+
+  Their pack is ONE line item whose components are fixed bundle contents, so the row
+  carries a single qty <select> and a Remove. Celeste has no bundle product: several
+  colours of one legging are several cart lines. The adaptation:
+
+    - one PRODUCT is one card, always (so every row looks identical, as asked);
+    - 2+ lines of that product get the "Show N items" disclosure, listing each
+      colour/size the way their components list does;
+    - the qty <select> binds to the line when there is exactly one, which is the case
+      their design was drawn for. With several lines there is no single quantity, so the
+      select is omitted and each quantity shows as the "Nx" prefix their own rows use;
+    - Remove clears every line of that product, as their Remove clears the pack.
+
+  Params: member_keys (',key,key,'), s (section settings), in_offer, offer_label, offer_link.
+{%- endcomment -%}
+
+{%- assign pack_seen = '' -%}
+
+{%- for item in cart.items reversed -%}
+  {%- assign pack_probe = ',' | append: item.key | append: ',' -%}
+  {%- if member_keys contains pack_probe -%}
+    {%- assign pack_pid = ',p' | append: item.product_id | append: ',' -%}
+
+    {%- unless pack_seen contains pack_pid -%}
+      {%- assign pack_seen = pack_seen | append: pack_pid -%}
+
+      {%- liquid
+        assign pack_lines = 0
+        assign pack_units = 0
+        assign pack_now = 0
+        assign pack_was = 0
+        assign pack_keys = ''
+        assign pack_variants = 0
+        assign pack_vseen = ''
+        assign shared_size = ''
+        assign shared_ok = true
+        assign solo_qty = 1
+        assign solo_max = ''
+      -%}
+      {%- for sib in cart.items -%}
+        {%- assign sib_probe = ',' | append: sib.key | append: ',' -%}
+        {%- if member_keys contains sib_probe and sib.product_id == item.product_id -%}
+          {%- liquid
+            assign pack_lines = pack_lines | plus: 1
+            assign pack_units = pack_units | plus: sib.quantity
+            assign pack_now = pack_now | plus: sib.final_line_price
+            assign pack_keys = pack_keys | append: sib.key | append: ','
+            assign solo_qty = sib.quantity
+            comment
+              Shopify SPLITS a variant across several cart lines once a discount covers part
+              of the quantity - a B2G1 cart shows the same legging twice, once free and once
+              paid. Distinct variants, not lines, decide what the shopper is shown.
+            endcomment
+            assign vkey = ',v' | append: sib.variant_id | append: ','
+            unless pack_vseen contains vkey
+              assign pack_vseen = pack_vseen | append: vkey
+              assign pack_variants = pack_variants | plus: 1
+            endunless
+          -%}
+          {%- comment -%} Struck total mirrors hl-bag-line: compare-at only when it is genuinely higher. {%- endcomment -%}
+          {%- assign sib_cmp = sib.variant.compare_at_price | default: 0 -%}
+          {%- if sib_cmp > sib.variant.price -%}
+            {%- assign sib_was_line = sib_cmp | times: sib.quantity -%}
+            {%- assign pack_was = pack_was | plus: sib_was_line -%}
+          {%- else -%}
+            {%- assign pack_was = pack_was | plus: sib.original_line_price -%}
+          {%- endif -%}
+          {%- comment -%} Their header names the one option the whole pack shares ("Small"). {%- endcomment -%}
+          {%- assign sib_size = '' -%}
+          {%- for ov in sib.options_with_values -%}
+            {%- assign on = ov.name | downcase -%}
+            {%- if on == 'size' -%}{%- assign sib_size = ov.value -%}{%- endif -%}
+          {%- endfor -%}
+          {%- if shared_size == '' -%}
+            {%- assign shared_size = sib_size -%}
+          {%- elsif shared_size != sib_size -%}
+            {%- assign shared_ok = false -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+
+      {%- comment -%}
+        The red dashed chip, as on their row. Their chip reads "DEALOFWEEK" (a code) or
+        "Buy 3 Get 40%" (an automatic's title) - both come from the discount APPLICATION, so
+        the chip can never promise something the cart is not charging. Same source here:
+        line_level_discount_allocations, de-duplicated across the product's lines.
+      {%- endcomment -%}
+      {%- assign pack_discounts = '' -%}
+      {%- for sib in cart.items -%}
+        {%- assign sib_probe = ',' | append: sib.key | append: ',' -%}
+        {%- if member_keys contains sib_probe and sib.product_id == item.product_id -%}
+          {%- for alloc in sib.line_level_discount_allocations -%}
+            {%- assign d_title = alloc.discount_application.title | strip -%}
+            {%- comment -%}
+              alloc.amount > 0 is load-bearing. Shopify attaches a ZERO-AMOUNT allocation to
+              every line an offer considered, not just the ones it paid out on - so a
+              collection-wide Buy 2 Get 1 Free puts a -$0.00 allocation on the full-price
+              lines that funded the free units. Counting those made the cart advertise an
+              earned discount beside a price that had not moved. Only money counts as earned;
+              everything else falls through to the "offer still available" chip.
+            {%- endcomment -%}
+            {%- if d_title != blank and alloc.amount > 0 -%}
+              {%- assign d_probe = '~' | append: d_title | append: '~' -%}
+              {%- unless pack_discounts contains d_probe -%}
+                {%- assign pack_discounts = pack_discounts | append: d_probe -%}
+              {%- endunless -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- endfor -%}
+
+      {%- comment -%}
+        Round 17: the chip above names a discount the cart is ALREADY charging, so it appears
+        only once the quantity clears the offer's gate - a shopper holding one unit saw
+        nothing, at exactly the moment the prompt is worth most. When nothing is applied yet,
+        name the offer this product is ELIGIBLE for instead.
+
+        Eligibility is collection membership, and the labels come from a section setting whose
+        default holds the real titles of the active automatic discounts scoped to those
+        collections. An applied discount always wins - this runs only when pack_discounts is
+        empty - so the two can never contradict each other.
+      {%- endcomment -%}
+      {%- assign avail_label = '' -%}
+      {%- if pack_discounts == blank -%}
+        {%- assign avail_rows = s.offer_available_map | default: '' | newline_to_br | split: '<br />' -%}
+        {%- for row in avail_rows -%}
+          {%- assign row_parts = row | strip | split: '|' -%}
+          {%- if row_parts.size < 2 -%}{%- continue -%}{%- endif -%}
+          {%- assign row_handle = row_parts[0] | strip -%}
+          {%- assign row_label = row_parts[1] | strip -%}
+          {%- if row_handle == blank or row_label == blank -%}{%- continue -%}{%- endif -%}
+          {%- for pc in item.product.collections -%}
+            {%- if pc.handle == row_handle -%}
+              {%- assign avail_label = row_label -%}
+              {%- break -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if avail_label != blank -%}{%- break -%}{%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+
+      {%- comment -%} Stock ceiling, only meaningful when one line owns the card. {%- endcomment -%}
+      {%- if pack_lines == 1 -%}
+        {%- if item.variant.inventory_management != blank and item.variant.inventory_policy == 'deny' -%}
+          {%- assign solo_max = item.variant.inventory_quantity -%}
+        {%- endif -%}
+      {%- endif -%}
+
+      {%- assign pack_keys = pack_keys | split: ',' | join: ',' -%}
+
+      <article class="hl-tc" data-hl-tc data-product-id="{{ item.product_id }}">
+        <div class="hl-tc__media">
+          {%- if item.image -%}
+            {{ item.image | image_url: width: 260 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '172,260', sizes: '86px', alt: '', class: 'hl-tc__img' }}
+          {%- endif -%}
+        </div>
+
+        <div class="hl-tc__info">
+          <div class="hl-tc__head">
+            <div class="hl-tc__names">
+              <span class="hl-tc__name">{{ item.product.title }}</span>
+              {%- comment -%}
+                One line: name its own variant. Several lines sharing a size: name the size,
+                as their header does. Sizes differ: say nothing - the rows below carry it.
+              {%- endcomment -%}
+              {%- if pack_variants == 1 -%}
+                <span class="hl-tc__variant">{{ item.variant.title | replace: ' / ', ', ' }}</span>
+              {%- elsif shared_ok and shared_size != '' -%}
+                <span class="hl-tc__variant">{{ shared_size }}</span>
+              {%- endif -%}
+            </div>
+            <div class="hl-tc__prices">
+              {%- if pack_was > pack_now -%}
+                <s class="hl-tc__was">{{ pack_was | money_without_trailing_zeros }}</s>
+              {%- endif -%}
+              {%- if pack_now == 0 -%}
+                <span class="hl-tc__now hl-tc__now--free">{{ s.free_text | default: 'Free' }}</span>
+              {%- else -%}
+                <span class="hl-tc__now">{{ pack_now | money_without_trailing_zeros }}</span>
+              {%- endif -%}
+            </div>
+            {%- comment -%}
+              The chip sits on its OWN grid row, not inside the price cell. Inside it, its
+              width ("Buy 2, Get 1 Free" is ~88px) sized the whole price column and squeezed
+              the product name to 152px - 81 of the 100 B2G1 titles overflowed. On its own
+              row the price column sizes to the price alone and the name gets the rest.
+            {%- endcomment -%}
+            {%- if pack_discounts != blank -%}
+              <ul class="hl-tc__discounts" role="list" aria-label="{{ s.totals_item_savings | default: 'Discount' | escape }}">
+                {%- assign d_list = pack_discounts | split: '~' -%}
+                {%- for d in d_list -%}
+                  {%- assign d_clean = d | strip -%}
+                  {%- if d_clean != blank -%}<li class="hl-tc__discount">{{ d_clean }}</li>{%- endif -%}
+                {%- endfor -%}
+              </ul>
+            {%- elsif avail_label != blank -%}
+              <ul class="hl-tc__discounts" role="list" aria-label="{{ s.offer_available_aria | default: 'Offer available' | escape }}">
+                <li class="hl-tc__discount hl-tc__discount--avail">{{ avail_label }}</li>
+              </ul>
+            {%- endif -%}
+          </div>
+
+          <div class="hl-tc__qty">
+            {%- if pack_lines == 1 -%}
+              <div class="hl-tc__qty-wrap">
+                <select class="hl-tc__select" data-hl-pack-qty data-key="{{ item.key }}"
+                        aria-label="{{ s.qty_up_label | default: 'Quantity' | escape }}: {{ item.product.title | escape }}">
+                  {%- assign qty_ceiling = 20 -%}
+                  {%- if solo_max != '' and solo_max < 20 -%}{%- assign qty_ceiling = solo_max -%}{%- endif -%}
+                  {%- if solo_qty > qty_ceiling -%}{%- assign qty_ceiling = solo_qty -%}{%- endif -%}
+                  {%- for i in (1..qty_ceiling) -%}
+                    <option value="{{ i }}"{% if i == solo_qty %} selected{% endif %}>{{ i }}</option>
+                  {%- endfor -%}
+                </select>
+              </div>
+            {%- endif -%}
+            <button type="button" class="hl-tc__remove" data-hl-pack-remove="{{ pack_keys }}">{{ s.remove_label | default: 'Remove' }}</button>
+          </div>
+
+          {%- comment -%}
+            pack_units, not pack_variants. Gating on distinct VARIANTS hid the list
+            whenever every unit matched - three Black / Small leggings showed one row
+            and no way to see it was three. True Classic show "Show 3 items" on an
+            all-Black 3-pack for exactly that reason. One unit still discloses nothing.
+          {%- endcomment -%}
+          {%- if pack_units > 1 -%}
+            <div class="hl-tc__components-wrap">
+              <details class="hl-tc__details" data-hl-pack="{{ item.product_id }}">
+                <summary class="hl-tc__summary" role="button">
+                  <h3 class="hl-tc__summary-text">
+                    <span class="hl-tc__t-hide">{{ s.pack_hide_label | default: 'Hide [n] items' | replace: '[n]', pack_units }}</span>
+                    <span class="hl-tc__t-show">{{ s.pack_show_label | default: 'Show [n] items' | replace: '[n]', pack_units }}</span>
+                    <svg class="hl-tc__chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4 6 8.4 10.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </h3>
+                </summary>
+                <ul class="hl-tc__components" role="list">
+                  {%- assign comp_seen = '' -%}
+                  {%- for sib in cart.items reversed -%}
+                    {%- assign sib_probe = ',' | append: sib.key | append: ',' -%}
+                    {%- assign sib_vkey = ',v' | append: sib.variant_id | append: ',' -%}
+                    {%- if member_keys contains sib_probe and sib.product_id == item.product_id -%}
+                    {%- unless comp_seen contains sib_vkey -%}
+                      {%- liquid
+                        assign comp_seen = comp_seen | append: sib_vkey
+                        comment
+                          Sum every line of THIS variant in this group, so a variant Shopify
+                          split into a free row and a paid row is listed once, at its real total.
+                        endcomment
+                        assign c_qty = 0
+                        for s2 in cart.items
+                          assign s2_probe = ',' | append: s2.key | append: ','
+                          if member_keys contains s2_probe and s2.product_id == item.product_id and s2.variant_id == sib.variant_id
+                            assign c_qty = c_qty | plus: s2.quantity
+                          endif
+                        endfor
+                        assign c_color = ''
+                        assign c_size = ''
+                        assign c_len = ''
+                        comment
+                          Colour and Size are named explicitly because they lead the label.
+                          EVERY other option - Length, "Size Type", anything added later - is
+                          collected into c_len and shown in brackets, so two variants that
+                          differ only on that option can never render the same row. The B2G1
+                          collection carries Color 102/102, Size 102/102, Length 16, Size Type 2.
+                        endcomment
+                        for ov in sib.options_with_values
+                          assign on = ov.name | downcase
+                          if on == 'color' or on == 'colour'
+                            assign c_color = ov.value
+                          elsif on == 'size'
+                            assign c_size = ov.value
+                          else
+                            if c_len == ''
+                              assign c_len = ov.value
+                            else
+                              assign c_len = c_len | append: ', ' | append: ov.value
+                            endif
+                          endif
+                        endfor
+                        if c_color == ''
+                          assign c_color = sib.variant.title | split: ' / ' | first
+                        endif
+                      -%}
+                      <li class="hl-tc__component">
+                        <div class="hl-tc__component-image">
+                          {%- if sib.image -%}
+                            {{ sib.image | image_url: width: 96 | image_tag: loading: 'lazy', widths: '64,96', sizes: '32px', alt: '' }}
+                          {%- endif -%}
+                        </div>
+                        <div class="hl-tc__component-body">
+                          <span class="hl-tc__component-title">
+                            {%- comment -%} Their rows carry "3x" only when that colour's quantity is above one. {%- endcomment -%}
+                            {%- if c_qty > 1 -%}<span class="hl-tc__component-qty">{{ c_qty }}x </span>{%- endif -%}
+                            <span class="hl-tc__component-color">{{ c_color }}</span>
+                            {%- if c_size != '' -%}, {{ c_size }}{%- endif -%}
+                            {%- comment -%} nbsp entity: a whitespace-stripping tag eats a literal space here. {%- endcomment -%}
+                            {%- if c_len != '' -%}&nbsp;({{ c_len }}){%- endif -%}
+                          </span>
+                        </div>
+                      </li>
+                    {%- endunless -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                </ul>
+              </details>
+            </div>
+          {%- endif -%}
+        </div>
+      </article>
+
+    {%- endunless -%}
+  {%- endif -%}
+{%- endfor -%}

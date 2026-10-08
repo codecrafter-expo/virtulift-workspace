@@ -1,0 +1,1153 @@
+/* ============================================================================
+   Celeste L'Amour - Capture Suite
+   Email + SMS capture, desktop and mobile.
+
+   Structure is a recreation of Halara's capture stack (spin-wheel email step ->
+   phone step -> persistent teaser pills). Every colour, font and radius below
+   is a Celeste token read from the LIVE theme (145901649971), never Halara's.
+
+   Tokens used (with fallbacks so this file also works in the standalone preview):
+     --color-background  #F4F1F8   pale lilac page
+     --clc-ink           #1C1226   deep aubergine text
+     --clc-accent        #C4A9E8   lavender
+     --font-heading      Jost
+     --font-body         Karla
+     --radius-button     2px
+     --radius-pill       999px
+
+   Z-INDEX CONTRACT (measured from the live theme, do not raise without reading):
+     skip-to-content ....... 100   assets/base.css:198   (must stay reachable)
+     >>> capture modal ...... 92
+     >>> capture backdrop ... 91
+     >>> capture teasers .... 90
+     toast .................. 80   snippets/toast.liquid:16
+     filter drawer .......... 70   sections/main-collection.liquid:485
+     drawers (cart etc) ..... 60   assets/base.css:1210
+     sticky header .......... 51   assets/celeste-header.css:116
+     announcement bar ....... 30   sections/announcement-bar.liquid:209
+   Two theme outliers deliberately sit ABOVE us and are left alone:
+     .ecom-cart-popup 9999999 and .ecom-quickview__wrapper 100000
+     (snippets/ecom_theme_helper.liquid:39,:322) - EComposer's own overlays.
+   ========================================================================== */
+
+/* ============================== SKINS ====================================
+   Geometry, behaviour and copy are identical between skins - only the token
+   block below changes. Set the skin with data-clc-skin on #clc-capture.
+
+   skin="halara"  reproduces Halara's own palette and type, read out of their
+                  production stylesheet (wheelcss-3c21cac0b0c97d6d.css):
+                    #244317 brand green (the dominant colour, 8 uses)
+                    #b9e6b3 light green, #f6efe9 / #f5eee8 creams
+                    #212121 / #252a2b / #0b0b0b inks, #747474 / #bebebe greys
+                    #b40a0a error
+                    display face NexaBold, body face Mukta
+                  NexaBold is a commercial licence (Fontfabric). It is FIRST in
+                  the stack so a licensed copy is picked up automatically, with
+                  Jost - already loaded by the theme, same geometric-sans
+                  genre - as the free stand-in. Mukta is free on Google Fonts.
+                  This skin does NOT use any Halara image, logo or wordmark.
+
+   skin="celeste" is the store's own palette, from the live theme tokens.
+   ======================================================================== */
+.clc-cap {
+  --clc-ink: var(--color-foreground, #1C1226);
+  --clc-paper: #FFFFFF;
+  --clc-wash: var(--color-background, #F4F1F8);
+  --clc-accent: #C4A9E8;
+  --clc-accent-deep: #8E6FC4;
+  --clc-line: rgba(28, 18, 38, 0.14);
+  --clc-muted: rgba(28, 18, 38, 0.62);
+  --clc-error: #B40A0A;   /* Halara error red */
+  --clc-radius: var(--radius-button, 2px);
+  --clc-pill: var(--radius-pill, 999px);
+  --clc-head: var(--font-heading, Jost), "Jost", sans-serif;
+  --clc-body: var(--font-body, Karla), "Karla", sans-serif;
+  /* Halara: transition: transform .5s ease-out */
+  --clc-ease: ease-out;
+  --clc-dur: 500ms;
+
+  /* the two halves of the wheel panel */
+  --clc-wheel-size: 500px;   /* Halara desktop: width:"500px" */
+  --clc-panel-w: 1000px;
+  --clc-panel-h: 600px;
+
+  font-family: var(--clc-body);
+  color: var(--clc-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.clc-cap *,
+.clc-cap *::before,
+.clc-cap *::after { box-sizing: border-box; }
+
+/* The UA sheet's `[hidden]{display:none}` is a bare-attribute selector and
+   loses to any of our class rules that set `display` - `.clc-code{display:flex}`
+   beat it, so the discount-code box stayed visible even when the markup and
+   the JS had both hidden it. That silently defeated the revealCode=false
+   posture, which is the whole reason codes are not printed in the page.
+   Restate it once, with enough weight to win everywhere. */
+.clc-cap [hidden],
+.clc-teasers [hidden] { display: none !important; }
+
+/* ---- skin: halara (exact palette + type from their production CSS) ---- */
+.clc-cap[data-clc-skin="halara"] {
+  --clc-ink: #244317;            /* brand green - headings, buttons, borders */
+  --clc-paper: #FFFFFF;
+  --clc-wash: #F6EFE9;           /* cream panel */
+  --clc-accent: #B9E6B3;         /* light green */
+  --clc-accent-deep: #244317;
+  --clc-line: #244317;
+  --clc-muted: #212121;
+  --clc-error: #B40A0A;
+  --clc-head: NexaBold, Jost, "Helvetica Neue", Arial, sans-serif;
+  --clc-body: Mukta, "Helvetica Neue", Arial, sans-serif;
+  --clc-radius: 5px;             /* their input and button radius */
+}
+/* Halara's own inputs and buttons carry a 2px green border and a 5px radius,
+   and their body copy is noticeably bolder than ours. */
+.clc-cap[data-clc-skin="halara"] .clc-input { border-width: 2px; }
+.clc-cap[data-clc-skin="halara"] .clc-tel { border-width: 2px; }
+.clc-cap[data-clc-skin="halara"] .clc-legal { font-weight: 700; font-size: 12px; }
+.clc-cap[data-clc-skin="halara"] .clc-title { font-weight: 700; }
+.clc-cap[data-clc-skin="halara"] .clc-btn { border-radius: 5px; }
+.clc-cap[data-clc-skin="halara"] .clc-teaser--email { background: #252A2B; color: #FFFFFF; }
+.clc-cap[data-clc-skin="halara"] .clc-teaser--sms { background: #F6F6F6; color: #333333; }
+
+
+
+/* --------------------------------------------------------------- backdrop */
+.clc-cap__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+  /* Halara .mfp-bg verbatim: background:#0b0b0b; opacity:.8; no blur. */
+  background: rgba(11, 11, 11, 0.8);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--clc-dur) var(--clc-ease), visibility 0s linear var(--clc-dur);
+}
+.clc-cap__scrim[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--clc-dur) var(--clc-ease), visibility 0s;
+}
+
+/* ------------------------------------------------------------ modal shell */
+.clc-modal {
+  position: fixed;
+  z-index: 92;
+  opacity: 1;               /* the panel slides; it does not fade */
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--clc-dur) var(--clc-ease),
+              transform var(--clc-dur) var(--clc-ease),
+              visibility 0s linear var(--clc-dur);
+}
+.clc-modal[data-open="true"] {
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--clc-dur) var(--clc-ease),
+              transform var(--clc-dur) var(--clc-ease),
+              visibility 0s;
+}
+
+.clc-modal__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--clc-pill);
+  background: transparent;
+  color: var(--clc-ink);
+  cursor: pointer;
+  transition: background var(--clc-dur) var(--clc-ease);
+}
+.clc-modal__close:hover { background: rgba(28, 18, 38, 0.08); }
+.clc-modal__close:focus-visible { outline: 2px solid var(--clc-accent-deep); outline-offset: 2px; }
+.clc-modal__close svg { width: 16px; height: 16px; display: block; }
+
+/* =========================================================================
+   1. WHEEL MODAL  (email step)
+   Desktop: wheel bleeds off the LEFT edge, copy sits right.  Halara's
+   composition - it makes the wheel read as bigger than the viewport and
+   pulls the eye to the form.
+   Mobile:  copy on top, wheel bleeds off the BOTTOM. Same trick, rotated.
+   ========================================================================= */
+.clc-wheel { inset: 0; }
+
+/* Halara .Purple-lucky-wrap verbatim:
+     position:fixed; top:0; left:-150px; width:1000px; height:100%;
+     display:flex; flex-direction:column; justify-content:center;
+     align-items:center; transition: transform .5s ease-out; z-index:1001
+   A fixed full-height panel hanging 150px off the left edge, not a centred
+   card - which is what pushes the wheel half off-screen and leaves the rest
+   of the page dimmed to the right. */
+.clc-wheel__panel {
+  position: fixed;
+  top: 0;
+  left: -150px;
+  width: min(var(--clc-panel-w), calc(100vw + 150px));
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  overflow: hidden;
+  background: var(--clc-wash);
+  transition: transform var(--clc-dur) var(--clc-ease);
+  /* .LuckyTranslateX100 { transform: translate(-300vw) } */
+  transform: translateX(-300vw);
+}
+/* .LuckyTranslateX0 { transform: translateY(0) translateZ(1px) } */
+.clc-modal[data-open="true"] .clc-wheel__panel { transform: translateY(0); }
+
+/* --- left: the wheel stage. overflow hidden on the panel does the bleed. -- */
+.clc-wheel__stage {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+/* No extra X offset on desktop: the PANEL already hangs 150px off the left
+   edge (Halara's left:-150px), so the wheel is bled by the panel. Keeping the
+   old translate(-32%) as well double-bled it and left only 38% of the wheel
+   on screen instead of roughly 70%. */
+.clc-wheel__disc {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--clc-wheel-size);
+  height: var(--clc-wheel-size);
+  transform: translateY(-50%);
+}
+.clc-wheel__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+  /* Halara's wheel ROCKS continuously at rest, it is not parked:
+       @keyframes { 0%{transform:rotate(-8deg)} to{transform:rotate(8deg)} }
+       .staticRotate { animation: <that> 1.2s ease-in-out infinite alternate }
+     The -2.8deg measured off their live DOM earlier was simply a frozen frame
+     of this animation caught mid-sweep. */
+  animation: clc-wheel-rock 1.2s ease-in-out infinite alternate;
+  transform-origin: 50% 50%;
+  box-shadow: 0 18px 50px rgba(28, 18, 38, 0.22);
+}
+@keyframes clc-wheel-rock {
+  0% { transform: rotate(-8deg); }
+  to { transform: rotate(8deg); }
+}
+/* The rock must stop while the wheel is spinning - the two transforms would
+   fight and the landing would be visibly wrong - and it must STAY stopped
+   afterwards. Clearing the flag on settle let the rock restart and swing the
+   wheel +/-8deg off the segment it had just landed on, so the prize the
+   visitor read in the panel no longer lined up with the marker. */
+.clc-wheel__canvas[data-spinning] { animation: none; transform: none; }
+
+/* Hub and marker are children of .clc-wheel__disc so they inherit its
+   position. They used to be siblings anchored to the stage, which meant they
+   ignored the disc's off-canvas translate and drifted away from the wheel's
+   real centre on every breakpoint. */
+.clc-wheel__pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--clc-ink);
+  color: #fff;
+  font-family: var(--clc-head);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 18px rgba(28, 18, 38, 0.35);
+  pointer-events: none;
+}
+/* Segment 0 is drawn centred on -90deg (12 o'clock) and spinTo() lands the
+   winner there, so the marker sits at the top of the disc pointing down into
+   the rim. Same position at every breakpoint - on desktop the wheel bleeds
+   off the left and on mobile off the bottom, and 12 o'clock stays visible in
+   both. */
+/* DESKTOP default: 3 o'clock, on the right edge, pointing left into the rim.
+   Halara pins their pointer image at left:465px; bottom:calc(50% - 40px) on a
+   500px wheel, i.e. just outside the right edge at vertical centre. */
+.clc-wheel__marker {
+  position: absolute;
+  top: 50%;
+  right: -7px;
+  width: 0;
+  height: 0;
+  transform: translateY(-50%);
+  border-top: 13px solid transparent;
+  border-bottom: 13px solid transparent;
+  border-left: 22px solid var(--clc-ink);
+  filter: drop-shadow(0 2px 4px rgba(11, 11, 11, 0.35));
+  pointer-events: none;
+}
+
+/* --- right: the copy + form ------------------------------------------- */
+.clc-wheel__body {
+  position: relative;
+  z-index: 2;
+  padding: 40px 48px 40px 16px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.clc-eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--clc-body);
+  font-size: var(--label-size, 11px);
+  letter-spacing: var(--label-tracking, 0.16em);
+  text-transform: uppercase;
+  color: var(--clc-muted);
+}
+.clc-title {
+  margin: 0;
+  font-family: var(--clc-head);
+  font-weight: 400;
+  font-size: clamp(30px, 3.4vw, 46px);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  color: var(--clc-ink);
+  text-wrap: balance;
+}
+.clc-title em { font-style: normal; color: var(--clc-accent-deep); }
+.clc-sub {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--clc-muted);
+  max-width: 34ch;
+}
+
+/* Offer mode (no wheel): the body spans the whole panel. This was an inline
+   style on the element, which outranks the mobile media query below - so the
+   48px desktop side padding survived onto a 390px phone and squeezed the
+   headline, input and TCPA paragraph into 294px. In the cascade where it
+   belongs, the breakpoint can win. */
+.clc-wheel__body[data-clc-offer-only] {
+  grid-column: 1 / -1;
+  padding: 44px 48px;
+  max-width: 620px;
+  margin: 0 auto;
+}
+@media (max-width: 1024px) {
+  .clc-wheel__body[data-clc-offer-only] { padding: 52px 20px 24px; max-width: none; }
+}
+@media (max-width: 480px) {
+  .clc-wheel__body[data-clc-offer-only] { padding: 52px 18px 18px; }
+}
+
+/* ----------------------------------------------------------------- fields */
+.clc-field { position: relative; margin-top: 22px; }
+.clc-field__label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--label-size, 11px);
+  letter-spacing: var(--label-tracking, 0.16em);
+  text-transform: uppercase;
+  color: var(--clc-muted);
+}
+.clc-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  font-family: var(--clc-body);
+  font-size: 16px; /* 16px minimum or iOS zooms the page on focus */
+  color: var(--clc-ink);
+  background: var(--clc-paper);
+  border: 1px solid var(--clc-line);
+  border-radius: var(--clc-radius);
+  transition: border-color 160ms var(--clc-ease), box-shadow 160ms var(--clc-ease);
+  appearance: none;
+}
+.clc-input::placeholder { color: rgba(28, 18, 38, 0.42); }
+.clc-input:focus {
+  outline: none;
+  border-color: var(--clc-accent-deep);
+  box-shadow: 0 0 0 3px rgba(196, 169, 232, 0.35);
+}
+.clc-input[aria-invalid="true"] { border-color: var(--clc-error); }
+
+/* Email domain autocomplete. Halara ships this and it is worth copying:
+   one tap completes the address, which is most of the typing on a phone. */
+.clc-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 4;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--clc-paper);
+  border: 1px solid var(--clc-line);
+  border-radius: var(--clc-radius);
+  box-shadow: 0 12px 28px rgba(28, 18, 38, 0.16);
+  max-height: 208px;
+  overflow-y: auto;
+}
+.clc-suggest[hidden] { display: none; }
+.clc-suggest__item {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--clc-ink);
+  cursor: pointer;
+  border-radius: var(--clc-radius);
+}
+.clc-suggest__item[aria-selected="true"],
+.clc-suggest__item:hover { background: rgba(196, 169, 232, 0.28); }
+
+.clc-error {
+  display: none;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--clc-error);
+}
+.clc-error[data-show="true"] { display: block; }
+/* Halara bounces the message when it appears (animate-bounce-up, cleared
+   after 500ms) so a repeat of the SAME error is still noticed. */
+@keyframes clc-shake {
+  25% { transform: translateX(8px); }
+  75% { transform: translateX(-8px); }
+  50%, 100% { transform: translateX(0); }
+}
+.clc-error--shake { animation: clc-shake 0.5s ease; }
+
+/* ---------------------------------------------------------------- buttons */
+.clc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--button-height, 56px);
+  margin-top: 16px;
+  padding: 0 24px;
+  font-family: var(--clc-body);
+  font-size: var(--button-font-size, 13px);
+  font-weight: var(--button-font-weight, 500);
+  letter-spacing: var(--button-tracking, 0.08em);
+  text-transform: var(--button-case, uppercase);
+  color: #FFFFFF;
+  background: var(--clc-ink);
+  border: 1px solid var(--clc-ink);
+  border-radius: var(--clc-radius);
+  cursor: pointer;
+  transition: background 200ms var(--clc-ease), color 200ms var(--clc-ease), opacity 200ms var(--clc-ease);
+}
+.clc-btn:hover { background: var(--clc-accent-deep); border-color: var(--clc-accent-deep); }
+.clc-btn:focus-visible { outline: 2px solid var(--clc-accent-deep); outline-offset: 2px; }
+.clc-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.clc-btn__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  opacity: 0.8;
+}
+.clc-btn--stack { flex-direction: column; gap: 0; padding-block: 10px; }
+
+.clc-btn--ghost {
+  background: transparent;
+  color: var(--clc-ink);
+  border-color: transparent;
+  min-height: 44px;
+  margin-top: 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.clc-btn--ghost:hover { background: transparent; color: var(--clc-accent-deep); border-color: transparent; }
+
+/* ------------------------------------------------------------------ legal */
+.clc-legal {
+  margin: 14px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--clc-muted);
+}
+.clc-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ======================================================================
+   2. SMS MODAL (phone step)
+   Desktop: 750x600 two-column, image left / panel right - Halara's exact
+   composition, rebuilt in Celeste's palette (no cream, no forest green).
+   Mobile: single column card, image dropped, full copy retained.
+   ====================================================================== */
+.clc-sms { inset: 0; display: grid; place-items: center; }
+
+.clc-sms__panel {
+  position: relative;
+  width: min(676px, calc(100vw - 32px));
+  height: min(525px, calc(100vh - 32px));
+  max-height: calc(100vh - 32px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  background: var(--clc-wash);
+  border-radius: var(--clc-radius);
+  box-shadow: 0 30px 90px rgba(28, 18, 38, 0.32);
+  transform: translateY(12px) scale(0.985);
+  transition: transform var(--clc-dur) var(--clc-ease);
+}
+.clc-modal[data-open="true"] .clc-sms__panel { transform: none; }
+
+.clc-sms__media { position: relative; min-height: 0; background: var(--clc-accent); }
+.clc-sms__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.clc-sms__body {
+  padding: 40px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.clc-sms__off {
+  margin: 4px 0 0;
+  font-family: var(--clc-head);
+  font-weight: 700;
+  font-size: 68px;          /* Halara desktop */
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.clc-sms__order { margin: 6px 0 0; font-size: 17px; color: var(--clc-muted); }
+.clc-sms__cond { margin: 8px 0 0; font-size: 12px; color: var(--clc-accent-deep); }
+.clc-sms__foot { margin: 14px 0 0; font-size: 11px; color: var(--clc-muted); }
+
+/* --- the two-tab header: "Send via SMS" / "Enter Phone number" ---------
+   Halara's SmsSubscriptionTab_tabHeader. The active tab is underlined in the
+   brand colour; the inactive one is muted with no underline. */
+.clc-sms__tabs {
+  display: flex;
+  gap: 22px;
+  margin: 18px 0 4px;
+  border-bottom: 1px solid var(--clc-line);
+}
+.clc-sms__tab {
+  position: relative;
+  padding: 0 0 10px;
+  border: 0;
+  background: transparent;
+  font-family: var(--clc-body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--clc-muted);
+  cursor: pointer;
+  transition: color 160ms var(--clc-ease);
+}
+.clc-sms__tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--clc-ink);
+  transform: scaleX(0);
+  transition: transform 200ms var(--clc-ease);
+}
+.clc-sms__tab[aria-selected="true"] { color: var(--clc-ink); }
+.clc-sms__tab[aria-selected="true"]::after { transform: scaleX(1); }
+.clc-sms__tab:focus-visible { outline: 2px solid var(--clc-accent-deep); outline-offset: 2px; }
+.clc-sms__tab[hidden] { display: none; }
+/* one tab left standing: drop the chrome, it is no longer a choice */
+.clc-sms__tabs:has(.clc-sms__tab[hidden]) { border-bottom: 0; margin-bottom: 0; }
+.clc-sms__tabs:has(.clc-sms__tab[hidden]) .clc-sms__tab::after { display: none; }
+
+.clc-sms__hint {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--clc-muted);
+}
+
+/* --- phone input with country prefix ----------------------------------- */
+.clc-tel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: stretch;
+  background: var(--clc-paper);
+  border: 1px solid var(--clc-line);
+  border-radius: var(--clc-radius);
+  transition: border-color 160ms var(--clc-ease), box-shadow 160ms var(--clc-ease);
+}
+.clc-tel:focus-within {
+  border-color: var(--clc-accent-deep);
+  box-shadow: 0 0 0 3px rgba(196, 169, 232, 0.35);
+}
+/* aria-invalid lands on the input (that is the labelled control), but the
+   border belongs to the wrapper. Match on either so the red edge actually
+   appears; :has covers the input, the attribute selector covers callers that
+   flag the wrapper directly. */
+.clc-tel[aria-invalid="true"],
+.clc-tel:has(.clc-tel__input[aria-invalid="true"]) { border-color: var(--clc-error); }
+.clc-input[aria-invalid="true"] { border-color: var(--clc-error); }
+
+.clc-tel__prefix {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 12px;
+  border-right: 1px solid var(--clc-line);
+  font-size: 14px;
+  color: var(--clc-ink);
+  white-space: nowrap;
+}
+.clc-tel__iso {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--clc-muted);
+}
+.clc-tel__select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px; /* keeps iOS from zooming when the native picker opens */
+}
+.clc-tel__input {
+  height: 52px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-family: var(--clc-body);
+  font-size: 16px;
+  color: var(--clc-ink);
+  border-radius: 0 var(--clc-radius) var(--clc-radius) 0;
+  appearance: none;
+}
+.clc-tel__input:focus { outline: none; }
+.clc-tel__input::placeholder { color: rgba(28, 18, 38, 0.42); }
+/* Halara ships type="number" here, which on iOS gives the wrong keypad and
+   silently drops a leading + or (). We use type=tel + inputmode=numeric and
+   strip non-digits in JS instead. Kill any inherited spinner regardless. */
+.clc-tel__input::-webkit-outer-spin-button,
+.clc-tel__input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---- Activity Rules overlay ------------------------------------------ */
+.clc-rules { inset: 0; display: grid; place-items: center; }
+.clc-rules__panel {
+  position: relative;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding: 40px 36px 32px;
+  background: var(--clc-wash);
+  border-radius: var(--clc-radius);
+  box-shadow: 0 30px 90px rgba(11, 11, 11, 0.32);
+}
+.clc-rules__list {
+  margin: 18px 0 8px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--clc-muted);
+}
+.clc-rules__list li { margin-bottom: 8px; }
+
+.clc-newusers {
+  margin: 14px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--clc-ink);
+}
+
+/* A quiet text button, for the escape hatch under a success panel. It has to
+   stay visually subordinate to .clc-btn - it is the route people take when
+   something failed, not the thing we are asking them to do. */
+.clc-link {
+  display: inline-block;
+  margin: 12px auto 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--clc-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.clc-link:hover { color: var(--clc-ink); }
+.clc-link:focus-visible { outline: 2px solid var(--clc-accent-deep); outline-offset: 2px; }
+
+/* ------------------------------------------------- the coupon ticket
+   The wheel's prize is a coupon BUNDLE, and it reads as one: a perforated
+   ticket with the face value on it. The notches are radial-gradient cut-outs
+   rather than overlaid circles, so the ticket sits correctly on any
+   background - the panel behind it is not a flat colour on every breakpoint. */
+.clc-ticket {
+  position: relative;
+  margin: 14px auto 0;
+  max-width: 300px;
+  padding: 22px 18px 16px;
+  background: var(--clc-paper);
+  border: 1px solid rgba(36, 67, 23, 0.18);
+  border-radius: 10px;
+  -webkit-mask-image:
+    radial-gradient(circle 9px at 0 50%, transparent 98%, #000 100%),
+    radial-gradient(circle 9px at 100% 50%, transparent 98%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 9px at 0 50%, transparent 98%, #000 100%),
+    radial-gradient(circle 9px at 100% 50%, transparent 98%, #000 100%);
+  mask-composite: intersect;
+}
+.clc-ticket__disc {
+  display: inline-grid;
+  place-items: center;
+  width: 128px; height: 128px;
+  border-radius: 50%;
+  background: rgba(185, 230, 179, 0.55);
+  line-height: 1;
+}
+.clc-ticket__cur {
+  font-family: var(--clc-head);
+  font-size: 20px; font-weight: 700;
+  color: var(--clc-ink);
+  grid-area: 1 / 1; align-self: start; justify-self: start;
+  margin: 30px 0 0 26px;
+}
+.clc-ticket__big {
+  grid-area: 1 / 1;
+  font-family: var(--clc-head);
+  font-size: 46px; font-weight: 700; letter-spacing: -0.02em;
+  color: var(--clc-ink);
+}
+.clc-ticket__unit {
+  grid-area: 1 / 1; align-self: end;
+  margin-bottom: 26px;
+  font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--clc-muted);
+}
+.clc-ticket__code {
+  margin: 10px 0 0;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(36, 67, 23, 0.3);
+  font-size: 13px; font-weight: 600; color: var(--clc-ink);
+}
+.clc-ticket__code strong { margin-left: 4px; letter-spacing: 0.04em; }
+
+.clc-won__pitch {
+  margin: 14px auto 0;
+  max-width: 300px;
+  font-size: 14px; font-weight: 600; line-height: 1.45;
+  color: var(--clc-ink);
+}
+
+/* The bundle, itemised. Without this the "$100" is a number the shopper
+   cannot act on - Shopify will not expand one code into four tiers. */
+.clc-bundle {
+  list-style: none;
+  margin: 12px auto 0;
+  padding: 10px 12px;
+  max-width: 300px;
+  text-align: left;
+  background: rgba(185, 230, 179, 0.22);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.clc-bundle li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.clc-bundle strong { font-weight: 700; letter-spacing: 0.04em; color: var(--clc-ink); }
+.clc-bundle span { color: var(--clc-muted); }
+
+.clc-bundle__note {
+  margin: 8px auto 0;
+  max-width: 300px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--clc-muted);
+}
+
+.clc-countdown__pill {
+  display: inline-block;
+  min-width: 108px;
+  margin-top: 14px;
+  padding: 9px 20px;
+  border: 1px solid var(--clc-accent-deep);
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px; font-weight: 600;
+  color: var(--clc-ink);
+}
+
+/* ====================================================== 3. SUCCESS STATE */
+.clc-won { text-align: center; padding: 8px 0 0; }
+.clc-won__label {
+  margin: 0;
+  font-size: var(--label-size, 11px);
+  letter-spacing: var(--label-tracking, 0.16em);
+  text-transform: uppercase;
+  color: var(--clc-muted);
+}
+.clc-won__prize {
+  margin: 6px 0 0;
+  font-family: var(--clc-head);
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.clc-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: var(--clc-paper);
+  border: 1px dashed var(--clc-accent-deep);
+  border-radius: var(--clc-radius);
+}
+.clc-code__value {
+  font-family: var(--clc-head);
+  font-size: 20px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.clc-code__copy {
+  flex: none;
+  padding: 8px 14px;
+  font-family: var(--clc-body);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--clc-ink);
+  background: transparent;
+  border: 1px solid var(--clc-line);
+  border-radius: var(--clc-radius);
+  cursor: pointer;
+}
+.clc-code__copy:hover { border-color: var(--clc-ink); }
+
+/* ---- prize countdown + the three-button rack -------------------------- */
+.clc-countdown {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--clc-error);
+}
+.clc-countdown[hidden] { display: none; }
+.clc-countdown span { font-variant-numeric: tabular-nums; }
+
+.clc-won__rack { display: grid; gap: 8px; margin-top: 18px; }
+.clc-won__rack .clc-btn { margin-top: 0; }
+.clc-won__rack .clc-btn:not(.clc-btn--ghost) { text-decoration: none; }
+/* The rack rule used to strip the ghost button's underline, leaving SHOP MORE
+   with no affordance at all - no fill, no border, no underline. Give it a
+   border here rather than relying on the underline the rack removes. */
+.clc-won__rack .clc-btn--ghost { border-color: var(--clc-line); text-decoration: none; }
+.clc-won__rack .clc-btn--ghost:hover { border-color: var(--clc-ink); }
+.clc-won__rack .clc-btn[hidden] { display: none; }
+
+/* Three-dot preloader. Halara swaps the GO! label for
+   '<span class="preloader"><span>.</span>...' and tints the dots #FFFAED
+   while the request is in flight, and does the same on ADD TO BAG. */
+.clc-dots { display: inline-flex; gap: 4px; align-items: center; }
+.clc-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #FFFAED;
+  animation: clc-dot 1s infinite ease-in-out;
+}
+.clc-dots span:nth-child(2) { animation-delay: 0.15s; }
+.clc-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes clc-dot { 0%, 100% { opacity: 0.35; } 40% { opacity: 1; } }
+
+/* =========================================================== 4. TEASERS */
+.clc-teasers {
+  position: fixed;
+  right: 16px;
+  /* Driven by positionRail() in the JS. Halara's pills sit at bottom:169px /
+     221px precisely because their app smart banner occupies the bottom of the
+     screen; this theme's PDP sticky Add-to-Cart bar (z-index 999) does the
+     same job, so the rail has to lift above whatever is actually down there
+     rather than assume a fixed gap. */
+  bottom: var(--clc-rail-bottom, 16px);
+  transition: bottom 200ms var(--clc-ease);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+/* Geometry lifted from Halara's own stylesheet
+   (.SmsSubscription_smsSubscription__II5sh.SmsSubscription_smsSubscriptionNew__6aLei):
+     height 40px; right 8px; border-radius 99px; padding 11px;
+     box-shadow 0 4px 4px 0 rgba(0,0,0,.25); overflow hidden
+   overflow:hidden is what lets the max-width animation below collapse the
+   pill into a circle instead of wrapping its label. */
+.clc-teaser {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--clc-pill);
+  font-family: var(--clc-body);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity var(--clc-dur) var(--clc-ease), transform var(--clc-dur) var(--clc-ease);
+  box-shadow: 0 4px 4px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* Scroll fold. Halara verbatim:
+     @keyframes moveToFoldup { 0%{max-width:260px} to{max-width:40px;padding:11px} }
+     @keyframes moveToExpand { 0%{max-width:40px}  to{max-width:260px} }
+     .animateFoldup { animation: moveToFoldup .5s ease forwards }
+     .animateExpand { animation: moveToExpand  1s ease forwards }
+   The pills shrink to a 40px circle the moment the page starts scrolling and
+   come back one second after it stops, so they never sit on top of the
+   content a shopper is actually reading. */
+@keyframes clc-foldup {
+  0% { max-width: 260px; }
+  to { max-width: 40px; padding: 11px; }
+}
+@keyframes clc-expand {
+  0% { max-width: 40px; }
+  to { max-width: 260px; }
+}
+.clc-teaser { max-width: 260px; }
+.clc-teaser--foldup { animation: clc-foldup 0.5s ease forwards; }
+.clc-teaser--expand { animation: clc-expand 1s ease forwards; }
+.clc-teaser[data-show="true"] { opacity: 1; transform: none; }
+.clc-teaser[hidden] { display: none; }
+/* two visually distinct pills, as Halara does - email dark, sms light. it
+   reads as two offers rather than one button that moved. */
+.clc-teaser--email { background: var(--clc-ink); color: #FFFFFF; }
+.clc-teaser--sms { background: var(--clc-paper); color: var(--clc-ink); }
+.clc-teaser__icon {
+  flex: none;
+  width: 20px;
+  height: 19px;
+  display: block;
+  margin-right: 11px;   /* Halara .turntablePhone */
+}
+/* The pill is a plain container with two real sibling buttons inside it.
+   It used to be a <button> wrapping a <span role="button">, which is invalid
+   (nested interactive content) and left the pill keyboard-inoperable: Enter
+   on the outer button did nothing because the handler sat on the inner span. */
+.clc-teaser__open {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.clc-teaser__open:focus-visible,
+.clc-teaser__x:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.clc-teaser__x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.clc-teaser__x:hover { opacity: 1; background: rgba(128, 128, 128, 0.18); }
+.clc-teaser__x svg { width: 9px; height: 9px; display: block; }
+
+/* ============================================ 5. INLINE (footer) VARIANT */
+/* Flex, not a fixed 3-column grid: the phone field is revealed
+   progressively, so with it hidden a grid left the email input at half width
+   and the button stranded in the middle of an empty row. */
+.clc-inline__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.clc-inline__row > .clc-field { flex: 1 1 220px; min-width: 0; }
+.clc-inline__row .clc-btn { margin-top: 0; width: auto; white-space: nowrap; }
+.clc-inline .clc-field { margin-top: 0; }
+
+/* ================================================== RESPONSIVE / MOBILE */
+@media (max-width: 1024px) {
+  /* wider than the viewport on purpose - the rim running off both sides is
+     what makes the wheel read as large rather than as a small graphic */
+  .clc-cap { --clc-wheel-size: min(365px, calc(100vw - 10px)); }  /* Halara mobile: 365px */
+
+  /* wheel: copy on top, wheel bleeding off the bottom edge */
+  /* Halara .ninePattern-lucky-wrap, as MEASURED off their live mobile DOM:
+     335px wide, centred (20px gutters either side of a 375px viewport), full
+     height, sliding up from translateY(150vh).
+     NOT domed: the 335px border-radius in their stylesheet belongs to an
+     .AnniversaryContent CHILD, not to this wrap. Applying it here carved a
+     circle out of the top of the card and clipped the eyebrow and headline. */
+  .clc-wheel__panel {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    transform: translateY(150vh);
+    width: min(335px, calc(100vw - 40px));
+    margin-left: calc(min(335px, 100vw - 40px) / -2);
+    height: 100%;
+    max-height: 900px;
+    border-radius: 0;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  /* .LuckyTranslateY0 { transform: translateY(0) translateZ(101px) } */
+  .clc-modal[data-open="true"] .clc-wheel__panel { transform: translateY(0); }
+  /* Halara's post-submit collapse, phone only:
+       #luckyBeforeRemoveText { transition: all 1s }
+       .luckyBeforeRemoveTextHide { height:0; opacity:0 }
+       .newLucky-email-wrap { min-height:440px; transition: all 1.5s }
+       .newLucky-email-wrap-loading { height:190px; min-height:190px }
+     The headline block folds away over 1s, then the whole pane shrinks over
+     1.5s - which is what lifts the wheel up into view while it spins. */
+  [data-clc-collapse] {
+    overflow: hidden;
+    transition: height 1s var(--clc-ease), opacity 1s var(--clc-ease), margin 1s var(--clc-ease);
+  }
+  .clc-wheel__body--submitting [data-clc-collapse] { height: 0; opacity: 0; margin-bottom: 0; }
+  .clc-wheel__body { transition: padding 1.5s var(--clc-ease); }
+  .clc-wheel__body--loading { padding-top: 18px; padding-bottom: 8px; }
+
+  .clc-wheel__body {
+    order: 1;
+    grid-row: 1;
+    padding: 56px 20px 24px;
+    background: var(--clc-wash);
+    overflow: visible;
+  }
+  .clc-wheel__stage { order: 2; grid-row: 2; min-height: 160px; overflow: hidden; }
+  /* The wheel hangs from the TOP of the stage, i.e. directly under the form,
+     and runs off the bottom of the screen. Anchoring it to the stage's bottom
+     instead left a dead band between the legal copy and the rim on tall
+     phones, because the stage is a 1fr row and absorbs all the slack.
+     Hub and marker ride along - they are children of the disc. */
+  .clc-wheel__disc {
+    top: 0;
+    bottom: auto;
+    left: 50%;
+    transform: translate(-50%, 0);
+  }
+  .clc-wheel__pin { width: 64px; height: 64px; font-size: 11px; }
+  /* MOBILE: 12 o'clock, pointing down - their mobile template pins the
+     pointer at top:5px; left:50%. markerAngle() in the JS matches. */
+  .clc-wheel__marker {
+    top: -7px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 13px solid transparent;
+    border-right: 13px solid transparent;
+    border-top: 22px solid var(--clc-ink);
+    border-bottom: 0;
+  }
+  .clc-sub { max-width: none; }
+
+  /* sms: single column, image dropped */
+  /* height, not max-height. The panel is a grid and .clc-sms__body is its
+     row; a row can only be told to scroll when its parent has a DEFINITE
+     height. With height:auto the row grew past the viewport instead, which
+     clipped the bottom of the panel - and what sits at the bottom is the TCPA
+     consent disclosure, while the consent button stayed visible above it. On
+     a 375x553 handset the visitor could submit their number without ever
+     being able to reach what they were agreeing to. min-height:0 alone does
+     not fix it: with an indefinite parent there is nothing to overflow. */
+  .clc-sms__panel {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    transform: translateY(150vh);
+  }
+  .clc-modal[data-open="true"] .clc-sms__panel { transform: translateY(0); }
+  .clc-sms__media { display: none; }
+  .clc-sms__body {
+    padding: 52px 20px 28px;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .clc-sms__off { font-size: 70px; }   /* Halara mobile */
+
+  .clc-teasers { right: 12px; }
+
+  .clc-inline__row { grid-template-columns: 1fr; }
+  .clc-inline__row .clc-btn { width: 100%; }
+}
+
+@media (max-width: 480px) {
+  .clc-wheel__body { padding: 52px 18px 18px; }
+  .clc-title { font-size: clamp(27px, 8vw, 34px); }
+  .clc-sub { font-size: 14px; }
+}
+
+/* very short viewports (landscape phones) - drop the wheel, keep the form */
+@media (max-height: 560px) and (max-width: 1024px) {
+  .clc-wheel__stage { display: none; }
+  .clc-wheel__panel { grid-template-rows: 1fr; }
+  .clc-wheel__body { overflow-y: auto; max-height: 100vh; max-height: 100dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clc-cap *,
+  .clc-cap *::before,
+  .clc-cap *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+  /* The fold is a size change, not decoration: collapsing it to 1ms would
+     still END at max-width:40px and leave the pill stuck as a circle. Opt it
+     out entirely instead. */
+  .clc-teaser--foldup,
+  .clc-teaser--expand { animation: none !important; max-width: 260px !important; }
+  /* Same trap on the idle rock: a 1ms alternate animation finishes at its
+     100% keyframe and parks the wheel at a permanent 8deg tilt. */
+  .clc-wheel__canvas { animation: none !important; transform: none !important; }
+}
+
+/* The theme's own Klaviyo suppression (<style id="hl-no-klaviyo"> in
+   layout/theme.liquid) hides anything matching [class*="klaviyo-form"] at
+   phone width on the Halara-shell templates. Nothing here uses that class
+   prefix, which is exactly why this suite is theme-rendered and not a
+   Klaviyo-native form: it has to survive on those templates. */

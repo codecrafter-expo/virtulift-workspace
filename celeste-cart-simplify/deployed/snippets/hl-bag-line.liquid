@@ -1,0 +1,428 @@
+{%- comment -%}
+  snippets/hl-bag-line.liquid: one Halara-style bag line (reference/raw-capture/halara-bag, component I).
+  Params: item (line_item), s (hl-bag section.settings), in_offer (bool), unavailable (bool), gift (bool),
+          tip_id (string), index (stable 1-based cart position),
+          offer_label (string, optional) - the name of the offer group THIS line was placed in by
+          sections/hl-bag.liquid, derived from the line's own line_level_discount_allocations;
+          offer_link (string, optional) - that group's destination. Both are display-only strings used
+          by the change-variant sheet below; neither is money and neither can move a price.
+  Price: final_price after the automatic discount allocations (a fully discounted line reads "Free"). The struck price
+  is the unit's selling price on a "Free" line (Halara), otherwise compare-at when higher, otherwise the original price
+  when a discount applied.
+  Round 15 (BLOCKER 3): the free/paid split below is the rendering of the Buy 2, Get 1 Free family. The money for the
+  free unit comes from ONE place - the automatic Buy X Get Y discount in DISCOUNT-CONFIG.md G2 (buy 2, get 1 free,
+  cheapest item, usesPerOrderLimit 4). While that discount does not exist the allocation loop finds nothing, free_units
+  is 0, do_split is false and this snippet emits exactly one ordinary paid row at Shopify's own price. No free row, no
+  "Free", no struck $0. That is the correct inert rendering, not a missing feature: the bag may not show a discount the
+  shop is not going to give.
+{%- endcomment -%}
+{%- liquid
+  assign size_value = ''
+  assign length_value = ''
+  assign color_value = ''
+  assign color_swatch = ''
+  for opt in item.product.options_with_values
+    assign on = opt.name | downcase
+    assign val = item.variant.options[forloop.index0]
+    if on == 'color' or on == 'colour'
+      assign color_value = val
+      for v in opt.values
+        if v == val and v.swatch.image
+          assign swatch_img = v.swatch.image | image_url: width: 40
+          assign color_swatch = 'background-image:url(' | append: swatch_img | append: ')'
+        endif
+      endfor
+      if color_swatch == ''
+        capture hex
+          render 'hl-swatch-hex', product: item.product, value: val
+        endcapture
+        assign color_swatch = 'background:' | append: hex
+      endif
+    elsif on contains 'size'
+      assign size_value = val
+    elsif on contains 'length' or on contains 'inseam'
+      assign length_value = val
+    endif
+  endfor
+  if size_value == '' and color_value == ''
+    assign size_value = item.variant.title
+  endif
+
+  comment
+    Journey audit 2026-09-21 (round 7, Halara parity): the row shows Shopify's own unit price. item.final_price
+    already carries the automatic multi-buy tier. Struck figure: the compare-at price when the variant has one,
+    otherwise the regular price when the unit is below it; red only when something is struck.
+    The title is the product page heading: custom.pdp_title_override when set, else the product title.
+  endcomment
+  assign line_name = item.product.title
+  comment
+    Round 14 (BLOCKER 1 + 2). The discount-code ADD-BACK is DELETED, along with the strip_failed parameter that
+    switched it on and off. A product-scoped code is already inside item.final_line_price, and that is exactly
+    what Shopify will charge for this line, so the row prints it untouched. An order-level code is not in
+    final_price at all; it is not invented here either - it is a cart-level figure and it gets its own named row
+    in Price Details (sections/hl-bag.liquid). Nothing on this row is computed from anything but the line itself.
+  endcomment
+  assign eff_line = item.final_line_price
+  assign eff_unit = item.final_price
+  comment
+    Round 13 (C2, BLOCKER). The per-line tier override is DELETED. item.final_price already carries every automatic
+    allocation Shopify applied; the deleted block discarded it and substituted a figure worked out from a THEME
+    SETTING, which was a cent high and rounded the wrong way - "divided_by floors the way Halara shows a per-unit
+    figure" was wrong, because it floors the CUT, which rounds the displayed PRICE up. item.final_price is now the
+    only source of the unit figure.
+  endcomment
+  comment
+    Round 13 (C3, BLOCKER) - the free / paid row split, derived from Shopify's REAL BXGY allocation, never from a
+    rule. A 100%-off unit shows up as an allocation worth exactly one original_price, so free_units is a READING of
+    what Shopify did, not a prediction of what it will do. README 4.3's cap - min(floor(n/3), 4) - is NOT
+    implemented here and must not be: Shopify's BXGY with usesPerOrderLimit 4 produces it natively (each use
+    consumes 2 buy + 1 get; 4 uses = 4 free, capped) and Liquid only reads the result. A rebuild that implemented
+    the divisor without the cap over-discounts every basket above 12 units.
+    THE GUARD IS NOT OPTIONAL. The two rows must reconcile to item.final_line_price to the cent or the split does
+    not render at all and the ordinary single row is used instead. Under a percentage tier (as opposed to a real
+    BXGY) free_units can come out non-zero by integer-division accident - 22% off 5 units of $59.95 floors to 1 -
+    and the guard is what stops that becoming a free row with no discount behind it, which is exactly the failure
+    Decision 2 forbids.
+  endcomment
+  comment
+    Round 17 (BLOCKER) - a free unit is recognised by IDENTITY, not by arithmetic. The guard below is a money
+    check; it was never a MEANING check, and on its own it let a percentage tier mint a free row. At 5 units of
+    one $44.95 SKU under "Buy 3, Save 20%" the allocation is 4495 - exactly one original_price - so free_units
+    floored to 1 and 4 x 4495 reconciled to final_line_price to the cent. The bag therefore printed
+    "1 x Free, was $54.95" above "4 x $44.95". Nothing was free: dropping that unit takes the cart from
+    $179.80 to $143.84. Only an allocation whose discount_application.title is one of the configured Buy X Get
+    Y grants (s.b2g1_discount_title, DISCOUNT-CONFIG.md G2) may now zero a unit, and a reward Shopify itself
+    describes as a percentage below 100 is vetoed even under a matching title. A percentage tier falls straight
+    through to the ordinary single row at Shopify's own item.final_price - no free row, no free-unit count, no
+    change to any figure. The reconciliation guard is KEPT behind the identity gate as a second lock.
+  endcomment
+  assign free_grant_raw = s.b2g1_discount_title | default: 'Buy 2, Get 1 Free'
+  assign free_grant_list = '|'
+  assign free_grant_parts = free_grant_raw | split: '|'
+  for gt in free_grant_parts
+    assign gt_norm = gt | strip | downcase
+    if gt_norm != ''
+      assign free_grant_list = free_grant_list | append: gt_norm | append: '|'
+    endif
+  endfor
+  assign free_units = 0
+  assign paid_units = item.quantity
+  assign do_split = false
+  unless gift or unavailable
+    for alloc in item.line_level_discount_allocations
+      if alloc.discount_application.type != 'discount_code' and item.original_price > 0
+        assign a_norm = alloc.discount_application.title | default: '' | strip | downcase
+        assign a_key = '|' | append: a_norm | append: '|'
+        assign is_grant = false
+        if free_grant_list contains a_key
+          assign is_grant = true
+        endif
+        if is_grant and alloc.discount_application.value_type == 'percentage'
+          assign a_val = alloc.discount_application.value | default: 0 | times: 1
+          if a_val > 0 and 100 > a_val
+            assign is_grant = false
+          endif
+        endif
+        if is_grant
+          assign u = alloc.amount | divided_by: item.original_price
+          assign free_units = free_units | plus: u
+        endif
+      endif
+    endfor
+    if free_units > item.quantity
+      assign free_units = item.quantity
+    endif
+    assign paid_units = item.quantity | minus: free_units
+    if free_units > 0 and paid_units > 0
+      assign recon = paid_units | times: item.original_price
+      if recon == item.final_line_price
+        assign do_split = true
+      endif
+    endif
+  endunless
+  unless do_split
+    assign free_units = 0
+    assign paid_units = item.quantity
+  endunless
+  comment
+    Round 13 (C11): a FREE row strikes the was-price, not the selling price. README 4.4 - the free row "shows the
+    literal word Free over struck $44.95", where $44.95 is linePrice (the was-price) and $39.95 is costPrice (the
+    selling price); 4.6 confirms the basis, a free unit's localSavedPrice is "its full linePrice, not its price".
+    The variant's compare_at_price was never consulted here before. The two paid branches are unchanged.
+  endcomment
+  if eff_line == 0
+    assign struck = item.variant.compare_at_price | default: item.original_price
+  elsif item.variant.compare_at_price > item.original_price
+    assign struck = item.variant.compare_at_price
+  elsif item.original_price > eff_unit
+    assign struck = item.original_price
+  else
+    assign struck = 0
+  endif
+  assign free_struck = item.variant.compare_at_price | default: item.original_price
+  comment
+    Round 16 (MAJOR) - the per-line "N% OFF" badge is DELETED, and with it badge_pct and the entire percentage
+    derivation. README 2.5's price row holds exactly TWO money elements, the sale price and the struck price; no
+    Halara line item carries a third (screens/tokens-01-bag-390px-dpr3.jpeg) and 14.2 has no token for one.
+    The maths also rounded half UP, so it printed "35% OFF" against a real (5495-3596)/5495 = 34.56% and
+    over-claimed the saving on every line that carried it.
+    retail_unit survives only because the SPLIT branch below needs it to pick the struck price. It is the
+    per-unit list price and nothing else; it is never turned into a percentage and never becomes a price.
+  endcomment
+  if item.variant.compare_at_price > item.original_price
+    assign retail_unit = item.variant.compare_at_price
+  else
+    assign retail_unit = item.original_price
+  endif
+  comment
+    On a split, the PAID row is charged the full selling price per unit - that is the whole point of a BXGY, the
+    discount lives entirely in the free units - so it shows item.original_price over the was-price, not the blended
+    item.final_price. The reconciliation guard above has already proved paid_units x original_price equals
+    item.final_line_price to the cent, so the two rows still sum to what Shopify charges.
+  endcomment
+  if do_split
+    assign eff_unit = item.original_price
+    if retail_unit > item.original_price
+      assign struck = retail_unit
+    else
+      assign struck = 0
+    endif
+  endif
+
+  comment
+    Round 17 (MINOR): this comparison and the one in the struck-price ladder above put the constant or the field
+    on the LEFT and use greater-than, rather than the natural value-then-less-than order. This is DEFENSIVE, not
+    a fix: the file's hard SyntaxError came from the dynamic tag name in the chip below, not from these, and the
+    section file lints clean with bare less-than operators in its own liquid block. The swap is semantically
+    identical, keeps the least-ambiguous shape for Theme Check's tokenizer, and costs nothing. Behaviour is
+    unchanged either way.
+  endcomment
+  assign low_stock = false
+  if item.variant.inventory_management == 'shopify' and item.variant.inventory_quantity > 0 and 5 > item.variant.inventory_quantity
+    assign low_stock = true
+  endif
+  assign max_qty = ''
+  if item.variant.inventory_management == 'shopify' and item.variant.inventory_policy == 'deny'
+    assign max_qty = item.variant.inventory_quantity
+  endif
+  comment
+    Round 12 (C1-1 / C2-5): a line you cannot pay for is a line you cannot change the quantity of. free_line keys
+    on the PRICE, not on the gift setting, so the stepper stays inert after a rollback that clears gift_product,
+    on a DRAFT gift, and on any future free line. Liquid evaluates and/or right to left, so the flags are worked
+    out here rather than inline. aria-disabled is enough: assets/hl-bag.js already returns on it and
+    assets/hl-bag.css:135 already paints it #DDDDDD.
+  endcomment
+  assign free_line = false
+  if item.original_price == 0
+    assign free_line = true
+  endif
+  assign qty_down_off = false
+  assign qty_up_off = false
+  if gift or free_line or item.quantity <= 1
+    assign qty_down_off = true
+  endif
+  if gift or free_line
+    assign qty_up_off = true
+  elsif max_qty != '' and item.quantity >= max_qty
+    assign qty_up_off = true
+  endif
+-%}
+{%- comment -%}
+  Round 20 - THE CHIP SHOWS A HUMAN LENGTH, NOT A METAFIELD CODE.
+  This read `length_value | downcase | replace: ' ', '_'`, which is the size chart's internal code
+  format, and it was going straight onto the shopper's screen: measured on the bag 2026-09-29 the
+  chip read "XS (7/8_length)". Halara's equivalent chip reads "S (7/8)" and "S (regular)" - the
+  qualifier only, lower case, no underscore and no trailing "Length".
+      7/8 Length  -> 7/8        Full Length -> full
+      Regular     -> regular    Capri       -> capri
+  The size-chart code is unaffected; nothing else reads chip_text.
+{%- endcomment -%}
+{%- assign length_disp = length_value | replace: ' Length', '' | replace: ' length', '' | replace: 'Length', '' | downcase | strip -%}
+{%- capture chip_text -%}
+  {%- if size_value != '' -%}{{ size_value }}{%- if length_disp != '' %} ({{ length_disp }}){% endif -%}{%- elsif length_disp != '' -%}{{ length_disp }}{%- endif -%}
+{%- endcapture -%}
+{%- assign has_options = false -%}
+{%- if item.product.has_only_default_variant == false and unavailable != true -%}{%- assign has_options = true -%}{%- endif -%}
+
+{%- if do_split -%}
+  {%- comment -%}
+    Round 13 (C3) - the FREE split, emitted immediately BEFORE its paid split (README 3.2 / 4.4). It is a display
+    row, not a cart line: no data-hl-line, no data-key and no data-hl-qty, so assets/hl-bag.js can neither mutate
+    from it nor restore focus onto it. Steppers inert both ends, no trash, NO BADGE (4.4: a free row's
+    discountLabel is null), and the literal word "Free" - the bag never renders "$0.00".
+  {%- endcomment -%}
+  <article class="hl-line hl-line--free" data-hl-free-row data-index="{{ index }}">
+    <div class="hl-line__media" aria-hidden="true">
+      {%- if item.image -%}
+        {{ item.image | image_url: width: 280 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '182,280', sizes: '91px', alt: '', class: 'hl-line__img' }}
+      {%- endif -%}
+    </div>
+    <div class="hl-line__info">
+      <span class="hl-line__title" title="{{ line_name | escape }}">{{ line_name }}</span>
+      <span class="hl-chip">
+        {%- if chip_text != '' -%}<span>{{ chip_text }}</span>{%- endif -%}
+        {%- if color_value != '' -%}
+          {%- if chip_text != '' -%}<span class="hl-chip__sep">/</span>{%- endif -%}
+          <span class="hl-dot hl-dot--sm" style="{{ color_swatch }}" title="{{ color_value | escape }}"></span>
+        {%- endif -%}
+      </span>
+      <div class="hl-line__bottom">
+        <p class="hl-line__price">
+          <span class="hl-vh">{{ s.price_now_label | default: 'Price' }} </span>
+          <span class="hl-red hl-line__now">{{ s.free_text | default: 'Free' }}</span>
+          {%- if free_struck > 0 -%}<span class="hl-vh">, {{ s.price_was_label | default: 'was' }} </span><s class="hl-line__was">{{ free_struck | money_without_trailing_zeros }}</s>{%- endif -%}
+        </p>
+        <div class="hl-stepper">
+          <button type="button" class="hl-stepper__btn" disabled aria-disabled="true" aria-label="{{ s.qty_down_label | default: 'Decrease quantity' | escape }}">&#xFF0D;</button>
+          <span class="hl-stepper__val">{{ free_units }}</span>
+          <button type="button" class="hl-stepper__btn" disabled aria-disabled="true" aria-label="{{ s.qty_up_label | default: 'Increase quantity' | escape }}">&#xFF0B;</button>
+        </div>
+      </div>
+    </div>
+  </article>
+{%- endif -%}
+{%- comment -%}
+  Round 13 (C3): data-qty stays the REAL cart line quantity even when the row displays only the paid units, because
+  assets/hl-bag.js:162 computes the new quantity as data-qty + delta. Displaying paid_units while mutating the whole
+  line is also what the reference does: at 6 units (2 free, 4 paid) "+" takes the line to 7 and the paid count to 5.
+{%- endcomment -%}
+<article class="hl-line{% if unavailable %} is-unavailable{% endif %}" data-hl-line data-key="{{ item.key }}" data-index="{{ index }}" data-qty="{{ item.quantity }}" data-hl-free-units="{{ free_units }}" data-variant-id="{{ item.variant_id }}" data-max="{{ max_qty }}" data-product-handle="{{ item.product.handle }}">
+  <div class="hl-line__media" aria-hidden="true">
+    {%- if item.image -%}
+      {{ item.image | image_url: width: 280 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '182,280', sizes: '91px', alt: '', class: 'hl-line__img' }}
+    {%- endif -%}
+  </div>
+  <div class="hl-line__info">
+    <span class="hl-line__title" title="{{ line_name | escape }}">{{ line_name }}</span>
+    {%- comment -%}
+      Round 12: Halara's awarded line carries no trash (H6). An auto-added line's removal would be undone by the
+      next render unless a decline attribute were invented to fight the sweep, and the shopper is never stuck - the
+      gift leaves by itself the moment the payable subtotal drops under the threshold. free_line keeps that true
+      after a rollback, when the theme no longer recognises the product.
+    {%- endcomment -%}
+    {%- unless unavailable or gift or free_line -%}
+      <button type="button" class="hl-line__trash" data-hl-remove aria-label="{{ s.remove_label | default: 'Remove' | escape }} {{ line_name | escape }}">
+        <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1.2 4.2h15.6M6.3 4.2V1.6h5.4v2.6M3 4.2l.9 13.4c.1.8.7 1.4 1.5 1.4h7.2c.8 0 1.4-.6 1.5-1.4L15 4.2M7.4 8v7M10.6 8v7" fill="none" stroke="#999" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    {%- endunless -%}
+
+    {%- comment -%}
+      Round 17 (MINOR) - THIS is what made Theme Check throw a hard SyntaxError on the whole file: the chip was
+      built with a DYNAMIC TAG NAME - an opening angle bracket immediately followed by an if tag, and a matching
+      closing one. Theme Check's HTML tokenizer will accept a letter or an output tag as an element name and
+      nothing else, so it could not tokenize the line, gave up on the file, and every other check in it was
+      silently skipped. It was NOT the bare comparison operators: sections/hl-bag.liquid carries the same ones
+      inside its own liquid block and lints clean. The inner content is captured once and placed inside whichever
+      real element applies. The rendered HTML is unchanged: the old form already emitted no whitespace inside the
+      chip (every inner tag trims its own), and so does this one.
+    {%- endcomment -%}
+    {%- capture chip_inner -%}
+      {%- if chip_text != '' -%}<span>{{ chip_text }}</span>{%- endif -%}
+      {%- if color_value != '' -%}
+        {%- if chip_text != '' -%}<span class="hl-chip__sep">/</span>{%- endif -%}
+        <span class="hl-dot hl-dot--sm" style="{{ color_swatch }}" title="{{ color_value | escape }}"></span>
+      {%- endif -%}
+      {%- if has_options -%}<svg class="hl-chip__caret" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="#515151" stroke-width="1.1"/></svg>{%- endif -%}
+    {%- endcapture -%}
+    {%- if has_options -%}
+      <button type="button" data-hl-change aria-label="{{ s.change_options_label | default: 'Change options for' | escape }} {{ line_name | escape }}: {{ item.variant.title | escape }}" class="hl-chip">{{ chip_inner }}</button>
+    {%- else -%}
+      <span class="hl-chip">{{ chip_inner }}</span>
+    {%- endif -%}
+
+    {%- if low_stock and unavailable != true -%}<p class="hl-line__stock">{{ s.low_stock_text }}</p>{%- endif -%}
+
+    <div class="hl-line__bottom">
+      <p class="hl-line__price" data-hl-line-price>
+        {%- if unavailable -%}
+          <span class="hl-line__soldout">{{ s.sold_out_text | default: 'Sold out' }}</span>
+        {%- elsif eff_line == 0 and do_split == false -%}
+          <span class="hl-vh">{{ s.price_now_label | default: 'Price' }} </span>
+          <span class="hl-red hl-line__now" data-hl-line-unit>{{ s.free_text | default: 'Free' }}</span>
+        {%- else -%}
+          {%- comment -%}
+            Round 9 (a11y): the price charged and the was-price sit side by side with nothing between them, and a
+            bare <s> is not announced by NVDA or JAWS - a screen reader read "$40.46 $54.95". Each amount now
+            carries a visually-hidden word. The red stays redundant with the strike, as before.
+          {%- endcomment -%}
+          <span class="hl-vh">{{ s.price_now_label | default: 'Price' }} </span>
+          <span class="hl-line__now{% if struck > 0 %} hl-red{% endif %}" data-hl-line-unit>{{ eff_unit | money_without_trailing_zeros }}</span>
+        {%- endif -%}
+        {%- if struck > 0 and unavailable != true -%}<span class="hl-vh">, {{ s.price_was_label | default: 'was' }} </span><s class="hl-line__was" data-hl-line-was>{{ struck | money_without_trailing_zeros }}</s>{%- endif -%}
+      </p>
+      {%- if unavailable -%}
+        <button type="button" class="hl-line__remove-text" data-hl-remove-now>{{ s.remove_label | default: 'Remove' }}</button>
+      {%- elsif gift -%}
+        {%- comment -%}
+          Cart simplification 2026-10-05: both stepper buttons were already aria-disabled on a gift
+          row, so they were decoration that read as broken. The count stays; the dead controls go.
+        {%- endcomment -%}
+        <span class="hl-stepper__val" aria-live="polite">{{ paid_units }}</span>
+      {%- else -%}
+        <div class="hl-stepper"{% if gift and tip_id != blank %} aria-describedby="{{ tip_id }}"{% endif %}>
+          <button type="button" class="hl-stepper__btn" data-hl-qty="-1" aria-label="{{ s.qty_down_label | default: 'Decrease quantity' | escape }}"{% if qty_down_off %} aria-disabled="true"{% endif %}>&#xFF0D;</button>
+          <span class="hl-stepper__val" aria-live="polite">{{ paid_units }}</span>
+          <button type="button" class="hl-stepper__btn" data-hl-qty="1" aria-label="{{ s.qty_up_label | default: 'Increase quantity' | escape }}"{% if qty_up_off %} aria-disabled="true"{% endif %}>&#xFF0B;</button>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+
+  {%- comment -%}
+    Cart simplification 2026-10-05: "+ ADD ANOTHER" removed at the owner's request.
+    It was a second add surface on every row, opening the quick-view sheet, on top of
+    the stepper's "+", the offer card's own prompt and the COMPLETE YOUR LOOK rail.
+    assets/hl-quick.js and the [data-hl-quick] handler are untouched - the rail still
+    uses them - so restoring this is a matter of putting the button back.
+  {%- endcomment -%}
+
+  {%- if has_options -%}
+    {%- comment -%} Data for the change-variant sheet (J). {%- endcomment -%}
+    <script type="application/json" data-hl-line-product>
+      {
+        "title": {{ line_name | json }},
+        "url": {{ item.product.url | json }},
+        {%- comment -%}
+          Round 18: the sheet's offer chip names THIS LINE'S OWN offer group - offer_label, resolved in
+          sections/hl-bag.liquid from this line's real line_level_discount_allocations - instead of the
+          one cart-wide s.offer_title. Before this, a line charged "Buy 2, Save 10%" carried a chip
+          reading whatever the section setting said, which is the same promise/charge lie the group
+          card was rebuilt to stop. Both fallbacks are the previous expressions byte for byte, so the
+          gift, ungrouped and unavailable groups - which pass neither param - render exactly as before.
+          Nothing here is a figure: assets/hl-bag.js must still not compute a discounted price for any
+          other variant (contract R5).
+        {%- endcomment -%}
+        "offer": {% if offer_label != blank %}{{ offer_label | json }}{% elsif in_offer %}{{ s.recs_label | default: s.offer_title | json }}{% else %}null{% endif %},
+        "offerUrl": {% if offer_link != blank %}{{ offer_link | json }}{% else %}{{ s.offer_url | default: s.offer_collection.url | json }}{% endif %},
+        "options": [
+          {%- for opt in item.product.options_with_values -%}
+            {
+              "name": {{ opt.name | json }},
+              "values": [
+                {%- for v in opt.values -%}
+                  {%- capture hex -%}{%- render 'hl-swatch-hex', product: item.product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}{"value": {{ v.name | default: v | json }}, "color": {% if opt.name contains 'olor' or opt.name contains 'olour' %}{{ hex | strip | json }}{% else %}""{% endif %}, "image": {% if v.swatch.image %}{{ v.swatch.image | image_url: width: 80 | json }}{% else %}""{% endif %}}{% unless forloop.last %},{% endunless %}
+                {%- endfor -%}
+              ]
+            }{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        ],
+        "variants": [
+          {%- for v in item.product.variants -%}
+            {"id": {{ v.id }}, "options": {{ v.options | json }}, "available": {{ v.available | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: 0 }}, "image": {% if v.featured_image %}{{ v.featured_image | image_url: width: 300 | json }}{% else %}""{% endif %}}{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        ],
+        "image": {% if item.image %}{{ item.image | image_url: width: 300 | json }}{% elsif item.product.featured_image %}{{ item.product.featured_image | image_url: width: 300 | json }}{% else %}""{% endif %},
+        "current": {{ item.variant_id }},
+        {%- comment -%}
+          Round 13 (C31): the sheet used to print the RAW variant price - real Shopify data, but pre-discount - so
+          it read "$59.95" behind a row reading "$47.96". linePrice is this line's own item.final_price, the figure
+          the row is showing, for the currently-selected variant only. assets/hl-bag.js must NOT compute a
+          discounted price for any OTHER variant from it (contract R5).
+        {%- endcomment -%}
+        "linePrice": {{ eff_unit }},
+        "quantity": {{ item.quantity }},
+        "properties": {{ item.properties | json }}
+      }
+    </script>
+  {%- endif -%}
+</article>

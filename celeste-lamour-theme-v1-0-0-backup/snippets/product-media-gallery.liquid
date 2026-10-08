@@ -1,0 +1,275 @@
+{% doc %}
+  Product media gallery.
+
+  The research puts a hard floor of 5-7 images on a product page and gives an
+  explicit shot order, so this gallery is built to make a long gallery pleasant
+  rather than to hide it: thumbnails are always visible, and the desktop layout
+  can stack every image so a shopper scrolls the story instead of hunting a
+  carousel.
+
+  Supports images, Shopify-hosted video, external video and 3D models.
+
+  @param {object} product - The product
+  @param {string} section_id - The parent section id
+  @param {string} [layout] - 'stacked', 'carousel' or 'grid' on desktop
+  @param {string} [thumb_position] - 'left' or 'below'
+  @param {string} [ratio] - Media aspect ratio
+{% enddoc %}
+
+{%- liquid
+  assign layout = layout | default: 'carousel'
+  assign thumb_position = thumb_position | default: 'below'
+  assign ratio = ratio | default: 'square'
+  assign media_list = product.media
+  assign featured = product.selected_or_first_available_variant.featured_media | default: product.featured_media
+-%}
+
+<media-gallery
+  class="pdp-gallery pdp-gallery--{{ layout }} pdp-gallery--thumbs-{{ thumb_position }}"
+  data-section="{{ section_id }}"
+>
+  <div class="pdp-gallery__main">
+    {%- if media_list.size > 0 -%}
+      <div class="pdp-gallery__viewport {% if layout == 'carousel' %}scroller{% endif %}" data-gallery-viewport>
+        {%- for media in media_list -%}
+          <div
+            class="pdp-gallery__slide"
+            data-gallery-slide
+            data-media-id="{{ media.id }}"
+          >
+            {%- case media.media_type -%}
+              {%- when 'image' -%}
+                {% render 'image',
+                  image: media,
+                  ratio: ratio,
+                  width: 1600,
+                  sizes: '(min-width: 990px) 50vw, 100vw',
+                  eager: forloop.first,
+                  class: 'pdp-gallery__media'
+                %}
+
+              {%- when 'video' -%}
+                <div class="media media--{{ ratio }} pdp-gallery__media">
+                  {{
+                    media
+                    | video_tag:
+                      class: 'pdp-gallery__video',
+                      controls: true,
+                      muted: true,
+                      playsinline: true,
+                      preload: 'metadata',
+                      image_size: '1200x'
+                  }}
+                </div>
+
+              {%- when 'external_video' -%}
+                <div class="media media--wide pdp-gallery__media">
+                  {%- if media.host == 'youtube' -%}
+                    {{ media | external_video_url: loop: '1', playlist: media.external_id | external_video_tag: loading: 'lazy' }}
+                  {%- else -%}
+                    {{ media | external_video_tag: loading: 'lazy' }}
+                  {%- endif -%}
+                </div>
+
+              {%- when 'model' -%}
+                <div class="media media--{{ ratio }} pdp-gallery__media">
+                  {{ media | model_viewer_tag }}
+                </div>
+
+              {%- else -%}
+                {{ media | media_tag: class: 'pdp-gallery__media' }}
+            {%- endcase -%}
+
+            {%- if media.media_type == 'video' or media.media_type == 'external_video' -%}
+              <span class="pdp-gallery__media-badge badge badge--outline">
+                {% render 'icon', icon: 'play', size: 12 %}
+                Video
+              </span>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- else -%}
+      <div class="media media--{{ ratio }}">
+        {{ 'product-1' | placeholder_svg_tag: 'placeholder-svg' }}
+      </div>
+    {%- endif -%}
+  </div>
+
+  {%- if media_list.size > 1 -%}
+    <div class="pdp-gallery__thumbs no-scrollbar" role="group" aria-label="{{ 'products.product.media.gallery' | t }}">
+      {%- for media in media_list -%}
+        <button
+          type="button"
+          class="pdp-gallery__thumb{% if media.id == featured.id %} is-active{% endif %}"
+          data-gallery-thumb="{{ media.id }}"
+          aria-label="{{ 'products.product.media.thumbnail' | t: index: forloop.index }}"
+          aria-current="{% if media.id == featured.id %}true{% else %}false{% endif %}"
+        >
+          {% render 'image',
+            image: media.preview_image,
+            ratio: 'square',
+            width: 200,
+            sizes: '80px'
+          %}
+          {%- if media.media_type != 'image' -%}
+            <span class="pdp-gallery__thumb-icon">
+              {% render 'icon', icon: 'play', size: 12 %}
+            </span>
+          {%- endif -%}
+        </button>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+</media-gallery>
+
+{% stylesheet %}
+  .pdp-gallery {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp-gallery__viewport {
+    border-radius: var(--radius-media);
+  }
+
+  .pdp-gallery__slide {
+    position: relative;
+  }
+
+  .pdp-gallery__media {
+    border-radius: var(--radius-media);
+  }
+
+  .pdp-gallery__video,
+  .pdp-gallery__media iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border: 0;
+  }
+
+  .pdp-gallery__media-badge {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    background-color: rgb(var(--color-background-rgb) / 0.85);
+    backdrop-filter: blur(6px);
+  }
+
+  /* On mobile every layout collapses to a snapping horizontal carousel. */
+  .pdp-gallery__viewport.scroller,
+  .pdp-gallery--stacked .pdp-gallery__viewport,
+  .pdp-gallery--grid .pdp-gallery__viewport {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    gap: var(--space-2);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .pdp-gallery__viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pdp-gallery__slide {
+    scroll-snap-align: center;
+  }
+
+  .pdp-gallery__thumbs {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+  }
+
+  .pdp-gallery__thumb {
+    position: relative;
+    flex: 0 0 auto;
+    width: 68px;
+    border-radius: calc(var(--radius-media) * 0.6);
+    overflow: hidden;
+    opacity: 0.55;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    transition:
+      opacity var(--transition-fast),
+      outline-color var(--transition-fast);
+  }
+
+  .pdp-gallery__thumb:hover {
+    opacity: 0.85;
+  }
+
+  .pdp-gallery__thumb.is-active {
+    opacity: 1;
+    outline-color: var(--color-text);
+  }
+
+  .pdp-gallery__thumb-icon {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background-color: rgb(0 0 0 / 0.28);
+  }
+
+  @media screen and (min-width: 990px) {
+    /* Stacked: every image visible in one scroll, which suits a 5-7 shot story. */
+    .pdp-gallery--stacked .pdp-gallery__viewport {
+      display: grid;
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      gap: var(--space-3);
+      overflow: visible;
+    }
+
+    .pdp-gallery--grid .pdp-gallery__viewport {
+      display: grid;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-columns: auto;
+      gap: var(--space-3);
+      overflow: visible;
+    }
+
+    .pdp-gallery--grid .pdp-gallery__slide:first-child {
+      grid-column: 1 / -1;
+    }
+
+    .pdp-gallery--stacked .pdp-gallery__thumbs,
+    .pdp-gallery--grid .pdp-gallery__thumbs {
+      display: none;
+    }
+
+    .pdp-gallery--thumbs-left {
+      grid-template-columns: 68px minmax(0, 1fr);
+      align-items: start;
+    }
+
+    .pdp-gallery--thumbs-left .pdp-gallery__thumbs {
+      flex-direction: column;
+      order: -1;
+      max-height: 34rem;
+      overflow-y: auto;
+    }
+
+    .pdp-gallery--thumbs-left .pdp-gallery__main {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    /* Only the thumbs-left rail stretches thumbs to its 68px column.
+       Unscoped, this blew every thumbs-below thumbnail up to the full
+       gallery width: an 80px image at ~700px = the giant blurry
+       duplicate of slide one. */
+    .pdp-gallery--thumbs-left .pdp-gallery__thumb {
+      width: 100%;
+    }
+  }
+{% endstylesheet %}

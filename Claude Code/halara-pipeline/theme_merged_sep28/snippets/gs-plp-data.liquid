@@ -1,0 +1,156 @@
+{% comment %}
+  gs-plp-data.liquid
+  Purpose : JSON data for sections/gs-plp.liquid (data source "colourways"): every product of the paginated
+            collection with one entry per colour (Color option value; single-colour products get one entry),
+            plus product-level facet sources. assets/gs-plp.js turns it into one card per colour.
+  Params  : products (paginated collection.products), page, pages, count, pt_options (textarea
+            "handle|Label" lines), top10_collection, show_top10
+{% endcomment %}
+{%- liquid
+  assign pt_lines = pt_options | newline_to_br | split: '<br />'
+  assign pt_keys = '|'
+  for line in pt_lines
+    assign pt_parts = line | strip | split: '|'
+    if pt_parts.size > 0
+      assign pt_handle = pt_parts[0] | strip
+      if pt_handle != blank
+        assign pt_keys = pt_keys | append: pt_handle | append: '|'
+      endif
+    endif
+  endfor
+-%}
+<script type="application/json" data-gs-plp-data>
+        {"page":{{ page }},"pages":{{ pages }},"count":{{ count }},
+        "pt":{{ pt_options | newline_to_br | split: '<br />' | json }},
+        "top10":[
+          {%- if show_top10 and top10_collection != blank -%}
+            {%- for p in top10_collection.products limit: 10 -%}{{ p.handle | json }}{% unless forloop.last %},{% endunless %}{%- endfor -%}
+          {%- endif -%}
+        ],
+        "items":[
+        {%- for p in products -%}
+          {%- liquid
+            assign colour_pos = 0
+            assign size_pos = 0
+            assign colour_values = ''
+            for o in p.options_with_values
+              assign on = o.name | downcase | strip
+              if on == 'color' or on == 'colour' or on == 'colors' or on == 'colours'
+                assign colour_pos = o.position
+                assign colour_values = o.values
+              elsif on contains 'size'
+                assign size_pos = o.position
+              endif
+            endfor
+            assign size_idx = size_pos | minus: 1
+
+            assign pcoll = ''
+            for c in p.collections
+              assign ck = c.handle | prepend: '|' | append: '|'
+              if pt_keys contains ck
+                assign pcoll = pcoll | append: c.handle | append: '|'
+              endif
+            endfor
+
+            assign m_features = p.metafields.gymshark.features.value | join: '|'
+            assign m_features2 = p.metafields.custom.fit_features.value | join: '|'
+            assign m_features3 = p.metafields.custom.pdp_feature_tags.value | join: '|'
+            assign m_activities = p.metafields.gymshark.activities.value | join: '|'
+            assign m_activities2 = p.metafields.custom.designed_for_list.value | join: '|'
+            assign m_activities3 = p.metafields.custom.pdp_designed_for_items.value | join: '|'
+            assign m_fit = p.metafields.gymshark.fit.value | join: '|'
+            assign m_rise = p.metafields.gymshark.garment_rise.value | join: '|'
+            assign m_range = p.metafields.gymshark.range.value | join: '|'
+            assign m_range2 = p.metafields.custom.product_line.value | join: '|'
+
+            assign m_promo = p.metafields.gymshark.promotional_messaging.value | default: p.metafields.custom.promo_message.value
+            assign m_rating = p.metafields.gymshark.star_rating.value
+            if m_rating == blank
+              assign m_rating = p.metafields.reviews.rating.value.rating
+            endif
+            if m_rating == blank
+              assign m_rating = p.metafields.custom.pdp_rating.value | default: p.metafields.air_reviews_product.review_avg.value
+            endif
+            assign m_rating = m_rating | default: 0 | plus: 0
+            assign m_rating_count = p.metafields.gymshark.review_count.value | default: p.metafields.reviews.rating_count.value | default: p.metafields.custom.pdp_review_count.value | default: p.metafields.air_reviews_product.review_count.value | default: 0 | plus: 0
+            assign m_new = false
+            if p.metafields.gymshark.is_new_release.value == true
+              assign m_new = true
+            endif
+          -%}
+          {"id":{{ p.id }},"h":{{ p.handle | json }},"u":{{ p.url | json }},"t":{{ p.title | json }},
+          "ca":{{ p.published_at | default: p.created_at | date: '%s' | default: 0 }},
+          "pt":{{ pcoll | split: '|' | json }},"tags":{{ p.tags | json }},
+          "mf":{"features":{{ m_features | append: '|' | append: m_features2 | append: '|' | append: m_features3 | json }},
+            "activities":{{ m_activities | append: '|' | append: m_activities2 | append: '|' | append: m_activities3 | json }},
+            "fit":{{ m_fit | json }},"garmentRise":{{ m_rise | json }},
+            "range":{{ m_range | append: '|' | append: m_range2 | json }}},
+          "promo":{{ m_promo | json }},"new":{{ m_new }},
+          "r":{{ m_rating | json }},"rc":{{ m_rating_count | json }},
+          "cs":[
+          {%- if colour_pos > 0 -%}
+            {%- assign okey = 'option' | append: colour_pos -%}
+            {%- for cv in colour_values -%}
+              {%- liquid
+                assign cvars = p.variants | where: okey, cv
+                assign cfirst = cvars | where: 'available' | first
+                if cfirst == blank
+                  assign cfirst = cvars | first
+                endif
+                assign cmin = cfirst.price
+                assign cavail = false
+                for v in cvars
+                  if v.price < cmin
+                    assign cmin = v.price
+                  endif
+                  if v.available
+                    assign cavail = true
+                  endif
+                endfor
+                assign cmedia = p.media | where: 'alt', cv
+                if cmedia.size == 0 and cfirst.featured_media != blank
+                  assign cmedia = cvars | map: 'featured_media' | compact | uniq
+                endif
+              -%}
+              {"c":{{ cv | json }},"v":{{ cfirst.id }},"p":{{ cmin }},"cp":{{ cfirst.compare_at_price | default: 0 }},"a":{{ cavail }},
+              "img":[
+                {%- for m in cmedia limit: 4 -%}
+                  {%- assign mi = m.preview_image | default: m -%}
+                  [{{ mi | image_url: width: 1200 | json }},{{ mi.width | default: 1200 }},{{ mi.height | default: 1500 }}]{% unless forloop.last %},{% endunless %}
+                {%- endfor -%}
+              ],
+              "sz":[
+                {%- for v in cvars -%}
+                  {%- if size_pos > 0 -%}{%- assign vsize = v.options[size_idx] -%}{%- else -%}{%- assign vsize = v.title -%}{%- endif -%}
+                  [{{ vsize | json }},{{ v.available }},{{ v.id }},{{ v.price }},{{ v.compare_at_price | default: 0 }}]{% unless forloop.last %},{% endunless %}
+                {%- endfor -%}
+              ]}{% unless forloop.last %},{% endunless %}
+            {%- endfor -%}
+          {%- else -%}
+            {%- liquid
+              assign cfirst = p.selected_or_first_available_variant
+              assign ccolour = p.metafields.gymshark.colour_name.value | default: ''
+            -%}
+            {"c":{{ ccolour | json }},"v":{{ cfirst.id }},"p":{{ p.price_min }},"cp":{{ cfirst.compare_at_price | default: 0 }},"a":{{ p.available }},
+            "img":[
+              {%- for m in p.media limit: 4 -%}
+                {%- assign mi = m.preview_image | default: m -%}
+                [{{ mi | image_url: width: 1200 | json }},{{ mi.width | default: 1200 }},{{ mi.height | default: 1500 }}]{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
+            "sz":[
+              {%- for v in p.variants -%}
+                {%- if size_pos > 0 -%}{%- assign vsize = v.options[size_idx] -%}{%- else -%}{%- assign vsize = v.title -%}{%- endif -%}
+                [{{ vsize | json }},{{ v.available }},{{ v.id }},{{ v.price }},{{ v.compare_at_price | default: 0 }}]{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ]}
+          {%- endif -%}
+          ]}{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+        ]}
+      </script>
+<noscript>
+  <ul class="gs-plp-noscript">
+    {%- for p in products -%}<li><a href="{{ p.url }}">{{ p.title }}</a></li>{%- endfor -%}
+  </ul>
+</noscript>

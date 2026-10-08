@@ -1,0 +1,88 @@
+/* ==========================================================================================
+   HL CART DRAWER - a bottom sheet that comes up 75% of the way whenever something is added.
+
+   FULL WIDTH, 75% OF THE VIEWPORT HEIGHT, rising from the bottom, with the page still visible in
+   the top quarter. Mory's call, corrected from the side panel this started as. The visible quarter
+   is load-bearing: it says "you are still shopping" rather than "you have been taken to your
+   cart", and it gives an obvious place to tap to get back. --hl-dw-h is a section setting, so the
+   proportion can be changed without a deploy.
+
+   dvh, not vh: on a phone the browser chrome collapses as you scroll, and vh would leave the sheet
+   a different height from the one it opened at.
+
+   <dialog> + showModal() rather than a div: it brings the focus trap, the inert background, the
+   backdrop and Escape-to-close with it, all of which would otherwise have to be written and then
+   got wrong. The slide is a transform on the panel, so the browser animates the compositor rather
+   than layout, and it is dropped entirely under prefers-reduced-motion.
+   ========================================================================================== */
+hl-drawer { display: contents; }
+
+.hl-dw {
+  --hl-dw-h: 75dvh;
+  position: fixed;
+  inset: auto 0 0 0;                /* pinned to the BOTTOM, full width */
+  width: 100%;
+  max-width: 100%;
+  height: var(--hl-dw-h);
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: #f2f2f2;
+  overflow: hidden;
+}
+.hl-dw::backdrop { background: rgba(0, 0, 0, .4); }
+.hl-dw:not([open]) { display: none; }
+.hl-dw[open] { display: block; }
+
+/* The panel carries the motion so the dialog can stay where the browser put it. */
+.hl-dw__panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #f2f2f2;
+  transform: translateY(100%);
+  transition: transform .26s cubic-bezier(.32, .72, 0, 1);
+}
+.hl-dw.is-in .hl-dw__panel { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .hl-dw__panel { transition: none; transform: none; }
+}
+
+.hl-dw__head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; background: #fff; border-bottom: 1px solid #e6e6e6;
+}
+.hl-dw__title { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: .01em; }
+.hl-dw__count { margin-left: 6px; font-weight: 400; color: #6b6b6b; }
+.hl-dw__close {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: #f2f2f2; color: #1b1b1b;
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+
+/* The real bag is injected here, so it keeps its own layout, offers, gift ladder and footer. */
+.hl-dw__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.hl-dw__scroll .hl-bag { max-width: none; }
+/* The bag paints its own first-paint guard for a full page; inside the drawer it is already up. */
+.hl-dw__scroll .hl-bag.is-loading { opacity: 1; }
+
+.hl-dw__loading { display: grid; place-items: center; min-height: 240px; }
+.hl-dw__spin {
+  width: 26px; height: 26px; border: 2px solid #e0e0e0; border-top-color: #f2682f;
+  border-radius: 50%; animation: hl-dw-spin .8s linear infinite;
+}
+@keyframes hl-dw-spin { to { transform: rotate(360deg); } }
+.hl-dw__err { padding: 40px 18px; text-align: center; font-size: 13px; color: #6b6b6b; }
+.hl-dw__err a { color: #1b1b1b; }
+
+/* A toast confirming what was just added, so the drawer opening is explained. */
+.hl-dw__snack {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5;
+  padding: 10px 12px; border-radius: 8px; background: rgba(27, 27, 27, .94); color: #fff;
+  font-size: 12.5px; text-align: center; opacity: 0; transform: translateY(6px);
+  transition: opacity .18s, transform .18s; pointer-events: none;
+}
+.hl-dw__snack.is-on { opacity: 1; transform: translateY(0); }

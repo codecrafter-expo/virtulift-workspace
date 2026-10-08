@@ -1,0 +1,306 @@
+{% comment %}
+  WHAT: "Goes well with" rail powered entirely by Shopify's own Product
+  Recommendations API — no manual product picks, no merchant curation to
+  maintain. Requests `intent=complementary` first (Shopify's own cross-sell
+  model); if that returns fewer than the configured count, tops up the rest
+  with `intent=related` rather than showing a half-empty rail.
+
+  USE WHEN: a PDP or bundle-adjacent page wants an automatic, always-current
+  cross-sell rail. Shopify's recommendation model needs the store to have
+  enough order history to produce complementary results — on a brand new
+  store this may come back thin or empty, which is why the related fallback
+  and the empty-state hide both exist.
+  DO NOT USE WHEN: the merchant wants to hand-pick specific cross-sell
+  products — use sections/upsell-row.liquid instead, which is exactly that.
+  KEY SETTINGS: Product defaults to the current product on a product
+  template; set it explicitly to use this section anywhere else (e.g. a
+  bundle landing page built around one hero product).
+  REQUIRES: nothing to publish safely. Renders `hidden` until JavaScript
+  confirms Shopify actually returned at least one recommendation, so a new
+  store with no purchase history never shows an empty rail.
+{% endcomment %}
+
+{%- liquid
+  assign target = section.settings.product | default: product
+-%}
+
+{%- if target != blank -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+    hidden
+    data-complementary-products
+    data-product-id="{{ target.id }}"
+    data-max-items="{{ section.settings.products_to_show }}"
+    data-recommendations-url="{{ routes.product_recommendations_url }}"
+  >
+    {%- if section.settings.heading != blank -%}
+      <h2 class="complementary-products__heading h3">{{ section.settings.heading }}</h2>
+    {%- endif -%}
+
+    <ul class="complementary-products__list" data-complementary-list></ul>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  [data-complementary-products] {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .complementary-products__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @media screen and (min-width: 750px) {
+    .complementary-products__list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .complementary-card__link {
+    display: grid;
+    gap: var(--space-2);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .complementary-card__media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    background-color: rgb(var(--color-text-rgb) / 0.04);
+  }
+
+  .complementary-card__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .complementary-card__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+  }
+
+  .complementary-card__price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .complementary-card__compare {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+  }
+
+  /* Skeleton, shown only while the recommendations request resolves. */
+  .complementary-card--skeleton .complementary-card__media,
+  .complementary-card--skeleton .complementary-card__title,
+  .complementary-card--skeleton .complementary-card__price {
+    background-color: rgb(var(--color-text-rgb) / 0.08);
+    color: transparent;
+    border-radius: var(--radius-media);
+    animation: complementary-pulse 1.4s ease-in-out infinite;
+  }
+
+  .complementary-card--skeleton .complementary-card__title,
+  .complementary-card--skeleton .complementary-card__price {
+    height: 0.9em;
+    border-radius: var(--radius-button);
+  }
+
+  @keyframes complementary-pulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .complementary-card--skeleton .complementary-card__media,
+    .complementary-card--skeleton .complementary-card__title,
+    .complementary-card--skeleton .complementary-card__price {
+      animation: none;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    const formatMoney = (cents) => {
+      if (window.MasterTheme && typeof window.MasterTheme.formatMoney === 'function') {
+        return window.MasterTheme.formatMoney(cents);
+      }
+      return `$${(Number(cents) / 100).toFixed(2)}`;
+    };
+
+    const skeletonCard = () => {
+      const li = document.createElement('li');
+      li.className = 'complementary-card complementary-card--skeleton';
+      li.innerHTML =
+        '<span class="complementary-card__media"></span>' +
+        '<span class="complementary-card__title">&nbsp;</span>' +
+        '<span class="complementary-card__price">&nbsp;</span>';
+      return li;
+    };
+
+    const buildCard = (product) => {
+      const li = document.createElement('li');
+      li.className = 'complementary-card';
+
+      const link = document.createElement('a');
+      link.href = product.url;
+      link.className = 'complementary-card__link';
+
+      const media = document.createElement('span');
+      media.className = 'complementary-card__media';
+      const image = product.featured_image || (product.images && product.images[0]);
+      if (image) {
+        const img = document.createElement('img');
+        img.src = image;
+        img.alt = product.title || '';
+        img.loading = 'lazy';
+        img.width = 300;
+        img.height = 300;
+        media.appendChild(img);
+      }
+
+      const title = document.createElement('span');
+      title.className = 'complementary-card__title';
+      title.textContent = product.title || '';
+
+      const price = document.createElement('span');
+      price.className = 'complementary-card__price';
+      const current = document.createElement('span');
+      current.textContent = formatMoney(product.price);
+      price.appendChild(current);
+      if (product.compare_at_price && product.compare_at_price > product.price) {
+        const compare = document.createElement('span');
+        compare.className = 'complementary-card__compare';
+        compare.textContent = formatMoney(product.compare_at_price);
+        price.appendChild(compare);
+      }
+
+      link.appendChild(media);
+      link.appendChild(title);
+      link.appendChild(price);
+      li.appendChild(link);
+      return li;
+    };
+
+    const fetchRecommendations = async (baseUrl, productId, limit, intent) => {
+      try {
+        const url = `${baseUrl}.json?product_id=${encodeURIComponent(productId)}&limit=${limit}&intent=${intent}`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!response.ok) return [];
+        const data = await response.json();
+        return Array.isArray(data.products) ? data.products : [];
+      } catch (error) {
+        return [];
+      }
+    };
+
+    const load = async (root) => {
+      const list = root.querySelector('[data-complementary-list]');
+      const baseUrl = root.dataset.recommendationsUrl;
+      const productId = root.dataset.productId;
+      const max = Number(root.dataset.maxItems) || 4;
+      if (!list || !baseUrl || !productId) return;
+
+      const skeletons = Array.from({ length: max }, skeletonCard);
+      skeletons.forEach((node) => list.appendChild(node));
+
+      let products = await fetchRecommendations(baseUrl, productId, max, 'complementary');
+
+      if (products.length < max) {
+        const related = await fetchRecommendations(baseUrl, productId, max, 'related');
+        const seen = new Set(products.map((item) => item.id));
+        related.forEach((item) => {
+          if (products.length >= max || seen.has(item.id)) return;
+          seen.add(item.id);
+          products.push(item);
+        });
+      }
+
+      products = products.filter((item) => item.available !== false).slice(0, max);
+
+      list.innerHTML = '';
+      if (!products.length) return;
+
+      products.forEach((item) => list.appendChild(buildCard(item)));
+      root.hidden = false;
+    };
+
+    document.querySelectorAll('[data-complementary-products]').forEach(load);
+
+    // Theme editor: a freshly-added or re-ordered section instance needs
+    // the same treatment as a normal page load.
+    document.addEventListener('shopify:section:load', (event) => {
+      const root = event.target.querySelector
+        ? event.target.querySelector('[data-complementary-products]')
+        : null;
+      if (root) load(root);
+    });
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Complementary products",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Leave blank on a product template to use the page's own product automatically."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Goes well with"
+    },
+    {
+      "type": "range",
+      "id": "products_to_show",
+      "label": "Products to show",
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    }
+  ],
+  "presets": [
+    {
+      "name": "Complementary products"
+    }
+  ]
+}
+{% endschema %}

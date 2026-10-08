@@ -1,0 +1,551 @@
+{%- comment -%}
+  ============================================================================
+  header-pill.liquid — Grüns-style floating pill header
+  Celeste L'Amour · celeste-lamour-theme-v1-0-0-2
+
+  Replaces the "Header" section in the header group. Renders:
+    · logo pill (left)
+    · actions pill (right): Shop Now → hero product, cart → drawer, burger → panel
+    · nav panel: link rows w/ thumbnails, promo tile, accordions, account, footer
+
+  Depends on: assets/pill-header.css, assets/pill-header.js
+  ============================================================================
+{%- endcomment -%}
+
+{{ 'pill-header.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'pill-header.js' | asset_url }}" defer="defer"></script>
+
+{%- liquid
+  assign s = section.settings
+  assign cta_url = s.cta_url | default: routes.all_products_collection_url
+  assign logo_alt = s.logo.alt | default: shop.name
+-%}
+
+{%- liquid
+  # The three opacity settings are stored as whole percentages (Shopify will
+  # not accept a range step with two decimal places), so they come back to
+  # 0-1 here, which is what color_modify: 'alpha' expects.
+  assign pill_alpha = s.pill_opacity | times: 1.0 | divided_by: 100.0
+  assign pill_alpha_hover = s.pill_opacity_hover | times: 1.0 | divided_by: 100.0
+  assign overlay_alpha = s.overlay_opacity | times: 1.0 | divided_by: 100.0
+-%}
+<pill-header
+  id="PillHeader-{{ section.id }}"
+  class="pill-header"
+  data-panel-open="false"
+  data-condensed="false"
+  data-hidden="false"
+  data-condense-at="{{ s.condense_at }}"
+  data-hide-on-scroll="{{ s.hide_on_scroll }}"
+  data-overlay="{{ s.overlay_first_section }}"
+  data-badge-style="{{ s.badge_style }}"
+  data-accordion-single="{{ s.accordion_single }}"
+  style="
+    --ph-surface: {{ s.pill_bg | color_modify: 'alpha', pill_alpha }};
+    --ph-surface-hover: {{ s.pill_bg | color_modify: 'alpha', pill_alpha_hover }};
+    --ph-surface-border: {{ s.pill_border | color_to_rgb }};
+    --ph-blur: {{ s.pill_blur }}px;
+    --ph-fg: {{ s.pill_fg }};
+    --ph-cta-bg: {{ s.cta_bg }};
+    --ph-cta-bg-hover: {{ s.cta_bg | color_darken: 8 }};
+    --ph-cta-fg: {{ s.cta_fg }};
+    --ph-badge: {{ s.badge_bg }};
+    --ph-badge-fg: {{ s.badge_fg }};
+    --ph-panel-bg: {{ s.panel_bg }};
+    --ph-panel-fg: {{ s.panel_fg }};
+    --ph-panel-muted: {{ s.panel_fg | color_modify: 'alpha', 0.6 }};
+    --ph-panel-border: {{ s.panel_border }};
+    --ph-panel-hover: {{ s.panel_hover }};
+    --ph-account-bg: {{ s.account_bg }};
+    --ph-account-fg: {{ s.account_fg }};
+    --ph-overlay: {{ s.overlay_color | color_modify: 'alpha', overlay_alpha }};
+    --ph-pill-h: {{ s.pill_height }}px;
+  "
+>
+  {%- comment -%}
+    The overlay is a direct child of <pill-header>: .ph animates with a
+    transform, which would turn it into a containing block and break
+    `position: fixed` on anything nested inside it.
+  {%- endcomment -%}
+  <button
+    type="button"
+    class="ph__overlay"
+    data-ph-overlay
+    tabindex="-1"
+    aria-label="{{ 'pill_header.close_menu' | t | default: 'Close menu' }}"
+  ></button>
+
+  {%- comment -%}
+  data-header is what assets/theme.js measures to set --header-height, which the
+  product page uses for its sticky offset and the page for scroll-padding. The
+  header this replaces carried it; without it the measurement returned 0 and
+  pinned columns slid under the bar. offsetHeight ignores the hide transform.
+{%- endcomment -%}
+<div class="ph" data-ph-shell data-header>
+    <div class="ph__inner">
+      {%- comment -%} ---------- LOGO PILL ---------- {%- endcomment -%}
+      <a class="ph__pill ph__logo" href="{{ routes.root_url }}" aria-label="{{ shop.name | escape }} — {{ 'general.home' | t | default: 'Home' }}">
+        {%- if s.logo != blank -%}
+          {{
+            s.logo
+            | image_url: width: 400
+            | image_tag:
+              loading: 'eager',
+              fetchpriority: 'high',
+              width: s.logo_width,
+              alt: logo_alt,
+              class: 'ph__logo-img'
+          }}
+        {%- else -%}
+          <span class="ph__logo-text">{{ shop.name }}</span>
+        {%- endif -%}
+      </a>
+
+      {%- comment -%} ---------- ACTIONS PILL ---------- {%- endcomment -%}
+      <div class="ph__pill ph__actions">
+        {%- if s.cta_label != blank -%}
+          <a class="ph__cta" href="{{ cta_url }}">{{ s.cta_label | escape }}</a>
+        {%- endif -%}
+
+        <a
+          class="ph__icon-btn ph__cart"
+          href="{{ routes.cart_url }}"
+          data-ph-cart
+          aria-label="{{ 'pill_header.view_cart' | t | default: 'View cart' }}"
+        >
+          {%- render 'pill-icons', icon: 'cart' -%}
+          <span
+            class="ph__badge{% if cart.item_count > 0 %} is-visible{% endif %}"
+            data-ph-badge
+            aria-hidden="true"
+          >
+            <span class="ph__badge-num" data-ph-badge-num>{{ cart.item_count }}</span>
+          </span>
+        </a>
+
+        <button
+          type="button"
+          class="ph__icon-btn ph__burger"
+          data-ph-burger
+          aria-expanded="false"
+          aria-controls="PillPanel-{{ section.id }}"
+          aria-label="{{ 'pill_header.menu' | t | default: 'Menu' }}"
+        >
+          <span class="ph__burger-lines" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      {%- comment -%} ---------- NAV PANEL ---------- {%- endcomment -%}
+      <div class="ph__panel-wrap">
+        {%- render 'pill-nav-panel', section: section -%}
+      </div>
+    </div>
+  </div>
+</pill-header>
+
+{%- if s.overlay_first_section -%}
+  <style>
+    #PillHeader-{{ section.id }}[data-overlay='true'] + * { margin-top: 0; }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Pill header",
+  "tag": "div",
+  "class": "pill-header-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Logo"
+    },
+    {
+      "type": "image_picker",
+      "id": "logo",
+      "label": "Logo image"
+    },
+    {
+      "type": "range",
+      "id": "logo_width",
+      "min": 60,
+      "max": 240,
+      "step": 5,
+      "unit": "px",
+      "label": "Logo width",
+      "default": 110
+    },
+    {
+      "type": "header",
+      "content": "Shop Now button"
+    },
+    {
+      "type": "text",
+      "id": "cta_label",
+      "label": "Button label",
+      "default": "Shop Now"
+    },
+    {
+      "type": "url",
+      "id": "cta_url",
+      "label": "Button link",
+      "info": "Point this at the hero product."
+    },
+    {
+      "type": "color",
+      "id": "cta_bg",
+      "label": "Button background",
+      "default": "#E0567A"
+    },
+    {
+      "type": "color",
+      "id": "cta_fg",
+      "label": "Button text",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "header",
+      "content": "Pill style"
+    },
+    {
+      "type": "range",
+      "id": "pill_height",
+      "min": 36,
+      "max": 60,
+      "step": 2,
+      "unit": "px",
+      "label": "Pill height",
+      "default": 44
+    },
+    {
+      "type": "color",
+      "id": "pill_bg",
+      "label": "Pill background",
+      "default": "#1C1226"
+    },
+    {
+      "type": "range",
+      "id": "pill_opacity",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "label": "Pill opacity",
+      "default": 25,
+      "unit": "%"
+    },
+    {
+      "type": "range",
+      "id": "pill_opacity_hover",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "label": "Pill opacity on hover",
+      "default": 38,
+      "unit": "%"
+    },
+    {
+      "type": "color",
+      "id": "pill_border",
+      "label": "Pill border",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "pill_fg",
+      "label": "Pill icon + text colour",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "pill_blur",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "label": "Backdrop blur",
+      "default": 8
+    },
+    {
+      "type": "header",
+      "content": "Cart badge"
+    },
+    {
+      "type": "select",
+      "id": "badge_style",
+      "label": "Badge style",
+      "options": [
+        {
+          "value": "dot",
+          "label": "Dot"
+        },
+        {
+          "value": "count",
+          "label": "Number"
+        }
+      ],
+      "default": "dot"
+    },
+    {
+      "type": "color",
+      "id": "badge_bg",
+      "label": "Badge background",
+      "default": "#E0567A"
+    },
+    {
+      "type": "color",
+      "id": "badge_fg",
+      "label": "Badge text",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "header",
+      "content": "Scroll behaviour"
+    },
+    {
+      "type": "range",
+      "id": "condense_at",
+      "min": 0,
+      "max": 400,
+      "step": 20,
+      "unit": "px",
+      "label": "Hide logo pill after scrolling",
+      "default": 120
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_on_scroll",
+      "label": "Hide header when scrolling down",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "overlay_first_section",
+      "label": "Float over the first section",
+      "info": "Turn on only if the section below has enough top padding.",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Menu panel"
+    },
+    {
+      "type": "color",
+      "id": "panel_bg",
+      "label": "Panel background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "panel_fg",
+      "label": "Panel text",
+      "default": "#1C1226"
+    },
+    {
+      "type": "color",
+      "id": "panel_border",
+      "label": "Panel dividers",
+      "default": "#E1DAEA"
+    },
+    {
+      "type": "color",
+      "id": "panel_hover",
+      "label": "Row hover",
+      "default": "#F4F1F8"
+    },
+    {
+      "type": "checkbox",
+      "id": "accordion_single",
+      "label": "Only one accordion open at a time",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Link list eyebrow",
+      "default": "Shop"
+    },
+    {
+      "type": "header",
+      "content": "Account button"
+    },
+    {
+      "type": "text",
+      "id": "account_label",
+      "label": "Label",
+      "default": "Manage Your Account"
+    },
+    {
+      "type": "url",
+      "id": "account_url",
+      "label": "Link"
+    },
+    {
+      "type": "color",
+      "id": "account_bg",
+      "label": "Background",
+      "default": "#5B3E86"
+    },
+    {
+      "type": "color",
+      "id": "account_fg",
+      "label": "Text",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "header",
+      "content": "Overlay"
+    },
+    {
+      "type": "color",
+      "id": "overlay_color",
+      "label": "Overlay colour",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "label": "Overlay opacity",
+      "default": 24,
+      "unit": "%"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "link_row",
+      "name": "Link row",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "default": "Leggings"
+        },
+        {
+          "type": "url",
+          "id": "url",
+          "label": "Link"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Thumbnail",
+          "info": "Falls back to the linked collection's image."
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection",
+          "info": "Used for the fallback thumbnail only."
+        },
+        {
+          "type": "text",
+          "id": "tag",
+          "label": "Tag",
+          "info": "e.g. NEW, BEST SELLER"
+        }
+      ]
+    },
+    {
+      "type": "promo",
+      "name": "Promo tile",
+      "limit": 2,
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "url",
+          "id": "url",
+          "label": "Link"
+        },
+        {
+          "type": "text",
+          "id": "alt",
+          "label": "Alt text",
+          "default": "Shop the new collection"
+        }
+      ]
+    },
+    {
+      "type": "accordion",
+      "name": "Accordion",
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Learn"
+        },
+        {
+          "type": "link_list",
+          "id": "menu",
+          "label": "Menu"
+        },
+        {
+          "type": "checkbox",
+          "id": "open_by_default",
+          "label": "Open by default",
+          "default": false
+        }
+      ]
+    },
+    {
+      "type": "footer_link",
+      "name": "Footer link",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Size Guide"
+        },
+        {
+          "type": "url",
+          "id": "url",
+          "label": "Link"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Pill header",
+      "blocks": [
+        {
+          "type": "link_row",
+          "settings": {
+            "title": "Leggings"
+          }
+        },
+        {
+          "type": "link_row",
+          "settings": {
+            "title": "Best Sellers"
+          }
+        },
+        {
+          "type": "accordion",
+          "settings": {
+            "heading": "Learn"
+          }
+        },
+        {
+          "type": "footer_link",
+          "settings": {
+            "label": "Size Guide"
+          }
+        }
+      ]
+    }
+  ],
+  "enabled_on": {
+    "groups": [
+      "header"
+    ]
+  }
+}
+{% endschema %}

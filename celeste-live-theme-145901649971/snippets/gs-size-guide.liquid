@@ -1,0 +1,492 @@
+{%- comment -%}
+  gs-size-guide.liquid
+  Purpose: body of the Size Guide sheet. Parses product.metafields.custom.pdp_size_chart_data (JSON metafield ->
+           .value is the object, contract section 8) and renders tab "Size Guide" (country segmented control,
+           length control when more than one length, in/cm toggle, table Size | {country} size | Waist | Hip |
+           Inseam | Outseam) and tab "Fit Guide" (model fit block, models table, how-to-measure tips).
+           Both units and every country/length value are rendered in data attributes, so the toggles are pure
+           attribute switches on the root (CSS shows the active one; gs-purchase.js only flips the attributes).
+           Empty state when the metafield is blank.
+  Owner:   PURCHASE
+  Params:  product (required), chart (optional, the parsed JSON; read from the product when omitted),
+           section_id (string), block (the purchase block, optional label overrides)
+  Events:  none directly; <gs-size-guide> (assets/gs-purchase.js) resets to the defaults on gs:sheet:opened.
+{%- endcomment -%}
+
+{%- liquid
+  assign sid = section_id | default: 'main'
+  if chart == nil
+    assign chart = product.metafields.custom.pdp_size_chart_data.value
+  endif
+
+  assign label_size_tab = block.settings.size_guide_tab_label | default: 'Size Guide'
+  assign label_fit_tab = block.settings.fit_guide_tab_label | default: 'Fit Guide'
+  assign label_empty = block.settings.size_guide_empty_text | default: 'Size guide coming soon'
+  assign label_country = block.settings.size_guide_country_label | default: 'Country'
+  assign label_length = block.settings.size_guide_length_label | default: 'Length'
+  assign label_units = block.settings.size_guide_units_label | default: 'Units'
+  assign label_in = block.settings.size_guide_in_label | default: 'in'
+  assign label_cm = block.settings.size_guide_cm_label | default: 'cm'
+  assign col_size = block.settings.size_guide_col_size | default: 'Size'
+  assign col_country_suffix = block.settings.size_guide_col_country_suffix | default: ' size'
+  assign col_waist = block.settings.size_guide_col_waist | default: 'Waist'
+  assign col_hip = block.settings.size_guide_col_hip | default: 'Hip'
+  assign col_inseam = block.settings.size_guide_col_inseam | default: 'Inseam'
+  assign col_outseam = block.settings.size_guide_col_outseam | default: 'Outseam'
+  assign label_model = block.settings.size_guide_model_label | default: 'Model'
+  assign label_models = block.settings.size_guide_models_label | default: 'Our models'
+  assign label_measure = block.settings.size_guide_measure_label | default: 'How to measure'
+  assign label_bust = block.settings.size_guide_bust_label | default: 'Bust'
+  assign label_size_worn = block.settings.size_guide_size_worn_label | default: 'Size worn'
+  assign label_name = block.settings.size_guide_name_label | default: 'Name'
+  assign label_body = block.settings.size_guide_body_label | default: 'Body'
+  assign label_product = block.settings.size_guide_product_label | default: 'Product'
+
+  assign default_country = chart.default_country | default: 'US'
+  assign default_unit = chart.default_unit | default: 'in'
+  if default_unit != 'cm'
+    assign default_unit = 'in'
+  endif
+  assign default_length = chart.default_length | default: 'full'
+  assign body_rows = chart.body_measurements
+  assign product_rows = chart.product_measurements
+  assign has_rows = false
+  if body_rows.size > 0 or product_rows.size > 0
+    assign has_rows = true
+  endif
+  assign model_fit = chart.model_fit
+  assign how_to = chart.how_to_measure
+  assign has_fit = false
+  if model_fit != blank or how_to != blank
+    assign has_fit = true
+  endif
+
+  # country list (objects {code,label} or plain codes; fallback US/UK/EU/AU)
+  assign country_codes = ''
+  assign country_labels = ''
+  for c in chart.countries
+    assign ccode = c.code | default: c
+    assign clabel = c.label | default: ccode
+    assign country_codes = country_codes | append: ccode | append: ','
+    assign country_labels = country_labels | append: clabel | append: ','
+  endfor
+  if country_codes == blank
+    assign country_codes = 'US,UK,EU,AU,'
+    assign country_labels = 'US,UK,EU,AU,'
+  endif
+  assign country_list = country_codes | split: ','
+  assign country_label_list = country_labels | split: ','
+  assign country_list_check = country_codes | prepend: ','
+  assign default_country_check = ',' | append: default_country | append: ','
+  unless country_list_check contains default_country_check
+    assign default_country = country_list.first
+  endunless
+
+  # length list (objects {code,label}; fall back to the measurement keys of the first row)
+  assign length_codes = ''
+  assign length_labels = ''
+  for l in chart.lengths
+    assign lcode = l.code | default: l
+    assign llabel = l.label | default: lcode
+    assign length_codes = length_codes | append: lcode | append: ','
+    assign length_labels = length_labels | append: llabel | append: ','
+  endfor
+  if length_codes == blank
+    assign first_row = body_rows.first | default: product_rows.first
+    for pair in first_row.measurements
+      assign length_codes = length_codes | append: pair[0] | append: ','
+      assign length_labels = length_labels | append: pair[0] | append: ','
+    endfor
+  endif
+  if length_codes == blank
+    assign length_codes = default_length | append: ','
+    assign length_labels = default_length | append: ','
+  endif
+  assign length_list = length_codes | split: ','
+  assign length_label_list = length_labels | split: ','
+  assign length_count = length_list.size
+  assign length_list_check = length_codes | prepend: ','
+  assign default_length_check = ',' | append: default_length | append: ','
+  unless length_list_check contains default_length_check
+    assign default_length = length_list.first
+  endunless
+
+  # union of sizes: body rows first, then product-only rows
+  assign all_sizes = ''
+  for row in body_rows
+    assign all_sizes = all_sizes | append: row.size | append: '|'
+  endfor
+  for prow in product_rows
+    assign found = false
+    assign p_d = prow.size | downcase
+    for row in body_rows
+      assign b_d = row.size | downcase
+      if b_d == p_d
+        assign found = true
+        break
+      endif
+    endfor
+    unless found
+      assign all_sizes = all_sizes | append: prow.size | append: '|'
+    endunless
+  endfor
+  assign size_list = all_sizes | split: '|'
+  assign body_keys = 'waist,hip' | split: ','
+  assign product_keys = 'inseam,outseam' | split: ','
+-%}
+
+{%- comment -%}
+  Gymshark-format source (GS-DATA-ADAPTER.md): product.metafields.gymshark.size_guide.value =
+  { title, sizesV2: {columns[], rows[{cells[]}]} (cm), sizesV2Inch (in), fitGuide.sectionsCollection.items[]
+  ({title, type: Card | Instruction, contentCollection.items[]}) }. Card items: {title, image.url, description.json
+  (Contentful rich text: document > paragraph > text nodes with marks)}. Instruction items: {tip, videogif.url,
+  stepsCollection.items[] (Card items)}. When this source exists it replaces the Celeste JSON layout below.
+{%- endcomment -%}
+{%- assign gs_sg = product.metafields.gymshark.size_guide.value -%}
+{%- assign gs_mode = false -%}
+{%- if gs_sg.sizesV2.rows.size > 0 -%}
+  {%- assign gs_mode = true -%}
+{%- endif -%}
+
+{%- if gs_mode -%}
+  {%- liquid
+    assign gs_fit_sections = gs_sg.fitGuide.sectionsCollection.items
+    assign gs_has_fit = false
+    if gs_fit_sections.size > 0
+      assign gs_has_fit = true
+    endif
+  -%}
+  <gs-size-guide class="gs-sg gs-sg--gs" data-gs-size-guide data-gs-section-id="{{ sid }}"
+    data-gs-country="US" data-gs-unit="cm" data-gs-length="full"
+    data-gs-default-country="US" data-gs-default-unit="cm" data-gs-default-length="full">
+
+    {%- if gs_has_fit -%}
+      <div class="gs-sg__tablist" role="tablist" aria-label="{{ label_size_tab | escape }}">
+        <button type="button" role="tab" id="gs-sg-tab-size-{{ sid }}" class="gs-sg__tab" aria-selected="true" aria-controls="gs-sg-panel-size-{{ sid }}" data-gs-sg-tab="size">{{ label_size_tab }}</button>
+        <button type="button" role="tab" id="gs-sg-tab-fit-{{ sid }}" class="gs-sg__tab" aria-selected="false" tabindex="-1" aria-controls="gs-sg-panel-fit-{{ sid }}" data-gs-sg-tab="fit">{{ label_fit_tab }}</button>
+      </div>
+    {%- endif -%}
+
+    <div class="gs-sg__panel" role="tabpanel" id="gs-sg-panel-size-{{ sid }}"{% if gs_has_fit %} aria-labelledby="gs-sg-tab-size-{{ sid }}"{% endif %} data-gs-sg-panel="size" tabindex="0">
+      <div class="gs-sg__controls">
+        <div class="gs-sg__group gs-sg__group--units" role="group" aria-label="{{ label_units | escape }}">
+          <button type="button" class="gs-sg__seg" data-gs-unit-btn="in" aria-pressed="false">{{ label_in }}</button>
+          <button type="button" class="gs-sg__seg" data-gs-unit-btn="cm" aria-pressed="true">{{ label_cm }}</button>
+        </div>
+      </div>
+      {%- comment -%} Reference default unit is cm and the chart title is not shown (kept for screen readers). {%- endcomment -%}
+      {%- if gs_sg.title != blank -%}<h3 class="gs-sg__heading gs-sr-only">{{ gs_sg.title }}</h3>{%- endif -%}
+      {%- assign gs_tables = 'in,cm' | split: ',' -%}
+      {%- for unit in gs_tables -%}
+        {%- liquid
+          if unit == 'in'
+            assign tbl = gs_sg.sizesV2Inch
+          else
+            assign tbl = gs_sg.sizesV2
+          endif
+          if tbl.rows.size == 0
+            assign tbl = gs_sg.sizesV2
+          endif
+        -%}
+        <div data-gs-unit-val="{{ unit }}">
+          <div class="gs-sg__scroll" role="region" aria-label="{{ gs_sg.title | default: label_size_tab | escape }} ({{ unit }})" tabindex="0">
+            <table class="gs-sg__table">
+              <caption class="gs-sr-only">{{ gs_sg.title | default: label_size_tab }} ({{ unit }})</caption>
+              <thead>
+                <tr>
+                  {%- for col in tbl.columns -%}
+                    {%- liquid
+                      assign col_words = col | downcase | split: ' '
+                      assign col_label = ''
+                      for w in col_words
+                        if w.size <= 2
+                          assign w_fmt = w | upcase
+                        else
+                          assign w_fmt = w | capitalize
+                        endif
+                        if forloop.first
+                          assign col_label = w_fmt
+                        else
+                          assign col_label = col_label | append: ' ' | append: w_fmt
+                        endif
+                      endfor
+                    -%}
+                    <th scope="col">{{ col_label }}</th>
+                  {%- endfor -%}
+                </tr>
+              </thead>
+              <tbody>
+                {%- for row in tbl.rows -%}
+                  <tr data-gs-sg-row="{{ row.cells[0] | escape }}">
+                    {%- for cell in row.cells -%}
+                      {%- if forloop.first -%}
+                        <th scope="row">{{ cell }}</th>
+                      {%- else -%}
+                        <td class="gs-sg__cell">{{ cell | default: '-' }}</td>
+                      {%- endif -%}
+                    {%- endfor -%}
+                  </tr>
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+
+    {%- if gs_has_fit -%}
+      <div class="gs-sg__panel" role="tabpanel" id="gs-sg-panel-fit-{{ sid }}" aria-labelledby="gs-sg-tab-fit-{{ sid }}" data-gs-sg-panel="fit" tabindex="0" hidden>
+        {%- for fsec in gs_fit_sections -%}
+          <section class="gs-sg__fit">
+            {%- if fsec.title != blank -%}<h3 class="gs-sg__heading">{{ fsec.title }}</h3>{%- endif -%}
+            {%- if fsec.type == 'Instruction' -%}
+              {%- for ins in fsec.contentCollection.items -%}
+                {%- if ins.videogif.url != blank -%}
+                  {%- # theme-check-disable RemoteAsset -%}
+                  <video class="gs-sg__video" src="{{ ins.videogif.url }}" muted loop playsinline controls preload="none" aria-label="{{ fsec.title | escape }}"></video>
+                  {%- # theme-check-enable RemoteAsset -%}
+                {%- endif -%}
+                {%- if ins.tip != blank -%}<p class="gs-sg__note">{{ ins.tip }}</p>{%- endif -%}
+                {%- if ins.stepsCollection.items.size > 0 -%}
+                  <ol class="gs-sg__steps">
+                    {%- for step in ins.stepsCollection.items -%}
+                      <li>
+                        {%- if step.title != blank -%}<strong>{{ step.title }}</strong> {% endif -%}
+                        {%- for node in step.description.json.content -%}
+                          {%- for t in node.content -%}{{ t.value | newline_to_br }}{%- endfor -%}
+                        {%- endfor -%}
+                      </li>
+                    {%- endfor -%}
+                  </ol>
+                {%- endif -%}
+              {%- endfor -%}
+            {%- else -%}
+              <div class="gs-sg__cards">
+                {%- for card in fsec.contentCollection.items -%}
+                  <article class="gs-sg__card">
+                    {%- if card.image.url != blank -%}
+                      {%- # theme-check-disable RemoteAsset -%}
+                      <img class="gs-sg__card-media" src="{{ card.image.url }}" alt="{{ card.image.title | default: card.title | escape }}" loading="lazy" decoding="async" width="300" height="300" referrerpolicy="no-referrer">
+                      {%- # theme-check-enable RemoteAsset -%}
+                    {%- endif -%}
+                    {%- if card.title != blank -%}<h4 class="gs-sg__card-title">{{ card.title }}</h4>{%- endif -%}
+                    {%- for node in card.description.json.content -%}
+                      <p>
+                        {%- for t in node.content -%}
+                          {%- assign is_bold = false -%}
+                          {%- for mark in t.marks -%}{%- if mark.type == 'bold' -%}{%- assign is_bold = true -%}{%- endif -%}{%- endfor -%}
+                          {%- if is_bold -%}<strong>{{ t.value | newline_to_br }}</strong>{%- else -%}{{ t.value | newline_to_br }}{%- endif -%}
+                        {%- endfor -%}
+                      </p>
+                    {%- endfor -%}
+                  </article>
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+          </section>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+  </gs-size-guide>
+{%- else -%}
+
+{%- capture sg_css -%}
+  {%- for c in country_list -%}.gs-sg[data-gs-country="{{ c }}"] [data-gs-country-val]:not([data-gs-country-val="{{ c }}"]){display:none}{%- endfor -%}
+  {%- for l in length_list -%}.gs-sg[data-gs-length="{{ l }}"] [data-gs-length-val]:not([data-gs-length-val="{{ l }}"]){display:none}{%- endfor -%}
+{%- endcapture -%}
+<style>{{ sg_css | strip }}</style>
+
+<gs-size-guide class="gs-sg" data-gs-size-guide data-gs-section-id="{{ sid }}"
+  data-gs-country="{{ default_country }}" data-gs-unit="{{ default_unit }}" data-gs-length="{{ default_length }}"
+  data-gs-default-country="{{ default_country }}" data-gs-default-unit="{{ default_unit }}" data-gs-default-length="{{ default_length }}">
+
+  {%- if has_fit -%}
+    <div class="gs-sg__tablist" role="tablist" aria-label="{{ label_size_tab | escape }}">
+      <button type="button" role="tab" id="gs-sg-tab-size-{{ sid }}" class="gs-sg__tab" aria-selected="true" aria-controls="gs-sg-panel-size-{{ sid }}" data-gs-sg-tab="size">{{ label_size_tab }}</button>
+      <button type="button" role="tab" id="gs-sg-tab-fit-{{ sid }}" class="gs-sg__tab" aria-selected="false" tabindex="-1" aria-controls="gs-sg-panel-fit-{{ sid }}" data-gs-sg-tab="fit">{{ label_fit_tab }}</button>
+    </div>
+  {%- endif -%}
+
+  <div class="gs-sg__panel" role="tabpanel" id="gs-sg-panel-size-{{ sid }}"{% if has_fit %} aria-labelledby="gs-sg-tab-size-{{ sid }}"{% endif %} data-gs-sg-panel="size" tabindex="0">
+    {%- if has_rows -%}
+      <div class="gs-sg__controls">
+        <div class="gs-sg__group" role="group" aria-label="{{ label_country | escape }}">
+          {%- for c in country_list -%}
+            <button type="button" class="gs-sg__seg" data-gs-country-btn="{{ c }}" aria-pressed="{% if c == default_country %}true{% else %}false{% endif %}">{{ country_label_list[forloop.index0] | default: c }}</button>
+          {%- endfor -%}
+        </div>
+        {%- if length_count > 1 -%}
+          <div class="gs-sg__group" role="group" aria-label="{{ label_length | escape }}">
+            {%- for l in length_list -%}
+              <button type="button" class="gs-sg__seg" data-gs-length-btn="{{ l }}" aria-pressed="{% if l == default_length %}true{% else %}false{% endif %}">{{ length_label_list[forloop.index0] | default: l }}</button>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+        <div class="gs-sg__group gs-sg__group--units" role="group" aria-label="{{ label_units | escape }}">
+          <button type="button" class="gs-sg__seg" data-gs-unit-btn="in" aria-pressed="{% if default_unit == 'in' %}true{% else %}false{% endif %}">{{ label_in }}</button>
+          <button type="button" class="gs-sg__seg" data-gs-unit-btn="cm" aria-pressed="{% if default_unit == 'cm' %}true{% else %}false{% endif %}">{{ label_cm }}</button>
+        </div>
+      </div>
+
+      {%- if chart.body_title != blank -%}<h3 class="gs-sg__heading">{{ chart.body_title }}</h3>{%- endif -%}
+
+      <div class="gs-sg__scroll" role="region" aria-label="{{ chart.title | default: label_size_tab | escape }}" tabindex="0">
+        <table class="gs-sg__table">
+          <caption class="gs-sr-only">{{ chart.title | default: label_size_tab }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ col_size }}</th>
+              <th scope="col">
+                {%- for c in country_list -%}<span data-gs-country-val="{{ c }}">{{ country_label_list[forloop.index0] | default: c }}{{ col_country_suffix }}</span>{%- endfor -%}
+              </th>
+              <th scope="col">{{ col_waist }}</th>
+              <th scope="col">{{ col_hip }}</th>
+              <th scope="col">{{ col_inseam }}</th>
+              <th scope="col">{{ col_outseam }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {%- for size_name in size_list -%}
+              {%- liquid
+                assign size_d = size_name | downcase
+                assign brow = nil
+                for row in body_rows
+                  assign b_d = row.size | downcase
+                  if b_d == size_d
+                    assign brow = row
+                    break
+                  endif
+                endfor
+                assign prow = nil
+                for row in product_rows
+                  assign p_d = row.size | downcase
+                  if p_d == size_d
+                    assign prow = row
+                    break
+                  endif
+                endfor
+              -%}
+              <tr data-gs-sg-row="{{ size_name | escape }}">
+                <th scope="row">{{ size_name }}</th>
+                <td class="gs-sg__cell">
+                  {%- for c in country_list -%}<span data-gs-country-val="{{ c }}">{{ brow.country_sizes[c] | default: '-' }}</span>{%- endfor -%}
+                </td>
+                {%- for mkey in body_keys -%}
+                  <td class="gs-sg__cell">
+                    {%- for l in length_list -%}
+                      {%- assign mval = brow.measurements[l][mkey] -%}
+                      <span data-gs-length-val="{{ l }}" data-gs-in="{{ mval.in }}" data-gs-cm="{{ mval.cm }}"><span data-gs-unit-val="in">{{ mval.in | default: '-' }}</span><span data-gs-unit-val="cm">{{ mval.cm | default: '-' }}</span></span>
+                    {%- endfor -%}
+                  </td>
+                {%- endfor -%}
+                {%- for mkey in product_keys -%}
+                  <td class="gs-sg__cell">
+                    {%- for l in length_list -%}
+                      {%- assign mval = prow.measurements[l][mkey] -%}
+                      <span data-gs-length-val="{{ l }}" data-gs-in="{{ mval.in }}" data-gs-cm="{{ mval.cm }}"><span data-gs-unit-val="in">{{ mval.in | default: '-' }}</span><span data-gs-unit-val="cm">{{ mval.cm | default: '-' }}</span></span>
+                    {%- endfor -%}
+                  </td>
+                {%- endfor -%}
+              </tr>
+            {%- endfor -%}
+          </tbody>
+        </table>
+      </div>
+
+      {%- if chart.body_note != blank -%}<p class="gs-sg__note">{{ chart.body_note }}</p>{%- endif -%}
+      {%- if chart.product_note != blank -%}<p class="gs-sg__note">{{ chart.product_note }}</p>{%- endif -%}
+    {%- else -%}
+      <p class="gs-sg__empty" data-gs-sg-empty>{{ label_empty }}</p>
+    {%- endif -%}
+  </div>
+
+  {%- if has_fit -%}
+    <div class="gs-sg__panel" role="tabpanel" id="gs-sg-panel-fit-{{ sid }}" aria-labelledby="gs-sg-tab-fit-{{ sid }}" data-gs-sg-panel="fit" tabindex="0" hidden>
+      {%- if model_fit != blank -%}
+        <section class="gs-sg__fit">
+          <h3 class="gs-sg__heading">{{ chart.model_title | default: label_model }}</h3>
+          <div class="gs-sg__model">
+            {%- if model_fit.image != blank -%}
+              <div class="gs-sg__model-media"><img src="{{ model_fit.image }}" alt="" loading="lazy" decoding="async" width="400" height="500"></div>
+            {%- endif -%}
+            <div class="gs-sg__model-body">
+              {%- if model_fit.title != blank -%}<p class="gs-sg__model-title">{{ model_fit.title }}</p>{%- endif -%}
+              {%- if model_fit.details != blank -%}
+                <dl class="gs-sg__dl">
+                  {%- if model_fit.details.bust != blank -%}<div><dt>{{ label_bust }}</dt><dd>{{ model_fit.details.bust }}</dd></div>{%- endif -%}
+                  {%- if model_fit.details.waist != blank -%}<div><dt>{{ col_waist }}</dt><dd>{{ model_fit.details.waist }}</dd></div>{%- endif -%}
+                  {%- if model_fit.details.hip != blank -%}<div><dt>{{ col_hip }}</dt><dd>{{ model_fit.details.hip }}</dd></div>{%- endif -%}
+                  {%- if model_fit.details.size_worn != blank -%}<div><dt>{{ label_size_worn }}</dt><dd>{{ model_fit.details.size_worn }}</dd></div>{%- endif -%}
+                </dl>
+              {%- endif -%}
+            </div>
+          </div>
+          {%- if model_fit.models.size > 0 -%}
+            <div class="gs-sg__scroll" role="region" aria-label="{{ label_models | escape }}" tabindex="0">
+              <table class="gs-sg__table gs-sg__table--models">
+                <caption class="gs-sr-only">{{ label_models }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ label_name }}</th>
+                    <th scope="col">{{ col_size }}</th>
+                    <th scope="col">{{ label_bust }}</th>
+                    <th scope="col">{{ col_waist }}</th>
+                    <th scope="col">{{ col_hip }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {%- for m in model_fit.models -%}
+                    <tr>
+                      <th scope="row">{{ m.name | default: '-' }}</th>
+                      <td>{{ m.size | default: '-' }}</td>
+                      <td>{{ m.bust | default: '-' }}</td>
+                      <td>{{ m.waist | default: '-' }}</td>
+                      <td>{{ m.hip | default: '-' }}</td>
+                    </tr>
+                  {%- endfor -%}
+                </tbody>
+              </table>
+            </div>
+          {%- endif -%}
+        </section>
+      {%- endif -%}
+
+      {%- if how_to != blank -%}
+        <section class="gs-sg__measure">
+          <h3 class="gs-sg__heading">{{ chart.measure_title | default: label_measure }}</h3>
+          {%- if how_to.body_tips.size > 0 -%}
+            <div class="gs-sg__tips-block">
+              {%- if how_to.body_image != blank -%}
+                <div class="gs-sg__tips-media"><img src="{{ how_to.body_image }}" alt="" loading="lazy" decoding="async" width="400" height="400"></div>
+              {%- endif -%}
+              <div class="gs-sg__tips-body">
+                <h4 class="gs-sg__subheading">{{ label_body }}</h4>
+                <ol class="gs-sg__tips">
+                  {%- for tip in how_to.body_tips -%}
+                    <li><strong>{{ tip.title }}</strong>{% if tip.copy != blank %} <span>{{ tip.copy }}</span>{% endif %}</li>
+                  {%- endfor -%}
+                </ol>
+              </div>
+            </div>
+          {%- endif -%}
+          {%- if how_to.product_tips.size > 0 -%}
+            <div class="gs-sg__tips-block">
+              {%- if how_to.product_image != blank -%}
+                <div class="gs-sg__tips-media"><img src="{{ how_to.product_image }}" alt="" loading="lazy" decoding="async" width="400" height="400"></div>
+              {%- endif -%}
+              <div class="gs-sg__tips-body">
+                <h4 class="gs-sg__subheading">{{ label_product }}</h4>
+                <ol class="gs-sg__tips">
+                  {%- for tip in how_to.product_tips -%}
+                    <li><strong>{{ tip.title }}</strong>{% if tip.copy != blank %} <span>{{ tip.copy }}</span>{% endif %}</li>
+                  {%- endfor -%}
+                </ol>
+              </div>
+            </div>
+          {%- endif -%}
+        </section>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+</gs-size-guide>
+{%- endif -%}

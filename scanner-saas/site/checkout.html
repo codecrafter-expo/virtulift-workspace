@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var _s=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
+<title>Checkout — Flipiz</title>
+<meta name="description" content="Start your Flipiz $1 trial.">
+<meta name="theme-color" content="#07080B">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%237C6BFF%27/><text x=%2750%27 y=%2770%27 font-size=%2754%27 text-anchor=%27middle%27 fill=%27white%27>&#9670;</text></svg>">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="wrap-narrow" style="max-width:520px">
+  <nav class="nav">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">◆</span> Flipiz</a>
+    <div class="nav-links"><a href="pricing.html">Compare plans</a></div>
+  </nav>
+
+  <div class="panel" style="margin-top:36px">
+    <h1 style="font-size:24px;margin:0 0 4px;letter-spacing:-.02em">Start your $1 trial</h1>
+    <p id="who" style="color:var(--text-muted);margin:0 0 20px;font-size:14px"></p>
+
+    <div class="field">
+      <label for="plan">Choose your plan (you can change anytime)</label>
+      <select id="plan" onchange="renderTerms()">
+        <option value="starter">Starter — $19/mo · 200 scans</option>
+        <option value="pro" selected>Pro — $39/mo · 500 scans (most popular)</option>
+        <option value="business">Business — $79/mo · 1,500 scans</option>
+      </select>
+    </div>
+
+    <!-- AB 2863 / ROSCA: price + renewal terms in visual proximity to the button -->
+    <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:12px;padding:16px;margin:6px 0 18px">
+      <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px">
+        <span>Due today</span><strong id="today">$1.00</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:14px;color:var(--text-muted)">
+        <span id="renew-label">Then, after 7 days</span><span id="renew">$39.00 / month</span>
+      </div>
+      <p style="font-size:12px;color:var(--text-faint);margin:12px 0 0" id="terms-line"></p>
+    </div>
+
+    <button class="btn btn-primary btn-block btn-lg" onclick="pay()">Start 7-day trial for $1 →</button>
+
+    <p style="font-size:11.5px;color:var(--text-faint);text-align:center;margin-top:14px">
+      🔒 Secure checkout. We never see your card — payment is handled by our processor.
+      Cancel in one click; we'll email you before the trial ends.
+    </p>
+
+    <!-- Demo-mode banner: shown only when no real checkout URL is configured -->
+    <div id="demo-note" style="display:none;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:12px;margin-top:16px;font-size:12px;color:var(--warn)">
+      <strong>Demo mode.</strong> No real charge is made. Clicking above simulates a
+      successful trial start so you can see the gated app. Wire a real processor in
+      <code>PAYMENTS-SETUP.md</code> to take live payments.
+    </div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+  const PLANS = {
+    starter:  { price: 19, scans: 200 },
+    pro:      { price: 39, scans: 500 },
+    business: { price: 79, scans: 1500 }
+  };
+
+  // Must be signed in first
+  const u = getUser();
+  if (!u || !u.email) {
+    const next = new URLSearchParams(location.search).get("next") || "analyzer.html";
+    location.replace("signin.html?next=" + encodeURIComponent(next));
+  } else {
+    document.getElementById("who").textContent = "Signed in as " + u.email;
+  }
+
+  function renderTerms() {
+    const p = PLANS[document.getElementById("plan").value];
+    document.getElementById("renew").textContent = "$" + p.price.toFixed(2) + " / month";
+    document.getElementById("terms-line").textContent =
+      "You'll be charged $1.00 today for 7 days of full access, then $" + p.price.toFixed(2) +
+      " per month (" + p.scans.toLocaleString() + " scans) unless you cancel before the trial ends. " +
+      "Renews monthly. Cancel anytime.";
+  }
+  renderTerms();
+
+  // Show demo banner unless a real checkout URL is set
+  if (!window.FLIPIZ_CONFIG.checkoutUrl) document.getElementById("demo-note").style.display = "block";
+
+  function pay() {
+    startCheckout(document.getElementById("plan").value);
+  }
+</script>
+</body>
+</html>

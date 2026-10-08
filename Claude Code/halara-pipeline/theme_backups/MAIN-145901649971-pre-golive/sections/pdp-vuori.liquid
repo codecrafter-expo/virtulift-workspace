@@ -1,0 +1,489 @@
+{%- comment -%}
+  sections/pdp-vuori.liquid — the Vuori-structure PDP buy-box column.
+
+  WHAT: breadcrumb, title block (badge / H1 / price + rating) ABOVE the gallery,
+  full-bleed 4:5 scroll-snap gallery, colour swatches, size chips, optional
+  third option group, Add to Bag, instalment line, shipping strip, four native
+  accordions, and a fixed sticky Add to Bag bar. Geometry is the Vuori mobile
+  PDP measured at 390px (build spec section 2/3), rendered in Celeste tokens.
+
+  USE WHEN: templates/product.vuori.json and product.vuori-with-true-classic.json
+  (enabled_on templates: product).
+  Styles: assets/pdp-vuori.css (scoped .pdp-v). Behaviour: assets/pdp-vuori.js.
+  Both load from layout/theme.liquid whenever template.suffix CONTAINS 'vuori'.
+
+  STATE: Phases 3-7 complete - every block is a real component: breadcrumb,
+  title block, gallery, swatches, size picker (+ size-chart drawer), buy
+  actions, accordions and the sticky bar, all driven by one render() in
+  assets/pdp-vuori.js. Downstream sections come from the template JSON.
+
+  PACK BUILDER (added Sep 2026): when the product carries custom.pack_config,
+  snippets/pdp-pack.liquid renders a True Classic style collapsible option-card
+  stack plus a multi-colour pack builder, and assets/pdp-pack.js MOVES the
+  swatch row and size picker rendered just above it into those cards. It is
+  rendered LAST inside .pdp-v__options for exactly that reason — the nodes must
+  exist before it can adopt them. Products without the metafield are untouched.
+
+  Selection model (shared with assets/pdp-vuori.js):
+    colour  = the colour of product.selected_variant (?variant= in the URL),
+              else of the first available variant - always set
+    size    = the size of product.selected_variant, else NONE, so the button
+              reads "Select Size" until the shopper chooses (spec 3.7)
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign selected_variant = product.selected_variant
+  assign current_variant = selected_variant | default: product.selected_or_first_available_variant
+
+  assign colour_option = nil
+  assign size_option = nil
+  assign colour_index = nil
+  assign size_index = nil
+  assign extra_option = nil
+  assign extra_index = nil
+  for opt in product.options_with_values
+    assign lname = opt.name | downcase
+    if colour_option == nil and lname contains 'colo'
+      assign colour_option = opt
+      assign colour_index = forloop.index0
+    elsif size_option == nil and lname contains 'size'
+      assign size_option = opt
+      assign size_index = forloop.index0
+    elsif extra_option == nil
+      assign extra_option = opt
+      assign extra_index = forloop.index0
+    endif
+  endfor
+
+  assign selected_colour = blank
+  if colour_option
+    assign selected_colour = current_variant.options[colour_index]
+  endif
+
+  assign selected_size = blank
+  assign has_size = false
+  if size_option
+    if selected_variant
+      assign selected_size = selected_variant.options[size_index]
+      assign has_size = true
+    endif
+  else
+    assign has_size = true
+  endif
+
+  assign form_variant = nil
+  if has_size
+    assign form_variant = current_variant
+  endif
+
+  assign find_url = blank
+  if s.show_find_my_size and s.find_my_size_url != blank
+    assign find_url = s.find_my_size_url
+  endif
+
+  assign show_extra = false
+  if s.enable_length_option and extra_option
+    assign show_extra = true
+  endif
+
+  # the pack builder needs BOTH option groups and the metafield; anything less
+  # and the page stays exactly the stock Vuori PDP.
+  assign show_pack = false
+  if s.enable_pack_builder and colour_option and size_option and product.metafields.custom.pack_config.value
+    assign show_pack = true
+  endif
+
+  # helper line above the size chips and inside the Fit accordion: the setting's text plus the
+  # garment inseam from custom.pdp_size_chart_body_measurements (spec 3.8). The v2 size-guide
+  # object (schema "pdp-size-guide/v2") carries it as inseam_in; the legacy row array is scanned
+  # for a value every row agrees on.
+  assign helper_line = s.size_helper_text
+  assign chart_rows = product.metafields.custom.pdp_size_chart_body_measurements.value
+  assign chart_inseam = blank
+  if chart_rows
+    if chart_rows.schema == 'pdp-size-guide/v2'
+      assign chart_inseam = chart_rows.inseam_in
+    else
+      assign first_inseam = chart_rows[0].inseam
+      assign inseam_uniform = true
+      for row in chart_rows
+        if row.inseam != first_inseam
+          assign inseam_uniform = false
+        endif
+      endfor
+      if inseam_uniform
+        assign chart_inseam = first_inseam
+      endif
+    endif
+  endif
+  if chart_inseam != blank
+    if helper_line != blank
+      assign helper_line = helper_line | append: ' · '
+    endif
+    assign helper_line = helper_line | append: chart_inseam | append: '" inseam'
+  endif
+-%}
+
+<div
+  class="pdp-v full-width color-{{ s.color_scheme }}"
+  id="PdpVuori-{{ section.id }}"
+  data-pdp-vuori
+  data-product-root
+  data-section-id="{{ section.id }}"
+  data-product-id="{{ product.id }}"
+  data-product-handle="{{ product.handle }}"
+  data-product-url="{{ product.url }}"
+  data-price-variant-id="{{ current_variant.id }}"
+  data-selected-colour="{{ selected_colour | escape }}"
+  data-selected-size="{{ selected_size | escape }}"
+  data-colour-position="{{ colour_index | plus: 1 }}"
+  data-size-position="{{ size_index | plus: 1 }}"
+>
+  <div class="pdp-v__core">
+    {%- comment -%} 3.3 Breadcrumb — 44px block (36px row + 8px) {%- endcomment -%}
+    <nav class="pdp-v__crumb" aria-label="Breadcrumb" data-pdp-block="breadcrumb">
+      {%- render 'pdp-breadcrumb', product: product, section_id: section.id -%}
+    </nav>
+
+    {%- comment -%} 3.4 Title block — badge 28 (mb 8) · H1 26 · price + rating 26 · pb 8 {%- endcomment -%}
+    <header class="pdp-v__title" data-pdp-block="title">
+      {%- render 'pdp-title-block',
+        product: product,
+        section_id: section.id,
+        price_variant: current_variant,
+        badge_source: s.badge_source,
+        badge_text: s.badge_text,
+        rating_source: s.rating_source
+      -%}
+    </header>
+
+    {%- comment -%} 3.5 Gallery — full-bleed, 4:5 slides with peek, 4px scrollbar, look pill, zoom dialog {%- endcomment -%}
+    <div class="pdp-v__gallery" data-pdp-block="gallery">
+      {%- assign look_target = section.id | replace: '__main', '__shop-the-look' | prepend: '#shopify-section-' -%}
+      {%- render 'pdp-gallery-vuori',
+        product: product,
+        section_id: section.id,
+        colour_option: colour_option,
+        colour_index: colour_index,
+        selected_colour: selected_colour,
+        show_look_pill: s.show_look_pill,
+        look_target: look_target
+      -%}
+    </div>
+
+    {%- comment -%} 3.6-3.8 Colour · Size · [third option] — 24px below the gallery {%- endcomment -%}
+    <div class="pdp-v__options" data-pdp-block="options">
+      {%- if colour_option -%}
+        {%- render 'pdp-swatches',
+          product: product,
+          section_id: section.id,
+          colour_option: colour_option,
+          colour_index: colour_index,
+          selected_colour: selected_colour
+        -%}
+      {%- endif -%}
+      {%- if size_option -%}
+        {%- render 'pdp-size-picker',
+          part: 'picker',
+          product: product,
+          section_id: section.id,
+          size_option: size_option,
+          size_index: size_index,
+          colour_index: colour_index,
+          selected_colour: selected_colour,
+          selected_size: selected_size,
+          show_size_chart: s.show_size_chart,
+          find_url: find_url,
+          helper_text: helper_line
+        -%}
+      {%- endif -%}
+      {%- if show_extra -%}
+        {%- render 'pdp-size-picker',
+          part: 'extra',
+          product: product,
+          section_id: section.id,
+          extra_option: extra_option,
+          extra_index: extra_index,
+          extra_helper: s.length_helper_text
+        -%}
+      {%- endif -%}
+
+      {%- comment -%}
+        Pack builder — LAST on purpose. assets/pdp-pack.js adopts the two blocks
+        above into its cards at boot; they have to be in the DOM first.
+      {%- endcomment -%}
+      {%- if show_pack -%}
+        {%- render 'pdp-pack',
+          product: product,
+          section_id: section.id,
+          colour_option: colour_option,
+          colour_index: colour_index,
+          size_option: size_option,
+          size_index: size_index,
+          show_size_chart: s.show_size_chart
+        -%}
+      {%- endif -%}
+    </div>
+
+    {%- comment -%} 3.9 Add to Bag 44 · instalments 26 (mt 8) · strip 44 (mt 8) {%- endcomment -%}
+    <div class="pdp-v__buy" data-pdp-block="buy">
+      {%- render 'pdp-buy-actions',
+        product: product,
+        section_id: section.id,
+        form_variant: form_variant,
+        price_variant: current_variant,
+        has_size: has_size,
+        show_dynamic_checkout: s.show_dynamic_checkout,
+        show_instalments: s.show_instalments,
+        show_promo_line: s.show_promo_line,
+        shipping_text: s.shipping_text,
+        shipping_link_text: s.shipping_link_text,
+        shipping_link: s.shipping_link
+      -%}
+    </div>
+
+    {%- comment -%} 3.10 Accordions ×4 — native details, 59px rows, first open, 24px above {%- endcomment -%}
+    <div class="pdp-v__acc" data-pdp-block="accordions">
+      {%- render 'pdp-accordions',
+        product: product,
+        section_id: section.id,
+        show_size_chart: s.show_size_chart,
+        helper_line: helper_line,
+        selected_colour: selected_colour
+      -%}
+    </div>
+  </div>
+
+  {%- comment -%} Women's Size Guide dialog (snippets/pdp-size-guide.liquid via the picker's 'drawer' part) - outside the core grid, on the shared pdp-sheet shell {%- endcomment -%}
+  {%- if size_option -%}
+    {%- render 'pdp-size-picker',
+      part: 'drawer',
+      product: product,
+      section_id: section.id,
+      selected_colour: selected_colour,
+      selected_size: selected_size,
+      show_size_chart: s.show_size_chart,
+      size_row_source: s.size_row_source,
+      find_url: find_url,
+      helper_text: helper_line
+    -%}
+  {%- endif -%}
+
+  {%- comment -%} Data for assets/pdp-vuori.js: compact variants (the theme picker's shape), model notes, a live region {%- endcomment -%}
+  <script type="application/json" data-pdp-variants>[
+    {%- for v in product.variants -%}
+      {"id":{{ v.id }},"available":{{ v.available | json }},"options":{{ v.options | json }},"price":{{ v.price }},"compare_at_price":{{ v.compare_at_price | default: 0 }},"sku":{{ v.sku | json }},"featured_media":{% if v.featured_media %}{"id":{{ v.featured_media.id }}}{% else %}null{% endif %}}{% unless forloop.last %},{% endunless %}
+    {%- endfor -%}
+  ]</script>
+  {%- if product.metafields.custom.model_notes.value -%}
+    <script type="application/json" data-pdp-model-notes>{{ product.metafields.custom.model_notes.value | json }}</script>
+  {%- endif -%}
+  <p class="visually-hidden" data-pdp-status role="status" aria-live="polite"></p>
+
+  {%- comment -%} 3.16 Sticky Add to Bag — fixed bottom, 76px, present from scroll 0, mirrored by the same render() {%- endcomment -%}
+  {%- if s.show_sticky_bar -%}
+    {%- render 'pdp-sticky-atc',
+      product: product,
+      section_id: section.id,
+      form_variant: form_variant,
+      has_size: has_size
+    -%}
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Vuori PDP (buy box)",
+  "tag": "section",
+  "class": "pdp-vuori-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Vuori-structure product page. Use only on a \"vuori\" product template; its styles and behaviour load only there."
+    },
+    {
+      "type": "header",
+      "content": "Title block"
+    },
+    {
+      "type": "select",
+      "id": "badge_source",
+      "label": "Badge text",
+      "options": [
+        { "value": "metafield", "label": "Product metafield custom.collection_promo_text" },
+        { "value": "custom", "label": "Custom text" },
+        { "value": "none", "label": "No badge" }
+      ],
+      "default": "metafield"
+    },
+    {
+      "type": "text",
+      "id": "badge_text",
+      "label": "Custom badge text",
+      "default": "Best Seller",
+      "visible_if": "{{ section.settings.badge_source == 'custom' }}"
+    },
+    {
+      "type": "select",
+      "id": "rating_source",
+      "label": "Rating and review count",
+      "options": [
+        { "value": "judgeme", "label": "Judge.me reviews" },
+        { "value": "metafield", "label": "Metafields custom.pdp_rating + pdp_review_count" },
+        { "value": "none", "label": "Never show a rating" }
+      ],
+      "default": "judgeme",
+      "info": "With 0 reviews the row shows the price alone; no empty stars are drawn."
+    },
+    {
+      "type": "header",
+      "content": "Pack builder"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_pack_builder",
+      "label": "Enable multi-pack option cards",
+      "default": true,
+      "info": "Also requires the product metafield custom.pack_config (schema pdp-pack/v1) naming the pack products and presets. Without it this does nothing and the stock swatch + size picker render as normal."
+    },
+    {
+      "type": "header",
+      "content": "Size"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_find_my_size",
+      "label": "Show \"Find My Size\"",
+      "default": false,
+      "info": "Renders only when a quiz page is set below, so the button is never dead."
+    },
+    {
+      "type": "url",
+      "id": "find_my_size_url",
+      "label": "Find My Size quiz page",
+      "visible_if": "{{ section.settings.show_find_my_size }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_size_chart",
+      "label": "Show \"Size Chart\"",
+      "default": true,
+      "info": "Also requires the product metafield custom.pdp_enable_size_chart. The Women's Size Guide reads custom.pdp_size_chart_body_measurements (schema pdp-size-guide/v2)."
+    },
+    {
+      "type": "select",
+      "id": "size_row_source",
+      "label": "Size guide \"Size\" row",
+      "options": [
+        { "value": "vuori", "label": "Vuori mapping (XS = US 00-0, S = 2-4, M = 6-8)" },
+        { "value": "celeste_variant_labels", "label": "Celeste labels (XS = 0-2, S = 4-6, M = 8-10)" }
+      ],
+      "default": "vuori",
+      "info": "Vuori: XS 00-0, S 2-4, M 6-8, L 10-12, XL 14-16, XXL 18-20. Celeste variant labels: XS 0-2, S 4-6, M 8-10, L 12-14, XL 16, XXL 18-20. They are one US size apart; use the one that matches what shoppers see elsewhere.",
+      "visible_if": "{{ section.settings.show_size_chart }}"
+    },
+    {
+      "type": "text",
+      "id": "size_helper_text",
+      "label": "Helper line above the size chips",
+      "default": "Ankle length",
+      "info": "The inseam from custom.pdp_size_chart_body_measurements and the model note for the selected colour (custom.model_notes) are appended automatically."
+    },
+    {
+      "type": "header",
+      "content": "Third option group"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_length_option",
+      "label": "Enable a third option group (e.g. Length)",
+      "default": false,
+      "info": "Off by default. When on, the product's third option renders as 44px chips with 8px 16px padding."
+    },
+    {
+      "type": "text",
+      "id": "length_helper_text",
+      "label": "Helper line above the third option",
+      "visible_if": "{{ section.settings.enable_length_option }}"
+    },
+    {
+      "type": "header",
+      "content": "Buy box"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_dynamic_checkout",
+      "label": "Show the dynamic checkout button below Add to Bag",
+      "default": false,
+      "info": "Shop Pay / PayPal express button, 8px under the primary button. Off keeps the measured Vuori rhythm. Note: express checkout cannot carry a pack's colour manifest, so leave it off on pack products."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_instalments",
+      "label": "Show the instalment line",
+      "default": true,
+      "info": "Shop Pay Installments when available, otherwise \"4 interest-free payments of …\". No APR or fee copy."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_promo_line",
+      "label": "Show custom.pdp_promo_text in the strip under the button",
+      "default": true,
+      "info": "Links to custom.pdp_promo_collection when set. When off (or the metafield is empty) the strip shows the shipping sentence below."
+    },
+    {
+      "type": "text",
+      "id": "shipping_text",
+      "label": "Shipping strip text",
+      "default": "Free standard shipping over $75."
+    },
+    {
+      "type": "text",
+      "id": "shipping_link_text",
+      "label": "Shipping strip link label",
+      "default": "Details"
+    },
+    {
+      "type": "url",
+      "id": "shipping_link",
+      "label": "Shipping strip link"
+    },
+    {
+      "type": "header",
+      "content": "Gallery"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_look_pill",
+      "label": "Show the \"Shop The Look\" pill on the gallery",
+      "default": true,
+      "info": "The pill also hides itself when the Shop The Look section is not on the page, so one action hides both."
+    },
+    {
+      "type": "header",
+      "content": "Sticky Add to Bag bar"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sticky_bar",
+      "label": "Show the sticky Add to Bag bar",
+      "default": true,
+      "info": "Fixed to the bottom on phones and tablets from the first pixel; hidden from 990px where the buy box is already in view. In pack mode the pack builder takes this button over."
+    },
+    {
+      "type": "header",
+      "content": "Colour"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-9"
+    }
+  ]
+}
+{% endschema %}

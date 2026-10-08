@@ -1,0 +1,1 @@
+{"in": 0, "mute": true, "out": 19.12, "src": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\cards\\c9b.png", "type": "clip", "vo": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\build\\vo\\sv_c9b.mp3"}

@@ -1,0 +1,179 @@
+{%- comment -%}
+  snippets/pdp-gallery-vuori.liquid — Vuori PDP gallery (build spec 3.5 + 4.6).
+
+  WHAT: a full-bleed CSS scroll-snap track (no Swiper) of 4:5 slides with a 4px
+  gap and a real peek of the next image, a custom 4px progress bar overlaid at
+  bottom 4px (a scrollbar, not dots), a "Shop The Look" pill, and a native
+  <dialog> zoom view. EVERY media item renders with data-colour so the colour
+  swatch can re-filter instantly without a fetch (assets/pdp-vuori.js).
+
+  Colour per media: the alt text's last " - " segment when it names a real
+  option value (alt-first, the round-10 rule), else the colour of the variant
+  that features this media, else "" = shown for every colour. Slides of other
+  colours render with the hidden attribute for the initial colour.
+
+  Images: the first two VISIBLE slides are eager (first with fetchpriority
+  high), the rest lazy; every <img> carries width/height so nothing shifts.
+
+  PARAMS:
+    product, section_id            (required)
+    colour_option, colour_index    the colour product_option and its 0-based index (may be nil)
+    selected_colour                colour to show on load
+    show_look_pill                 section setting
+    look_target                    CSS selector of the Shop The Look section (pill hides itself when it is absent or empty)
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign colour_names = ''
+  if colour_option
+    for value in colour_option.values
+      assign colour_names = colour_names | append: '|' | append: value.name | append: '|'
+    endfor
+  endif
+
+  # media id -> colour, from the variants that feature that media (fallback for untagged alts)
+  assign variant_media_map = ''
+  if colour_option
+    for v in product.variants
+      if v.featured_media
+        assign mkey = '|' | append: v.featured_media.id | append: '>'
+        unless variant_media_map contains mkey
+          assign vcol = v.options[colour_index]
+          assign variant_media_map = variant_media_map | append: mkey | append: vcol | append: '|'
+        endunless
+      endif
+    endfor
+  endif
+
+  assign lightbox_id = 'PdpLightbox-' | append: section_id
+
+  # pre-pass: how many media resolve to the selected colour (or to no colour)? If none, show every
+  # media rather than an empty gallery (a product whose photos are untagged and unassigned).
+  assign visible_total = 0
+  for media in product.media
+    assign p_colour = ''
+    if colour_option
+      if media.alt != blank
+        assign p_tail = media.alt | split: ' - ' | last | strip
+        assign p_key = '|' | append: p_tail | append: '|'
+        if colour_names contains p_key
+          assign p_colour = p_tail
+        endif
+      endif
+      if p_colour == ''
+        assign p_mkey = '|' | append: media.id | append: '>'
+        if variant_media_map contains p_mkey
+          assign p_parts = variant_media_map | split: p_mkey
+          assign p_colour = p_parts[1] | split: '|' | first
+        endif
+      endif
+    endif
+    if p_colour == '' or p_colour == selected_colour
+      assign visible_total = visible_total | plus: 1
+    endif
+  endfor
+  assign show_all = false
+  if visible_total == 0
+    assign show_all = true
+  endif
+
+  assign visible_count = 0
+-%}
+
+<div class="pdp-v-gallery-wrap" data-pdp-gallery data-selected-colour="{{ selected_colour | escape }}">
+  <div
+    class="pdp-v-gallery"
+    data-pdp-gallery-track
+    role="region"
+    aria-roledescription="carousel"
+    aria-label="{{ product.title | escape }} images"
+    tabindex="0"
+  >
+    {%- for media in product.media -%}
+      {%- liquid
+        assign m_colour = ''
+        if colour_option
+          if media.alt != blank
+            assign alt_tail = media.alt | split: ' - ' | last | strip
+            assign alt_key = '|' | append: alt_tail | append: '|'
+            if colour_names contains alt_key
+              assign m_colour = alt_tail
+            endif
+          endif
+          if m_colour == ''
+            assign mkey = '|' | append: media.id | append: '>'
+            if variant_media_map contains mkey
+              assign parts = variant_media_map | split: mkey
+              assign m_colour = parts[1] | split: '|' | first
+            endif
+          endif
+        endif
+
+        assign is_visible = false
+        if show_all or m_colour == '' or m_colour == selected_colour
+          assign is_visible = true
+          assign visible_count = visible_count | plus: 1
+        endif
+
+        assign img = media.preview_image
+        assign img_alt = media.alt | default: product.title
+      -%}
+      <div
+        class="pdp-v-gallery__slide"
+        data-pdp-slide
+        data-colour="{{ m_colour | escape }}"
+        data-media-id="{{ media.id }}"
+        data-position="{{ media.position }}"
+        {% unless is_visible %}hidden{% endunless %}
+      >
+        <button
+          type="button"
+          class="pdp-v-gallery__zoom"
+          data-pdp-zoom
+          data-zoom-src="{{ img | image_url: width: 1600 }}"
+          aria-label="Open image full screen: {{ img_alt | escape }}"
+        >
+          <img
+            src="{{ img | image_url: width: 750 }}"
+            srcset="{{ img | image_url: width: 390 }} 390w, {{ img | image_url: width: 750 }} 750w, {{ img | image_url: width: 1000 }} 1000w, {{ img | image_url: width: 1500 }} 1500w"
+            sizes="(min-width: 990px) 348px, (min-width: 750px) 336px, 100vw"
+            width="{{ img.width }}"
+            height="{{ img.height }}"
+            alt="{{ img_alt | escape }}"
+            {% if is_visible and visible_count <= 2 %}
+              loading="eager"{% if visible_count == 1 %} fetchpriority="high"{% endif %}
+            {% else %}
+              loading="lazy"
+            {% endif %}
+            decoding="async"
+            draggable="false"
+          >
+        </button>
+      </div>
+    {%- endfor -%}
+  </div>
+
+  <div class="pdp-progress" data-pdp-progress aria-hidden="true">
+    <div class="pdp-progress__drag" data-pdp-progress-drag></div>
+  </div>
+  <p class="visually-hidden" data-pdp-progress-text aria-live="polite">Image 1 of {{ visible_count }}</p>
+
+  {%- if show_look_pill -%}
+    <button
+      type="button"
+      class="pdp-look-pill"
+      data-pdp-look-pill
+      data-look-target="{{ look_target | escape }}"
+      hidden
+    >Shop The Look</button>
+  {%- endif -%}
+
+  <dialog class="pdp-v-lightbox" id="{{ lightbox_id }}" data-pdp-lightbox aria-label="{{ product.title | escape }} images, full screen" scroll-lock>
+    <button type="button" class="pdp-v-lightbox__close" data-pdp-lightbox-close aria-label="{{ 'accessibility.close' | t }}">
+      {%- render 'icon', icon: 'close', size: 24 -%}
+    </button>
+    <div class="pdp-v-lightbox__track" data-pdp-lightbox-track></div>
+    <p class="pdp-v-lightbox__counter pdp-sm" data-pdp-lightbox-counter aria-live="polite"></p>
+  </dialog>
+</div>

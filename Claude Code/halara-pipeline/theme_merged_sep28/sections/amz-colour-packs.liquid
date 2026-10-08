@@ -1,0 +1,443 @@
+{%- comment -%}
+  amz-colour-packs
+
+  The True Classic pack card, rebuilt for a TWO-axis Amazon listing (Color x Size). The CAMPSNAIL
+  build's amz-pack-selector assumes a third axis ("Team Name" / pockets) and a uniform 4-pack; neither
+  holds here, so this is a separate section rather than a setting on that one.
+
+  What it has to get right that the CAMPSNAIL one never faced:
+
+  * SPARSE GRID. Only 57 of the 30x3 combinations exist. Choosing a size must visibly disable the
+    colourways that size does not come in, rather than offering a dead combination that silently
+    resolves to something else.
+  * MIXED PACK SIZES. 40 children are 4-packs, 13 are 3-packs, 2 report a 1-count. The tile prints the
+    pack size it actually is, read from the variant's amz.pack_size. Nothing is assumed.
+  * 30 COLOURWAYS. Twice CAMPSNAIL's 15, so the grid collapses to two rows and expands on demand.
+
+  Tile art is the colourway's first product media, matched on alt text - the import writes one media
+  per gallery slot with alt set to the exact Color value. Contents come from amz.pack_colors, which
+  records what the seller's label actually named and flags the ones that could not be resolved; a
+  colourway that names no colours (e.g. "C6-Special combination for Halloween") prints nothing rather
+  than an invented list.
+{%- endcomment -%}
+
+{%- liquid
+  assign colour_name = section.settings.colour_option_name | default: 'Color'
+  assign size_name = section.settings.size_option_name | default: 'Size'
+  assign v = product.selected_or_first_available_variant
+  assign packs = product.metafields.amz.pack_colors.value
+
+  assign colour_index = -1
+  assign size_index = -1
+  for o in product.options_with_values
+    if o.name == colour_name
+      assign colour_index = forloop.index0
+    endif
+    if o.name == size_name
+      assign size_index = forloop.index0
+    endif
+  endfor
+-%}
+
+{%- if colour_index >= 0 and size_index >= 0 -%}
+  {%- assign cur_colour = v.options[colour_index] -%}
+  {%- assign cur_size = v.options[size_index] -%}
+
+  <section class="amzp" id="amzp-{{ section.id }}"
+           data-amzp
+           data-initial="{{ v.id }}"
+           data-colour-index="{{ colour_index }}"
+           data-size-index="{{ size_index }}"
+           data-mount="{% if section.settings.mount_in_buy_box %}1{% else %}0{% endif %}">
+    <div class="amzp__card">
+      <div class="amzp__head">
+        <span class="amzp__label">{{ section.settings.card_label }}</span>
+        <span class="amzp__chosen" data-amzp-chosen>{{ cur_colour }}</span>
+      </div>
+
+      <div class="amzp__grid" data-amzp-grid>
+        {%- for o in product.options_with_values -%}
+          {%- if forloop.index0 == colour_index -%}
+            {%- for val in o.values -%}
+              {%- liquid
+                assign vname = val.name | default: val
+                assign hero = ''
+                for m in product.media
+                  if m.alt == vname and hero == ''
+                    assign hero = m
+                  endif
+                endfor
+                assign p = packs[vname]
+              -%}
+              <button type="button"
+                      class="amzp__tile{% if vname == cur_colour %} is-on{% endif %}"
+                      data-amzp-tile
+                      data-colour="{{ vname | escape }}"
+                      {% if forloop.index > section.settings.visible_tiles %}hidden data-extra{% endif %}
+                      aria-pressed="{% if vname == cur_colour %}true{% else %}false{% endif %}">
+                <span class="amzp__thumb">
+                  {%- if hero != '' -%}
+                    {{ hero | image_url: width: 240 | image_tag: loading: 'lazy', alt: vname, class: 'amzp__img' }}
+                  {%- endif -%}
+                  <span class="amzp__count" data-amzp-count></span>
+                </span>
+                <span class="amzp__contents">
+                  {%- if p and p.colours.size > 0 -%}
+                    {{ p.colours | join: ' · ' }}
+                  {%- elsif p and p.pattern -%}
+                    {{ p.pattern }}
+                  {%- else -%}
+                    {{ vname }}
+                  {%- endif -%}
+                </span>
+              </button>
+            {%- endfor -%}
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+
+      <button type="button" class="amzp__more" data-amzp-more hidden></button>
+
+      <p class="amzp__unavail" data-amzp-unavail hidden></p>
+
+      <div class="amzp__price">
+        <span class="amzp__total" data-amzp-total></span>
+        <span class="amzp__each" data-amzp-each></span>
+        <span class="amzp__was" data-amzp-was></span>
+      </div>
+    </div>
+
+    {%- comment -%}
+      Per-colourway gallery, resolved from media alt text. The theme swaps its own gallery by fetching
+      /products/<handle>.js, which 404s for a DRAFT product, so that path is dead here and the section
+      carries the image list itself. One URL per media at width 1200; other widths are derived.
+    {%- endcomment -%}
+    <script type="application/json" data-amzp-gallery>
+      {
+        {%- for o in product.options_with_values -%}
+          {%- if forloop.index0 == colour_index -%}
+            {%- for val in o.values -%}
+              {%- assign vname = val.name | default: val -%}
+              {{ vname | json }}: [
+                {%- assign firstimg = true -%}
+                {%- for m in product.media -%}
+                  {%- if m.alt == vname -%}
+                    {%- unless firstimg %},{% endunless -%}
+                    {{ m | image_url: width: 1200 | json }}
+                    {%- assign firstimg = false -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              ]{%- unless forloop.last -%},{%- endunless -%}
+            {%- endfor -%}
+          {%- endif -%}
+        {%- endfor -%}
+      }
+    </script>
+
+    <script type="application/json" data-amzp-data>
+      {
+        {%- for pv in product.variants -%}
+          "{{ pv.id }}": {
+            "colour": {{ pv.options[colour_index] | json }},
+            "size": {{ pv.options[size_index] | json }},
+            "available": {{ pv.available | json }},
+            "price": {{ pv.price | money_without_currency | json }},
+            "compare": {{ pv.compare_at_price | money_without_currency | json }},
+            "pack": {{ pv.metafields.amz.pack_size.value | json }},
+            "unit": {{ pv.metafields.amz.unit_price_derived.value | default: pv.metafields.amz.unit_price.value | json }}
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      }
+    </script>
+  </section>
+
+  <style>
+    .amzp { margin: 1rem 0; }
+    .amzp__card { border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: .85rem .9rem 1rem; }
+    .amzp__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .7rem; }
+    .amzp__label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; opacity: .7; }
+    .amzp__chosen { font-size: .76rem; opacity: .7; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62%; }
+    .amzp__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+    .amzp__tile { display: flex; flex-direction: column; gap: .3rem; padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; cursor: pointer; text-align: left; font: inherit; }
+    .amzp__tile.is-on { border-color: currentColor; }
+    .amzp__tile[disabled] { cursor: not-allowed; opacity: .32; }
+    .amzp__tile[disabled] .amzp__thumb::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.14) 6px 7px); border-radius: 8px; }
+    .amzp__thumb { position: relative; display: block; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: rgba(0,0,0,.05); }
+    .amzp__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .amzp__count { position: absolute; right: .25rem; bottom: .25rem; font-size: .62rem; font-weight: 700; line-height: 1; padding: .16rem .3rem; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; }
+    .amzp__count:empty { display: none; }
+    .amzp__contents { font-size: .62rem; line-height: 1.25; opacity: .72; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .amzp__more { margin-top: .6rem; width: 100%; padding: .45rem; border: 1px dashed rgba(0,0,0,.25); border-radius: 8px; background: none; font: inherit; font-size: .74rem; cursor: pointer; }
+    .amzp__unavail { margin: .6rem 0 0; font-size: .72rem; line-height: 1.4; color: #8a5a00; }
+    .amzp__price { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+    .amzp__total { font-size: 1.15rem; font-weight: 700; }
+    .amzp__each { font-size: .76rem; opacity: .6; }
+    .amzp__was { font-size: .8rem; opacity: .55; text-decoration: line-through; }
+    .amzp__was:empty, .amzp__each:empty { display: none; }
+    @media (prefers-color-scheme: dark) {
+      .amzp__card { border-color: rgba(255,255,255,.18); }
+      .amzp__more { border-color: rgba(255,255,255,.28); }
+    }
+  </style>
+
+  <script>
+    (function () {
+      var root = document.getElementById('amzp-{{ section.id }}');
+      if (!root || root.dataset.amzpBound) return;
+      root.dataset.amzpBound = '1';
+
+      var data;
+      try { data = JSON.parse(root.querySelector('[data-amzp-data]').textContent); }
+      catch (e) { return; }
+
+      var grid = root.querySelector('[data-amzp-grid]');
+      var tiles = Array.prototype.slice.call(root.querySelectorAll('[data-amzp-tile]'));
+      var moreBtn = root.querySelector('[data-amzp-more]');
+      var chosenEl = root.querySelector('[data-amzp-chosen]');
+      var unavailEl = root.querySelector('[data-amzp-unavail]');
+      var totalEl = root.querySelector('[data-amzp-total]');
+      var eachEl = root.querySelector('[data-amzp-each]');
+      var wasEl = root.querySelector('[data-amzp-was]');
+      var unitNoun = {{ section.settings.unit_noun | json }};
+      var moreLabel = {{ section.settings.more_label | json }};
+      var lessLabel = {{ section.settings.less_label | json }};
+      var unavailTpl = {{ section.settings.unavailable_note | json }};
+
+      // The True Classic buy box prints NO /cart/add form and no ?variant= on first load; it keeps
+      // the selection in its own radio groups (tc-colour-*, tc-size-*). Read those, and fall back to
+      // the Liquid-rendered variant so the card paints on first paint rather than staying blank.
+      var INITIAL = root.dataset.initial || null;
+      function radioVal(kind) {
+        var r = document.querySelector('input[type=radio][name^="tc-' + kind + '-"]:checked');
+        return r ? r.value : null;
+      }
+      function money(v) {
+        var n = parseFloat(v);
+        return isNaN(n) ? String(v) : n.toFixed(2);
+      }
+
+      function currentId() {
+        var i = document.querySelector('form[action*="/cart/add"] [name="id"]');
+        if (i && i.value) return i.value;
+        var u = new URLSearchParams(location.search).get('variant');
+        if (u && data[u]) return u;
+        var c = radioVal('colour'), s = radioVal('size');
+        if (c && s) { var m = idFor(c, s); if (m) return m; }
+        if (c) {
+          var f = null;
+          Object.keys(data).forEach(function (id) {
+            if (!f && data[id].colour === c && data[id].available) f = id;
+          });
+          if (f) return f;
+        }
+        return INITIAL;
+      }
+      function rec(id) { return data[String(id)] || null; }
+
+      var gallery = (function () {
+        var n = root.querySelector('[data-amzp-gallery]');
+        try { return n ? JSON.parse(n.textContent) : {}; } catch (e) { return {}; }
+      })();
+
+      // The theme's Gallery.showColour() fetches /products/<handle>.js, which 404s for a DRAFT
+      // product, so it silently does nothing and the gallery keeps showing the landing colourway.
+      // Rewrite the slides and thumbs directly instead. Slide COUNT varies by colourway here
+      // (5 to 7 images), so nodes are cloned or trimmed rather than just re-pointed.
+      var lastPainted = null;
+      function swapGallery(colour) {
+        var urls = gallery[colour];
+        if (!urls || !urls.length || colour === lastPainted) return;
+        var track = document.querySelector('.tc-gallery__track');
+        var thumbs = document.querySelector('.tc-gallery__thumbs');
+        if (!track) return;
+
+        function fit(container, sel, cls) {
+          if (!container) return [];
+          var nodes = Array.prototype.slice.call(container.querySelectorAll(sel));
+          if (!nodes.length) return [];
+          while (nodes.length < urls.length) {
+            var clone = nodes[0].cloneNode(true);
+            container.appendChild(clone);
+            nodes.push(clone);
+          }
+          while (nodes.length > urls.length) {
+            var extra = nodes.pop();
+            if (extra.parentNode) extra.parentNode.removeChild(extra);
+          }
+          nodes.forEach(function (n, i) {
+            n.setAttribute(cls, i);
+            if (cls === 'data-tc-thumb') n.classList.toggle('is-active', i === 0);
+          });
+          return nodes;
+        }
+
+        function point(img, url, w) {
+          if (!img) return;
+          img.setAttribute('src', url.replace(/width=\d+/, 'width=' + w));
+          img.setAttribute('srcset',
+            [w / 2, w, w * 1.5].map(function (x) {
+              return url.replace(/width=\d+/, 'width=' + Math.round(x)) + ' ' + Math.round(x) + 'w';
+            }).join(', '));
+          img.removeAttribute('loading');
+        }
+
+        fit(track, '.tc-gallery__slide', 'data-tc-slide').forEach(function (s, i) {
+          var img = s.querySelector('img');
+          point(img, urls[i], 1200);
+          if (img) img.setAttribute('alt', colour);
+        });
+        fit(thumbs, '.tc-gallery__thumb', 'data-tc-thumb').forEach(function (t, i) {
+          point(t.querySelector('img'), urls[i], 160);
+        });
+
+        track.scrollTo ? track.scrollTo({ left: 0, behavior: 'auto' }) : (track.scrollLeft = 0);
+        lastPainted = colour;
+      }
+
+      // Which colourways exist in a given size. The grid is sparse, so this is not "all of them".
+      function coloursForSize(size) {
+        var out = {};
+        Object.keys(data).forEach(function (id) {
+          var d = data[id];
+          if (d.size === size) out[d.colour] = id;
+        });
+        return out;
+      }
+      function idFor(colour, size) {
+        var found = null;
+        Object.keys(data).forEach(function (id) {
+          var d = data[id];
+          if (!found && d.colour === colour && d.size === size) found = id;
+        });
+        return found;
+      }
+
+      function paint() {
+        var id = currentId();
+        var cur = rec(id);
+        if (!cur) return;
+        // Disable against the size the shopper has CHOSEN, not the size of the variant that got
+        // resolved. On a sparse grid those differ: pick XX-Large while on a colourway that is not
+        // made in it and the variant stays put, but the grid must still show what XX-Large offers.
+        var chosenSize = radioVal('size') || cur.size;
+        var allowed = coloursForSize(chosenSize);
+        var blocked = 0;
+
+        tiles.forEach(function (t) {
+          var c = t.getAttribute('data-colour');
+          var vid = allowed[c];
+          var on = c === cur.colour;
+          t.classList.toggle('is-on', on);
+          t.setAttribute('aria-pressed', on ? 'true' : 'false');
+          if (vid) {
+            t.removeAttribute('disabled');
+            t.setAttribute('data-variant', vid);
+            var d = data[vid];
+            var badge = t.querySelector('[data-amzp-count]');
+            if (badge) badge.textContent = d.pack ? (d.pack + '×') : '';
+          } else {
+            t.setAttribute('disabled', '');
+            t.removeAttribute('data-variant');
+            blocked++;
+          }
+        });
+
+        chosenEl.textContent = cur.colour;
+        if (blocked > 0 && unavailTpl) {
+          unavailEl.textContent = unavailTpl
+            .replace('{count}', blocked)
+            .replace('{size}', chosenSize);
+          unavailEl.hidden = false;
+        } else {
+          unavailEl.hidden = true;
+        }
+
+        totalEl.textContent = '$' + cur.price;
+        eachEl.textContent = cur.unit ? ('$' + money(cur.unit) + ' / ' + unitNoun) : '';
+        wasEl.textContent = cur.compare ? ('$' + cur.compare) : '';
+
+        swapGallery(cur.colour);
+      }
+
+      grid.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-amzp-tile]');
+        if (!t || t.hasAttribute('disabled')) return;
+        var vid = t.getAttribute('data-variant');
+        if (!vid) return;
+        var colour = t.getAttribute('data-colour');
+
+        // Drive the theme through ITS OWN control, not the DOM or the URL: tick the matching
+        // tc-colour-* radio and let <tc-pdp> re-render. Setting the URL alone would leave the
+        // theme's buy box, gallery and price showing the previous colourway.
+        var radio = null;
+        document.querySelectorAll('input[type=radio][name^="tc-colour-"]').forEach(function (r) {
+          if (r.value === colour) radio = r;
+        });
+        if (radio && !radio.checked) {
+          radio.checked = true;
+          radio.dispatchEvent(new Event('input', { bubbles: true }));
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        var input = document.querySelector('form[action*="/cart/add"] [name="id"]');
+        if (input) {
+          input.value = vid;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        document.dispatchEvent(new CustomEvent('variant:change', { detail: { id: vid } }));
+        setTimeout(paint, 0);
+      });
+
+      var extras = tiles.filter(function (t) { return t.hasAttribute('data-extra'); });
+      if (extras.length) {
+        var open = false;
+        moreBtn.hidden = false;
+        moreBtn.textContent = moreLabel.replace('{count}', extras.length);
+        moreBtn.addEventListener('click', function () {
+          open = !open;
+          extras.forEach(function (t) { t.hidden = !open; });
+          moreBtn.textContent = open ? lessLabel : moreLabel.replace('{count}', extras.length);
+        });
+      }
+
+      // The True Classic buy box is built by <tc-pdp> after this section renders, so mount on idle.
+      if (root.dataset.mount === '1') {
+        var tryMount = function () {
+          var buy = document.querySelector('.tc-buy');
+          if (buy && root.parentNode !== buy) { buy.appendChild(root); return true; }
+          return false;
+        };
+        if (!tryMount()) {
+          var tries = 0;
+          var t = setInterval(function () { if (tryMount() || ++tries > 40) clearInterval(t); }, 100);
+        }
+      }
+
+      paint();
+      ['variant:change', 'variantChange', 'product:variant-change'].forEach(function (ev) {
+        document.addEventListener(ev, function () { setTimeout(paint, 0); });
+      });
+      document.addEventListener('change', function () { setTimeout(paint, 0); }, true);
+      window.addEventListener('popstate', function () { setTimeout(paint, 0); });
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon colour packs",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "colour_option_name", "label": "Colour option name", "default": "Color" },
+    { "type": "text", "id": "size_option_name", "label": "Size option name", "default": "Size" },
+    { "type": "text", "id": "card_label", "label": "Card label", "default": "Choose your pack" },
+    { "type": "text", "id": "unit_noun", "label": "Unit noun", "default": "pair" },
+    { "type": "range", "id": "visible_tiles", "label": "Tiles before the expander", "min": 4, "max": 30, "step": 2, "default": 8 },
+    { "type": "text", "id": "more_label", "label": "Expander label", "default": "+ {count} more colourways" },
+    { "type": "text", "id": "less_label", "label": "Collapse label", "default": "Show fewer" },
+    { "type": "text", "id": "unavailable_note", "label": "Unavailable note", "default": "{count} colourways are not made in {size}." },
+    { "type": "checkbox", "id": "mount_in_buy_box", "label": "Mount inside the theme buy box", "default": true }
+  ],
+  "presets": [{ "name": "Amazon colour packs" }]
+}
+{% endschema %}

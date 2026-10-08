@@ -1,0 +1,3083 @@
+{%- comment -%}
+  sections/hl-bag.liquid: Halara-style full-page bag (templates/cart.halara.json -> /cart?view=halara).
+  Spec: reference/plan/20-halara-bag.md. Audit and fixes: reference/audit/bag-diff.md.
+  Everything is rendered from `cart` here. assets/hl-bag.js runs the cart mutations and then re-renders this section
+  (Section Rendering API, falling back to the full page).
+  Header: snippets/hl-header.liquid (shared Halara header, "Bag" title).
+  Layout: mobile = one column + fixed checkout bar. Desktop (>=990px) = lines on the left, sticky summary card on the
+  right (price list always open), "More To Love" full width below.
+  Offer group: lines whose product is in `offer_collection` or in one of the `offer_extra_handles` collections. The tier
+  discounts are native automatic discounts (Buy 2 -10% / Buy 3+ -20% as of 2026-09-21, verify/create_bag_discounts.py).
+  Prices come from the discount allocations Shopify applied, so the bag and checkout always agree.
+  Journey audit 2026-09-21 (round 7, Halara parity): the tip is one of three fixed Halara strings, chosen from the
+  "Multi-buy offer ladder" setting and the count of eligible items; the right-hand link keeps its text only while a
+  better rate is still available.
+  Round 14 (BLOCKER 1+2) - the strip-and-park mechanism is DELETED. Money here is Shopify's own cart and nothing
+  else: cart.total_price, item.final_line_price and the real discount_allocations. An applied discount code is
+  SHOWN, in its own Price Details row named from the discount application, because Shopify is going to charge it.
+  Halara's "coupons never price in the cart" is a fact about Halara's server, not a UI convention to copy: on
+  Shopify the code is already on the cart. CHECKOUT posts the cart form straight to Shopify's /checkout, so
+  nothing between this screen and the charge can move the money.
+{%- endcomment -%}
+
+{{ 'hl-bag.css' | asset_url | stylesheet_tag }}
+{{ 'hl-quick.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'hl-quick.js' | asset_url }}" defer></script>
+<script src="{{ 'hl-bag.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign s = section.settings
+  assign threshold = s.free_shipping_threshold | times: 100
+  assign offer_handle = s.offer_collection.handle
+  assign protection = s.protection_product
+  assign protection_variant = protection.selected_or_first_available_variant
+  assign protection_qty = 0
+  comment
+    Round 12/13 - the free-gift tier. gift_product scopes the gift OUT of the offer maths, out of Retail Price and
+    out of the paid count, and it is what data-hl-gift-product carries; clearing it makes the bag behave exactly as
+    it did before the gift round. WHICH variant is awarded at WHICH threshold is no longer read from here - that is
+    the gift_tiers ladder below (C7), with gift_variant_id / gift_threshold kept only as the single-tier fallback.
+  endcomment
+  assign gift = s.gift_product
+  comment
+    Round 22c - EVERY RUNG'S VARIANT IS A GIFT LINE, WHATEVER ITS HANDLE.
+
+    is_gift_line used to recognise only (a) the ONE product in s.gift_product and (b) the handle family
+    'celeste-free-gift-'. A second rung whose product is neither - which is every gift sourced from a
+    supplier listing rather than created inside the family - was invisible to the sweep. Measured: at
+    tier 2 the Tote was granted, then on dropping back to tier 1 the Belt Bag was added while the Tote
+    was NOT zeroed, because the Tote was not a 'gift line' once the Belt Bag became the target. The
+    shopper ended up holding BOTH free gifts. Money stayed correct (both are $0.00, and the bag's own
+    total matched to the cent), so nothing would have caught this except counting the gifts.
+
+    The ladder already names every variant it can grant, so that list IS the membership test. Parsed
+    here, before the item loop, because is_gift_line runs inside it. The two older tests are kept: they
+    still catch a stray line from a retired gift product that is no longer on any rung.
+  endcomment
+  assign gift_tier_vids = ','
+  assign gift_vid_rows = s.gift_tiers | default: '' | strip | split: '|'
+  for gift_vid_row in gift_vid_rows
+    assign gift_vid_p = gift_vid_row | split: ':'
+    if gift_vid_p.size < 2
+      continue
+    endif
+    assign gift_vid_one = gift_vid_p[1] | strip
+    if gift_vid_one != ''
+      assign gift_tier_vids = gift_tier_vids | append: gift_vid_one | append: ','
+    endif
+  endfor
+  assign gift_product_ids = ','
+  assign gift_pid_raw = s.gift_product_ids | default: '' | strip
+  if gift_pid_raw != ''
+    assign gift_pid_list = gift_pid_raw | split: ','
+    for gift_pid_one in gift_pid_list
+      assign gift_pid_clean = gift_pid_one | strip
+      if gift_pid_clean != ''
+        assign gift_product_ids = gift_product_ids | append: gift_pid_clean | append: ','
+      endif
+    endfor
+  endif
+  if gift != blank
+    assign gift_product_ids = gift_product_ids | append: gift.id | append: ','
+  endif
+  assign gift_legacy_vid = s.gift_variant_id | default: '' | strip
+  if gift_legacy_vid != ''
+    assign gift_tier_vids = gift_tier_vids | append: gift_legacy_vid | append: ','
+  endif
+  assign gift_variant_id = s.gift_variant_id | default: '' | strip
+  assign gift_threshold = s.gift_threshold | default: 0 | times: 100
+  assign gift_qty = 0
+  assign gift_lines = 0
+  assign gift_keys = ''
+  assign gift_retail = 0
+  assign nonship_qty = 0
+  assign nonship_price = 0
+  assign nonship_zero = ''
+  assign protection_price = 0
+  comment
+    Round 14. protection_price / nonship_price are these lines BEFORE any discount code; they are what the "+"
+    rows in Price Details print. *_paid are the same lines at what Shopify actually charges. Both exist so the
+    sheet reconciles to the cent: the gross "+" rows are printed, and the single code row below subtracts the
+    whole code once - including the part of it that landed on these lines. goods_total and threshold_base are
+    built from the *_paid figures, i.e. from what the shopper will really be charged.
+  endcomment
+  assign protection_paid = 0
+  assign nonship_paid = 0
+  assign visible_count = 0
+  assign offer_handles = s.offer_extra_handles | default: '' | split: ','
+  assign promo_titles = '|'
+  assign code_list = '|'
+
+  assign offer_qty = 0
+  assign offer_keys = ''
+  assign other_keys = ''
+  assign unavailable_keys = ''
+  comment
+    Round 18 - the per-line offer grouping accumulators. og_titles is the pipe-delimited list of the
+    offers actually in play in this cart, in first-encounter order; og_map maps a cart line key to its
+    1-based index in that list; og_earned holds the indices of the groups that have a REAL Shopify
+    allocation behind them. All three are built in one place - see "PER-LINE OFFER GROUPING" in the
+    item loop below - and all three are strings, because Liquid has no dictionary. Three strings, one
+    writer, one reader: nothing else in this file may add a line to a group.
+  endcomment
+  assign og_titles = '|'
+  assign og_map = ','
+  assign og_earned = ','
+  assign retail_total = 0
+  assign original_total = 0
+  comment
+    Round 14: code_adj is the sum of what Shopify has ALREADY taken off this cart for a discount code, read from
+    its own allocations (line-level in the loop below, order-level after it). It is never added back to any
+    total - the totals are Shopify's. It exists only so the sheet can print that money as its own named row and
+    still add up.
+  endcomment
+  assign code_adj = 0
+  assign tier_applied = false
+  assign promotion_total = 0
+  comment
+    Round 20 - the ONLY real signal an order coupon exists: what Shopify actually took off this cart with a
+    cart-level AUTOMATIC discount, plus those discounts' titles. Read below; never added to or subtracted from
+    any total (promotion_total still owns the Promotion row). A cart-level CODE is excluded - it already has
+    the hl-foot__note and its own Price Details row.
+  endcomment
+  assign order_auto_total = 0
+  assign order_auto_list = '|'
+  comment
+    Round 21 (PHASE 1 coupon) - the ORDER-level evidence the coupon copy renders from.
+      order_level_total / order_level_list  EVERY cart-level application, automatic OR code, so the card and
+                                            the strip can name what Shopify put on this order and print its
+                                            own allocated amount.
+      order_code_total                      the cart-level CODE part alone. It is the only thing that may
+                                            carry a REMOVE control, because an AUTOMATIC has no code to clear.
+    Filled in the same loop that already fills code_adj and promotion_total: the same allocation is recorded
+    twice and summed into a money total exactly once. Neither of these is ever added to or subtracted from any
+    figure on screen - payable_total is cart.total_price and nothing else (round 14).
+  endcomment
+  assign order_level_total = 0
+  assign order_level_list = '|'
+  assign order_code_total = 0
+  comment
+    Round 15 (BLOCKER 3). free_units_total READS what Shopify's automatic Buy X Get Y actually did to this
+    cart; it predicts nothing. Accumulated in the offer branch below from line_level_discount_allocations,
+    behind the SAME reconciliation guard snippets/hl-bag-line.liquid uses, so card and rows cannot disagree.
+    README 4.3's min(floor(n/3), 4) is NOT implemented here and must not be - BXGY with usesPerOrderLimit 4
+    produces both halves natively. With no such discount live (EXPIRED as of 2026-09-24) the loop is empty,
+    free_units_total stays 0, no free row prints, and the card stays unearned. Correct.
+
+    Round 17 (BLOCKER) - a free unit is now recognised by IDENTITY, not by arithmetic. free_grant_list is the
+    set of admin discount titles allowed to zero a unit: the automatic Buy X Get Y of DISCOUNT-CONFIG.md G2,
+    carried by the b2g1_discount_title setting. Before this, ANY non-code allocation whose amount happened to
+    divide evenly into original_price minted a free unit, so the percentage tier "Buy 3, Save 20%" on 5 x
+    $44.95 (allocation 4495, exactly one unit) rendered "1 x Free, was $54.95" over "4 x $44.95". The money
+    was right - 4 x 4495 == cart.total_price - and is unchanged by this fix, but the MEANING was false:
+    removing that "free" unit takes the cart from $179.80 to $143.84, a $35.96 move the shopper was told
+    would cost nothing. A percentage tier now renders as an ordinary discounted line with no free row and no
+    free-unit count. NOTHING HERE MOVES MONEY: free_units_total governs the group card's copy only, and the
+    Promotion row goes on summing Shopify's own allocations whether or not a unit was free (see C9 below) -
+    that row is the percentage tier's real money and must keep printing.
+    The arithmetic reconciliation guard below is KEPT as a second lock, not replaced by this one.
+  endcomment
+  assign free_units_total = 0
+  comment
+    Round 20 - og_free_prod: the product ids Shopify has actually granted a FREE UNIT for in this
+    cart, comma-wrapped. It is written in exactly one place - beside free_units_total, inside the
+    round-17 identity gate and its final_line_price reconciliation - so a product reaches this list
+    only when a configured Buy-X-Get-Y allocation really zeroed one of its units. It is read in
+    exactly one place: decision point 4, to decide whether a leftover unallocated line of THAT
+    product may borrow the live countdown. It carries no money and can move none.
+  endcomment
+  assign og_free_prod = ','
+  assign free_grant_raw = s.b2g1_discount_title | default: 'Buy 2, Get 1 Free'
+  assign free_grant_list = '|'
+  assign free_grant_parts = free_grant_raw | split: '|'
+  for gt in free_grant_parts
+    assign gt_norm = gt | strip | downcase
+    if gt_norm != ''
+      assign free_grant_list = free_grant_list | append: gt_norm | append: '|'
+    endif
+  endfor
+  for item in cart.items
+    if protection != blank and item.product_id == protection.id
+      assign protection_qty = protection_qty | plus: item.quantity
+      assign protection_paid = protection_paid | plus: item.final_line_price
+      assign protection_line = item.final_line_price
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          assign protection_line = protection_line | plus: alloc.amount
+          assign code_adj = code_adj | plus: alloc.amount
+        endif
+      endfor
+      assign protection_price = protection_price | plus: protection_line
+      continue
+    elsif item.requires_shipping == false
+      comment
+        Round 12 (C1-3 / C2-9): a line that needs no shipping is not merchandise. Keeping it out of retail_total,
+        original_total, compare_discount, saved_total and goods_total is the same treatment the protection line
+        had - but the REASON is measured, not asserted: Shopify puts a requires_shipping:false line in no delivery
+        group, and the $75 "Complimentary Standard Shipping" rate is conditioned on the delivery group's subtotal,
+        so counting it towards the free-shipping bar was a claim the rate would not honour. It keeps its own "+"
+        row so the sheet still adds up, and cart_set below SWEEPS it - the retired $4.90 add-on leaves existing
+        carts rather than becoming a charge the shopper can see but no longer cancel.
+      endcomment
+      assign nonship_line = item.final_line_price
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          assign nonship_line = nonship_line | plus: alloc.amount
+          assign code_adj = code_adj | plus: alloc.amount
+        endif
+      endfor
+      assign nonship_qty = nonship_qty | plus: item.quantity
+      assign nonship_paid = nonship_paid | plus: item.final_line_price
+      assign nonship_price = nonship_price | plus: nonship_line
+      assign nonship_zero = nonship_zero | append: item.variant_id | append: ':0,'
+      continue
+    endif
+    assign is_gift_line = false
+    assign gift_vid_probe = ',' | append: item.variant_id | append: ','
+    assign gift_pid_probe = ',' | append: item.product_id | append: ','
+    comment
+      THE PRODUCT, NOT JUST THE RUNG VARIANT. Matching only the configured variant id left every
+      OTHER variant of the same gift product invisible to the sweep: measured, a tote in a colour
+      that is on no rung sat in a $99.90 cart - below every threshold - and no bag load ever removed
+      it. gift_product_ids lists the gift products themselves, so any variant of one is a gift line
+      and gets normalised like any other.
+    endcomment
+    if gift_product_ids contains gift_pid_probe
+      assign is_gift_line = true
+    elsif gift_tier_vids contains gift_vid_probe
+      comment
+        The rung test, and it comes FIRST: a variant the ladder can grant is a gift line even when it is
+        not the currently targeted rung. That is precisely the case the sweep has to be able to see in
+        order to zero a superseded gift.
+      endcomment
+      assign is_gift_line = true
+    elsif gift != blank and item.product_id == gift.id
+      assign is_gift_line = true
+    elsif item.original_price == 0 and item.product.handle contains 'celeste-free-gift-'
+      comment
+        Round 13 (audit): a free-gift line that is NOT the currently configured gift product used to fall straight
+        through to the paid path, where its compare-at joined Retail Price and its $0 joined the payable total - so
+        "Saved" was inflated by the whole compare-at for an item nobody paid for. It reaches here whenever a second
+        tier's listing exists, or when the gift product setting is changed while a cart still holds the old one.
+        Matching the FAMILY by handle, the same prefix layout/theme.liquid's sweep uses, keeps any such line out of
+        the paid maths; cart_set then normalises it away like any other stray gift line.
+      endcomment
+      assign is_gift_line = true
+    endif
+    if is_gift_line
+      comment
+        Round 12: matched on PRODUCT id, so every size is still the gift. The gift short-circuits here, so it never
+        reaches the collection walk, offer_qty, offer_keys, other_keys or the allocation loop: it can neither join
+        the offer group nor move a multi-buy tier. Round 13 (C7): gift_keys is all cart_set needs now - the second
+        pass below, once the ACTIVE TIER is known, decides which gift variants are zeroed and which one is set to
+        one, and emits both halves in a single payload.
+      endcomment
+      assign gift_qty = gift_qty | plus: item.quantity
+      assign gift_lines = gift_lines | plus: 1
+      assign gift_keys = gift_keys | append: item.key | append: ','
+      if item.variant.compare_at_price > item.original_price
+        assign gift_retail_line = item.variant.compare_at_price | times: item.quantity
+        assign gift_retail = gift_retail | plus: gift_retail_line
+      endif
+      continue
+    endif
+    assign visible_count = visible_count | plus: item.quantity
+    if item.variant.compare_at_price > item.original_price
+      assign retail_line = item.variant.compare_at_price | times: item.quantity
+    else
+      assign retail_line = item.original_line_price
+    endif
+    assign retail_total = retail_total | plus: retail_line
+    assign original_total = original_total | plus: item.original_line_price
+    assign in_offer = false
+    for c in item.product.collections
+      if offer_handle != blank and c.handle == offer_handle
+        assign in_offer = true
+      endif
+      for extra in offer_handles
+        assign extra_handle = extra | strip
+        if extra_handle != '' and c.handle == extra_handle
+          assign in_offer = true
+        endif
+      endfor
+      if in_offer
+        break
+      endif
+    endfor
+    if item.variant.available == false
+      assign unavailable_keys = unavailable_keys | append: item.key | append: ','
+    elsif in_offer
+      assign offer_qty = offer_qty | plus: item.quantity
+      assign offer_keys = offer_keys | append: item.key | append: ','
+      comment
+        Detect a free unit by its REAL allocation, not by counting. A 100%-off unit is a non-code allocation
+        worth exactly one item.original_price. THE GUARD IS NOT OPTIONAL: paid x original_price must equal
+        item.final_line_price to the cent, or it is not counted - a percentage tier can floor to a non-zero
+        quotient by accident (22% off 5 x $59.95 floors to 1). line_paid == 0, a whole line that is the
+        "get", passes the same test against final_line_price == 0: README 4.3's multi-product case.
+      endcomment
+      assign line_free = 0
+      if item.original_price > 0
+        for alloc in item.line_level_discount_allocations
+          if alloc.discount_application.type != 'discount_code'
+            comment
+              Round 17: the identity gate. Only an allocation whose discount_application.title is one of the
+              configured Buy-X-Get-Y grants may zero a unit. A reward that Shopify itself describes as a
+              percentage below 100 is not a free unit even under a matching title, so it is vetoed too;
+              when Shopify supplies no value_type the title gate alone decides, which is never looser than
+              the gate was before. Everything else - every percentage tier - falls through with u unread.
+            endcomment
+            assign a_norm = alloc.discount_application.title | default: '' | strip | downcase
+            assign a_key = '|' | append: a_norm | append: '|'
+            assign is_grant = false
+            if free_grant_list contains a_key
+              assign is_grant = true
+            endif
+            if is_grant and alloc.discount_application.value_type == 'percentage'
+              assign a_val = alloc.discount_application.value | default: 0 | times: 1
+              if a_val > 0 and 100 > a_val
+                assign is_grant = false
+              endif
+            endif
+            if is_grant
+              assign u = alloc.amount | divided_by: item.original_price
+              assign line_free = line_free | plus: u
+            endif
+          endif
+        endfor
+      endif
+      if line_free > item.quantity
+        assign line_free = item.quantity
+      endif
+      if line_free > 0
+        assign line_paid = item.quantity | minus: line_free
+        assign line_recon = line_paid | times: item.original_price
+        if line_recon == item.final_line_price
+          assign free_units_total = free_units_total | plus: line_free
+          assign fp_w = ',' | append: item.product.id | append: ','
+          unless og_free_prod contains fp_w
+            assign og_free_prod = og_free_prod | append: item.product.id | append: ','
+          endunless
+        endif
+      endif
+    endif
+    comment
+      =========================================================================================
+      Round 18 - PER-LINE OFFER GROUPING. THIS IS THE DECISION POINT. A line's offer group is
+      resolved here, once, in three tiers, and nothing downstream may override it.
+
+      tier 1  APPLIED ALLOCATION. The first non-code allocation ON THIS LINE AT ALL - its
+              PRESENCE, never its amount (round 19, see the decision-point note below).
+              The group key is that allocation's discount_application.title, verbatim. This is
+              Shopify's own word about what it is CHARGING, it is the only join key the cart data
+              gives us (overlap-matrix.md section 6), and IT BEATS EVERY PROMISE. A line whose
+              metafields promise "Buy 2, Get 1 Free" but whose allocation says "Buy 2, Save 10%"
+              is grouped under "Buy 2, Save 10%", because that is where the money went. This tier
+              is the whole reason the round exists: the old bag derived ONE group for the whole
+              cart from the s.offer_collection SECTION SETTING, so it could and did head a cart
+              with an offer name no line had actually been given.
+
+      tier 2  METAFIELD PROMISE. No allocation, but snippets/hl-offer-copy.liquid resolves a live
+              offer for this product. The group key is that offer's cart header. The group is NOT
+              added to og_earned, so the renderer below may print its nudge and may NEVER print a
+              claim, an action label or a figure for it. This is governance section 3's
+              "met no / matched no -> nudge only" cell. It is also why an unallocated line is not
+              simply dumped in the ungrouped bucket: doing that would delete the progress copy the
+              shopper needs, which is the regression requirement 4 forbids.
+
+      tier 3  LEGACY SECTION SETTING. No allocation and no metafield, but the product is in
+              s.offer_collection / s.offer_extra_handles. Group key is s.offer_title. A PROMISE
+              tier exactly like tier 2 - never earned, never a claim. It exists only so the bag
+              behaves as it did before this round while the governance section 3 metafields are
+              still being populated (migration M3). Delete it once every offer product carries
+              custom.offer_key; nothing else depends on it.
+
+      none    No allocation and no promise -> other_keys, the ungrouped "Items (n)" bucket, which
+              renders with no offer card at all.
+
+      WHERE PROMISE AND CHARGE ARE STOPPED FROM DISAGREEING: here, and in the g_matched gate in the
+      renderer. A group reaches og_earned only through tier 1. A group that is not in og_earned has
+      no allocation behind it anywhere in this cart, so its card is rendered in the unearned state -
+      nudge or nothing - and can carry no earned title, no action label and no money. A group that
+      IS earned may only borrow its branded metafield copy when that offer's offer_discount_titles
+      contains the title Shopify actually applied; when it does not, the raw allocation title is
+      rendered instead, because Shopify's word is final and an unknown discount is a copy gap, not a
+      reason to hide money the shopper is getting.
+
+      NOTHING IN THIS BLOCK TOUCHES MONEY. It produces a group key per line and nothing else. Every
+      figure in the bag still comes from item.final_price, line_level_discount_allocations and
+      cart.total_price, unchanged.
+      =========================================================================================
+    endcomment
+    if item.variant.available
+      comment
+        =====================================================================================
+        Round 19 - DECISION POINT 1: WHICH GROUP DOES THIS LINE JOIN?
+
+        MEMBERSHIP IS THE PRESENCE OF A NON-CODE ALLOCATION, AND ITS TITLE IS THE KEY.
+        IT IS NOT alloc.amount > 0. DO NOT PUT THAT TEST BACK.
+
+        Measured ground truth: a Buy-X-Get-Y splits ONE offer across TWO cart lines that share
+        the SAME discount_application.title - the paid line carries amount 0 and the free line
+        carries the whole amount. 3 x variant 44385717551155 came back as
+          line(qty 2)  "Buy 2, Get 1 Free"  amount 0.00
+          line(qty 1)  "Buy 2, Get 1 Free"  amount 49.95
+        Under the old `if alloc.amount > 0` gate the qty-2 line failed tier 1, fell through to
+        the promise tiers and was rendered in a DIFFERENT, unearned group from the free unit it
+        paid for - next to an unrelated product that had received nothing. One offer, two cards,
+        and the shopper's two paid leggings sitting under a card that said they had earned
+        nothing. A zero allocation is not the absence of an offer; it is Shopify telling us this
+        line is the "buy" half.
+
+        Amount still decides MONEY - every figure comes from the allocation amounts and
+        final_line_price, untouched - and it still decides nothing about grouping.
+        =====================================================================================
+      endcomment
+      assign og_key = ''
+      assign og_src = ''
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          continue
+        endif
+        assign og_try = alloc.discount_application.title | default: '' | strip
+        if og_try != ''
+          assign og_key = og_try
+          assign og_src = 'allocation'
+          break
+        endif
+      endfor
+      if og_key == ''
+        capture og_mf
+          render 'hl-offer-copy', product: item.product, context: 'cart_header'
+        endcapture
+        assign og_mf = og_mf | strip
+        if og_mf != ''
+          assign og_key = og_mf
+          assign og_src = 'metafield'
+        elsif in_offer
+          assign og_key = s.offer_title | default: '' | strip
+          assign og_src = 'legacy'
+        endif
+      endif
+      if og_key == ''
+        assign other_keys = other_keys | append: item.key | append: ','
+      else
+        comment
+          The group list is pipe-delimited in first-encounter order, the convention promo_titles and
+          free_grant_list already use in this file. A discount title containing a literal "|" would
+          split into two groups; no discount on this store has one, and governance section 5 step 10
+          (the auditor) is where that would be caught. og_map keys on item.key, which is hex digits
+          and a colon and therefore cannot contain "=" or ",".
+        endcomment
+        assign og_w = '|' | append: og_key | append: '|'
+        unless og_titles contains og_w
+          assign og_titles = og_titles | append: og_key | append: '|'
+        endunless
+        assign og_idx = 0
+        assign og_scan = og_titles | remove_first: '|' | split: '|'
+        for og_t in og_scan
+          if og_t == og_key
+            assign og_idx = forloop.index
+            break
+          endif
+        endfor
+        assign og_map = og_map | append: item.key | append: '=' | append: og_idx | append: ','
+        if og_src == 'allocation'
+          assign og_e = ',' | append: og_idx | append: ','
+          unless og_earned contains og_e
+            assign og_earned = og_earned | append: og_idx | append: ','
+          endunless
+        endif
+      endif
+    endif
+    for alloc in item.line_level_discount_allocations
+      assign a_title = alloc.discount_application.title
+      assign wrapped = '|' | append: a_title | append: '|'
+      if alloc.discount_application.type == 'discount_code'
+        assign code_adj = code_adj | plus: alloc.amount
+        unless code_list contains wrapped
+          assign code_list = code_list | append: a_title | append: '|'
+        endunless
+        continue
+      endif
+      comment
+        Round 13 (C8): tier_applied is a VALUE test, not a title match. The old "tier_titles contains a_title" had
+        two faults - with several competing automatics on the same product the applied title is usually NOT in
+        tier_titles, so the flag stayed false while the shopper already held a discount; and "contains" on a raw
+        "Buy 2, Save 10%|Buy 3, Save 20%" string is a substring match, so "Buy 3, Save 2" matched too. Anything
+        that reaches here is already non-code (the branch above continues on discount_code), so a positive
+        allocation on an offer line IS an applied tier. Since C1 this flag governs COPY only; it can move no price.
+      endcomment
+      if in_offer and alloc.amount > 0
+        assign tier_applied = true
+      endif
+      comment
+        Round 13 (C9): one Promotion row, not one row per admin discount name. The sum is Shopify's own allocations
+        so no money changes - only the labelling and the row count (BUILD-PLAN C9, README 5.3: max 4 rows).
+      endcomment
+      assign promotion_total = promotion_total | plus: alloc.amount
+      unless promo_titles contains wrapped
+        assign promo_titles = promo_titles | append: a_title | append: '|'
+      endunless
+    endfor
+  endfor
+  assign compare_discount = retail_total | minus: original_total
+  comment
+    Round 12: the gift joins Retail Price and the bag count AFTER compare_discount is fixed, so "Discount :" stays
+    the was-price saving on goods the shopper actually paid for, and the gift is netted out by its own row instead.
+    The sheet reads top to bottom: Retail (incl. gift) - Discount - promos - Free Gift (+ add-on row) = the footer
+    amount; and Saved = Retail - goods_total.
+  endcomment
+  assign visible_count = visible_count | plus: gift_qty
+  assign retail_total = retail_total | plus: gift_retail
+
+  comment
+    Round 14: an ORDER-level discount code lands in cart.cart_level_discount_applications, a product-scoped one in
+    the line allocations. Both are summed into code_adj and both contribute their title to code_join, which is
+    what labels the code row in Price Details. A code Shopify REFUSED allocates nothing and so appears in
+    neither: it is taking no money off, so it prints nothing. Nothing here removes or parks anything.
+  endcomment
+  for app in cart.cart_level_discount_applications
+    # Round 21: every ORDER-level application, automatic or code, recorded once for the coupon copy.
+    assign order_level_total = order_level_total | plus: app.total_allocated_amount
+    assign level_wrapped = '|' | append: app.title | append: '|'
+    unless order_level_list contains level_wrapped
+      assign order_level_list = order_level_list | append: app.title | append: '|'
+    endunless
+    if app.type == 'discount_code'
+      assign code_adj = code_adj | plus: app.total_allocated_amount
+      # Round 21: the CODE part alone - what the REMOVE control is allowed to appear for.
+      assign order_code_total = order_code_total | plus: app.total_allocated_amount
+      assign wrapped = '|' | append: app.title | append: '|'
+      unless code_list contains wrapped
+        assign code_list = code_list | append: app.title | append: '|'
+      endunless
+    else
+      # Round 13 (C9): a cart-level AUTOMATIC joins the single Promotion row.
+      assign promotion_total = promotion_total | plus: app.total_allocated_amount
+      # Round 20: and is recorded again, separately, as the evidence the coupon copy renders from. Same
+      # allocation, read twice, never summed twice into a total.
+      assign order_auto_total = order_auto_total | plus: app.total_allocated_amount
+      assign order_wrapped = '|' | append: app.title | append: '|'
+      unless order_auto_list contains order_wrapped
+        assign order_auto_list = order_auto_list | append: app.title | append: '|'
+      endunless
+    endif
+  endfor
+  assign cur_pct = 0
+  assign next_qty = 0
+  assign next_pct = 0
+  assign ladder = s.bag_tiers | default: '2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%' | split: '|'
+  for t in ladder
+    assign tparts = t | split: ':'
+    assign tq = tparts[0] | times: 1
+    assign tp = tparts[1] | times: 1
+    if tq <= offer_qty
+      if tp > cur_pct
+        assign cur_pct = tp
+      endif
+    elsif tp > cur_pct and next_qty == 0
+      assign next_qty = tq
+      assign next_pct = tp
+    endif
+  endfor
+  comment
+    Round 18: the ladder's third field is the offer's name in Shopify, so the ladder already carries
+    the admin discount titles the 'tiers' family is allowed to produce. Pipe-wrapped and lower-cased
+    here for the same single-token membership test free_grant_list uses. It is a set of TITLES; no
+    percentage and no quantity from this ladder ever becomes money (round 13, C1).
+  endcomment
+  assign ladder_titles = '|'
+  for t in ladder
+    assign tparts = t | split: ':'
+    assign t_title = tparts[2] | default: '' | strip | downcase
+    if t_title != ''
+      assign ladder_titles = ladder_titles | append: t_title | append: '|'
+    endif
+  endfor
+  assign more_available = false
+  if next_qty > 0
+    assign more_available = true
+  endif
+  comment
+    Round 13 (C1, BLOCKER). tier_synth is DELETED. It fabricated a percentage from the bag_tiers THEME SETTING and
+    subtracted it from the real cart total. With several competing automatics on the same product (BUILD-PLAN 1.3)
+    the invented figure disagreed with Shopify by dollars, not cents: at 2 units of the $59.95 SKU Shopify applies
+    -$14.95 (the $104.95 bundle wins) while tier_synth printed "Buy 2, Save 10% : - $11.98" against a charged
+    $104.95 - $2.97 of invented money. And even when the ladder DID win, 5995 | times: 10 | divided_by: 100 floors
+    to 599, x2 = $11.98, where Shopify charges 10% of 11990 = $11.99: wrong number AND wrong rounding direction.
+    Money comes from cart.total_price. Always - and since round 14 with no exception at all, because there is no
+    longer a parked-code case to except.
+  endcomment
+  comment
+    Round 14 (BLOCKER 1 + 2) - ONE number, and it is Shopify's.
+    payable_total IS cart.total_price. Not plus code_adj, not minus anything, with no strip_failed branch and no
+    parked-code attribute: what the footer prints is what Shopify charges, on first paint, on every
+    Section-Rendering re-render, and with a discount code attached. code_parked / strip_failed / "plus code_adj"
+    are deleted along with the strip-and-park mechanism they existed to paper over - two screens that render
+    different carts can never be made to agree, and the honest fix is to render the one cart that exists.
+    goods_total is the merchandise the shopper is charged for: the payable, less the two line kinds that are not
+    merchandise (shipping protection, and the retired non-shipping add-on), at their CHARGED amounts.
+    threshold_base IS goods_total. README 6.1: "Thresholds are evaluated against dollarPayPrice - the discounted
+    payable subtotal, never against retail." Because the code now stays on the cart Liquid reads, the bar is
+    tested against the same post-discount subtotal Shopify's own rate condition is tested against, so it can no
+    longer promise a tier the charge does not reach. Both bars and the coupon strip bands run on it.
+  endcomment
+  assign payable_total = cart.total_price
+  assign goods_total = payable_total | minus: protection_paid | minus: nonship_paid
+  comment
+    ==========================================================================================
+    "SAVED" IS MONEY OFF THIS ORDER, NOT A MARKETING TOTAL.
+
+    It used to read retail_total - goods_total, where retail_total is the COMPARE-AT sum plus the
+    free gift's compare-at. That made the headline the sum of three unlike things: the compare-at
+    markdown, the actual offer, and the list value of an item that is already $0. Measured on the
+    sandbox: two volume-break units rendered "Saved : $28.06" while Shopify took off $7.98, and a
+    BXGY cart rendered "Saved : $144.90" against a real $99.95. A shopper reads that line as cash
+    off today, and on those carts it overstated by 2-3x.
+
+    It is now original_total - goods_total: the sum of item.original_line_price minus what Shopify
+    charges. That equals cart.total_price's own discount exactly - line-level offers plus any code -
+    and nothing else. Verified: VOL x2 -> 7990 - 7192 = 798, which is Shopify's total_discount to
+    the cent.
+
+    THE PRICE DETAILS PANEL IS NOT TOUCHED and does not need to be. It already itemises each part
+    under its own name - Retail Price (compare-at), Discount (the markdown), Promotion (the offer),
+    Free Gift - so the full picture stays available to anyone who opens it. The panel explains; the
+    headline should not have been summing it.
+
+    savings_basis = 'retail' restores the old figure in one setting, for anyone who wants the
+    reference's behaviour back and is prepared to substantiate it.
+    ==========================================================================================
+  endcomment
+  if s.savings_basis == 'retail'
+    assign saved_total = retail_total | minus: goods_total
+  else
+    assign saved_total = original_total | minus: goods_total
+  endif
+  comment
+    ==========================================================================================
+    THE GIFT AND FREE-SHIPPING BARS ARE MEASURED ON THE MERCHANDISE, NOT ON WHAT IS LEFT TO PAY.
+
+    threshold_base was goods_total - cart.total_price after EVERY discount, including a cart-level
+    code. Two things fell out of that, both measured:
+      * Coming back from the Order Confirmation step, this page computed the tier while the review
+        step's coupon was still attached, downgraded the gift, then stripped the coupon and put the
+        gift back: about five seconds of visibly wrong state, 3/3 reproducible.
+      * A coupon could revoke an already-earned gift outright. $159.80 of goods earns the $149 rung,
+        but -$30 takes the payable to $129.80 and the bar reads "you are $19.20 away".
+    A shopper who puts $159.80 of goods in a bag has earned the $149 gift. Applying a coupon is not
+    a reason to take it back, and the bar must not move underneath them while they navigate.
+
+    cart.items_subtotal_price is the merchandise after LINE-level offers and before any cart-level
+    code, so it is stable across attach/detach and is the number the shopper recognises as "what is
+    in my bag". The COUPON bands are untouched - they use coupon_base, measured separately against
+    Shopify's own minimum rule, which really is a post-line-discount test.
+    ==========================================================================================
+  endcomment
+  assign threshold_base = cart.items_subtotal_price
+  assign remaining = threshold | minus: threshold_base
+  assign code_join = code_list | remove_first: '|' | split: '|' | join: ','
+
+  comment
+    Round 13 (C7, BLOCKER) - the free-gift ladder is ONE ROLLING OBJECT, not a scalar tier. README 6.2: across all
+    captures the ladder's totalPrice took exactly two values, "149" (25 captures) and "199" (17), flipping to the
+    next unclaimed tier the moment one is met and rolling back when the subtotal drops. README 6.3: at $199 the
+    gift is SWAPPED IN PLACE, not added alongside.
+      gift_tiers = "<dollars>:<variantId>:<reward phrase>|..."   ascending, any order tolerated
+    active_tier  = the highest tier whose threshold <= threshold_base
+    next_tier    = the lowest unmet tier - this is 6.2's rolling totalPrice
+    Each tier carries its own reward phrase (C36).
+    gift_product stays: it scopes the gift OUT of the offer maths and out of Retail Price (see the loop above), it
+    is what data-hl-gift-product carries, and it is the countdown row's fallback link. Leaving gift_tiers empty
+    falls back to the old single gift_threshold/gift_variant_id pair, so a rollback is one setting.
+  endcomment
+  assign gift_tiers_raw = s.gift_tiers | default: '' | strip
+  if gift_tiers_raw == '' and gift_variant_id != '' and gift_threshold > 0
+    assign legacy_dollars = gift_threshold | divided_by: 100 | append: ''
+    assign legacy_reward = s.gift_reward_fallback | default: 'a free gift'
+    assign gift_tiers_raw = legacy_dollars | append: ':' | append: gift_variant_id | append: ':' | append: legacy_reward
+  endif
+  assign gift_tier_list = gift_tiers_raw | split: '|'
+  assign gift_tier_count = 0
+  assign active_tier_amount = 0
+  assign active_tier_variant = ''
+  assign next_tier_amount = 0
+  assign next_tier_reward = ''
+  for t in gift_tier_list
+    assign tparts = t | split: ':'
+    assign t_amt = tparts[0] | times: 100
+    assign t_var = tparts[1] | default: '' | strip
+    assign t_rew = tparts[2] | default: '' | strip
+    if t_var == '' or t_amt <= 0
+      continue
+    endif
+    assign gift_tier_count = gift_tier_count | plus: 1
+    if t_amt <= threshold_base
+      if t_amt >= active_tier_amount
+        assign active_tier_amount = t_amt
+        assign active_tier_variant = t_var
+      endif
+    else
+      if next_tier_amount == 0 or t_amt < next_tier_amount
+        assign next_tier_amount = t_amt
+        assign next_tier_reward = t_rew
+      endif
+    endif
+  endfor
+  comment
+    gift_earned is now "every configured tier is met", which is the only state 6.5's met string describes. Between
+    tiers the countdown row RETARGETS to next_tier_amount instead of disappearing - exactly 6.2's 149 -> 199 flip.
+  endcomment
+  assign gift_remaining = next_tier_amount | minus: threshold_base
+  assign gift_earned = false
+  if gift_tier_count > 0 and next_tier_amount == 0 and active_tier_amount > 0
+    assign gift_earned = true
+  endif
+
+  comment
+    Round 13 (C9): ONE "Promotion" row, not one row per Shopify admin discount name. The row set README 5.3 and 6.4
+    describe is fixed and verbatim - Retail Price / Discount / Promotion / Free Gift, "maximum observed is 4" -
+    while the old loop rendered literal admin strings ("UltraSculpt Leggings High Rise - 2 pairs $104.95 :") and
+    produced five or six rows from two automatics on two lines. promotion_total is accumulated in the item loop
+    above from Shopify's OWN allocations, so the sum is unchanged to the cent: only the labelling and the row
+    count move. Zero rows are still not rendered.
+    Round 14: the second row is the CODE row. Whenever Shopify has taken money off this cart for a discount code
+    it is named (from the discount application's own title) and subtracted here, so the shopper can see the money
+    the footer total already contains. It is never hidden and never added back.
+  endcomment
+  capture promo_rows
+    if promotion_total > 0
+      assign promo_label = s.promotion_row_title | default: 'Promotion'
+      assign promo_label_esc = promo_label | escape
+      echo '<div><dt>' | append: promo_label_esc | append: ' :</dt><dd class="hl-price-red" data-hl-bag-promo="' | append: promo_label_esc | append: '">-'
+      echo promotion_total | money_without_trailing_zeros
+      echo '</dd></div>'
+    endif
+    if code_adj > 0
+      assign code_label_esc = code_join | escape
+      echo '<div data-hl-row="code"><dt>' | append: code_label_esc | append: ' :</dt><dd class="hl-price-red" data-hl-bag-code>-'
+      echo code_adj | money_without_trailing_zeros
+      echo '</dd></div>'
+    endif
+  endcapture
+
+  comment
+    Round 15 (BLOCKER 3) - the activity group card, README 2.5 / 3.5 / 4.3. offer_kind picks the family;
+    'tiers' keeps the legacy percent ladder for a one-setting rollback.
+    Three states, and WHICH ONE RENDERS IS DECIDED BY SHOPIFY, not by arithmetic here:
+      unearned  free_units_total == 0        no allocation has zeroed a unit, so nothing is claimed
+      earned    0 < free_units_total < cap
+      capped    free_units_total >= cap      no further free unit is coming
+    Keying the state on the real allocation instead of on "offer_qty >= 3" is what keeps the card honest
+    while the BXGY does not exist: at 3, 6 or 30 units with nothing live it still reads "Add 3 items, the
+    lowest-priced item is on us.", because Shopify has granted nothing. It never announces a free item the
+    cart is not getting. The COUNTDOWN NUMBER inside the earned state is messaging and comes from quantity,
+    README 3.5: N = 3 - (qty mod 3), N = 3 when qty mod 3 == 0 (q3->3, q4->2, q5->1, q6->3). Quantities 4,
+    5 and 7 gain nothing but this copy - the running divisor - which is why no money may come from it.
+  endcomment
+  assign offer_kind = s.offer_kind | default: 'b2g1'
+  assign b2g1_group = s.b2g1_group_size | default: 3
+  if b2g1_group < 1
+    assign b2g1_group = 3
+  endif
+  assign b2g1_cap = s.b2g1_free_cap | default: 4
+  assign b2g1_earned = false
+  if free_units_total > 0
+    assign b2g1_earned = true
+  endif
+  assign b2g1_capped = false
+  if b2g1_cap > 0 and free_units_total >= b2g1_cap
+    assign b2g1_capped = true
+  endif
+  assign b2g1_next = offer_qty | modulo: b2g1_group
+  assign b2g1_next = b2g1_group | minus: b2g1_next
+  comment
+    Round 19: THE MACHINE NO LONGER PRODUCES A HEADING. offer_group_title is deleted here, not left
+    unused, so that nobody re-attaches it: it is a cart-wide string chosen from quantities and theme
+    settings, and a group's heading may come from only two places - the discount_application.title
+    Shopify actually applied (earned) or s.offer_title_progress wrapped around the offer's name
+    (unearned). Feeding a settings string into an earned card is what made the bag read
+    "Buy more, save more" over a real Buy 2, Get 1 Free while "Buy 2，Get 1 Free" sat over two
+    full-price tanks that had earned nothing. s.b2g1_title_earned and s.b2g1_title_capped are
+    consequently no longer rendered anywhere; the settings stay so a rollback is one commit.
+    What the machine still owns is unchanged: offer_state, offer_group_button and offer_tip, all of
+    which are progress copy about the NEXT free unit rather than a claim about this one.
+  endcomment
+  assign offer_state = 'tiers'
+  assign offer_group_button = s.offer_button
+  if offer_kind == 'b2g1'
+    if b2g1_capped
+      assign offer_state = 'capped'
+      comment
+        README 3.5: activityButton can be "" as well as null, and at 34 units it IS "". Round 16 (MAJOR)
+        corrects what "" means here: it renders NO label AND NO chevron. The label and its arrow are one
+        affordance (2.5) - the markup below drops the whole <a> - so this line switches the group header off,
+        it does not leave a bare arrow pointing at the offer collection.
+      endcomment
+      assign offer_group_button = ''
+    elsif b2g1_earned
+      assign offer_state = 'earned'
+      assign offer_group_button = s.b2g1_button_earned | default: 'SHOP MORE'
+    else
+      assign offer_state = 'unearned'
+      assign offer_group_button = s.b2g1_button | default: 'SHOP NOW'
+    endif
+  else
+    unless more_available
+      assign offer_group_button = ''
+    endunless
+  endif
+
+  comment
+    Halara nudge, computed from the ladder (ascending) and the count of eligible items.
+    Round 13 (C35 / BUILD-PLAN 1.7): the cur_pct == 0 branch is GONE, so one eligible unit falls through to the
+    real countdown copy instead of a generic slogan. "Buy More, Save More!" has no provenance in any of the 48
+    captures and the spec documents no generic-slogan state; a countdown is quantity-accurate where a slogan is
+    not. The top-rate wording is still gated on tier_applied (now a real value test, C8), so the tip never claims
+    a saving the cart is not getting - and when neither holds it renders nothing at all rather than a made-up
+    string (the "offer_tip != blank" guard below already hides an empty tip).
+  endcomment
+  capture offer_tip
+    if offer_kind == 'b2g1'
+      # Verbatim, README 3.5. The space before "!" and the ungrammatical "1 more items" at N = 1 ship as observed. Nothing here is money.
+      if b2g1_capped
+        echo s.b2g1_tip_capped | default: 'Success! You have earned a free item!'
+      elsif b2g1_earned
+        echo s.b2g1_tip_earned | default: 'Add [n] more items, get one more free !' | replace: '[n]', b2g1_next
+      else
+        echo s.b2g1_tip_unearned | default: 'Add 3 items, the lowest-priced item is on us.'
+      endif
+    elsif more_available
+      echo s.tip_more | default: 'Buy [n], Get [pct]% off!' | replace: '[n]', next_qty | replace: '[pct]', next_pct
+    elsif tier_applied
+      echo s.tip_top | default: "You've enjoyed [pct]% off!" | replace: '[pct]', cur_pct
+    endif
+  endcapture
+  assign offer_tip = offer_tip | strip
+
+  comment
+    Round 18 - WHICH group, if any, the state machine above is describing.
+    Everything from offer_state down to offer_tip is a single cart-wide machine written for a single
+    cart-wide offer group. With disjoint per-product offers a cart can now hold two or more groups,
+    and that machine describes AT MOST ONE of them. og_primary names it; every other group renders
+    from its own allocation title and its own metafield copy instead.
+
+    The test is by TITLE and it is gated on offer_kind, because the machine itself is:
+      offer_kind 'b2g1'   -> the primary group is the one Shopify titled with a configured
+                             Buy-X-Get-Y grant (s.b2g1_discount_title / free_grant_list)
+      otherwise           -> the primary group is one of the ladder's own titles (s.bag_tiers)
+    and, failing both, the legacy promise group keyed by s.offer_title - which is the tier-3 group,
+    the one that exists only while the metafields are unpopulated. Charge-derived titles are tested
+    FIRST and in a separate pass, so an earned group always wins the designation over a promise
+    group regardless of which happened to appear in the cart first.
+
+    When no group matches, og_primary stays 0 and NO group gets the state machine's copy. That is
+    the correct answer, not a gap: a cart holding only "Buy 2, Save 10%" lines under a b2g1-kind
+    section must not be headed "Buy 2, Get 1 Free", and before this round it was.
+
+    With one offer in the cart this resolves to that one group, which keeps the machine's button,
+    tip, data-hl-offer-state, data-hl-free-units and element id. Round 19 takes ONE thing off that
+    list: the HEADING. The machine's titles described a cart, not a charge, so they are no longer
+    allowed over either kind of group - an earned group is named by the discount Shopify applied and
+    an unearned one by s.offer_title_progress. Everything else about the primary card is unchanged.
+  endcomment
+  if offer_kind == 'b2g1'
+    assign og_primary_set = free_grant_list
+  else
+    assign og_primary_set = ladder_titles
+  endif
+  assign og_primary = 0
+  assign og_scan = og_titles | remove_first: '|' | split: '|'
+  for og_t in og_scan
+    assign og_t_key = '|' | append: og_t | append: '|' | downcase
+    if og_primary_set contains og_t_key
+      assign og_primary = forloop.index
+      break
+    endif
+  endfor
+  if og_primary == 0
+    assign og_legacy_norm = s.offer_title | default: '' | strip | downcase
+    if og_legacy_norm != ''
+      for og_t in og_scan
+        assign og_t_norm = og_t | strip | downcase
+        if og_t_norm == og_legacy_norm
+          assign og_primary = forloop.index
+          break
+        endif
+      endfor
+    endif
+  endif
+
+  comment
+    Journey audit 2026-09-19 (round 2): shipping protection is opt-in (user decision; neither Gymshark nor Halara pre-adds it).
+    The shopper ticks the toggle to add it. The section setting "Add shipping protection automatically" restores
+    the old pre-add.
+  endcomment
+  comment
+    Round 12/13 - cart_set / cart_add: the DESIRED END STATE of the cart as one string, computed by the server and
+    applied once by assets/hl-bag.js. Empty whenever the cart is already right, so re-applying is a no-op: there is
+    no attempt counter, no gift-ops cap, no _hl_gift_declined attribute and no line KEY to go stale (keys change on
+    every mutation; variant ids do not).
+      non-shipping line(s) present          -> zero them          (the retired add-on leaves existing carts)
+      any gift line that is NOT the active tier's variant -> zero it
+      active tier earned, its variant not on the cart at exactly one -> set it to 1 (cart_add carries the id)
+    Round 13 (C7): the zeroing and the setting go out in the SAME payload, so a $149 -> $199 crossing is ONE
+    atomic /cart/update.js - never remove-then-add, which would show the shopper an empty gift group mid-flight.
+    That is README 6.3's "At $199 the gift is swapped in place, not added alongside."
+    An award needs paid_count > 0: the gift is never the only thing in the bag. paid_count is visible_count without
+    the gift, so a bag holding ONLY the gift reports empty (C2-13) and the empty state is reachable.
+  endcomment
+  assign paid_count = visible_count | minus: gift_qty
+  assign gift_target = ''
+  if paid_count > 0 and active_tier_variant != ''
+    assign gift_target = active_tier_variant
+  endif
+  comment
+    One pass over the gift lines already on the cart, now that the target is known: how many of them are the
+    target's variant, and which other variants have to be zeroed. gift_seen de-duplicates, because two lines of
+    the same stray variant only need one ":0" instruction.
+  endcomment
+  assign gift_target_qty = 0
+  assign gift_target_lines = 0
+  assign gift_zero_others = ''
+  assign gift_seen = ','
+  assign gift_key_list = gift_keys | split: ','
+  for item in cart.items
+    unless gift_key_list contains item.key
+      continue
+    endunless
+    assign this_vid = item.variant_id | append: ''
+    if this_vid == gift_target
+      assign gift_target_qty = gift_target_qty | plus: item.quantity
+      assign gift_target_lines = gift_target_lines | plus: 1
+    else
+      assign v_wrapped = ',' | append: this_vid | append: ','
+      unless gift_seen contains v_wrapped
+        assign gift_seen = gift_seen | append: this_vid | append: ','
+        assign gift_zero_others = gift_zero_others | append: this_vid | append: ':0,'
+      endunless
+    endif
+  endfor
+  assign cart_set = ''
+  assign cart_add = ''
+  if nonship_zero != ''
+    assign cart_set = nonship_zero
+  else
+    assign cart_set = gift_zero_others
+    if gift_target != ''
+      if gift_target_lines != 1 or gift_target_qty != 1
+        assign cart_set = cart_set | append: gift_target | append: ':1,'
+        if gift_target_lines == 0
+          assign cart_add = gift_target
+        endif
+      endif
+    endif
+  endif
+  assign cart_set = cart_set | remove_last: ','
+  comment
+    Round 13 (C27) - the free-gift change notice, README 6.6. It fires when an already-present gift set is SWAPPED
+    or REMOVED. It deliberately emits nothing on a first grant (gift_qty == 0), which is the observed rule:
+    cartPrice.mysteryBoxMsg is "" both at thresholds-05 / qty-ladder-q5 (first grant) and at edge-cases-02 (the
+    B2G1 3->2 break), and populated in only 6 of 48 payloads. assets/hl-bag.js fires toast() from applyCartSet on
+    this flag at 2500 ms (C30) and re-syncs it after every rerender (contract R4).
+  endcomment
+  assign gift_changed = ''
+  if gift_qty > 0 and gift_zero_others != ''
+    if gift_target == ''
+      assign gift_changed = 'remove'
+    elsif gift_target_lines == 0
+      assign gift_changed = 'swap'
+    endif
+  endif
+  assign boot_protect = false
+  if s.protection_default_on and protection != blank and protection_variant and protection_qty == 0 and visible_count > 0 and cart.attributes._gs_protection_declined != '1'
+    assign boot_protect = true
+  endif
+  comment
+    Round 14: this is a LOADER, not a mask. It covers the two mutations the server has asked the client to make -
+    the shipping-protection auto-add and the gift sweep/swap - by blocking taps until they land. It hides no
+    money: every figure on screen is the cart Shopify holds at that instant, so there is nothing to hide. The
+    code branch is deleted with the strip, and the is-booting visibility mask in assets/hl-bag.css with it.
+  endcomment
+  assign boot_loading = boot_protect
+  if cart_set != ''
+    assign boot_loading = true
+  endif
+
+  comment
+    Round 20 (PHASE 2) / Round 21 (PHASE 1 coupon) - coupon copy renders from what Shopify DID.
+    Round 20's evidence (coupon-measured-behaviour.md, 2026-09-25): both order-level AUTOMATICS were EXPIRED
+    with 0 uses and cart_level_discount_applications was EMPTY in all 8 measured carts, so there was no order
+    discount to promise and the three old bands promised one in every state.
+    Round 21's evidence (coupon-autoapply-mechanism.md, same day): two order-level CODES are ACTIVE -
+    CELESTE30 ($30, minimum $159) and CELESTE50 ($50, minimum $199), window 2026-09-25T15:00Z ->
+    2026-10-02T07:00:00Z - and POST /cart/update.js with {"discount":"<CODE>"} attaches one with no
+    navigation, after which /cart.js carries the reduced total_price, the cart_level_discount_applications
+    entry and discount_codes[].applicable, and CHECKOUT MATCHES /cart.js TO THE CENT. assets/hl-bag.js
+    attaches the best qualifying tier; this file renders only what came back. THIS IS THE CRUCIAL DIFFERENCE
+    FROM HALARA: Halara's cart cannot see its coupon, which is why it defers with "Apply Coupon code,
+    Giftcard on the next step". Ours can, so the bag shows the genuinely reduced figure instead of
+    advertising a deferred promise - displayed money equals charged money.
+    DELETED: _hl_coupon_expires / _hl_coupon_claimed / coupon_claimed / the Claim control. Nothing in Shopify
+    gives an anonymous visitor a personal expiring balance, so "Your $50 is expiring soon!" was true of nobody -
+    the countdown was written by the bag into a cart attribute and read back. And these discounts are
+    AUTOMATIC: there was never anything to claim.
+    RENDERS NOW, in order of evidence:
+      1 order_level_total > 0 -> name the discount(s) from their own titles, print their own allocated
+        amount. No threshold consulted, so a differing basis or boundary cannot make the copy wrong. When it
+        is a CODE, a REMOVE control and the campaign end date render with it.
+      2 coupon_live + below a tier -> progress only, from threshold_base, expressed as the REMAINING GAP.
+        Never a claim that one is applied, and never a printed target: see the strip markup for why $159.00
+        and $199.00 are unreachable figures on this catalogue.
+      3 otherwise -> NOTHING RENDERS, including at or above a tier with nothing applied.
+    coupon_live gates case 2 only. It is now ON by default, because round 21 measured both codes ACTIVE, and
+    it is ANDed with coupon_window_open, so the nudge stops of its own accord when the campaign's real end
+    date passes rather than outliving it. Liquid still cannot see a scheduled or cancelled discount, so the
+    checkbox remains the one thing the bag has to be told. Case 1 is never gated - an applied discount is
+    self-evidencing.
+    BASIS: threshold_base is goods_total, the post-discount payable (README 6.1), and round 21 CONFIRMED that
+    is the basis Shopify measures the minimum against: a cart of retail $254.70 / payable $174.80 was refused
+    by the $199 tier and accepted by the $159 one. Retail would have promised a coupon the shopper cannot get.
+    STACKING is measured, not assumed: these codes coexist with Offer 1 (BXGY) and DISPLACE Offer 2 (the
+    volume break) when worth more. Nothing here predicts which - assets/hl-bag.js keeps a code only after
+    confirming the cart Shopify now holds costs less than the one it held before, and this file prints the
+    allocation that came back.
+  endcomment
+  comment
+    THE CAMPAIGN WINDOW. 2026-10-02T07:00:00Z is the discount's own endsAt, read off Shopify in phase 1. A
+    campaign end date is TRUE: it is the same instant for every visitor, which is precisely why it may be
+    printed. What must never come back is a per-shopper "expires in HH:MM:SS" - Shopify has no per-visitor
+    window, so round 20 deleted the one that was written into a cart attribute and read back out.
+  endcomment
+  assign coupon_end_raw = s.coupon_campaign_end | default: '2026-10-02T07:00:00Z' | strip
+  assign coupon_end_fmt = s.coupon_end_format | default: '%b %-d, %Y'
+  assign coupon_end_label = coupon_end_raw | date: coupon_end_fmt
+  assign coupon_window_open = false
+  if coupon_end_raw != ''
+    assign coupon_end_ts = coupon_end_raw | date: '%s' | times: 1
+    assign coupon_now_ts = 'now' | date: '%s' | times: 1
+    if coupon_end_ts > coupon_now_ts
+      assign coupon_window_open = true
+    endif
+  endif
+  assign coupon_live = false
+  if s.coupon_offer_live and coupon_window_open
+    assign coupon_live = true
+  endif
+  comment
+    Round 21: coupon_applied now covers BOTH kinds of cart-level application. coupon_code_applied is the
+    narrower one - a code is on the cart and Shopify allocated money for it - and it alone unlocks REMOVE.
+  endcomment
+  assign coupon_applied = false
+  if order_level_total > 0
+    assign coupon_applied = true
+  endif
+  assign coupon_code_applied = false
+  if order_code_total > 0
+    assign coupon_code_applied = true
+  endif
+  assign coupon_title_join = order_level_list | remove_first: '|' | split: '|' | join: ', '
+  assign coupon_t1 = s.coupon_tier1_threshold | default: 159 | times: 100
+  assign coupon_t2 = s.coupon_tier2_threshold | default: 199 | times: 100
+  assign coupon_c1 = s.coupon_tier1_code | default: 'CELESTE30' | strip | upcase
+  assign coupon_c2 = s.coupon_tier2_code | default: 'CELESTE50' | strip | upcase
+  comment
+    coupon_auto_on is the ONLY permission assets/hl-bag.js gets to attach a code. It needs the merchant's
+    auto-apply tick, the "order coupon is live" tick and a campaign window that has not closed - so a
+    finished campaign stops the attach without anyone editing code. With it false the JS makes no request.
+  endcomment
+  assign coupon_auto_on = false
+  if s.coupon_autoapply and coupon_live
+    assign coupon_auto_on = true
+  endif
+  comment
+    coupon_band is now only ever consulted for the progress case, and it carries a fourth value: 0 means "say
+    nothing". At or above the top tier with nothing applied is deliberately 0, because that is the state the old
+    "Your $50 is expiring soon!" occupied and there is nothing true to put in its place.
+  endcomment
+  comment
+    Round 22 - THE COUPON BAR IS MEASURED THE WAY SHOPIFY MEASURES IT.
+
+    threshold_base is goods_total, which is cart.total_price - the payable AFTER cart-level discounts. That
+    is correct for free shipping and for the gift ladder, which are OUR rules and are documented against that
+    basis (README 6.1). It is wrong for a discount code minimum in one specific way: once a code is attached
+    it reduces cart.total_price, so the bar shrinks under its own coupon and the card can tell a shopper who
+    just qualified that they no longer do.
+
+    THE BASIS SHOPIFY ACTUALLY TESTS, MEASURED. cart.items_subtotal_price - the sum of final_line_price, so
+    AFTER line-level product discounts and BEFORE any cart-level code. Decisive pair, both on the BXGY SKU
+    with the $159 tier: qty 4 (original 15980, items_subtotal 11985) is REFUSED, and qty 5 (original 19975,
+    items_subtotal 15980) is ACCEPTED. If the test were against the original subtotal, qty 4 at $159.80 would
+    have passed; it does not. If it were against total_price, the bar would move every time a code attached;
+    it does not. Reproduced independently on volume-break carts.
+
+    So the coupon band - and ONLY the coupon band - reads cart.items_subtotal_price. Free shipping and the
+    gift ladder keep threshold_base, unchanged.
+
+    The old `coupon_applied == false` gate also goes. It existed because round 21 attached the code itself,
+    so "applied" and "nothing left to reach" were the same state. Under the claim model they are not: a
+    shopper can hold a claimed $50 coupon on a $120 cart, which is exactly the state Halara renders as
+    "Enjoy $50 off when you add $199 or more to cart". Silence at or above the top tier is preserved.
+  endcomment
+  assign coupon_base = cart.items_subtotal_price
+  assign coupon_band = 0
+  assign coupon_gap = 0
+  assign coupon_band_code = ''
+  assign coupon_band_min = 0
+  if coupon_live and visible_count > 0
+    if coupon_base < coupon_t1
+      assign coupon_band = 1
+      assign coupon_gap = coupon_t1 | minus: coupon_base
+      assign coupon_band_code = coupon_c1
+      assign coupon_band_min = coupon_t1
+    elsif coupon_base < coupon_t2
+      assign coupon_band = 2
+      assign coupon_gap = coupon_t2 | minus: coupon_base
+      assign coupon_band_code = coupon_c2
+      assign coupon_band_min = coupon_t2
+    endif
+  endif
+  comment
+    Round 22b - THE TOP-TIER STATE IS NOT SILENCE.
+
+    Measured on halara.com: once the shopper has CLAIMED and the basket is at or above the top tier,
+    the bottom row does not disappear - it becomes "Your $50 is expiring soon!". Band 0 previously
+    rendered nothing there, so the bag went quiet at exactly the moment the coupon is worth most.
+    The row is rendered whenever the cart has goods and the campaign is live; assets/hl-bag.js
+    unhides the "expiring" variant only once a claim exists in this browser, the same per-viewer
+    switch the top card uses. Unclaimed at the top tier still renders nothing, which is correct -
+    there is no next tier to sell and no claim to hurry.
+  endcomment
+  assign coupon_show = false
+  if coupon_band > 0
+    assign coupon_show = true
+  endif
+  assign coupon_top_state = false
+  if coupon_live and coupon_band == 0 and visible_count > 0
+    assign coupon_show = true
+    assign coupon_top_state = true
+  endif
+
+  comment
+    Round 13 (C15): the ungrouped block's live ROW count - README 3.2 calls "Items (n)" "a live count", and
+    findings/mixed-offers.md:219 records n as the row count, not the unit count. Observed verbatim: "Items (1)".
+  endcomment
+  assign other_rows = other_keys | split: ',' | size
+  comment
+    Round 13 (C40): the rail's surviving card count, worked out BEFORE the markup. The old guard tested the
+    COLLECTION, not the cards, so an exhausted rail rendered a bare "More To Love" heading over 250px of empty
+    space (hl-bag.css:167). C39 drops the in-cart exclusion at the same time - README 8: "The rail does not
+    exclude items already in the cart" - so this loop must mirror the render loop exactly: sold-out only.
+  endcomment
+  assign recs_shown = 0
+  if s.recs_collection != blank
+    for product in s.recs_collection.products
+      if recs_shown >= s.recs_limit
+        break
+      endif
+      unless product.available == false
+        assign recs_shown = recs_shown | plus: 1
+      endunless
+    endfor
+  endif
+
+  assign pay_order = 'visa,master,american_express,discover,diners_club,paypal,google_pay,apple_pay,shopify_pay,amazon,venmo,klarna,afterpay,affirm'
+  assign pay_order_list = pay_order | split: ','
+-%}
+
+{%- capture chevron -%}<svg class="hl-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3.3 1 5.4 5-5.4 5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>{%- endcapture -%}
+
+{%- capture pay_items -%}
+  {%- for key in pay_order_list -%}
+    {%- if shop.enabled_payment_types contains key -%}<li>{{ key | payment_type_svg_tag: class: 'hl-pay__icon' }}</li>{%- endif -%}
+  {%- endfor -%}
+  {%- for type in shop.enabled_payment_types -%}
+    {%- unless pay_order_list contains type -%}<li>{{ type | payment_type_svg_tag: class: 'hl-pay__icon' }}</li>{%- endunless -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- render 'hl-header', title: s.title, page: 'bag' -%}
+
+<hl-bag class="hl-bag{% if boot_loading %} is-loading{% endif %}{% if cart_set != '' %} is-gift-pending{% endif %}{% if paid_count == 0 %} is-empty{% endif %}" data-section-id="{{ section.id }}" data-hl-bag-root data-protection-auto="{% if boot_protect %}{{ protection_variant.id }}{% endif %}" data-hl-cart-set="{{ cart_set | escape }}" data-hl-cart-add="{{ cart_add }}" data-hl-gift-product="{% if gift != blank %}{{ gift.id }}{% endif %}"
+  {%- comment -%}
+    Round 13 (C7 / C27, contract R4). BOTH of these are on the rerender re-sync list in assets/hl-bag.js:466-471.
+    rerender() replaces innerHTML only - attributes on <hl-bag> itself are NOT copied from the fresh document - so
+    an attribute added here that is not re-synced there goes permanently stale after the first mutation while
+    still looking correct on first paint. data-hl-gift-tier is the tier the ladder has currently awarded, in
+    dollars; data-hl-gift-changed is "swap" / "remove" / absent.
+  {%- endcomment -%}
+  data-hl-gift-tier="{% if active_tier_amount > 0 %}{{ active_tier_amount | divided_by: 100 }}{% endif %}" data-hl-gift-changed="{{ gift_changed }}"
+  style="--hl-primary: {{ s.primary_color }}; --hl-primary-text: #FFFFFF; --hl-accent: #244317;">
+
+  <div class="hl-layout">
+    <div class="hl-body" data-hl-body>
+      {%- comment -%}
+        BSC 2026-09-29: free-shipping PROGRESS BAR, top of the bag, Best Seller Clone journey only.
+
+        Deliberately NOT snippets/cart-progress-meter.liquid: that snippet measures
+        cart.total_price (post-discount) while this bag measures cart.items_subtotal_price
+        (pre-discount) at :678. Rendering it here would silently change the basis, so a shopper
+        with a B2G1 discount applied would be told they need MORE for free shipping than the
+        row six inches below it says. This reuses `remaining` / `threshold` exactly as the
+        existing text row does, so the bar and the row can never disagree.
+
+        Gated on html.bsc-on in CSS rather than Liquid, because the bag is fetched into the
+        drawer as a whole document and Liquid cannot see the journey flag. Hidden by default,
+        shown only under .bsc-on, so unscoped traffic renders it as dead markup and nothing else.
+      {%- endcomment -%}
+      {%- liquid
+        assign ship_pct = 0
+        if threshold > 0
+          assign ship_pct = threshold_base | times: 100.0 | divided_by: threshold
+          if ship_pct > 100
+            assign ship_pct = 100
+          endif
+        endif
+      -%}
+      <div class="hl-bsc-ship" data-hl-bsc-ship data-pct="{{ ship_pct | round }}" aria-live="polite">
+        <p class="hl-bsc-ship__msg">
+          {%- if remaining <= 0 -%}
+            {{ s.shipping_met_text | default: "Yay! You've earned free shipping!" }}
+          {%- else -%}
+            {%- assign rm = remaining | money_without_trailing_zeros -%}
+            {{ s.shipping_away_text | default: 'Buy [amount] more to enjoy FREE STANDARD SHIPPING!' | replace: '[amount]', rm }}
+          {%- endif -%}
+        </p>
+        <div class="hl-bsc-ship__track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="{{ ship_pct | round }}" aria-label="Progress towards free shipping">
+          <span class="hl-bsc-ship__fill" style="width: {{ ship_pct }}%"></span>
+        </div>
+      </div>
+      <style>
+        .hl-bsc-ship{display:none}
+        .bsc-on .hl-bsc-ship{display:block;margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#F6F6F4}
+        .hl-bsc-ship__msg{margin:0 0 8px;font-size:13px;line-height:1.35;color:#1D1D1D}
+        .hl-bsc-ship__msg .hl-ship-amt,.hl-bsc-ship__msg b{font-weight:700}
+        .hl-bsc-ship__track{position:relative;height:6px;border-radius:999px;background:#E3E3DF;overflow:hidden}
+        .hl-bsc-ship__fill{display:block;height:100%;border-radius:999px;
+          background:var(--hl-accent,#244317);transition:width .35s ease}
+        /* "Add another" on each cart line — opens the existing quick-look sheet. */
+        .hl-line__again{display:none}
+        .bsc-on .hl-line__again{display:inline-flex;align-items:center;gap:5px;margin-top:8px;
+          padding:6px 12px;border:1px solid #D8D8D4;border-radius:999px;background:#fff;
+          font:600 12px/1 inherit;color:#244317;cursor:pointer}
+        .bsc-on .hl-line__again:hover{border-color:#244317;background:#F6F6F4}
+        .bsc-on .hl-line__again span{font-size:14px;line-height:1}
+      </style>
+      {%- comment -%} Trust rotator: each message opens the Customer Support sheet {%- endcomment -%}
+      {%- assign trust_blocks = section.blocks | where: 'type', 'trust' -%}
+      {%- if trust_blocks.size > 0 -%}
+        <div class="hl-trust" aria-label="{{ s.support_title | escape }}">
+          <div class="hl-trust__track">
+            {%- for block in trust_blocks -%}
+              <button type="button" class="hl-trust__item" data-hl-support-open {{ block.shopify_attributes }}>
+                {%- render 'hl-bag-icon', name: block.settings.icon, size: 19 -%}
+                <span>{{ block.settings.title }}</span>
+                <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="m5 2.5 5.4 5L5 12.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              </button>
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      {%- comment -%}
+        Round 20 (PHASE 2) - card #2 of the five-item stack, README 2.2, rebuilt on real data.
+        BEFORE: always rendered "Claim your $50 off  Coupon!" + a Claim control, hardcoded, on every cart at
+        every subtotal - phase 1 caught it promising $50 on a $323.64 cart with both discounts EXPIRED.
+        NOW: renders ONLY when Shopify has applied a cart-level automatic discount, named from its own title at
+        its own allocated amount. Claim is gone with the claim mechanism. The figure is READ from an allocation
+        already inside cart.total_price - nothing added, nothing taken off twice.
+      {%- endcomment -%}
+      {%- comment -%}
+        Round 22 - THE COUPON IS CLAIMED, NOT AUTO-APPLIED. Measured against halara.com 2026-09-25 (see
+        the shopper screenshots in journey-halara.md): their coupon row is ROW ONE of the bag, it is present
+        on an EMPTY cart, and it has exactly two states - an unclaimed pitch with a Claim control, and a
+        claimed state carrying a countdown. It never reads "you have earned X".
+
+        WHY CLAIM REPLACED AUTO-APPLY. Round 21 attached the best qualifying code on every render. The parity
+        walk measured what that cost: the bag POSTed {"discount":""} on EVERY load (destroying a code the
+        shopper had legitimately entered), and because an order-level code is mutually exclusive with any
+        automatic discount that is not combinable, attaching it could silently delete a larger automatic
+        discount the shopper already had. A claim is a shopper decision, so neither can happen by surprise.
+
+        STATE LIVES IN THE CLIENT. Both spans render server-side and assets/hl-bag.js unhides one, because the
+        claim is per-browser (localStorage) and a Liquid render is shared by every visitor on a cached page.
+        MESSAGING ONLY: this card moves no money. The code is attached by the claim handler through
+        /cart/update.js and every figure in the bag still comes from Shopify's own cart payload.
+      {%- endcomment -%}
+      {%- if coupon_live -%}
+        {%- liquid
+          assign coupon_top_reward = s.coupon_tier2_reward | default: '$50'
+          assign coupon_top_code = coupon_c2
+          assign coupon_claim_hours = s.coupon_claim_window_hours | default: 48
+          assign ship_label = threshold | money_without_trailing_zeros
+        -%}
+        <div class="hl-coupon-card hl-coupon-card--claim"
+             data-hl-coupon-card
+             data-hl-coupon-code="{{ coupon_top_code | escape }}"
+             data-hl-coupon-hours="{{ coupon_claim_hours }}">
+          <svg class="hl-coupon-card__icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#B63132" stroke="#B63132" stroke-width=".4" d="M2.2 4.2h15.6c.5 0 .9.4.9.9v2.6c0 .3-.2.5-.5.6a1.7 1.7 0 0 0 0 3.4c.3.1.5.3.5.6v2.6c0 .5-.4.9-.9.9H2.2a.9.9 0 0 1-.9-.9v-2.6c0-.3.2-.5.5-.6a1.7 1.7 0 0 0 0-3.4.6.6 0 0 1-.5-.6V5.1c0-.5.4-.9.9-.9Zm.4 1.3v1.6a2.9 2.9 0 0 1 0 5.4v1.6h4.5v-1.2h1.1v1.2h8.8v-1.6a2.9 2.9 0 0 1 0-5.4V5.5H8.2v1.2H7.1V5.5H2.6Zm4.5 3.3h1.1v2.4H7.1V8.8Z"/></svg>
+          <p class="hl-coupon-card__text">
+            <span data-hl-coupon-pitch>{{ s.coupon_claim_text | default: 'Claim your [a] off Coupon!' | replace: '[a]', coupon_top_reward }}</span>
+            <span class="hl-coupon-card__timer" data-hl-coupon-timer hidden>{{ s.coupon_claimed_text | default: 'Your [a] off coupon expires in' | replace: '[a]', coupon_top_reward }} <b class="hl-coupon-card__clock" data-hl-coupon-clock></b></span>
+          </p>
+          <button type="button" class="hl-coupon-card__claim" data-hl-coupon-claim>{{ s.coupon_claim_button | default: 'Claim' }}</button>
+        </div>
+        {%- comment -%}
+          The gold campaign banner, verbatim in structure from Halara's bag: reward, the order minimum it
+          needs, the code itself, and the free-shipping bar underneath. Every figure here is a SETTING, not a
+          cart figure - it describes the campaign, not this basket, which is why it is safe on an empty cart.
+        {%- endcomment -%}
+        {%- comment -%} coupon_t2 is already in CENTS (the settings are dollars, multiplied by 100 above). Passing the raw dollar setting to a money filter rendered "$1.99". {%- endcomment -%}
+        {%- assign coupon_t2_label = coupon_t2 | money_without_trailing_zeros -%}
+        <div class="hl-coupon-banner">
+          <div class="hl-coupon-banner__row">
+            <span class="hl-coupon-banner__amt">{{ coupon_top_reward }} OFF</span>
+            <span class="hl-coupon-banner__code"><i>CODE</i><b>{{ coupon_top_code }}</b></span>
+          </div>
+          <div class="hl-coupon-banner__cond">{{ s.coupon_banner_cond | default: 'On Orders [min]+' | replace: '[min]', coupon_t2_label }}</div>
+          <div class="hl-coupon-banner__ship">{{ s.coupon_banner_ship | default: 'FREE STANDARD SHIPPING OVER [amt]' | replace: '[amt]', ship_label }}</div>
+        </div>
+      {%- endif -%}
+
+      {%- comment -%} Free-shipping row {%- endcomment -%}
+      <a class="hl-tip-row" href="{{ s.tip_row_url | default: routes.all_products_collection_url }}">
+        <svg class="hl-tip-row__icon" width="17" height="17" viewBox="0 0 17 17" aria-hidden="true"><path fill="#B63132" d="M1.4 3.2h9.1c.4 0 .7.3.7.7v1.4h2.3c.2 0 .4.1.5.3l1.9 2.6c.1.1.1.3.1.4v3.6c0 .4-.3.7-.7.7h-.9a2.1 2.1 0 0 1-4.1 0H6.3a2.1 2.1 0 0 1-4.1 0h-.8a.7.7 0 0 1-.7-.7V3.9c0-.4.3-.7.7-.7Zm.6 1.3v7.3h.5a2.1 2.1 0 0 1 3.6 0h3.8V4.5H2Zm9.2 2.1v5.2h.1a2.1 2.1 0 0 1 3.5 0h.1V9h-2.4a.7.7 0 0 1-.7-.7V6.6h-.6Zm1.9.1v1.1h1.4l-.8-1.1h-.6ZM4.3 11.6a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Zm8.7 0a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/></svg>
+        <span class="hl-tip-row__text">
+          {%- if visible_count > 0 and remaining <= 0 -%}
+            {{ s.shipping_met_text }}
+          {%- else -%}
+            {%- assign remaining_money = remaining | money_without_trailing_zeros -%}
+            {%- assign remaining_html = '<b class="hl-ship-amt">' | append: remaining_money | append: '</b>' -%}
+            {{ s.shipping_away_text | replace: '[amount]', remaining_html }}
+          {%- endif -%}
+        </span>
+        {{ chevron }}
+      </a>
+
+      {%- comment -%}
+        Round 12 - the free-gift countdown, in the same .hl-tip-row card as the free-shipping row above it, so it
+        inherits the white card and the #B63132 .hl-ship-amt treatment with no new CSS, and
+        ".hl-tip-row + .hl-groups > .hl-group:first-child" still matches. It counts down on threshold_base: the
+        real payable, ships-only subtotal, which is the number the threshold is really tested against, so the row
+        can never promise something the award rule would refuse. Gone on an empty bag.
+      {%- endcomment -%}
+      {%- comment -%}
+        Round 13 (C18 / C36): this row is now the ROLLING one. Under tier 1 it counts down to tier 1; the moment
+        tier 1 is met it RETARGETS and counts down to tier 2 - exactly README 6.2's totalPrice flipping 149 -> 199
+        - and only once every tier is met does it settle on the met string. The old "!= blank" guard removed the
+        whole row at the met state; 6.5 is explicit that "a tier being met changes only the words", so the card
+        persists and gift_met_text now carries a real default. The reward noun comes from the tier itself (C36),
+        not from one hardcoded string; README 2.5.1 records the live tier-2 string as a server-side CMS defect and
+        rules "Do not reproduce this", so the intended wording ships.
+      {%- endcomment -%}
+      {%- if gift_tier_count > 0 and paid_count > 0 -%}
+        {%- assign gift_row_text = s.gift_away_text | default: 'You are [amount] away from getting [reward]' | replace: '[reward]', next_tier_reward -%}
+        {%- if gift_earned -%}{%- assign gift_row_text = s.gift_met_text | default: "Congrats, you've just got a free gift!" -%}{%- endif -%}
+        {%- if gift_row_text != blank -%}
+          <a class="hl-tip-row" href="{{ s.gift_row_url | default: gift.url }}" data-hl-gift-row>
+            <svg class="hl-tip-row__icon" width="17" height="17" viewBox="0 0 17 17" aria-hidden="true"><path fill="#B63132" d="M8.5 5.1H7.2a1.6 1.6 0 1 1 1.3-2.5 1.6 1.6 0 1 1 1.3 2.5H8.5Zm-1.3-2a.6.6 0 1 0 0 1.2h.6l-.2-.6a.6.6 0 0 0-.4-.6Zm2.6 0a.6.6 0 0 0-.4.6l-.2.6h.6a.6.6 0 1 0 0-1.2ZM1.6 5.9h13.8c.3 0 .6.3.6.6v2.4c0 .3-.3.6-.6.6h-.4v5.1c0 .3-.3.6-.6.6H2.6a.6.6 0 0 1-.6-.6V9.5h-.4a.6.6 0 0 1-.6-.6V6.5c0-.3.3-.6.6-.6Zm.6 1.2v1.2h5.7V7.1H2.2Zm7.1 0v1.2h5.7V7.1H9.3Zm-6.1 2.4v4.5h4.7V9.5H3.2Zm6.1 0v4.5h4.7V9.5H9.3Z"/></svg>
+            <span class="hl-tip-row__text">
+              {%- assign gift_money = gift_remaining | money_without_trailing_zeros -%}
+              {%- assign gift_html = '<b class="hl-ship-amt">' | append: gift_money | append: '</b>' -%}
+              {{ gift_row_text | replace: '[amount]', gift_html }}
+            </span>
+            {{ chevron }}
+          </a>
+        {%- endif -%}
+      {%- endif -%}
+
+      {%- if paid_count == 0 -%}
+        {%- comment -%} Empty state {%- endcomment -%}
+        <div class="hl-empty">
+          <svg class="hl-empty__art" width="100" height="80" viewBox="0 0 100 80" aria-hidden="true">
+            <path d="M14 30 26 12h40l12 18v24H14z" fill="#E6E6E6"/>
+            <path d="M14 30h18l6 8h16l6-8h18v26H14z" fill="#D9D9D9"/>
+            <path d="M26 12h40l-6 9H32z" fill="#EFEFEF"/>
+            <circle cx="72" cy="56" r="12" fill="#F7F8FA" stroke="#CFCFCF" stroke-width="3.5"/>
+            <path d="m81 65 9 9" stroke="#CFCFCF" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+          <p class="hl-empty__title">{{ s.empty_title }}</p>
+          <p class="hl-empty__text">{{ s.empty_text }}</p>
+          <a class="hl-empty__btn" href="{{ s.empty_url | default: routes.all_products_collection_url }}">{{ s.empty_button }}</a>
+        </div>
+      {%- else -%}
+        <form action="{{ routes.cart_url }}" method="post" id="hl-bag-form-{{ section.id }}" class="hl-groups" novalidate>
+          {%- comment -%}
+            Round 12 - the Free Gift group, ABOVE the offer group (Halara H6). The head carries no link and no
+            chevron: there is nothing to browse, the gift is one fixed variant. Lines render with gift: true, which
+            makes both steppers inert and drops the trash (snippets/hl-bag-line.liquid). That is deliberate: an
+            auto-added line's removal would be undone by the very next render unless a decline attribute were
+            invented to fight the sweep, and the shopper is never stuck - the gift leaves by itself the moment the
+            payable subtotal drops under the threshold.
+          {%- endcomment -%}
+          {%- if gift_keys != '' -%}
+            <section class="hl-group hl-group--gift" aria-labelledby="hl-group-gift-{{ section.id }}">
+              <div class="hl-group__head">
+                <h2 class="hl-group__title" id="hl-group-gift-{{ section.id }}">
+                  <svg class="hl-group__icon" width="15" height="15" viewBox="0 0 17 17" aria-hidden="true"><path fill="currentColor" d="M8.5 5.1H7.2a1.6 1.6 0 1 1 1.3-2.5 1.6 1.6 0 1 1 1.3 2.5H8.5Zm-1.3-2a.6.6 0 1 0 0 1.2h.6l-.2-.6a.6.6 0 0 0-.4-.6Zm2.6 0a.6.6 0 0 0-.4.6l-.2.6h.6a.6.6 0 1 0 0-1.2ZM1.6 5.9h13.8c.3 0 .6.3.6.6v2.4c0 .3-.3.6-.6.6h-.4v5.1c0 .3-.3.6-.6.6H2.6a.6.6 0 0 1-.6-.6V9.5h-.4a.6.6 0 0 1-.6-.6V6.5c0-.3.3-.6.6-.6Zm.6 1.2v1.2h5.7V7.1H2.2Zm7.1 0v1.2h5.7V7.1H9.3Zm-6.1 2.4v4.5h4.7V9.5H3.2Zm6.1 0v4.5h4.7V9.5H9.3Z"/></svg>
+                  {{ s.gift_group_title | default: 'Free Gift' }}
+                </h2>
+              </div>
+              <p class="hl-group__tip hl-group__tip--gift" id="hl-group-gift-{{ section.id }}-tip">{{ s.gift_group_tip | default: 'You have been awarded a free gift!' }}</p>
+              {%- assign gift_tip_id = 'hl-group-gift-' | append: section.id | append: '-tip' -%}
+              {%- comment -%}
+                Round 13 (C32): newest cart row first (README 3.2, verified on screen at 4 units). "index" stays
+                the STABLE cart position - captured as cart.items.size - forloop.index0, not the display position -
+                because assets/hl-bag.js:523 feeds it to focusSelector() across re-renders, where a display
+                position would move focus to the wrong row after an add.
+              {%- endcomment -%}
+              {%- for item in cart.items reversed -%}
+                {%- if gift_key_list contains item.key -%}
+                  {%- assign stable_index = cart.items.size | minus: forloop.index0 -%}
+                  {%- render 'hl-bag-line', item: item, s: s, in_offer: false, gift: true, tip_id: gift_tip_id, index: stable_index -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+
+          {%- comment -%}
+            Round 13 (C14 / C15): README 3.2's observed group order is freeGift -> general ("Items (n)") -> act
+            blocks, stable across every multi-group capture. The ungrouped bucket therefore sits HERE, above the
+            offer block, and it carries a real header with a live ROW count. No link and no button on this group
+            (README 3.5: "Free Gift and Items (1) have no right-hand link/button").
+          {%- endcomment -%}
+          {%- if other_keys != '' -%}
+            <section class="hl-group" aria-labelledby="hl-group-other-{{ section.id }}">
+              <div class="hl-group__head">
+                <h2 class="hl-group__title" id="hl-group-other-{{ section.id }}">{{ s.other_title | default: 'Items ([n])' | replace: '[n]', other_rows }}</h2>
+              </div>
+              {%- assign keys = other_keys | split: ',' -%}
+              {%- for item in cart.items reversed -%}
+                {%- if keys contains item.key -%}
+                  {%- assign stable_index = cart.items.size | minus: forloop.index0 -%}
+                  {%- render 'hl-bag-line', item: item, s: s, in_offer: false, index: stable_index -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+
+          {%- comment -%}
+            Round 18 - ONE CARD PER OFFER ACTUALLY IN PLAY, in first-encounter order, replacing the
+            single cart-wide offer group this block used to render.
+
+            HOW A LINE'S OFFER IS DETERMINED: not here. It is decided once, in the item loop above,
+            under "PER-LINE OFFER GROUPING" - allocation title first, metafield promise second,
+            legacy section setting third. This loop only reads og_titles / og_map / og_earned. If you
+            want to change which offer a line belongs to, change it there; nothing in this markup may
+            re-decide it.
+
+            WHAT EACH CARD IS ALLOWED TO SAY, which is governance section 3's four-cell table applied
+            per group:
+
+              earned + matched      the offer's branded metafield copy (offer_cart_header, its action
+                                    label and its collection link). "matched" means the title Shopify
+                                    actually applied is listed in that offer's offer_discount_titles -
+                                    a string comparison against Shopify's own word, never a judgement.
+              earned + NOT matched  the RAW allocation title, and nothing else. No metafield copy, no
+                                    action label, no nudge. An allocation nobody has written copy for
+                                    is a copy gap, not a reason to hide money the shopper is getting,
+                                    so the money still renders on the lines and the card names the
+                                    discount Shopify named.
+              NOT earned            a PROGRESS heading and the nudge, or nothing. og_earned proves no
+                                    allocation exists for this group anywhere in this cart, so the
+                                    card may carry NO benefit claim at all - round 19 puts the offer
+                                    name inside s.offer_title_progress ("Unlock [offer]") instead of
+                                    printing it as the heading, which is what made a full-price line
+                                    read as an earned one. hl-offer-copy returns the nudge only while
+                                    quantity < min qty and returns blank the instant it is met, so
+                                    "met but unallocated" - governance's broken-promise cell -
+                                    renders NO OFFER CHROME AT ALL. That cell fails closed on
+                                    purpose: silence beats a lie.
+
+            The primary group (og_primary, designated above) is the one the cart-wide state machine
+            describes. Round 19 narrows what the machine is allowed to contribute: its BUTTON, TIP,
+            STATE, free_units_total and the original element id hl-group-offer-<section.id>, but NOT
+            the heading. offer_group_title is a cart-wide string chosen from quantities and settings;
+            an earned group's heading must come from the discount Shopify actually applied, and an
+            unearned group's heading must not assert a benefit at all. See decision points 2 and 3.
+
+            NO MONEY IS RENDERED HERE. This block emits a heading, an optional link label and an
+            optional line of copy. Every figure on screen still comes out of snippets/hl-bag-line.liquid
+            from item.final_price and item.line_level_discount_allocations, and the totals still come
+            from cart.total_price. data-hl-offer-title / -earned / -matched are DIAGNOSTIC: they let a
+            check assert a card against /cart.js without scraping copy. They sit on the <section>, not
+            on <hl-bag>, so rerender() replaces them with the rest of the innerHTML (contract R4).
+          {%- endcomment -%}
+          {%- assign og_render_list = og_titles | remove_first: '|' | split: '|' -%}
+          {%- for og_t in og_render_list -%}
+            {%- assign gi = forloop.index -%}
+            {%- assign g_probe_tail = '=' | append: gi | append: ',' -%}
+            {%- liquid
+              assign g_qty = 0
+              assign g_has = false
+              comment
+                Round 20 - g_free_prod: does THIS group hold a line whose product Shopify has already
+                granted a free unit for somewhere in this cart? Read from og_free_prod, which the item
+                loop built inside the free-unit identity gate. It is the product-scoped half of
+                decision point 4 and it decides COPY only.
+              endcomment
+              assign g_free_prod = false
+              for item in cart.items
+                assign g_probe = ',' | append: item.key | append: g_probe_tail
+                if og_map contains g_probe
+                  assign g_qty = g_qty | plus: item.quantity
+                  unless g_has
+                    assign g_prod = item.product
+                    assign g_has = true
+                  endunless
+                  unless g_free_prod
+                    assign g_fp_w = ',' | append: item.product.id | append: ','
+                    if og_free_prod contains g_fp_w
+                      assign g_free_prod = true
+                    endif
+                  endunless
+                endif
+              endfor
+              assign g_earned = false
+              assign g_earned_probe = ',' | append: gi | append: ','
+              if og_earned contains g_earned_probe
+                assign g_earned = true
+              endif
+              comment
+                The copy is resolved from the group's FIRST line's product. Every product in one offer
+                collection carries the same offer copy by construction (governance section 3: the copy
+                lives on the offer, not on the product), so one lookup answers for the group. All five
+                are reset to '' first because capture assigns unconditionally and this is a loop -
+                without the reset a group with no resolvable offer would inherit the previous group's
+                header.
+              endcomment
+              assign g_hdr = ''
+              assign g_sub = ''
+              assign g_act = ''
+              assign g_url = ''
+              assign g_mf_titles = ''
+              assign g_nudge = ''
+              if g_has
+                capture g_hdr
+                  render 'hl-offer-copy', product: g_prod, context: 'cart_header'
+                endcapture
+                capture g_sub
+                  render 'hl-offer-copy', product: g_prod, context: 'card'
+                endcapture
+                capture g_act
+                  render 'hl-offer-copy', product: g_prod, context: 'cart_action'
+                endcapture
+                capture g_url
+                  render 'hl-offer-copy', product: g_prod, context: 'cart_url'
+                endcapture
+                capture g_mf_titles
+                  render 'hl-offer-copy', product: g_prod, context: 'titles'
+                endcapture
+                capture g_nudge
+                  render 'hl-offer-copy', product: g_prod, context: 'cart_nudge', qty: g_qty
+                endcapture
+              endif
+              assign g_hdr = g_hdr | strip
+              assign g_sub = g_sub | strip
+              assign g_act = g_act | strip
+              assign g_url = g_url | strip
+              assign g_mf_titles = g_mf_titles | strip
+              assign g_nudge = g_nudge | strip
+              comment
+                g_matched is the promise/charge join, and it is the ONLY thing that lets branded copy
+                sit above a charge. g_mf_titles is offer_discount_titles, pipe-wrapped and lower-cased
+                by hl-offer-copy; og_t is the title Shopify applied. Equal, or the branded copy does
+                not render. A store with no offer metafields yet resolves g_mf_titles to '' - so
+                g_matched is false everywhere, every earned card falls back to the raw allocation
+                title, and the bag is already truthful before migration step M3 has run.
+              endcomment
+              assign g_matched = false
+              assign g_t_key = '|' | append: og_t | append: '|' | downcase
+              if g_mf_titles != '' and g_mf_titles contains g_t_key
+                assign g_matched = true
+              endif
+              comment
+                =====================================================================================
+                Round 19 - DECISION POINT 2: IS THIS GROUP EARNED, AND WHAT MAY ITS HEADING SAY?
+
+                EARNED means og_earned membership: some line in this group carries a real non-code
+                allocation. It is not free_units_total, not offer_state and NOT alloc.amount - the
+                paid half of a Buy-X-Get-Y allocates 0 (decision point 1). Do not add an amount test.
+
+                AN EARNED GROUP NAMES THE OFFER THAT ACTUALLY FIRED. og_t IS Shopify's own
+                discount_application.title, so it is the one string guaranteed to describe the money
+                on the lines below it. The branded metafield header stands in for it ONLY behind
+                g_matched - that offer's offer_discount_titles provably contains the title Shopify
+                applied, a string comparison and not a judgement. The cart-wide state machine's own
+                headings (s.b2g1_title_earned "Buy more, save more", s.offer_title) are NO LONGER
+                allowed to head an earned group: round 18 shipped them and the result was a cart
+                where the earned group read as a slogan and the unearned one read as the charge. The
+                machine still supplies the primary group's ACTION LABEL, TIP and STATE, because those
+                are progress copy about the NEXT free unit - "Add [n] more items, get one more free !"
+                - not a claim about this one.
+
+                AN UNEARNED GROUP may not state a benefit at all: decision point 3, below.
+                =====================================================================================
+              endcomment
+              assign g_state = 'unearned'
+              if g_earned
+                assign g_state = 'earned'
+              endif
+              comment
+                g_legacy: this group is the tier-3 bucket keyed by the s.offer_title SECTION SETTING,
+                i.e. the same offer the b2g1 state machine is configured for, reached only while the
+                governance section 3 metafields are unpopulated (migration M3). It is the one promise
+                group whose progress copy the section settings can legitimately supply.
+              endcomment
+              assign g_legacy = false
+              assign g_legacy_key = s.offer_title | default: '' | strip | downcase
+              assign g_t_norm = og_t | strip | downcase
+              if g_legacy_key != '' and g_t_norm == g_legacy_key
+                assign g_legacy = true
+              endif
+              assign g_title = og_t
+              assign g_button = ''
+              assign g_link = ''
+              assign g_tip = ''
+              if g_earned
+                if g_matched and g_hdr != ''
+                  assign g_title = g_hdr
+                endif
+                if gi == og_primary
+                  assign g_button = offer_group_button
+                  assign g_link = s.offer_url | default: s.offer_collection.url
+                  assign g_tip = offer_tip
+                  comment
+                    The machine describes this group, so its state ships - EXCEPT 'unearned', which
+                    this group has just disproved by carrying an allocation. data-hl-offer-state may
+                    not contradict data-hl-offer-earned.
+                  endcomment
+                  if offer_state != 'unearned'
+                    assign g_state = offer_state
+                  endif
+                elsif g_matched
+                  comment
+                    The subtitle (offer_promo_line), the action label and the collection link are
+                    allowed here and ONLY here: the offer named in the metafields is provably the one
+                    Shopify charged, so describing it is a statement about this cart rather than a
+                    claim about it. It is copy, not a figure - the saving itself is on the lines
+                    below, out of item.line_level_discount_allocations. Unmatched falls through with
+                    g_title still equal to the raw allocation title and every other slot empty.
+                  endcomment
+                  assign g_button = g_act
+                  assign g_link = g_url
+                  assign g_tip = g_sub
+                endif
+                comment
+                  ===================================================================================
+                  Round 22 - THE QUANTITY LADDER GETS A NUDGE TOO.
+
+                  THE GAP. Only the b2g1 machine (gi == og_primary) and a metafield-matched offer
+                  (g_matched) ever set a tip. An EARNED quantity-break group is neither, so
+                  "Buy 2, Save 10%" and "Buy 3, Save 20%" rendered with a heading, correct per-unit
+                  prices and NO tip at all - measured on the sandbox at VOL x2 and VOL x3. The bag was
+                  telling a shopper two units into a three-unit ladder nothing about the better tier
+                  one item away. Halara's equivalent card always carries that nudge; it is the upsell
+                  the ladder exists for.
+
+                  THE RULE. A group qualifies only when Shopify's own allocation title matches a
+                  configured rung - so this can never invent a ladder for an unrelated discount - and
+                  the gap is computed from g_qty, the unit count of THIS group, not the whole cart.
+                  That distinction is the one that bit the b2g1 tip: a cart-wide counter promises a
+                  reward the group cannot deliver.
+
+                  MESSAGING ONLY. No figure here touches money. The reward label is copy from the
+                  setting; every price on the lines below still comes from Shopify's own allocations.
+                  Rungs must be listed in ascending quantity - the first rung above g_qty is the next
+                  one. At the top rung the tip falls back to qty_tip_top, which ships empty, so the
+                  card stays silent rather than inventing a reward that does not exist.
+                  ===================================================================================
+                endcomment
+                if g_tip == blank
+                  assign ql_raw = s.qty_ladder | default: '2:10%:Buy 2, Save 10%|3:20%:Buy 3, Save 20%' | strip
+                  assign ql_is = false
+                  assign ql_next_qty = 0
+                  assign ql_next_reward = ''
+                  assign ql_rows = ql_raw | split: '|'
+                  for ql_row in ql_rows
+                    assign ql_p = ql_row | split: ':'
+                    if ql_p.size < 3
+                      continue
+                    endif
+                    assign ql_min = ql_p[0] | times: 1
+                    assign ql_title = ql_p[2] | strip | downcase
+                    if ql_title == g_t_norm
+                      assign ql_is = true
+                    endif
+                    if ql_min > g_qty and ql_next_qty == 0
+                      assign ql_next_qty = ql_min
+                      assign ql_next_reward = ql_p[1] | strip
+                    endif
+                  endfor
+                  if ql_is
+                    if ql_next_qty > 0
+                      assign ql_gap = ql_next_qty | minus: g_qty
+                      assign g_tip = s.qty_tip_next | default: 'Add [n] more items, save [pct] !' | replace: '[n]', ql_gap | replace: '[pct]', ql_next_reward
+                    else
+                      assign g_tip = s.qty_tip_top | default: ''
+                    endif
+                  endif
+                endif
+              else
+                comment
+                  ===================================================================================
+                  Round 19 - DECISION POINT 3: AN UNEARNED GROUP RENDERS PROGRESS, NEVER A CLAIM.
+
+                  Every line in this group carries NO allocation, so Shopify has granted it nothing,
+                  whatever a metafield or a section setting promises. The offer's name may therefore
+                  appear only inside a progress frame - s.offer_title_progress with "[offer]"
+                  substituted - and never on its own as the heading. A bare benefit line such as
+                  "Buy 2，Get 1 Free" standing over two full-price tanks IS a claim that the offer
+                  landed, and it is the defect this round fixes; do not restore g_hdr or
+                  offer_group_title here.
+
+                  The promise layer may supply the GOAL and the COUNTDOWN and nothing else.
+                  offer_cart_nudge is worded as an invitation and goes blank the instant the trigger
+                  quantity is met, so governance section 3's "met yes / matched no" cell renders NO
+                  offer chrome at all - silence beats a lie, and this branch fails closed with it.
+                  ===================================================================================
+                endcomment
+                assign g_title = s.offer_title_progress | default: 'Unlock [offer]' | replace: '[offer]', og_t
+                assign g_tip = g_nudge
+                assign g_button = g_act
+                assign g_link = g_url
+                if g_legacy and offer_kind == 'b2g1'
+                  comment
+                    ===================================================================================
+                    Round 20 - DECISION POINT 4: ONE PRODUCT, ONE COUNTDOWN.
+
+                    This is the legacy promise group for the SAME offer the b2g1 state machine is
+                    configured for (g_legacy proves it: og_t equals s.offer_title). Its lines hold no
+                    allocation, so decision point 3 still governs the HEADING - the progress frame
+                    only, never a claim - and nothing here may change that. What is decided here is
+                    the TIP, and only the tip and its action link.
+
+                    THE DEFECT. Shopify splits a Buy-X-Get-Y across cart lines, so ONE product can
+                    hold an earned group AND a leftover unallocated line at the same moment. Measured
+                    on the sandbox at 5 x variant 44369653891123: line(q2) no allocation, line(q1)
+                    "Buy 2, Get 1 Free" = 4495, line(q2) "Buy 2, Get 1 Free" = 0; total 17980, every
+                    figure right. The leftover line fell into this branch and printed the STATIC
+                    b2g1_tip_unearned, which is written for a cart where the offer has never fired.
+                    The result was two countdowns for one offer, on one product, contradicting each
+                    other on screen:
+                      unearned card   "Add 3 items, the lowest-priced item is on us."
+                      earned card     "Add 1 more items, get one more free !"
+                    Same at 8. No money was wrong; the copy was.
+
+                    THE RULE. When THIS GROUP HOLDS A PRODUCT Shopify has already granted a free unit
+                    for (g_free_prod), the static pitch is retired and the card borrows the machine's
+                    own live tip VERBATIM, so the two cards agree by construction rather than by
+                    coincidence. offer_tip is the right string to borrow and not a second computation
+                    of it: b2g1_next comes from offer_qty, which is cart-wide, so there is exactly
+                    ONE countdown in the bag and both cards now show it.
+
+                    WHICH tip may be borrowed is gated on the machine's own branch, in the machine's
+                    own order, because offer_tip is not one string:
+                      capped   offer_tip is "Success! You have earned a free item!" - a CLAIM, and
+                               these lines have earned nothing. Never here. The card loses its tip AND
+                               its action link: at the cap no further free unit is coming in this
+                               order, so pointing the shopper back at the collection would invite them
+                               towards an offer these lines can no longer unlock.
+                      earned   offer_tip is the live countdown "Add [n] more items, get one more
+                               free !" - progress about the NEXT unit, true of these lines, and
+                               identical to what the earned card is showing. Borrow it. g_free_prod
+                               implies free_units_total > 0, so once capped is excluded the machine is
+                               provably in this branch.
+
+                    WHY PRODUCT-SCOPED AND NOT CART-WIDE. g_free_prod, not b2g1_earned. A cart-wide
+                    test also rewrites the card of a product that has earned nothing and can earn
+                    nothing - measured: 3 x 44385717551155 (Cloud Thermal Legging, in collection
+                    leggings, earns the BXGY) + 2 x 44383195824179 (Breeze Ruched Tank, NOT in
+                    leggings; it sits in this group only because s.offer_extra_handles widens the
+                    tier-3 bucket to bestsellers). The BXGY is scoped to collection leggings on both
+                    customerBuys and customerGets, so no quantity of tanks will ever unlock it.
+                    Handing that card "Add 1 more items, get one more free !" would sharpen an
+                    invitation towards an offer those lines can never unlock. It keeps the generic
+                    string round 19 shipped instead.
+
+                    WHAT THIS DOES NOT DO: it does not move a line between groups. Membership is still
+                    decided once, in the item loop, by the PRESENCE of a non-code allocation and its
+                    discount_application.title (decision point 1) - no amount test, here or there.
+                    Folding these lines into the earned group was the other way to make the two agree
+                    and was rejected: it would put unallocated lines under "Buy 2, Get 1 Free", which
+                    is exactly the benefit claim rounds 18 and 19 removed. And no figure is read or
+                    written in this branch - every price on screen still comes from item.final_price
+                    and item.line_level_discount_allocations in hl-bag-line.
+                    ===================================================================================
+                  endcomment
+                  assign g_hushed = false
+                  if g_free_prod and b2g1_capped
+                    assign g_hushed = true
+                  endif
+                  if g_tip == ''
+                    if g_hushed
+                      assign g_tip = ''
+                    elsif g_free_prod
+                      assign g_tip = offer_tip
+                    else
+                      assign g_tip = s.b2g1_tip_unearned | default: 'Add 3 items, the lowest-priced item is on us.'
+                    endif
+                  endif
+                  unless g_hushed
+                    if g_link == blank
+                      assign g_button = s.b2g1_button | default: 'SHOP NOW'
+                      assign g_link = s.offer_url | default: s.offer_collection.url
+                    endif
+                  endunless
+                endif
+              endif
+              comment
+                Round 16's rule: the action label and its chevron are ONE affordance, so no
+                destination means no label, no arrow and no empty <a>. Round 19 applies it to EVERY
+                card, primary included - the round-18 carve-out existed only to keep the primary card
+                byte-identical, and this round changes that card's heading anyway.
+              endcomment
+              if g_link == blank
+                assign g_button = ''
+              endif
+              assign g_head_id = 'hl-group-offer-' | append: section.id
+              if gi != og_primary
+                assign g_head_id = g_head_id | append: '-' | append: gi
+              endif
+            -%}
+            <section class="hl-group" aria-labelledby="{{ g_head_id }}" data-hl-offer-state="{{ g_state }}" data-hl-offer-title="{{ og_t | escape }}" data-hl-offer-earned="{{ g_earned }}" data-hl-offer-matched="{{ g_matched }}"{% if gi == og_primary %} data-hl-offer-primary="true" data-hl-free-units="{{ free_units_total }}"{% endif %}>
+              <div class="hl-group__head">
+                <h2 class="hl-group__title" id="{{ g_head_id }}">{{ g_title }}</h2>
+                {%- if g_button != blank -%}
+                  <a class="hl-group__link" href="{{ g_link }}" data-hl-offer-link>{{ g_button }}<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="m8.3 5.5 5.4 5.5-5.4 5.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a>
+                {%- endif -%}
+              </div>
+              {%- if g_tip != blank -%}<p class="hl-group__tip">{{ g_tip }}</p>{%- endif -%}
+              {%- comment -%}
+                Round 13 (C2): tier_pct is GONE. item.final_price already carries every automatic
+                allocation Shopify applied; the deleted per-line override discarded it and substituted
+                an invented figure that was a cent high and rounded the displayed price UP.
+                Round 13 (C32): newest cart row first, and "index" stays the STABLE cart position.
+                Round 18: offer_label / offer_link carry THIS group's name and destination into the
+                change-variant sheet, so the sheet's chip can no longer name a different offer from the
+                card the line is sitting under.
+              {%- endcomment -%}
+              {%- for item in cart.items reversed -%}
+                {%- assign g_probe = ',' | append: item.key | append: g_probe_tail -%}
+                {%- if og_map contains g_probe -%}
+                  {%- assign stable_index = cart.items.size | minus: forloop.index0 -%}
+                  {%- render 'hl-bag-line', item: item, s: s, in_offer: true, offer_label: g_title, offer_link: g_link, index: stable_index -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endfor -%}
+
+          {%- if unavailable_keys != '' -%}
+            <section class="hl-group hl-group--unavailable" aria-labelledby="hl-group-na-{{ section.id }}">
+              <div class="hl-group__head"><h2 class="hl-group__title" id="hl-group-na-{{ section.id }}">{{ s.unavailable_title | default: 'Unavailable' }}</h2></div>
+              {%- assign keys = unavailable_keys | split: ',' -%}
+              {%- for item in cart.items reversed -%}
+                {%- if keys contains item.key -%}
+                  {%- assign stable_index = cart.items.size | minus: forloop.index0 -%}
+                  {%- render 'hl-bag-line', item: item, s: s, in_offer: false, unavailable: true, index: stable_index -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+          {%- comment -%} Round 7: no express checkout in the bag (Halara has none); the Secure Payment card follows the form. {%- endcomment -%}
+        </form>
+      {%- endif -%}
+
+      {%- comment -%} Secure payment (mobile; the desktop copy lives in the summary card) {%- endcomment -%}
+      <section class="hl-pay hl-pay--body" aria-label="{{ s.payment_title | escape }}">
+        <h2 class="hl-pay__title">{{ s.payment_title }}</h2>
+        <ul class="hl-pay__list" role="list">{{ pay_items }}</ul>
+      </section>
+    </div>
+
+    {%- comment -%}
+      Round 13 (C33): the sticky bar and the empty state key off the SAME counter. visible_count is
+      paid_count + gift_qty, so a cart holding only a free-gift line rendered the hl-empty block AND the sticky
+      bar at the same time on first paint - no CSS caught it. The cart_set sweep does normalise a gift-only cart
+      away, but it runs after first paint, so the server-rendered HTML has to be consistent on its own.
+      README 10.1: on an empty bag the footer wrapper is not hidden and not disabled - it is UNMOUNTED.
+    {%- endcomment -%}
+    {%- if paid_count > 0 -%}
+      {%- comment -%} Checkout bar (mobile, fixed) / summary card (desktop, sticky) + price details {%- endcomment -%}
+      <div class="hl-foot" data-hl-foot>
+        <div class="hl-details" id="hl-details-{{ section.id }}" data-hl-details hidden>
+          <div class="hl-details__head">
+            <h2>{{ s.details_title | default: 'Price Details' }}</h2>
+            <button type="button" class="hl-sheet__close" data-hl-details-toggle aria-label="{{ s.close_label | default: 'Close' | escape }}">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m1 1 10 10M11 1 1 11" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+          </div>
+          <dl class="hl-details__list">
+            {%- comment -%}
+              Round 7 (Halara): Retail Price (struck) = compare-at-or-list x qty; Discount = the was-price saving;
+              one red row per automatic offer under Shopify's own title; protection when added. Zero rows hidden,
+              whole dollars drop the cents, negatives "-$5". Same words as the checkout step.
+            {%- endcomment -%}
+            <div><dt>{{ s.totals_subtotal | default: 'Retail Price' }} :</dt><dd data-hl-bag-subtotal><s>{{ retail_total | money_without_trailing_zeros }}</s></dd></div>
+            {%- if compare_discount > 0 -%}<div><dt>{{ s.totals_item_savings | default: 'Discount' }} :</dt><dd class="hl-price-red" data-hl-bag-item-savings>-{{ compare_discount | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {{ promo_rows }}
+            {%- comment -%}
+              Round 12: Halara's AWARD sheet is FOUR rows - Retail Price / Discount / Promotion / Free Gift. Three
+              rows is the no-gift case only; no verifier may assert three unconditionally. The "+" row below it is
+              the retired non-shipping add-on, kept only so a cart that still holds one adds up while it is swept.
+            {%- endcomment -%}
+            {%- if gift_retail > 0 -%}<div data-hl-row="gift"><dt>{{ s.gift_row_title | default: 'Free Gift' }} :</dt><dd class="hl-price-red" data-hl-bag-gift>-{{ gift_retail | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {%- if nonship_price > 0 -%}<div data-hl-row="nonship"><dt>{{ s.protection_title | default: 'Add-on' }} :</dt><dd data-hl-bag-nonship>+ {{ nonship_price | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {%- if protection_qty > 0 -%}<div><dt>{{ s.protection_title }} :</dt><dd data-hl-bag-protection>+ {{ protection_price | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+          </dl>
+          {%- comment -%} Round 7 (decision 8): shipping protection stays opt-in but lives INSIDE the price details, so the mobile footer strip is note + Subtotal + amount/Saved + CHECKOUT, as Halara's. On desktop the card is always open. {%- endcomment -%}
+          {%- if protection != blank and protection_variant -%}
+            {%- assign protection_amount = protection_variant.price -%}
+            {%- if protection_qty > 0 -%}{%- assign protection_amount = protection_price -%}{%- endif -%}
+            <label class="hl-protect">
+              <input type="checkbox" class="hl-protect__input" data-hl-protection data-variant="{{ protection_variant.id }}"{% if protection_qty > 0 or boot_protect %} checked{% endif %}{% unless protection_variant.available %} disabled{% endunless %}>
+              <span class="hl-protect__switch" aria-hidden="true"></span>
+              <span class="hl-protect__text"><b>{{ s.protection_title }} {{ protection_amount | money_without_trailing_zeros }}</b></span>
+            </label>
+          {%- endif -%}
+        </div>
+        {%- comment -%}
+          Round 20 (PHASE 2) - the coupon nudge strip, README 1 mechanic 5 / 2.7 / 7.1, rebuilt on real data.
+          Placement unchanged: after .hl-details closes, before .hl-foot__note, so it is the first VISIBLE child
+          of the footer on mobile and the is-open display:none rule still works. NOTE for CSS: the strip is now
+          absent from the DOM entirely in the ordinary case, so any bar-height-derived clearance must tolerate
+          it never mounting.
+          BEFORE, three bands, every one a promise on hardcoded thresholds that knew nothing of Shopify's
+          discount state - all three rendered while both discounts sat EXPIRED (phase 1, section 5):
+            1 "Enjoy $30 off when you add $159 or more to cart" + Claim
+            2 "Enjoy $50 off when you add $199 or more to cart" + Claim
+            3 "Your $50 is expiring soon!"
+          NOW: applied (the discount Shopify put on this cart, at its own allocated amount) / progress (how much
+          MORE is needed, only while coupon_offer_live is on, never at or above the top tier) / silent
+          (everything else, including the store as measured today). The [a] / [b] tokens exist only so the two
+          spans can carry #B63132. MESSAGING ONLY: every figure is READ from an allocation or threshold_base.
+        {%- endcomment -%}
+        {%- if coupon_show -%}
+          <div class="hl-coupon-strip"{% if coupon_top_state %} data-hl-coupon-expiring hidden{% endif %}>
+            <svg class="hl-coupon-strip__icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#B63132" stroke="#B63132" stroke-width=".4" d="M2.2 4.2h15.6c.5 0 .9.4.9.9v2.6c0 .3-.2.5-.5.6a1.7 1.7 0 0 0 0 3.4c.3.1.5.3.5.6v2.6c0 .5-.4.9-.9.9H2.2a.9.9 0 0 1-.9-.9v-2.6c0-.3.2-.5.5-.6a1.7 1.7 0 0 0 0-3.4.6.6 0 0 1-.5-.6V5.1c0-.5.4-.9.9-.9Zm.4 1.3v1.6a2.9 2.9 0 0 1 0 5.4v1.6h4.5v-1.2h1.1v1.2h8.8v-1.6a2.9 2.9 0 0 1 0-5.4V5.5H8.2v1.2H7.1V5.5H2.6Zm4.5 3.3h1.1v2.4H7.1V8.8Z"/></svg>
+            {%- liquid
+              comment
+                Round 22 - "YAY, YOU'VE EARNED IT" IS GONE. Halara's bottom row never congratulates; it always
+                points at the NEXT tier the basket has not reached, and it names that tier's MINIMUM rather
+                than a remaining gap. The round-21 note here argued a threshold must never be printed as a
+                target because no basket can land on exactly $159.00. That objection does not apply to this
+                wording: "add $159 or more" is a floor, not a total, and every basket can clear a floor.
+              endcomment
+              if coupon_band == 1
+                assign strip_reward = s.coupon_tier1_reward | default: '$30'
+              else
+                assign strip_reward = s.coupon_tier2_reward | default: '$50'
+              endif
+              assign strip_need = coupon_band_min | money_without_trailing_zeros
+              assign strip_copy = s.coupon_strip_next | default: 'Enjoy [a] off when you add [b] or more to cart'
+              if coupon_top_state
+                assign strip_copy = s.coupon_strip_expiring | default: 'Your [a] is expiring soon!'
+              endif
+              assign strip_reward_html = '<span class="hl-coupon-strip__money">' | append: strip_reward | append: '</span>'
+              assign strip_need_html = '<span class="hl-coupon-strip__money">' | append: strip_need | append: '</span>'
+            -%}
+            <p class="hl-coupon-strip__text">{{ strip_copy | replace: '[a]', strip_reward_html | replace: '[b]', strip_need_html }}
+              {%- comment -%}
+                Round 21 - the code itself and the REAL campaign end date, on the progress band only.
+                WHY THE THRESHOLD IS NEVER PRINTED AS A TARGET: $159.00 and $199.00 are arithmetically
+                unreachable on this catalogue - every price ends .95/.99/.00, and the tightest real brackets
+                either side are $158.95/$159.85 and $198.95/$199.85 - so "spend $199" names a total no basket
+                can land on. The copy above therefore carries the REMAINING GAP, computed from
+                threshold_base, which is a live figure and always reachable by adding stock.
+                WHY THE DATE MAY BE PRINTED: it is the discount's own endsAt, the same instant for every
+                visitor. A per-shopper "expires in HH:MM:SS" must never return - Shopify has no per-visitor
+                window, so that countdown described nobody.
+              {%- endcomment -%}
+              </p>
+            {%- comment -%}
+              Two controls, one slot, toggled by assets/hl-bag.js from the SAME claim state the top card
+              reads. Unclaimed -> Claim (a button: it mutates the cart). Claimed -> Add (a link: it only
+              navigates). This is Halara's exact pairing, measured across their claimed and unclaimed bags.
+            {%- endcomment -%}
+            {%- comment -%}
+              At the top tier the row is a reminder, not an invitation: there is no further spend to
+              prompt and the coupon is already the shopper's. Halara shows no control there either.
+            {%- endcomment -%}
+            {%- unless coupon_top_state -%}
+              <button type="button" class="hl-coupon-strip__claim" data-hl-coupon-claim data-hl-coupon-code="{{ coupon_band_code | escape }}">{{ s.coupon_claim_button | default: 'Claim' }}</button>
+              <a class="hl-coupon-strip__add" data-hl-coupon-addlink hidden href="{{ s.coupon_row_url | default: s.tip_row_url | default: routes.all_products_collection_url }}">{{ s.coupon_add_button | default: 'Add' }}</a>
+            {%- endunless -%}
+          </div>
+        {%- endif -%}
+        {%- comment -%}
+          Round 14 (BLOCKER 1+2, item 4). Halara's verbatim static string (cartPrice.couponUseTips, README 7.2)
+          stays - it is the only coupon affordance in the whole bag and there is still no coupon input. But on
+          Shopify it must not be readable as "a code you already entered is not in this total", because it is.
+          When Shopify has a code on this cart the amount above INCLUDES it and the sheet names it in its own
+          row, so the note says so instead. Same element, same single line.
+        {%- endcomment -%}
+        {%- if code_adj > 0 and code_join != blank -%}
+          <p class="hl-foot__note">{{ s.coupon_note_applied | default: '[code] applied. Add another Coupon code, Giftcard on the next step' | replace: '[code]', code_join }}</p>
+        {%- else -%}
+          <p class="hl-foot__note">{{ s.coupon_note }}</p>
+        {%- endif -%}
+        <div class="hl-foot__row">
+          <button type="button" class="hl-foot__subtotal" data-hl-details-toggle aria-expanded="false" aria-controls="hl-details-{{ section.id }}">
+            {%- comment -%}
+              Round 16 (MINOR): no " :" here. The measured reference (span.indexPage_subtotal__pRntq, 14.2) has
+              textContent exactly "Subtotal"; the " :" is appended by Halara's OrderTotal renderer and belongs to
+              Price-Details ROWS only (2.7: the " :" is appended by the renderer, the title carries no colon).
+              The span this replaces was display:none on mobile and display:inline on desktop, so it was
+              invisible at the width it was measured at and wrong everywhere a screen reader or a text diff
+              looked. Both CSS rules went with it, which also drops the colon from the desktop summary card -
+              desktop was never measured at any width (2.8), so it follows the one label that was.
+            {%- endcomment -%}
+            <span>{{ s.totals_total | default: 'Subtotal' }}</span>
+            <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="m6 13.7 5-5.4 5 5.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+          <div class="hl-foot__total">
+            <span class="hl-foot__amount" data-hl-bag-amount>{{ payable_total | money_without_trailing_zeros }}</span>
+            {%- comment -%} Round 13 (C34): NBSP after the colon, README 2.7 - "Saved :&nbsp;$5". The mobile rule already sets white-space: nowrap; the desktop rule at hl-bag.css:343 uses space-between and does not. {%- endcomment -%}
+            {%- if saved_total > 0 -%}<span class="hl-foot__saved"><span>{{ s.saved_label | default: 'Saved' }} :</span>&nbsp;<span data-hl-bag-saved>{{ saved_total | money_without_trailing_zeros }}</span></span>{%- endif -%}
+          </div>
+          {%- comment -%}
+            Round 14 sent CHECKOUT straight to Shopify's /checkout and deleted the old "checkout step page",
+            because that page parked a discount code in a cart attribute and re-applied it on the next screen
+            - so the money moved between what the bag showed and what the shopper was charged. That objection
+            was about the MECHANISM, not about having a step.
+
+            Round 22 reinstates a step on different terms. templates/cart.review.json renders the Order
+            Confirmation page (sections/hl-review.liquid), and it parks NOTHING: it attaches the coupon to the
+            real cart through /cart/update.js and then re-reads /cart.js, exactly as this bag does, so the
+            total it prints is Shopify's own and checkout charges the same figure. Measured end to end
+            2026-09-26: bag $239.70 -> review page $189.70 -> Shopify checkout $189.70.
+
+            checkout_route is the switch. Set it to "direct" and this button posts the cart form straight to
+            Shopify again, which is the round-14 behaviour, unchanged and one setting away.
+          {%- endcomment -%}
+          {%- if s.checkout_route == 'review' -%}
+            {%- comment -%}
+              CHECKOUT now opens the ADDRESS step, not the Order Confirmation step. The reference
+              runs three screens after the bag - Add New Address, Order Confirmation, payment - and
+              collapsing the first two into one removed the stage that captures the email before the
+              address fields unlock. checkout_route flips the whole thing back to Shopify in one
+              setting if this ever needs to come out.
+            {%- endcomment -%}
+            <a class="hl-foot__checkout" href="{{ routes.cart_url }}?view={{ s.checkout_step | default: 'address' }}" data-hl-checkout-review>{{ s.checkout_label }} ({{ visible_count }})</a>
+          {%- else -%}
+            <button type="submit" form="hl-bag-form-{{ section.id }}" name="checkout" value="1" class="hl-foot__checkout">{{ s.checkout_label }} ({{ visible_count }})</button>
+          {%- endif -%}
+        </div>
+        <section class="hl-pay hl-pay--summary" aria-label="{{ s.payment_title | escape }}">
+          <h2 class="hl-pay__title">{{ s.payment_title }}</h2>
+          <ul class="hl-pay__list" role="list">{{ pay_items }}</ul>
+        </section>
+      </div>
+      <div class="hl-mask" data-hl-mask hidden></div>
+    {%- endif -%}
+  </div>
+
+  {%- comment -%} More To Love {%- endcomment -%}
+  {%- comment -%} Round 13 (C40): guard on the surviving CARD count, not on the collection. {%- endcomment -%}
+  {%- if recs_shown > 0 -%}
+    <section class="hl-recs" aria-labelledby="hl-recs-title-{{ section.id }}">
+      <h2 class="hl-recs__title" id="hl-recs-title-{{ section.id }}">{{ s.recs_title }}</h2>
+      <div class="hl-recs__wrap">
+        <button type="button" class="hl-recs__nav hl-recs__nav--prev" data-hl-recs-nav="-1" aria-label="{{ s.recs_prev_label | default: 'Previous products' | escape }}"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+        <div class="hl-recs__track" data-hl-recs-track>
+          {%- comment -%}
+            Round 13 (C39): the in-cart exclusion is GONE - README 8: "The rail does not exclude items already in
+            the cart". It was also a real rendering defect: a cart holding every product in recs_collection left a
+            bare "More To Love" heading over 250px of empty space. The sold-out skip STAYS (deviation D8): Halara
+            excludes neither, but a sold-out card is a defect, not parity.
+          {%- endcomment -%}
+          {%- assign shown = 0 -%}
+          {%- for product in s.recs_collection.products -%}
+            {%- if shown >= s.recs_limit -%}{%- break -%}{%- endif -%}
+            {%- if product.available == false -%}{%- continue -%}{%- endif -%}
+            {%- assign shown = shown | plus: 1 -%}
+            <div class="hl-rec-wrap">
+            <a class="hl-rec" href="{{ product.url }}">
+              <span class="hl-rec__media">
+                {%- if product.featured_image -%}
+                  {{ product.featured_image | image_url: width: 640 | image_tag: loading: 'lazy', widths: '274,420,640', sizes: '(min-width: 990px) 320px, 137px', alt: product.featured_image.alt | default: product.title, class: 'hl-rec__img' }}
+                {%- endif -%}
+                {%- if product.compare_at_price > product.price and s.recs_sale_badge -%}<span class="hl-rec__sale">{{ s.recs_sale_text | default: 'SALE' }}</span>{%- endif -%}
+              </span>
+              <span class="hl-rec__info">
+                <span class="hl-rec__price">
+                  <b>{{ product.price | money_without_trailing_zeros }}</b>
+                  {%- if product.compare_at_price > product.price -%}<s>{{ product.compare_at_price | money_without_trailing_zeros }}</s>{%- endif -%}
+                </span>
+                {%- assign rec_in_offer = false -%}
+                {%- if offer_handle != blank -%}{%- for c in product.collections -%}{%- if c.handle == offer_handle -%}{%- assign rec_in_offer = true -%}{%- break -%}{%- endif -%}{%- endfor -%}{%- endif -%}
+                {%- if rec_in_offer and s.recs_label != blank -%}<span class="hl-rec__label">{{ s.recs_label }}</span>{%- endif -%}
+                <span class="hl-rec__title">{{ product.metafields.custom.pdp_title_override.value | default: product.title }}</span>
+                {%- assign color_opt = nil -%}
+                {%- for opt in product.options_with_values -%}
+                  {%- assign on = opt.name | downcase -%}
+                  {%- if on == 'color' or on == 'colour' -%}{%- assign color_opt = opt -%}{%- endif -%}
+                {%- endfor -%}
+                {%- if color_opt -%}
+                  {%- comment -%}
+                    Round 13 (C37 / BUILD-PLAN 1.9): nine swatches, ONE "+N" chip. Halara renders 9 into a fixed
+                    width strip with overflow: hidden plus a fade, and the chip is +(total - 9) regardless of how
+                    many are visually complete (README 8, verified on all 8 visible cards: 35 -> +26, 22 -> +13,
+                    24 -> +15, 14 -> +5, 10 -> +1, 32 -> +23, 29 -> +20). No measurement is needed because
+                    overflow is the mechanism, not a failure. The old --m / --d responsive chip pair existed only
+                    to paper over four-visible-on-mobile vs five-on-desktop and goes with it (paired CSS change
+                    C38 deletes the .hl-rec__sw:nth-child(5) hides and folds --m's styling into the base class).
+                  {%- endcomment -%}
+                  <span class="hl-rec__swatches">
+                    {%- for v in color_opt.values limit: 9 -%}
+                      {%- capture sw_hex -%}{%- render 'hl-swatch-hex', product: product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}
+                      <span class="hl-rec__sw{% if forloop.first %} is-on{% endif %}" title="{{ v.name | escape }}">
+                        <span class="hl-rec__dot" style="{% if v.swatch.image %}background-image:url({{ v.swatch.image | image_url: width: 40 }}){% else %}background-color:{{ sw_hex | strip }}{% endif %}"></span>
+                      </span>
+                    {%- endfor -%}
+                    {%- if color_opt.values.size > 9 -%}
+                      <span class="hl-rec__more">+{{ color_opt.values.size | minus: 9 }}</span>
+                    {%- endif -%}
+                    <span class="hl-rec__fade" aria-hidden="true"></span>
+                  </span>
+                {%- endif -%}
+              </span>
+              {%- comment -%}
+                THE "+" THAT ADDS WITHOUT LEAVING THE BAG.
+                Every card here was a bare link to the product page, so the only way to add a
+                suggested item was to leave the cart - and on this store leaving the cart means
+                losing the offer state the shopper is looking at. Modelled on the True Classic bag
+                already built on theme 145885134899, where a suggestion's "+" opens a quick-shop
+                sheet over the bag.
+                It is a <button> nested in the card's <a>, which is invalid HTML, so it is NOT
+                nested: the anchor is closed first and the button is a sibling positioned over the
+                card. assets/hl-quick.js claims the click before the anchor sees it.
+              {%- endcomment -%}
+            </a>
+            {%- if s.recs_quick_add -%}
+              {%- liquid
+                comment
+                  Air Reviews is what this store actually runs: air_reviews_product.review_avg is a
+                  single-line text field ("4.8") and review_count a number_integer (37118). The
+                  reviews.* and amz.* namespaces are kept as fallbacks for products mirrored from
+                  the other builds.
+                endcomment
+                assign rec_rating = product.metafields.air_reviews_product.review_avg | default: product.metafields.reviews.rating.value.rating | default: product.metafields.amz.rating.value
+                assign rec_count = product.metafields.air_reviews_product.review_count | default: product.metafields.reviews.rating_count | default: product.metafields.amz.review_count.value
+                assign rec_reviews = ''
+                if rec_count != blank
+                  if rec_count == 1
+                    assign rec_reviews = '1 Review'
+                  else
+                    assign rec_reviews = rec_count | append: ' Reviews'
+                  endif
+                endif
+              -%}
+              <button type="button" class="hl-rec__add" data-hl-quick="{{ product.handle }}"
+                      {% if rec_rating != blank %}data-hl-rating="{{ rec_rating }}" data-hl-reviews="{{ rec_reviews }}"{% endif %}
+                      {%- comment -%} Only 211 of 408 products have a chart; the link is hidden on the rest. {%- endcomment -%}
+                      {% if product.metafields.custom.pdp_size_chart_data != blank %}data-hl-sizechart="1"{% endif %}
+                      aria-label="{{ s.recs_quick_label | default: 'Quick add [title]' | replace: '[title]', product.title | escape }}">+</button>
+            {%- endif -%}
+            </div>
+          {%- endfor -%}
+        </div>
+        <button type="button" class="hl-recs__nav hl-recs__nav--next" data-hl-recs-nav="1" aria-label="{{ s.recs_next_label | default: 'Next products' | escape }}"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="m2 2 8 8-8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+    </section>
+  {%- endif -%}
+
+  {%- comment -%} Change-variant sheet (mobile) / modal (desktop), filled by JS from the line's product JSON {%- endcomment -%}
+  <div class="hl-sheet" data-hl-variant-sheet hidden role="dialog" aria-modal="true" aria-label="{{ s.sheet_title_label | default: 'Change options' | escape }}">
+    <div class="hl-sheet__mask" data-hl-sheet-close></div>
+    <div class="hl-sheet__panel" data-hl-sheet-panel></div>
+  </div>
+
+  {%- comment -%} Delete confirm {%- endcomment -%}
+  <div class="hl-confirm" data-hl-confirm hidden role="alertdialog" aria-modal="true" aria-labelledby="hl-confirm-text-{{ section.id }}">
+    <div class="hl-confirm__box">
+      <p id="hl-confirm-text-{{ section.id }}">{{ s.delete_confirm_text }}</p>
+      <div class="hl-confirm__btns">
+        <button type="button" data-hl-confirm-cancel>{{ s.confirm_cancel | default: 'CANCEL' }}</button>
+        <button type="button" data-hl-confirm-ok>{{ s.confirm_delete | default: 'DELETE' }}</button>
+      </div>
+    </div>
+  </div>
+
+  {%- comment -%} Customer Support sheet (opened by the trust rotator) {%- endcomment -%}
+  {%- if trust_blocks.size > 0 -%}
+    <div class="hl-support" data-hl-support hidden role="dialog" aria-modal="true" aria-labelledby="hl-support-title-{{ section.id }}">
+      <div class="hl-support__mask" data-hl-support-close></div>
+      <div class="hl-support__box">
+        <button type="button" class="hl-support__close" data-hl-support-close aria-label="{{ s.close_label | default: 'Close' | escape }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m1 1 12 12M13 1 1 13" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <h2 class="hl-support__title" id="hl-support-title-{{ section.id }}">{{ s.support_title }}</h2>
+        {%- for block in trust_blocks -%}
+          <div class="hl-support__item">
+            {%- render 'hl-bag-icon', name: block.settings.icon, size: 22 -%}
+            <div>
+              <h3>{{ block.settings.title }}</h3>
+              {%- if block.settings.text != blank -%}<p>{{ block.settings.text }}</p>{%- endif -%}
+              {%- if block.settings.url != blank and block.settings.link_label != blank -%}<a href="{{ block.settings.url }}">{{ block.settings.link_label }}</a>{%- endif -%}
+            </div>
+          </div>
+        {%- endfor -%}
+      </div>
+    </div>
+  {%- endif -%}
+
+  <div class="hl-loader" aria-hidden="true"><span class="hl-loader__mark">{{ shop.name | upcase }}</span></div>
+  <div class="hl-toast" data-hl-toast role="status" aria-live="polite" hidden></div>
+
+  <script type="application/json" data-hl-bag-config>
+    {
+      "sectionId": {{ section.id | json }},
+      "cartUrl": {{ routes.cart_url | json }},
+      "view": "halara",
+      "moneyFormat": {{ shop.money_format | json }},
+      {%- comment -%} Round 15: nothing in assets/hl-bag.js reads either key; both are for debugging. The hardcoded legacy ladder fallback is gone - publishing a percent ladder the shop no longer runs invited theme-side maths back. {%- endcomment -%}
+      "offerKind": {{ s.offer_kind | default: 'b2g1' | json }},
+      "bagTiers": {% if offer_kind == 'tiers' %}{{ s.bag_tiers | default: '' | json }}{% else %}""{% endif %},
+      "fallbackBack": {{ s.empty_url | default: routes.root_url | json }},
+      {%- comment -%}
+        Round 21 (PHASE 1 coupon) - the ONLY thing assets/hl-bag.js is told about the coupon: whether it may
+        act at all, and the (code, minimum-in-cents) pairs. "auto" is false unless the merchant has ticked
+        BOTH boxes and the campaign end date is still in the future, so a finished campaign stops the attach
+        with no code change. The JS reads no face value from here and prints nothing from here: it attaches a
+        code, re-reads /cart.js, and keeps the code only if the cart Shopify now holds costs LESS than the
+        one it held before. Every figure the shopper sees is rendered by this file from the cart that came
+        back.
+      {%- endcomment -%}
+      "coupon": {
+        "auto": {{ coupon_auto_on | json }},
+        {%- comment -%} Round 22: the claim control needs the tiers whenever the campaign is LIVE.
+            "auto" is the retired auto-apply permission and is now always false, so gating the
+            config on it left claimCoupon() with nothing to attach. {%- endcomment -%}
+        "live": {{ coupon_live | json }},
+        "applyInBag": {{ s.coupon_apply_in_bag | default: false | json }},
+        "tiers": [{% if coupon_c1 != blank %}{ "code": {{ coupon_c1 | json }}, "min": {{ coupon_t1 }} }{% endif %}{% if coupon_c1 != blank and coupon_c2 != blank %}, {% endif %}{% if coupon_c2 != blank %}{ "code": {{ coupon_c2 | json }}, "min": {{ coupon_t2 }} }{% endif %}]
+      },
+      "strings": {
+        "error": {{ s.error_text | default: 'Something went wrong. Please try again.' | json }},
+        "update": {{ s.update_label | default: 'UPDATE' | json }},
+        "details": {{ s.details_label | default: 'Details' | json }},
+        "soldOut": {{ s.sold_out_text | default: 'Sold out' | json }},
+        "maxQty": {{ s.max_qty_text | default: 'Only [amount] left in stock.' | json }},
+        "free": {{ s.free_text | default: 'Free' | json }},
+        "sizeSuffix": {{ s.size_suffix | default: ' (US)' | json }},
+        "bagUpdated": {{ s.announce_updated | default: 'Bag updated.' | json }},
+        {%- comment -%} Round 13 (C27/C30): sic, both faults verbatim per README 6.6 - no space after the full stop, and "items ... has". Do not "correct" either. {%- endcomment -%}
+        "giftChanged": {{ s.gift_changed_toast | default: 'The free items in your order has been updated.Please update your cart again.' | json }}
+      }
+    }
+  </script>
+</hl-bag>
+
+<style>
+  {%- comment -%} The Halara header (hl-header) replaces the theme header group. The theme footer is hidden on the bag; the gs-cart-drawer part of the footer group stays. JustUno popups must not cover the bag (bag-diff item 63). {%- endcomment -%}
+  body:has(hl-bag) .shopify-section-group-footer-group:not(:has(gs-cart-drawer)) { display: none !important; }
+  body:has(hl-bag) { background: #F7F8FA !important; }
+  body:has(hl-bag) iframe[id^="_jst"],
+  body:has(hl-bag) [id^="_jst-"]:not(script):not(link):not(style) { display: none !important; }
+  #shopify-section-{{ section.id }} { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  #MainContent:has(hl-bag) { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #F7F8FA !important; }
+</style>
+
+{% schema %}
+{
+  "name": "Halara bag",
+  "tag": "section",
+  "class": "section-hl-bag",
+  "max_blocks": 4,
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title",
+      "default": "Bag"
+    },
+    {
+      "type": "text",
+      "id": "support_title",
+      "label": "Support sheet title",
+      "default": "Customer Support"
+    },
+    {
+      "type": "header",
+      "content": "Free shipping"
+    },
+    {
+      "type": "number",
+      "id": "free_shipping_threshold",
+      "label": "Free shipping threshold",
+      "default": 75,
+      "info": "Must match the free shipping rate in Settings > Shipping."
+    },
+    {
+      "type": "text",
+      "id": "shipping_away_text",
+      "label": "Below threshold",
+      "default": "Buy [amount] more to enjoy FREE STANDARD SHIPPING!"
+    },
+    {
+      "type": "text",
+      "id": "shipping_met_text",
+      "label": "Threshold reached",
+      "default": "Yay! You've earned free shipping!"
+    },
+    {
+      "type": "url",
+      "id": "tip_row_url",
+      "label": "Shipping row link"
+    },
+    {
+      "type": "header",
+      "content": "Offer group"
+    },
+    {
+      "type": "collection",
+      "id": "offer_collection",
+      "label": "Offer collection",
+      "info": "Lines from this collection are grouped under the offer. The discounts themselves are Shopify automatic discounts."
+    },
+    {
+      "type": "text",
+      "id": "offer_extra_handles",
+      "label": "Other offer collections",
+      "default": "bestsellers",
+      "info": "Other collection handles whose products earn the offer, comma separated; must match the automatic discounts' scope."
+    },
+    {
+      "type": "text",
+      "id": "offer_title",
+      "label": "Title - unearned",
+      "default": "Buy 2，Get 1 Free",
+      "info": "The offer's NAME. It is the group key for offer-collection lines Shopify has not discounted, and it is substituted into 'Offer group title - progress' below. Round 19: it is no longer rendered on its own as a heading - an unallocated line may not sit under a benefit claim. The comma is U+FF0C, the fullwidth form, with no space before it - that is what the reference ships and it is not a typo. Keep it in step with the automatic discount and with the product page's offer pill."
+    },
+    {
+      "type": "text",
+      "id": "offer_title_progress",
+      "label": "Offer group title - progress (not yet earned)",
+      "default": "Unlock [offer]",
+      "info": "Heads a group whose lines carry NO Shopify discount allocation. [offer] is that group's offer name. It must read as progress towards the offer, never as a statement that it applied. An earned group is never titled from here - it is titled from the discount Shopify actually applied."
+    },
+    {
+      "type": "text",
+      "id": "offer_button",
+      "label": "Link label",
+      "default": "Save Now!"
+    },
+    {
+      "type": "url",
+      "id": "offer_url",
+      "label": "Link"
+    },
+    {
+      "type": "text",
+      "id": "tier_titles",
+      "label": "Tier discount titles",
+      "default": "Buy 2, Save 10%|Buy 3, Save 20%",
+      "info": "RETIRED in round 13 (C8): the bag no longer matches discounts by title - it tests the allocation value, because with several competing automatics the applied title is usually not in this list. Kept as a merchant-facing label reference only; nothing reads it."
+    },
+    {
+      "type": "text",
+      "id": "bag_tiers",
+      "label": "Multi-buy offer ladder",
+      "default": "2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%",
+      "info": "items needed : percent off : the offer's name in Shopify, steps separated by |. The tip below is computed from this - it never changes a price. Keep it in step with the automatic discounts and with the checkout step's copy of the same ladder."
+    },
+    {
+      "type": "text",
+      "id": "tip_more",
+      "label": "Tip: a better rate is one step away",
+      "default": "Buy [n], Get [pct]% off!",
+      "info": "[n] and [pct] come from the next step of the ladder above."
+    },
+    {
+      "type": "text",
+      "id": "tip_top",
+      "label": "Tip: on the top rate",
+      "default": "You've enjoyed [pct]% off!",
+      "info": "[pct] is the rate applied. The Save Now! link loses its text here and keeps only its chevron, as on Halara."
+    },
+    {
+      "type": "text",
+      "id": "offer_link_aria",
+      "label": "Offer link - accessible name when only the chevron shows",
+      "default": "See the offer"
+    },
+    {
+      "type": "select",
+      "id": "offer_kind",
+      "label": "Offer family",
+      "options": [
+        { "value": "b2g1", "label": "Buy 2, Get 1 Free (automatic Buy X Get Y)" },
+        { "value": "tiers", "label": "Percent ladder (legacy)" }
+      ],
+      "default": "b2g1",
+      "info": "Chooses the group card's copy only. It moves no money: every figure in the bag comes from Shopify's own cart and discount allocations. Buy 2, Get 1 Free needs the automatic Buy X Get Y discount described in DISCOUNT-CONFIG.md G2 - until that discount exists the card renders its unearned copy and no free line and no Promotion row appear."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_discount_title",
+      "label": "Buy 2, Get 1 Free - the discount's title in Shopify",
+      "default": "Buy 2, Get 1 Free",
+      "info": "The exact title of the automatic Buy X Get Y discount (DISCOUNT-CONFIG.md G2). Several titles may be separated by |. ONLY an allocation carrying one of these titles may render a Free unit row. It grants nothing and moves no money - Shopify's allocation is still the only source of the figure; this string decides whether that allocation is allowed to be CALLED free. Leave it wrong and the bag renders a percentage tier as an ordinary discounted line, which is the safe failure."
+    },
+    {
+      "type": "number",
+      "id": "b2g1_group_size",
+      "label": "Buy 2, Get 1 Free - units per free unit",
+      "default": 3,
+      "info": "COPY ONLY - the divisor the countdown counts down to (2 bought + 1 free = 3). The free unit itself is granted by Shopify's discount, never by this number. Keep it equal to customerBuys.quantity + customerGets.quantity."
+    },
+    {
+      "type": "number",
+      "id": "b2g1_free_cap",
+      "label": "Buy 2, Get 1 Free - maximum free units",
+      "default": 4,
+      "info": "COPY ONLY - the point at which the card stops promising another free unit. Keep it equal to the discount's usesPerOrderLimit (4). Shopify enforces the real cap; this only decides when the card switches to its capped wording."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_button",
+      "label": "Buy 2, Get 1 Free - link label, unearned",
+      "default": "SHOP NOW"
+    },
+    {
+      "type": "text",
+      "id": "b2g1_tip_unearned",
+      "label": "Buy 2, Get 1 Free - subtitle, unearned",
+      "default": "Add 3 items, the lowest-priced item is on us.",
+      "info": "Shown while Shopify has granted no free unit. Literally true of a Buy X Get Y that discounts the cheapest eligible item."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_title_earned",
+      "label": "Buy 2, Get 1 Free - title, earned (NOT RENDERED)",
+      "default": "Buy more, save more",
+      "info": "No longer rendered. An earned group is titled from the discount Shopify actually applied, so that the heading above a charge always names that charge. Kept only so the change is one commit to revert."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_button_earned",
+      "label": "Buy 2, Get 1 Free - link label, free unit earned",
+      "default": "SHOP MORE"
+    },
+    {
+      "type": "text",
+      "id": "b2g1_tip_earned",
+      "label": "Buy 2, Get 1 Free - subtitle, free unit earned",
+      "default": "Add [n] more items, get one more free !",
+      "info": "[n] is 3 - (units mod 3), and 3 when units mod 3 is 0. The space before the exclamation mark and the ungrammatical '1 more items' at [n] = 1 are both verbatim from the reference - do not correct either."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_title_capped",
+      "label": "Buy 2, Get 1 Free - title, capped (NOT RENDERED)",
+      "default": "Buy 2, Get 1 Free",
+      "info": "At the cap the reference reverts to the offer name with an ASCII comma, where the unearned title above uses the fullwidth U+FF0C. Byte-checked; both forms are deliberate."
+    },
+    {
+      "type": "text",
+      "id": "b2g1_tip_capped",
+      "label": "Buy 2, Get 1 Free - subtitle, cap reached",
+      "default": "Success! You have earned a free item!",
+      "info": "At the cap the reference sends an empty link label, so the group's link keeps only its chevron."
+    },
+    {
+      "type": "text",
+      "id": "totals_subtotal",
+      "label": "Price details - retail price row",
+      "default": "Retail Price",
+      "info": "The bag at the was-prices, struck through. Same word as the checkout step's row for the same figure."
+    },
+    {
+      "type": "text",
+      "id": "totals_item_savings",
+      "label": "Price details - was-price saving row",
+      "default": "Discount",
+      "info": "The was-price saving (compare-at minus the price charged). Same word as the checkout step."
+    },
+    {
+      "type": "text",
+      "id": "promotion_row_title",
+      "label": "Price details - promotion row",
+      "default": "Promotion",
+      "info": "ONE row for every automatic discount Shopify applied, summed. The row set is fixed: Retail Price / Discount / Promotion / Free Gift, maximum four."
+    },
+    {
+      "type": "text",
+      "id": "totals_discounts",
+      "label": "Price details - discount row fallback label",
+      "default": "Discounts",
+      "info": "Retired in round 13: automatic discounts now collapse into the single Promotion row above. Kept so an older template that still sets it does not break."
+    },
+    {
+      "type": "text",
+      "id": "totals_total",
+      "label": "Footer - payable amount",
+      "default": "Subtotal",
+      "info": "Halara's footer word for the amount the shopper pays. The caret next to it opens the price details."
+    },
+    {
+      "type": "select",
+      "id": "savings_basis",
+      "label": "What \"Saved\" counts",
+      "options": [
+        { "value": "actual", "label": "Money actually taken off (offers + code)" },
+        { "value": "retail", "label": "Compare-at markdown + offers + gift value" }
+      ],
+      "default": "actual",
+      "info": "'actual' matches cart.total_price's own discount to the cent, so the headline equals what the shopper is spared at checkout. 'retail' is the reference's figure and includes compare-at markdown and the free gift's list value - it read 2-3x higher than the money taken off on measured carts, and it is a claim you would have to substantiate. The Price Details panel itemises both either way."
+    },
+    {
+      "type": "text",
+      "id": "gift_product_ids",
+      "label": "Gift product IDs",
+      "default": "7986153193523,7986153226291",
+      "info": "Comma-separated PRODUCT ids for every gift product. The ladder names one variant per rung, but a gift product usually has many variants, and any of them in a cart must be swept. Matching only the rung variant left off-rung colours sitting in carts below every threshold. Keep this in step with the ladder."
+    },
+    { "type": "checkbox", "id": "recs_quick_add", "label": "Quick add \"+\" on suggestions", "default": true, "info": "Puts a + on each suggested product that opens a quick-shop sheet over the bag - image, price, every option, sold-out combinations struck through - so the shopper can add without leaving the cart and losing sight of their offers." },
+    { "type": "text", "id": "recs_quick_label", "label": "Quick add button label", "default": "Quick add [title]", "info": "Screen-reader label. [title] is replaced with the product name." },
+    { "type": "text", "id": "saved_label", "label": "Footer - saved line", "default": "Saved" },
+    { "type": "text", "id": "details_title", "label": "Price details title", "default": "Price Details" },
+    { "type": "text", "id": "unavailable_title", "label": "Unavailable group title", "default": "Unavailable" },
+    { "type": "text", "id": "free_text", "label": "Line - free", "default": "Free" },
+    { "type": "text", "id": "sold_out_text", "label": "Line - sold out", "default": "Sold out" },
+    { "type": "text", "id": "remove_label", "label": "Line - remove", "default": "Remove" },
+    { "type": "text", "id": "change_options_label", "label": "Line - change options (screen readers)", "default": "Change options for" },
+    { "type": "text", "id": "close_label", "label": "Close button (screen readers)", "default": "Close" },
+    { "type": "text", "id": "recs_prev_label", "label": "Recommendations - previous (screen readers)", "default": "Previous products" },
+    { "type": "text", "id": "recs_next_label", "label": "Recommendations - next (screen readers)", "default": "Next products" },
+    { "type": "text", "id": "recs_sale_text", "label": "Recommendations - sale badge", "default": "SALE",
+      "info": "Only rendered when the sale badge is switched on." },
+    { "type": "text", "id": "sheet_title_label", "label": "Change-options sheet (screen readers)", "default": "Change options" },
+    { "type": "text", "id": "price_now_label", "label": "Line price - the price charged (screen readers)", "default": "Price",
+      "info": "Spoken before the price charged. Without it a screen reader reads two unlabelled amounts in a row ($40.46 $54.95)." },
+    { "type": "text", "id": "price_was_label", "label": "Line price - the was-price (screen readers)", "default": "was",
+      "info": "Spoken before the struck price. A bare <s> is not announced by NVDA or JAWS." },
+    { "type": "text", "id": "announce_updated", "label": "Bag updated (screen readers)", "default": "Bag updated.",
+      "info": "Spoken with the new total after a quantity change, a removal or the shipping-protection toggle." },
+    { "type": "text", "id": "qty_down_label", "label": "Quantity - decrease (screen readers)", "default": "Decrease quantity" },
+    { "type": "text", "id": "qty_up_label", "label": "Quantity - increase (screen readers)", "default": "Increase quantity" },
+    { "type": "text", "id": "confirm_cancel", "label": "Delete confirm - cancel", "default": "CANCEL" },
+    { "type": "text", "id": "confirm_delete", "label": "Delete confirm - delete", "default": "DELETE" },
+    { "type": "text", "id": "error_text", "label": "Error toast", "default": "Something went wrong. Please try again." },
+    { "type": "text", "id": "update_label", "label": "Variant sheet - update button", "default": "UPDATE" },
+    { "type": "text", "id": "details_label", "label": "Variant sheet - details link", "default": "Details" },
+    { "type": "text", "id": "max_qty_text", "label": "Stock limit toast", "default": "Only [amount] left in stock." },
+    { "type": "text", "id": "size_suffix", "label": "Variant sheet - size suffix", "default": " (US)" },
+    {
+      "type": "text",
+      "id": "other_title",
+      "label": "Other items group title",
+      "default": "Items ([n])",
+      "info": "[n] is a live count of the ROWS in this group. Halara renders it verbatim as 'Items (1)'. This group carries no right-hand link and no button."
+    },
+    {
+      "type": "header",
+      "content": "Line items"
+    },
+    {
+      "type": "text",
+      "id": "low_stock_text",
+      "label": "Low stock",
+      "default": "Just a few left. Order soon."
+    },
+    {
+      "type": "text",
+      "id": "delete_confirm_text",
+      "label": "Delete confirmation",
+      "default": "Are you sure to delete this item"
+    },
+    {
+      "type": "header",
+      "content": "Empty bag"
+    },
+    {
+      "type": "text",
+      "id": "empty_title",
+      "label": "Title",
+      "default": "Your shopping cart is empty."
+    },
+    {
+      "type": "text",
+      "id": "empty_text",
+      "label": "Text",
+      "default": "Add your favorite items in it."
+    },
+    {
+      "type": "text",
+      "id": "empty_button",
+      "label": "Button",
+      "default": "Continue shopping"
+    },
+    {
+      "type": "url",
+      "id": "empty_url",
+      "label": "Button link"
+    },
+    {
+      "type": "header",
+      "content": "Payment + recommendations"
+    },
+    {
+      "type": "text",
+      "id": "payment_title",
+      "label": "Payment title",
+      "default": "Secure Payment"
+    },
+    {
+      "type": "text",
+      "id": "recs_title",
+      "label": "Recommendations title",
+      "default": "COMPLETE YOUR LOOK"
+    },
+    {
+      "type": "collection",
+      "id": "recs_collection",
+      "label": "Recommendations collection"
+    },
+    {
+      "type": "range",
+      "id": "recs_limit",
+      "label": "Products",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "text",
+      "id": "recs_label",
+      "label": "Card label",
+      "default": "Buy 2, 10% Off | Buy 3, 20% Off",
+      "info": "Sits on the recommendation cards. Keep it in step with the offer card and the ladder above."
+    },
+    {
+      "type": "checkbox",
+      "id": "recs_sale_badge",
+      "label": "Show SALE badge on reduced products",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Free gift"
+    },
+    {
+      "type": "product",
+      "id": "gift_product",
+      "label": "Free gift product",
+      "info": "Leave EMPTY to switch the whole free-gift tier off - no row, no group, no auto-add. The product must belong to no collection any discount is scoped to (today: leggings, bestsellers, tc-ladder-leggings-core), or it would pull a tier it is not paid for."
+    },
+    {
+      "type": "text",
+      "id": "gift_tiers",
+      "label": "Free gift ladder",
+      "info": "dollars : variant id : reward phrase, tiers separated by |. Example: 149:44904913961011:a free Tank|199:<variantId>:A free Tote Bag. The ladder is ONE rolling target: the countdown row aims at the lowest unmet tier and retargets the moment one is met. Crossing a tier SWAPS the gift in place in a single cart update, never remove-then-add. Leave empty to fall back to the single gift variant id / threshold pair below."
+    },
+    {
+      "type": "text",
+      "id": "gift_reward_fallback",
+      "label": "Free gift ladder - reward phrase when falling back",
+      "default": "a free Tank",
+      "info": "Only used when 'Free gift ladder' is empty and the old single-tier settings are driving the row."
+    },
+    {
+      "type": "text",
+      "id": "gift_variant_id",
+      "label": "Free gift variant id (legacy, single tier)",
+      "info": "Used only when 'Free gift ladder' is empty. The exact variant awarded (numeric id)."
+    },
+    {
+      "type": "number",
+      "id": "gift_threshold",
+      "label": "Free gift threshold (legacy, single tier)",
+      "default": 149,
+      "info": "Used only when 'Free gift ladder' is empty. Tested against the payable subtotal of the lines that ship - the same number as the free-shipping bar."
+    },
+    {
+      "type": "text",
+      "id": "gift_away_text",
+      "label": "Gift away text",
+      "default": "You are [amount] away from getting [reward]",
+      "info": "[amount] is what is still missing to the next unmet tier; [reward] is that tier's own reward phrase."
+    },
+    {
+      "type": "text",
+      "id": "gift_met_text",
+      "label": "Gift met text",
+      "default": "Congrats, you've just got a free gift!",
+      "info": "Shown once EVERY tier is met. A tier being met changes only the words - no colour, background, border or icon change on the card - so the row persists rather than disappearing."
+    },
+    {
+      "type": "text",
+      "id": "gift_changed_toast",
+      "label": "Gift swapped or removed toast",
+      "default": "The free items in your order has been updated.Please update your cart again.",
+      "info": "Verbatim, faults included: no space after the full stop, and 'items ... has'. Fires only when an existing gift is swapped or swept, never on a first grant."
+    },
+    {
+      "type": "url",
+      "id": "gift_row_url",
+      "label": "Gift row link",
+      "info": "Where the countdown row goes. Empty uses the gift product's own page, which states the terms."
+    },
+    {
+      "type": "text",
+      "id": "gift_group_title",
+      "label": "Gift group title",
+      "default": "Free Gift"
+    },
+    {
+      "type": "text",
+      "id": "gift_group_tip",
+      "label": "Gift group tip",
+      "default": "You have been awarded a free gift!"
+    },
+    {
+      "type": "text",
+      "id": "gift_row_title",
+      "label": "Gift price-details row label",
+      "default": "Free Gift"
+    },
+    {
+      "type": "header",
+      "content": "Footer"
+    },
+    {
+      "type": "product",
+      "id": "protection_product",
+      "label": "Shipping protection product",
+      "info": "Same product as the cart drawer. Shown as a toggle, not as a bag item."
+    },
+    {
+      "type": "text",
+      "id": "protection_title",
+      "label": "Shipping protection title",
+      "default": "Shipping protection"
+    },
+    {
+      "type": "checkbox",
+      "id": "protection_default_on",
+      "label": "Add shipping protection automatically",
+      "info": "Off: the toggle starts unticked and the shopper adds protection. On: it joins the first item unless the shopper switched it off.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "coupon_note",
+      "label": "Coupon note",
+      "default": "Apply Coupon code, Giftcard on the next step",
+      "info": "Halara's exact string (cartPrice.couponUseTips). One clause; 'Giftcard' is one word. This is the ONLY coupon affordance in the whole bag - there is no coupon input. Shown only when no discount code is on the cart."
+    },
+    {
+      "type": "text",
+      "id": "coupon_note_applied",
+      "label": "Coupon note (code already applied)",
+      "default": "[code] applied. Add another Coupon code, Giftcard on the next step",
+      "info": "Replaces the note above when Shopify already has a discount code on the cart, so the note cannot be read as 'your code is not counted yet'. [code] is the applied code's own title."
+    },
+    {
+      "type": "header",
+      "content": "Order coupon (auto-applied)"
+    },
+    {
+      "type": "paragraph",
+      "content": "Round 22: the shopper CLAIMS the coupon - the bag attaches nothing until they press Claim. Pressing it posts the richest qualifying code to /cart/update.js and keeps it only if the cart total actually went down, then renders the total Shopify returns, so what the bag shows is what checkout charges to the cent. Claiming also starts the countdown on the top card. The countdown is display only: the code stays valid until the campaign end date below, whatever the clock reads."
+    },
+    {
+      "type": "checkbox",
+      "id": "coupon_offer_live",
+      "label": "Order coupon is live",
+      "default": true,
+      "info": "Tick ONLY while ORDER-level discounts matching the codes below are ACTIVE in Shopify. Liquid cannot see a scheduled or cancelled discount, so this is the one thing the bag has to be told. Off, nothing is attached and the nudge never renders. Measured 2026-09-25: CELESTE30 and CELESTE50 are both ACTIVE, no usage cap. ANDed with the campaign end date below, so the offer stops on its own when the window closes."
+    },
+    {
+      "type": "checkbox",
+      "id": "coupon_autoapply",
+      "label": "Auto-apply the best qualifying code (RETIRED - has no effect)",
+      "default": false,
+      "info": "RETIRED in round 22 and read by nothing - kept only so an existing setting value does not error. Auto-apply cleared codes the shopper brought themselves and could silently displace a larger automatic discount. The Claim control replaces it."
+    },
+    {
+      "type": "range",
+      "id": "coupon_claim_window_hours",
+      "label": "Claim countdown (hours)",
+      "min": 12,
+      "max": 168,
+      "step": 12,
+      "unit": "h",
+      "default": 48,
+      "info": "How long the clock on the top card runs after the shopper presses Claim. DISPLAY ONLY - it does not shorten or extend the discount, which lives and dies by the campaign end date above. Matches Halara's observed 48h window."
+    },
+    {
+      "type": "text",
+      "id": "coupon_claim_text",
+      "label": "Coupon card - unclaimed",
+      "default": "Claim your [a] off Coupon!",
+      "info": "[a] is the top tier's reward. Shown on every cart including an empty one, as the first row of the bag."
+    },
+    {
+      "type": "text",
+      "id": "coupon_claimed_text",
+      "label": "Coupon card - claimed",
+      "default": "Your [a] off coupon expires in",
+      "info": "[a] is the top tier's reward. The countdown is appended after this text."
+    },
+    {
+      "type": "text",
+      "id": "coupon_claim_button",
+      "label": "Claim control label",
+      "default": "Claim"
+    },
+    {
+      "type": "text",
+      "id": "qty_ladder",
+      "label": "Quantity ladder rungs",
+      "default": "2:10%:Buy 2, Save 10%|3:20%:Buy 3, Save 20%",
+      "info": "One rung per |, as minQty:rewardLabel:discountTitle. The discountTitle must match the Shopify discount's title EXACTLY - that is the join key, and a rung whose title matches nothing simply never fires. List rungs in ascending quantity. Drives the nudge on a quantity-break offer card only; it moves no money."
+    },
+    {
+      "type": "text",
+      "id": "qty_tip_next",
+      "label": "Quantity ladder - nudge to the next rung",
+      "default": "Add [n] more items, save [pct] !",
+      "info": "[n] is how many more units THIS offer group needs, [pct] is the next rung's reward label."
+    },
+    {
+      "type": "text",
+      "id": "qty_tip_top",
+      "label": "Quantity ladder - at the top rung",
+      "info": "Shown once the group is on the best rung. Leave empty to render no tip - silence beats inventing a reward that does not exist."
+    },
+    {
+      "type": "text",
+      "id": "coupon_strip_next",
+      "label": "Coupon strip - next tier",
+      "default": "Enjoy [a] off when you add [b] or more to cart",
+      "info": "[a] is that tier's reward, [b] its order minimum. This row always points at the next tier the basket has NOT reached; it never congratulates. Above the top tier it renders nothing."
+    },
+    {
+      "type": "checkbox",
+      "id": "coupon_apply_in_bag",
+      "label": "Claim attaches the code in the bag",
+      "default": false,
+      "info": "OFF matches the reference: claiming starts the countdown and the coupon is attached on the Order Confirmation step, so the bag prints the undiscounted subtotal. Turn it ON to attach the code the moment CHECKOUT's Claim is pressed, which is what this build did before round 22. Leave it OFF whenever 'Where CHECKOUT goes' is set to the Order Confirmation step, or the coupon is applied twice over on two screens."
+    },
+    {
+      "type": "select",
+      "id": "checkout_step",
+      "label": "Which step CHECKOUT opens",
+      "options": [
+        { "value": "address", "label": "Add New Address (then Order Confirmation)" },
+        { "value": "review", "label": "Order Confirmation directly" }
+      ],
+      "default": "address",
+      "info": "Only read when 'Where CHECKOUT goes' is set to the Order Confirmation step. 'address' matches the reference: email and consent are captured first, and the address fields stay locked until CONTINUE is pressed."
+    },
+    {
+      "type": "select",
+      "id": "checkout_route",
+      "label": "Where CHECKOUT goes",
+      "options": [
+        { "value": "direct", "label": "Straight to Shopify checkout" },
+        { "value": "review", "label": "Order Confirmation step first" }
+      ],
+      "default": "review",
+      "info": "The Order Confirmation step is templates/cart.review.json at /cart?view=review. It applies the coupon to the REAL cart and prints Shopify's own total, so the figure does not move between the bag, that page and checkout. Set this to 'direct' to bypass it entirely."
+    },
+    {
+      "type": "text",
+      "id": "coupon_strip_expiring",
+      "label": "Coupon strip - at or above the top tier",
+      "default": "Your [a] is expiring soon!",
+      "info": "[a] is the top tier's reward. Shown INSTEAD of the next-tier row once the basket clears the top minimum, and only to a shopper who has claimed - there is no control on this row because there is nothing left to claim or add."
+    },
+    {
+      "type": "text",
+      "id": "coupon_banner_cond",
+      "label": "Coupon banner - condition",
+      "default": "On Orders [min]+",
+      "info": "[min] is the top tier's order minimum."
+    },
+    {
+      "type": "text",
+      "id": "coupon_banner_ship",
+      "label": "Coupon banner - shipping line",
+      "default": "FREE STANDARD SHIPPING OVER [amt]",
+      "info": "[amt] is the free-shipping threshold set above, so the banner cannot drift out of step with the free-shipping row."
+    },
+    {
+      "type": "text",
+      "id": "coupon_tier1_code",
+      "label": "Coupon tier 1 code",
+      "default": "CELESTE30",
+      "info": "The discount code attached at tier 1. Leave blank to disable that tier entirely."
+    },
+    {
+      "type": "text",
+      "id": "coupon_tier2_code",
+      "label": "Coupon tier 2 code",
+      "default": "CELESTE50",
+      "info": "The discount code attached at tier 2. Only one order code ever applies - where both qualify Shopify keeps the one worth more, and the bag keeps whichever actually lowered the total."
+    },
+    {
+      "type": "text",
+      "id": "coupon_campaign_end",
+      "label": "Campaign end (ISO 8601, UTC)",
+      "default": "2026-10-02T07:00:00Z",
+      "info": "The discount's own endsAt, read off Shopify. It is the same instant for every visitor, which is why it may be shown. Past this instant the bag attaches nothing and shows no end date. NEVER replace this with a per-shopper countdown of the 'expires in HH:MM:SS' form: Shopify has no per-visitor window and such a deadline is true of nobody."
+    },
+    {
+      "type": "text",
+      "id": "coupon_end_format",
+      "label": "Campaign end date format",
+      "default": "%b %-d, %Y"
+    },
+    {
+      "type": "text",
+      "id": "coupon_ends_text",
+      "label": "Coupon card - end date line",
+      "default": "Offer ends [date]",
+      "info": "[date] is the campaign end date. Shown under the applied-coupon line, only while the window is open."
+    },
+    {
+      "type": "text",
+      "id": "coupon_remove_label",
+      "label": "Coupon card - remove control",
+      "default": "REMOVE",
+      "info": "Clears the code with a POST to /cart/update.js carrying an empty discount. Rendered only when a cart-level CODE is on the cart - an automatic discount has no code to clear."
+    },
+    {
+      "type": "text",
+      "id": "coupon_meta_text",
+      "label": "Coupon strip - code and end date",
+      "default": "Code [code] - applied automatically, ends [date]",
+      "info": "[code] is the code for the band the cart is working towards; [date] is the campaign end. Shown on the progress band only."
+    },
+    {
+      "type": "text",
+      "id": "coupon_card_applied",
+      "label": "Coupon card - discount applied",
+      "default": "[a] is applied: [b] off your order.",
+      "info": "Shown only when Shopify has applied a cart-level automatic discount. [a] is that discount's own title, straight from Shopify; [b] is its own allocated amount. The card does not render at all when no order discount is applied."
+    },
+    {
+      "type": "text",
+      "id": "coupon_add_button",
+      "label": "Coupon strip - shop-more link",
+      "default": "Add",
+      "info": "A navigation link, shown only in the below-threshold nudge. It moves no money and claims nothing."
+    },
+    {
+      "type": "number",
+      "id": "coupon_tier1_threshold",
+      "label": "Coupon tier 1 threshold",
+      "default": 159,
+      "info": "The code's own minimum subtotal. Compared against the post-discount payable subtotal, the same number the free-shipping bar uses - CONFIRMED 2026-09-25 as the basis Shopify measures the minimum against (a retail $254.70 / payable $174.80 cart was refused by the $199 tier and accepted by this one). Note $159.00 is not a reachable total on this catalogue, so the nudge prints the remaining GAP, never this figure."
+    },
+    {
+      "type": "text",
+      "id": "coupon_tier1_reward",
+      "label": "Coupon tier 1 reward",
+      "default": "$30"
+    },
+    {
+      "type": "number",
+      "id": "coupon_tier2_threshold",
+      "label": "Coupon tier 2 threshold",
+      "default": 199
+    },
+    {
+      "type": "text",
+      "id": "coupon_tier2_reward",
+      "label": "Coupon tier 2 reward",
+      "default": "$50"
+    },
+    {
+      "type": "text",
+      "id": "coupon_strip_applied",
+      "label": "Coupon strip - discount applied",
+      "default": "Yay! You've earned [a] off your order!",
+      "info": "[a] is the REAL amount Shopify allocated, not a threshold reward. [b] is the discount's own title, if you want it named here too. Renders only when the discount is actually on the cart."
+    },
+    {
+      "type": "text",
+      "id": "coupon_strip_below",
+      "label": "Coupon strip - below tier 1",
+      "default": "Buy [b] more to enjoy [a] OFF YOUR ORDER!",
+      "info": "[a] is the tier reward, [b] is how much MORE is needed - not the threshold itself. Both render in #B63132. Progress only: it must never read as a discount already applied."
+    },
+    {
+      "type": "text",
+      "id": "coupon_strip_mid",
+      "label": "Coupon strip - between the tiers",
+      "default": "Buy [b] more to enjoy [a] OFF YOUR ORDER!"
+    },
+    {
+      "type": "url",
+      "id": "coupon_row_url",
+      "label": "Coupon strip link"
+    },
+    {
+      "type": "text",
+      "id": "checkout_label",
+      "label": "Checkout",
+      "default": "CHECKOUT"
+    },
+    {
+      "type": "paragraph",
+      "content": "CHECKOUT goes straight to Shopify checkout. The old 'Checkout step page' and 'Storefront API version' settings are gone with the discount-code strip: anything that routes CHECKOUT through a second screen can re-price the cart, and the bag must show exactly what is charged."
+    },
+    {
+      "type": "color",
+      "id": "primary_color",
+      "label": "Checkout button",
+      "default": "#14385C",
+      "info": "Deep navy: the most trusted colour for payment buttons."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "trust",
+      "name": "Trust message",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Message",
+          "default": "24/7 Customer Service"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "default": "headset",
+          "options": [
+            { "value": "headset", "label": "Headset" },
+            { "value": "shield", "label": "Shield" },
+            { "value": "package", "label": "Package" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "truck", "label": "Truck" }
+          ]
+        },
+        {
+          "type": "textarea",
+          "id": "text",
+          "label": "Details",
+          "info": "Shown in the Customer Support sheet."
+        },
+        {
+          "type": "url",
+          "id": "url",
+          "label": "Details link"
+        },
+        {
+          "type": "text",
+          "id": "link_label",
+          "label": "Link label",
+          "default": "Learn more"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

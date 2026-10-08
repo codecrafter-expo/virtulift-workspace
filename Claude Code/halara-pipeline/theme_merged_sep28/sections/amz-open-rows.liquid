@@ -1,0 +1,676 @@
+{%- comment -%}
+  amz-open-rows - piece 4 of the mobile parity plan: kill the accordion.
+
+  WHY THIS IS A SEPARATE SECTION, AND NOT AN EDIT TO amz-pack-selector.liquid
+  The plan put this change inside amz-pack-selector.liquid. That file is now shared with the
+  amazon-product-scraper branch, which renders the Iseasoo socks and the Nikuja sports bra from it and
+  redeploys it to this same preview theme. Editing it from here would either be overwritten or would
+  drag this branch's lineage over theirs. Everything piece 4 needs is a runtime patch on the <tc-pdp>
+  element, so it can live in a file this branch owns and it survives their redeploys untouched.
+
+  WHY A RUNTIME PATCH AND NOT MARKUP
+  tc-pdp.js's openRow(name) is EXCLUSIVE: it walks every [data-tc-row] and sets panel.hidden = !on.
+  Expanding the panels in markup alone does nothing, because the element re-collapses them on the next
+  call. closeRows() is worse - tapping an already-open head fires it and leaves the buy box with
+  nothing selectable at all, a state the real True Classic page has no equivalent of. So the fix is to
+  neutralise both methods on the instance, then open the panels once and keep them open.
+
+  Neutralising openRow also disarms, without touching their file, the two callers inside
+  amz-pack-selector.liquid that would otherwise re-collapse the rows: the capture listener that fires
+  openRow('amzpack') the first time a size is seen, and the pack_open_on_load branch in start().
+
+  tc-* files are not modified. This only assigns over two methods on one element instance.
+{%- endcomment -%}
+
+{%- if section.settings.enabled -%}
+{%- if section.settings.hide_dead_action and section.settings.row_shape == false -%}
+<style data-amz-open-rows>
+  /* Each head carries an Edit/Done action that used to toggle the panel. With openRow and closeRows
+     neutralised it toggles nothing, so leaving it visible advertises a control that does nothing when
+     tapped. The head itself is a <button> for the same reason, hence the cursor.
+
+     Scoped .tc <descendant> rather than to this section: amz-pack-selector re-parents these rows into
+     .tc-buy after mounting, so any selector anchored on the section's own wrapper stops matching.
+     Piece 5 replaces this head entirely with True Classic's "Label: value ... helper link" shape. */
+  .tc .tc-row__action { display: none; }
+  .tc .tc-row__head { cursor: default; }
+</style>
+{%- endif -%}
+
+{%- if section.settings.row_shape -%}
+{%- comment -%}
+  PIECE 5 - True Classic's row shape: "Label: value" on one short line, a helper link right-aligned on the
+  same line, chips underneath. This supersedes the piece 4 stopgap above, which is why the two are mutually
+  exclusive in Liquid rather than both shipping a .tc-row__action rule.
+
+  WHY THE HELPER IS A SIBLING, NOT A CHILD. .tc-row__head is a <button>. A <button> or an <a> nested inside
+  another button is invalid and the inner one does not reliably receive clicks, so the helper is positioned
+  against .tc-row and the head reserves room for it with padding-right.
+
+  WHAT THE HELPERS DO, AND WHAT IS DELIBERATELY ABSENT. "Size Guide" scrolls the gallery to its LAST slide,
+  which on this product really is a size-selection chart carrying measured data (verified: the trailing
+  medium is 711PIlx9LzL on 17 combos and 71OtaZroeAL on 3). That is a truthful target, and it survives the
+  pair because the pair swallows children 0 and k only. There is NO helper on the Pockets row: True Classic
+  puts "Compare Lengths" there, we have no comparison to show, and routing it at the Product Details panel
+  would land on the Fit facts that plan 4.8 already records as wrong. An honest gap beats a dead control.
+
+  PANEL PADDING IS LEFT ALONE. .tc-sizes carries margin: 0 -6px against the panel's 14px inset for its
+  scroll shadow; zeroing that inset makes it bleed, and it also widens the pack tile grid, so the row does
+  not shrink by the delta anyone would predict. Only the HEAD is restyled.
+{%- endcomment -%}
+<style data-amz-row-shape>
+  /* Scoped .tc <descendant> throughout: these rows are re-parented into .tc-buy after mounting, so any
+     selector anchored on this section's own wrapper stops matching. */
+  /* SPECIFICITY. The rule actually in force is amz-pack-selector's
+     `body.amz-ps-compact .tc .tc-row__head { min-height:56px; padding:8px 14px }` at (0,3,1); a plain
+     `.tc .tc-row__head` is (0,2,0) and loses. The prefix below is `html .tc .tc-row[data-tc-row]`, which
+     is (0,4,1) - it beats that without depending on the compact class being present, and it does not
+     reach for !important. The pack row's own `...amz-ps__row--pack .tc-row__head` is also (0,4,1), a tie
+     that this section wins on source order because it renders after amz_pack in the template's order. */
+  html .tc .tc-row[data-tc-row] { position: relative; }
+
+  html .tc .tc-row[data-tc-row] .tc-row__head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 0;
+    padding: 12px 116px 6px 14px;   /* right gutter reserves the helper's lane */
+    cursor: default;
+    text-align: left;
+  }
+
+  html .tc .tc-row[data-tc-row] .tc-row__label {
+    flex: 0 0 auto;
+    font-size: 13px;
+    line-height: 22px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--tc-muted, #5f5f68);
+  }
+  html .tc .tc-row[data-tc-row] .tc-row__label::after { content: ":"; }
+
+  html .tc .tc-row[data-tc-row] .tc-row__value {
+    flex: 1 1 auto;
+    min-width: 0;              /* a long colour string must be allowed to shrink, not force the row wide */
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 700;
+    color: var(--tc-fg, #1a1a1a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html .tc .tc-row[data-tc-row] .tc-row__action { display: none; }
+
+  /* The pack head stacks a 62x74 thumbnail beside a two-line block, which is what makes that row 76px
+     instead of 56px. Drop the thumbnail and lay the stack out on the same single baseline. */
+  html .tc .tc-row[data-tc-row] .tc-row__thumb { display: none; }
+  html .tc .tc-row[data-tc-row] .tc-row__stack {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  html .tc .tc-row[data-tc-row] .tc-row__stack > * { margin: 0; }
+
+  .tc .amz-helper {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    z-index: 2;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    line-height: 22px;
+    color: var(--tc-ink, #1a1a1a);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .tc .amz-helper:hover { opacity: .7; }
+</style>
+
+<script data-amz-row-shape>
+  (function () {
+    'use strict';
+
+    var LABEL = {{ section.settings.size_guide_label | json }};
+
+    /* One idempotent pass. It is re-run on anything that could rebuild a head, and every step is a
+       no-op when the work is already done, so running it too often costs a few querySelectors. */
+    function decorate() {
+      /* No guide, no helper. amz-size-guide renders nothing for a product with no sourced size data - the
+         socks and the bra have none - and a "Size Guide" link with nothing behind it is exactly the dead
+         control this section spent piece 4 removing. The dialog is server-rendered, so it is already in
+         the DOM by the time this runs. */
+      if (!document.querySelector('[data-amz-size-guide-dialog]')) return;
+      var rows = document.querySelectorAll('.tc [data-tc-row], [data-tc-row]');
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (row.getAttribute('data-tc-row') !== 'size') continue;
+        if (row.querySelector('.amz-helper')) continue;
+        var head = row.querySelector('.tc-row__head');
+        if (!head) continue;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'amz-helper';
+        b.setAttribute('data-amz-size-guide', '');
+        b.textContent = LABEL;
+        /* After the head, not inside it - see the header comment. */
+        head.parentNode.insertBefore(b, head.nextSibling);
+      }
+    }
+
+    /* The chart is the last slide. Ask the gallery to page there rather than reaching into its internals:
+       data-tc-slide is the PAGE index and is renumbered on every structure change, so the last child is
+       the right target whether or not the opener is paired. */
+    function openChart() {
+      /* Piece 7 ships a real size-guide dialog. When it is on the template the helper opens that; the
+         gallery fallback below stays for a template without it, so this button is never dead either way.
+         Looked up per click rather than cached: the section can be toggled off in the theme editor. */
+      var dlg = document.querySelector('[data-amz-size-guide-dialog]');
+      if (dlg && typeof dlg.showModal === 'function' && !dlg.open) {
+        try { dlg.showModal(); return; } catch (e) {}
+      }
+
+      var track = document.querySelector('[data-tc-gallery]:not(.tc-gallery--quick) [data-tc-track]');
+      if (!track || !track.children.length) return;
+      var target = (track.children.length - 1) * track.clientWidth;
+
+      var g = track.closest ? track.closest('[data-tc-gallery]') : null;
+      if (g && g.scrollIntoView) { try { g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+
+      /* The track carries CSS scroll-behavior:smooth, so even a direct scrollLeft assignment animates.
+         Ask for the animation, then check a beat later and jump instantly if nothing actually moved.
+         Verified necessary: in an automated pane the smooth animation never progresses and the button
+         silently does nothing, which is exactly the dead control this helper exists to avoid being. */
+      try { track.scrollTo({ left: target, behavior: 'smooth' }); }
+      catch (e) { track.scrollLeft = target; }
+
+      window.setTimeout(function () {
+        if (Math.abs(track.scrollLeft - target) < 4) return;
+        var prev = track.style.scrollBehavior;
+        track.style.scrollBehavior = 'auto';
+        track.scrollLeft = target;
+        track.style.scrollBehavior = prev;
+      }, 450);
+    }
+
+    document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-amz-size-guide]') : null;
+      if (!t) return;
+      e.preventDefault();
+      openChart();
+    });
+
+    /* Piece 4's observer filters on ['hidden'] and would not see a head being rebuilt, so this pass needs
+       its own trigger. childList on the buy column covers the re-parent and every pack re-render. */
+    function watch() {
+      decorate();
+      if (!window.MutationObserver) return;
+      var host = document.querySelector('.tc-buy') || document.body;
+      var mo = new MutationObserver(function () {
+        try { decorate(); } finally { mo.takeRecords(); }
+      });
+      mo.observe(host, { subtree: true, childList: true });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', watch, { once: true });
+    } else {
+      watch();
+    }
+  })();
+</script>
+{%- endif -%}
+<script data-amz-open-rows>
+  (function () {
+    'use strict';
+
+    var ROW = '[data-tc-row]';
+    var PANEL = '[data-tc-panel]';
+    var HEAD = '.tc-row__head';
+    var tries = 0;
+    var MAX_TRIES = {{ section.settings.max_tries | default: 60 }};
+    var mo = null;
+    var patched = false;
+
+    function noop() {}
+
+    /* Open every panel and mark its head expanded. Returns how many it had to change, so the observer
+       can tell a real re-collapse from its own writes. A row whose own element is display:none - the
+       native tc pack row, which amz-pack-selector hides via hide_tc_pack_row - stays invisible either
+       way, so there is no need to special-case it. */
+    function openAll() {
+      var changed = 0;
+      var rows = document.querySelectorAll(ROW);
+      for (var i = 0; i < rows.length; i++) {
+        var panel = rows[i].querySelector(PANEL);
+        if (panel && panel.hidden) { panel.hidden = false; changed++; }
+        var head = rows[i].querySelector(HEAD);
+        if (head && head.getAttribute('aria-expanded') !== 'true') {
+          head.setAttribute('aria-expanded', 'true');
+          changed++;
+        }
+      }
+      return changed;
+    }
+
+    function patch(el) {
+      if (patched) return;
+      patched = true;
+
+      el.openRow = noop;
+      el.closeRows = noop;
+      openAll();
+
+      /* The rows are re-parented into .tc-buy after mounting and the pack panel is re-rendered on a
+         variant change, so panels can arrive hidden well after this runs. Watch for that rather than
+         assuming one pass is enough. takeRecords() inside finally drops the records this handler's own
+         writes just queued, which is what stops it re-entering itself. */
+      mo = new MutationObserver(function () {
+        try {
+          openAll();
+        } finally {
+          if (mo) mo.takeRecords();
+        }
+      });
+      mo.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['hidden']
+      });
+
+      window.__amzOpenRows = {
+        patched: true,
+        openAll: openAll,
+        stop: function () { if (mo) { mo.disconnect(); mo = null; } }
+      };
+    }
+
+    /* The element is upgraded by a deferred module, so openRow may not exist yet when this runs. Poll
+       for the method itself rather than for the tag: whenDefined resolves at class registration, which
+       is not the same moment the instance has been upgraded. */
+    function wait() {
+      var el = document.querySelector('tc-pdp');
+      if (el && typeof el.openRow === 'function') { patch(el); return; }
+      if (++tries > MAX_TRIES) return;
+      requestAnimationFrame(wait);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', wait, { once: true });
+    } else {
+      wait();
+    }
+  })();
+</script>
+{%- endif -%}
+
+{%- if section.settings.size_chips -%}
+{%- comment -%}
+  PIECE 6 - size chips: correct order, and strike out what is not made.
+
+  TWO SEPARATE BUGS, BOTH VERIFIED AGAINST THE LIVE PRODUCT.
+
+  1. ORDER. Shopify stores this product's Size values as
+     ["Large-X-Large", "Small-Medium", "XX-Large", "3X-Large", "4X-Large"] and tc-product.liquid renders
+     them verbatim, so the SECOND-SMALLEST size is shown first. Nothing downstream reads the chips by
+     position - the radios carry their value, and the only positional CSS is `input:checked + span`, which
+     is a sibling pair INSIDE one label - so reordering the labels is safe. Verified live: the chips are
+     not rebuilt on a pocket change or a colour change (same nodes, same host), so one sort is permanent
+     and this needs no observer of its own.
+
+  2. AVAILABILITY. Availability flows one way today: the chosen size dims the pocket chips and colour
+     tiles, never the reverse. So with Two Pockets selected a shopper can pick 4X-Large, which exists in
+     ZERO variants, and only finds out at Add To Bag. Tallied over all 65 variants:
+       Two Pockets -> Small-Medium, Large-X-Large, XX-Large, 3X-Large      (4X-Large: none)
+       No Pockets  -> all five
+     The test is EXISTENCE, not availability: every variant reports availableForSale true with
+     inventoryQuantity 0, so an availability filter would disable nothing at all.
+
+  tc-pdp.css already styles `.tc-chip input:disabled + span` as line-through in grey (measured:
+  rgb(161,161,170)), so setting input.disabled is the whole of the visual work.
+{%- endcomment -%}
+{%- liquid
+  assign pocket_opt = section.settings.pocket_option_name
+  assign size_opt = section.settings.size_option_name
+  assign colour_opt = section.settings.colour_option_name
+  assign t_idx = -1
+  assign s_idx = -1
+  assign c_idx = -1
+  for o in product.options_with_values
+    if o.name == pocket_opt
+      assign t_idx = forloop.index0
+    endif
+    if o.name == size_opt
+      assign s_idx = forloop.index0
+    endif
+    if o.name == colour_opt
+      assign c_idx = forloop.index0
+    endif
+  endfor
+-%}
+{%- capture size_pairs -%}
+  {%- if s_idx > -1 -%}
+    {%- for v in product.variants -%}
+      {%- if t_idx > -1 -%}{{- v.options[t_idx] -}}{%- endif -%}~
+      {%- if c_idx > -1 -%}{{- v.options[c_idx] -}}{%- endif -%}~
+      {{- v.options[s_idx] -}},
+    {%- endfor -%}
+  {%- endif -%}
+{%- endcapture -%}
+
+<script data-amz-size-chips>
+  (function () {
+    'use strict';
+
+    /* SIZE ORDER IS DERIVED, NOT CONFIGURED - this template now serves three products whose size
+       vocabularies differ: the leggings run Small-Medium .. 4X-Large, the socks stop at XX-Large, and the
+       bra uses plain Small/Medium/Large/X-Large. A single order string in the template could only ever be
+       right for one of them, so the order is worked out from the values themselves.
+
+       The `size_order` setting is kept as an explicit override, but it is only honoured when it names
+       EVERY size the product has - a half-matching list would interleave two different orderings. */
+    var ORDER = String({{ section.settings.size_order | json }}).split(',');
+
+    var SIZE_TABLE = {
+      xs: 1, xsmall: 1, extrasmall: 1,
+      s: 2, small: 2,
+      m: 3, medium: 3,
+      l: 4, large: 4,
+      xl: 5, xlarge: 5, extralarge: 5,
+      xxl: 6, xxlarge: 6,
+      xxxl: 7, xxxlarge: 7,
+      xxxxl: 8, xxxxlarge: 8
+    };
+
+    /* "XX-Large" resolves on the JOINED form (xxlarge) rather than its first token, which would be the
+       unknown "xx". "3X-Large" and "5X-Large" are matched numerically so the table needs no entry per
+       size. A compound like "Small-Medium" falls back to its first recognised token and therefore ranks
+       with the smaller end, which is where a shopper looks for it. Anything unrecognised ranks last and
+       keeps its original relative position. */
+    function sizeRank(v) {
+      var raw = String(v == null ? '' : v);
+      var joined = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+      var m = joined.match(/^(\d+)x(?:l|large)$/);
+      if (m) return 4 + parseInt(m[1], 10);
+      if (SIZE_TABLE[joined] !== undefined) return SIZE_TABLE[joined];
+      var toks = raw.toLowerCase().split(/[^a-z0-9]+/);
+      for (var i = 0; i < toks.length; i++) {
+        if (!toks[i]) continue;
+        var mm = toks[i].match(/^(\d+)x(?:l|large)?$/);
+        if (mm) return 4 + parseInt(mm[1], 10);
+        if (SIZE_TABLE[toks[i]] !== undefined) return SIZE_TABLE[toks[i]];
+      }
+      return 999;
+    }
+    var PAIRS = String({{ size_pairs | strip_newlines | strip | json }});
+    var HOST = '[data-tc-sizes]';
+    var POCKETS = '[data-tc-row="amzpockets"] input[type="radio"]';
+
+    var explicit = {};
+    for (var i = 0; i < ORDER.length; i++) {
+      var k = ORDER[i].replace(/^\s+|\s+$/g, '');
+      if (k) explicit[k] = i;
+    }
+
+    /* One decision per render, not per value: either the override covers every size and is used whole, or
+       it is ignored entirely and the values are ranked. */
+    function ranker(values) {
+      var all = values.length > 0;
+      for (var i = 0; i < values.length; i++) {
+        if (explicit[values[i]] === undefined) { all = false; break; }
+      }
+      return all
+        ? function (v) { return explicit[v]; }
+        : function (v) { return sizeRank(v); };
+    }
+
+    /* "<pocket>~<colour>~<size>," repeated. Two maps are built: one keyed on the pocket style ALONE and
+       one on pocket AND colour. Pocket alone is too coarse - with Two Pockets, 3X-Large is made only in
+       2#black, and the Black/Navy/Army Green/Wine Red colourway is made only in Small-Medium - so the
+       finer key is used whenever a colour is actually selected, and the coarse one is the fallback for a
+       product with no colour axis or before a colour has been chosen. An empty pocket segment means the
+       product has no pocket axis, in which case every size is allowed and syncDisabled() is a no-op. */
+    var byPocket = {};
+    var byPocketColour = {};
+    (function () {
+      var rows = PAIRS.split(',');
+      for (var j = 0; j < rows.length; j++) {
+        var p = rows[j].split('~');
+        if (p.length !== 3 || !p[2]) continue;
+        var team = p[0], colour = p[1], size = p[2];
+        if (!byPocket[team]) byPocket[team] = {};
+        byPocket[team][size] = true;
+        var k = team + ' ' + colour;
+        if (!byPocketColour[k]) byPocketColour[k] = {};
+        byPocketColour[k][size] = true;
+      }
+    })();
+
+    function chips() {
+      var host = document.querySelector(HOST);
+      if (!host) return null;
+      var out = [], kids = host.children;
+      for (var i = 0; i < kids.length; i++) {
+        var inp = kids[i].querySelector('input');
+        if (inp) out.push({ el: kids[i], input: inp, value: inp.value });
+      }
+      return out.length ? { host: host, list: out } : null;
+    }
+
+    /* Stable: a value the order string does not name keeps its relative position and sorts last, so a
+       product this section was never tuned for is left exactly as the theme rendered it. */
+    function sortSizes() {
+      var c = chips();
+      if (!c) return false;
+      var values = c.list.map(function (x) { return x.value; });
+      var rankOf = ranker(values);
+      var want = c.list.map(function (x, i) { return { x: x, i: i, r: rankOf(x.value) }; });
+      /* Explicit index tiebreak rather than relying on sort stability, so two sizes that rank the same -
+         a compound and a plain size, or two unrecognised values - keep the order the theme rendered. */
+      want.sort(function (a, b) { return a.r !== b.r ? a.r - b.r : a.i - b.i; });
+      want = want.map(function (w) { return w.x; });
+      var moved = false;
+      for (var i = 0; i < want.length; i++) {
+        if (c.host.children[i] !== want[i].el) {
+          c.host.insertBefore(want[i].el, c.host.children[i] || null);
+          moved = true;
+        }
+      }
+      return moved;
+    }
+
+    function currentPocket() {
+      var r = document.querySelectorAll(POCKETS);
+      for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+      return null;
+    }
+
+    function currentColour() {
+      var r = document.querySelectorAll('[data-amz-ps-pack]');
+      for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+      return null;
+    }
+
+    /* The finer key when a colour is chosen and that pairing is known, the coarser one otherwise. Falling
+       back rather than treating an unknown pairing as "nothing is made" matters: a product without a
+       colour axis, or a first paint before the pack panel has rendered, must not strike out every size. */
+    /* The pocket axis is OPTIONAL. The socks and the bra have only Color and Size, and the Liquid capture
+       emits an EMPTY team segment for them, so "" is the correct key rather than a reason to give up -
+       coercing to "" is what gives those two colour-gated availability, which their sparse grid needs
+       (the socks are 57 of 90 combinations). Bailing out on a null pocket would disable nothing at all. */
+    function allowedSet() {
+      var pocket = currentPocket() || '';
+      var colour = currentColour();
+      if (colour) {
+        var fine = byPocketColour[pocket + ' ' + colour];
+        if (fine) return fine;
+      }
+      return byPocket[pocket] || null;
+    }
+
+    /* A size the chosen pocket style is not made in is disabled, which tc-pdp.css draws struck through.
+       A size that is CHECKED is never disabled: stranding the shopper's own selection behind a disabled
+       control would leave the buy box holding a combination it cannot resolve and no way to see why. It
+       keeps the strike instead, so the row still says plainly that this pairing is not made. */
+    var stranded = false;
+
+    function syncDisabled() {
+      var c = chips();
+      if (!c) return;
+      var set = allowedSet();
+      stranded = false;
+      for (var i = 0; i < c.list.length; i++) {
+        var it = c.list[i];
+        var ok = !set || !!set[it.value];
+        it.input.disabled = (!ok && !it.input.checked);
+        it.el.classList.toggle('amz-chip--unmade', !ok);
+        if (!ok && it.input.checked) stranded = true;
+      }
+      /* The theme drives Add To Bag through aria-disabled, not the disabled property, and it rewrites the
+         button on its own renders - so this is re-applied on every change rather than set once. Both the
+         buy-box button and the sticky bar carry data-tc-atc. */
+      var atc = document.querySelectorAll('[data-tc-atc]');
+      for (var j = 0; j < atc.length; j++) {
+        if (stranded) atc[j].setAttribute('aria-disabled', 'true');
+        else if (atc[j].getAttribute('data-amz-unmade') === '1') atc[j].setAttribute('aria-disabled', 'false');
+        atc[j].setAttribute('data-amz-unmade', stranded ? '1' : '0');
+      }
+    }
+
+    /* The whole point of this piece is that an impossible pairing must not reach Add To Bag. Striking the
+       chip says so, but the shopper can still have the old selection checked when they change the pocket
+       style, and in that state the buy box happily quotes a price for a variant that does not exist.
+       Capture phase, so this runs before the theme's own handler. */
+    document.addEventListener('click', function (e) {
+      if (!stranded) return;
+      var t = e.target && e.target.closest ? e.target.closest('[data-tc-atc]') : null;
+      if (!t) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.type === 'radio') syncDisabled();
+    });
+
+    var tries = 0;
+    function boot() {
+      var c = chips();
+      if (c) { sortSizes(); syncDisabled(); return; }
+      if (++tries > 120) return;
+      requestAnimationFrame(boot);
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot, { once: true });
+    } else {
+      boot();
+    }
+  })();
+</script>
+
+<style data-amz-size-chips>
+  /* A checked-but-unmade size cannot be disabled without stranding the selection, so it carries the same
+     strike through this class instead. Specificity beats tc-pdp.css's own `.tc .tc-chip ... + span`. */
+  html .tc .tc-chip.amz-chip--unmade input:not(:disabled) + span {
+    text-decoration: line-through;
+    color: #a1a1aa;
+  }
+</style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "AMZ open rows",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Keeps every option row expanded, the way the production True Classic mobile page does, instead of the one-at-a-time accordion tc-pdp.js ships with."
+    },
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Keep all option rows expanded",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Piece 5 - row shape"
+    },
+    {
+      "type": "checkbox",
+      "id": "row_shape",
+      "label": "Use True Classic's row shape",
+      "info": "One short line reading Label: value, with a helper link right-aligned on the same line and the chips underneath. Replaces the Edit/Done stopgap below.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "size_guide_label",
+      "label": "Size row helper link",
+      "info": "Opens the gallery's last slide, which on this product is a real size-selection chart. The Pockets row has no helper: there is nothing truthful to show yet.",
+      "default": "Size Guide"
+    },
+    {
+      "type": "header",
+      "content": "Piece 6 - size chips"
+    },
+    {
+      "type": "checkbox",
+      "id": "size_chips",
+      "label": "Reorder size chips and strike out sizes that are not made",
+      "info": "Shopify stores this product's sizes with the second-smallest first. Separately, a size with no variant in the chosen pocket style is struck through instead of failing at Add To Bag.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "size_order",
+      "label": "Size order",
+      "info": "Comma separated. A size not named here keeps its position and sorts last, so a different product is left as the theme rendered it.",
+      "default": "Small-Medium, Large-X-Large, XX-Large, 3X-Large, 4X-Large"
+    },
+    {
+      "type": "text",
+      "id": "pocket_option_name",
+      "label": "Pocket option name",
+      "default": "Team Name"
+    },
+    {
+      "type": "text",
+      "id": "size_option_name",
+      "label": "Size option name",
+      "default": "Size"
+    },
+    {
+      "type": "text",
+      "id": "colour_option_name",
+      "label": "Colour option name",
+      "info": "Used to narrow the check: a size can exist in a pocket style but not in the chosen colourway.",
+      "default": "Color"
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_dead_action",
+      "label": "Hide the row head's Edit/Done action",
+      "info": "With the accordion off it toggles nothing. Piece 5 replaces this head entirely.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "max_tries",
+      "label": "Frames to wait for the product element",
+      "min": 10,
+      "max": 200,
+      "step": 10,
+      "default": 60
+    }
+  ]
+}
+{% endschema %}

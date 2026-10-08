@@ -1,0 +1,119 @@
+{%- comment -%}
+  snippets/cl-offer.liquid — THE single source of truth for a product's offer label.
+
+  Every surface that shows an offer (collection card, PDP, quick view, cross-sell card,
+  shop-the-look card, the bag, structured data) must render THIS snippet and print what it returns.
+  Nothing else may invent, override or fall back to its own offer string. That is the whole point:
+  the owner's bug was five surfaces each deriving the label their own way and disagreeing.
+
+  ── WHY A METAFIELD AND NOT A COLLECTION LOOP ────────────────────────────────────────────────
+  Liquid's `product.collections` is capped. Measured on this store 2026-09-29: median 7 collections
+  per product, max 23, and SEVEN products carry their offer collection at index 20 or later —
+  `flex-a-line-short` has it at index 21 of 23. A `for c in product.collections` membership test
+  therefore returns NOTHING for those products, and their cards print no offer at all. That is
+  precisely the "some offers don't show up" half of the reported bug, and it cannot be fixed by
+  reordering an if-chain.
+
+  `custom.offer_family` is written from true membership by `set_offer_family.py` against the Admin
+  API, which has no such cap. Reading it is exact and O(1). Re-run that script whenever a product
+  is added to or removed from an offer collection.
+
+  ── THE THREE FAMILIES (the only ACTIVE automatic discounts, verified 2026-09-29) ─────────────
+    b2g1f   collection buy-2-get-1-free        BXGY buy 2 get 1 free, cap 4
+            → "Buy 2, Get 1 Free"
+    volume  collection offer-volume-break      Buy 2 Save 10% (min 2) + Buy 3 Save 20% (min 3)
+            → "Buy 2, 10% Off | Buy 3, 20% Off"
+    pack    collection tc-ladder-leggings-core 2/3/4/6-Pack prices
+            → NO LABEL. The collection has 1 product and ZERO active, so the discounts apply to
+              nothing a shopper can buy. Advertising a pack ladder that cannot fire is the same
+              class of lie as the "Buy 3 Get 4th Free" string this snippet exists to kill. If pack
+              pricing is ever reactivated, add its case below — and only then.
+    none    no offer → empty string. A product with no offer must show NO label ANYWHERE.
+
+  ── USAGE ────────────────────────────────────────────────────────────────────────────────────
+    Label text (default):
+      {%- capture cl_offer -%}{%- render 'cl-offer', product: product -%}{%- endcapture -%}
+      {%- assign cl_offer = cl_offer | strip -%}
+      {%- if cl_offer != blank -%}<div class="my-promo">{{ cl_offer }}</div>{%- endif -%}
+
+    Family key, when a surface needs to branch on WHICH offer rather than print it:
+      {%- capture cl_fam -%}{%- render 'cl-offer', product: product, as: 'family' -%}{%- endcapture -%}
+      {%- assign cl_fam = cl_fam | strip -%}   {# b2g1f | volume | pack | none #}
+
+  Always wrap in capture + strip. The snippet emits the bare value and nothing else — no markup,
+  no classes, no whitespace — so each surface keeps its own styling.
+{%- endcomment -%}
+
+{%- liquid
+  assign cl_fam = ''
+
+  if product != blank
+    assign cl_fam = product.metafields.custom.offer_family.value | default: '' | strip | downcase
+
+    comment
+      Fallback for a product the sync has not reached yet - newly created, or added to an offer
+      collection since the last run of set_offer_family.py. Subject to the collections cap
+      described above, which is exactly why it is the fallback and not the primary.
+
+      cl 2026-09-29: this now also fires when the metafield reads 'none', not only when it is
+      blank. Measured that day: three products had been added to buy-2-get-1-free after the last
+      sync, so their metafield still said 'none' and their offer was hidden on every surface
+      while the discount would in fact have applied at checkout. A stale 'none' is not blank, so
+      the old condition never reached them.
+
+      This can only ADD a label, never remove one. If the metafield names a family we trust it
+      and do not re-check, because the collections cap would make a re-check wrongly clear the
+      7 products whose offer collection sits past the cap.
+    endcomment
+    if cl_fam == blank or cl_fam == 'none'
+      for cl_c in product.collections
+        if cl_c.handle == 'buy-2-get-1-free'
+          assign cl_fam = 'b2g1f'
+          break
+        elsif cl_c.handle == 'offer-volume-break'
+          assign cl_fam = 'volume'
+          break
+        elsif cl_c.handle == 'tc-ladder-leggings-core'
+          assign cl_fam = 'pack'
+          break
+        elsif cl_c.handle == 'offer-2for59-3495' or cl_c.handle == 'offer-2for59-3995'
+          assign cl_fam = 'pack59'
+          break
+        elsif cl_c.handle == 'offer-2for69-3995' or cl_c.handle == 'offer-2for69-4495'
+          assign cl_fam = 'pack69'
+          break
+        endif
+      endfor
+    endif
+  endif
+
+  if cl_fam == blank
+    assign cl_fam = 'none'
+  endif
+
+  assign cl_label = ''
+  comment
+    2026-09-30: two price-pack families added, matching what Halara shows on the same garments.
+    Unlike 'pack' (which stays unlabelled because its collection has no sellable product), these
+    ARE backed by live automatic discounts created the same day, so the label is one Shopify will
+    honour at checkout:
+
+      pack59  15.59% on the $34.95 tier, 26.16% on the $39.95 tier  -> 2 for $59, 4 for $118
+      pack69  13.64% on the $39.95 tier, 23.25% on the $44.95 tier  -> 2 for $69, 4 for $138
+
+    A percentage, not a fixed amount, precisely because it scales: the same rule that makes two
+    cost $59 makes four cost $118, which a fixed amount could not do. The tier split exists
+    because one percentage cannot hit one price point from two different list prices.
+  endcomment
+  case cl_fam
+    when 'pack59'
+      assign cl_label = 'Buy 2 For $59, 4 For $118'
+    when 'pack69'
+      assign cl_label = 'Buy 2 For $69, 4 For $138'
+    when 'b2g1f'
+      assign cl_label = 'Buy 2, Get 1 Free'
+    when 'volume'
+      assign cl_label = 'Buy 2, 10% Off | Buy 3, 20% Off'
+  endcase
+-%}
+{%- if as == 'family' -%}{{ cl_fam }}{%- else -%}{{ cl_label }}{%- endif -%}

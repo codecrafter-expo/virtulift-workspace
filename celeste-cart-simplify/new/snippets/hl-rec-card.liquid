@@ -1,0 +1,126 @@
+{%- comment -%}
+  HL REC CARD - one card in the bag's cross-sell rail, rebuilt to True Classic's
+  "Complete Your Fit" card, measured from their own cart drawer at 375px on 2026-10-05
+  (their DOM + computed styles, class prefix `cdcyf`):
+
+    .cdcyf__item           107 x 214, background #FFF, border 1px solid rgb(229,224,213),
+                           border-radius 10px, padding 0, overflow hidden
+    .cdcyf__media-wrapper  aspect-ratio 4 / 5, background rgb(237,237,235), position relative
+    media img              object-fit cover, fills the wrapper
+    .cdcyf__quick-add      absolute, 36 x 36 box, padding 4px
+      button.addButton     28 x 28, background rgb(65,65,65), border-radius 27px, white glyph
+    h4                     12px / 15px, weight 700, padding 8px 8px 0, -webkit-line-clamp 2
+    .cdcyf__price          flex, gap 4px, padding 2px 8px 8px, 12px / 14.4px, rgb(102,102,102)
+      s                    weight 400, line-through, rgb(102,102,102)
+      .cdcyf__price-final  weight 600, rgb(102,102,102)
+      .cdcyf__price-discount  weight 600, rgb(151,27,27), its own line
+
+  Their markup order inside the card, verbatim:
+    media-wrapper > media > img, then the quick-add span, then <h4><span>title</span></h4>,
+    then .cdcyf__price containing <s>, the final price, and the discount label.
+
+  Dropped from the previous Celeste card because True Classic's has neither: the colour
+  swatch row and the star rating. The card is 107px wide - there is no room for either, and
+  keeping them is what made our rail twice the height of theirs.
+
+  Kept: data-hl-quick on the card, so a tap opens the add-to-bag popup and never leaves the
+  bag (assets/hl-quick.js binds a document-level handler and preventDefault()s the anchor).
+
+  Params (unchanged):
+    product       the product to render
+    s             section.settings
+    offer_handle  handle of the collection the headline offer is scoped to
+{%- endcomment -%}
+
+{%- liquid
+  comment
+    Image choice is carried over verbatim from the previous card: index 1 is the on-model
+    shot for this catalogue, with chained defaults so a product with fewer images than the
+    index asks for still renders.
+  endcomment
+  assign rec_img_index = 1
+  case product.handle
+    when 'celeste-socinched-high-waisted-butt-lifting-tummy-control-side-pocket-shaping-yoga-ultrasculpt-bootcut-leggings-10-771'
+      assign rec_img_index = 2
+    when 'ultrasculpt-twist-tank'
+      assign rec_img_index = 16
+    when 'celeste-round-neck-ruched-cool-touch-yoga-tank-top-10-743'
+      assign rec_img_index = 8
+    when 'celeste-in-my-feels-tank-tops'
+      assign rec_img_index = 7
+    when 'celeste-round-neck-short-sleeve-ruched-cool-touch-yoga-sports-top-upf50-10-134'
+      assign rec_img_index = 48
+    when 'flex-wide-leg-jean'
+      assign rec_img_index = 1
+    when 'atelier-flare-pant'
+      assign rec_img_index = 0
+  endcase
+  assign rec_img = product.images[rec_img_index] | default: product.images[1] | default: product.featured_image
+  assign alt_raw = rec_img.alt | default: ''
+  assign alt_probe = alt_raw | downcase
+  assign rec_alt = alt_raw
+  if alt_raw == blank or alt_probe contains 'halara' or alt_probe contains 'gymshark'
+    assign rec_alt = product.metafields.custom.pdp_title_override.value | default: product.title
+  endif
+
+  comment
+    The offer label, carried over verbatim. It names the offer THIS product is actually in -
+    never one shared string - because the rail mixes Buy 2 Get 1 Free products with
+    volume-break ones and a shopper cannot otherwise tell which reward an add earns.
+  endcomment
+  assign coll_b2g1 = s.offer_b2g1_collection | default: 'buy-2-get-1-free'
+  assign coll_vol = s.offer_volume_collection | default: 'offer-volume-break'
+  assign rec_promo = ''
+  for c in product.collections
+    if c.handle == coll_b2g1
+      assign rec_promo = s.label_b2g1 | default: 'Buy 2, Get 1 Free'
+      break
+    endif
+  endfor
+  if rec_promo == blank
+    for c in product.collections
+      if c.handle == coll_vol
+        assign rec_promo = s.label_volume | default: 'Buy 2, 10% Off | Buy 3, 20% Off'
+        break
+      endif
+    endfor
+  endif
+
+  assign rec_sizechart = ''
+  if product.metafields.custom.pdp_size_chart_data != blank
+    assign rec_sizechart = '1'
+  endif
+-%}
+
+<li class="hl-cyf__item">
+  <a class="hl-cyf__trigger" href="{{ product.url }}" data-hl-quick="{{ product.handle }}"{% if rec_sizechart != '' %} data-hl-sizechart="1"{% endif %}>
+    <div class="hl-cyf__media-wrapper">
+      <div class="hl-cyf__media">
+        {%- if rec_img -%}
+          {{ rec_img | image_url: width: 400 | image_tag: loading: 'lazy', widths: '214,320,400', sizes: '107px', alt: rec_alt }}
+        {%- endif -%}
+      </div>
+      {%- if s.recs_quick_add -%}
+        <span class="hl-cyf__quick-add">
+          <span class="hl-cyf__add" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </span>
+        </span>
+      {%- endif -%}
+    </div>
+
+    <h4 class="hl-cyf__title"><span>{{ product.title }}</span></h4>
+
+    <div class="hl-cyf__price">
+      {%- if product.compare_at_price > product.price -%}
+        <span class="hl-vh">{{ s.price_was_label | default: 'was' }} </span>
+        <s>{{ product.compare_at_price | money_without_trailing_zeros }}</s>
+      {%- endif -%}
+      <span class="hl-vh">{{ s.price_now_label | default: 'Price' }} </span>
+      <span class="hl-cyf__price-final">{{ product.price | money_without_trailing_zeros }}</span>
+      {%- if rec_promo != blank -%}
+        <span class="hl-cyf__price-discount">{{ rec_promo }}</span>
+      {%- endif -%}
+    </div>
+  </a>
+</li>

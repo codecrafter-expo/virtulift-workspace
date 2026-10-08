@@ -1,0 +1,232 @@
+{% comment %}
+  gs-plp-card.liquid
+  Purpose : Collection-page product card for sections/gs-plp.liquid (Shopify data source). Same markup/classes as
+            the client-side demo card rendered by assets/gs-plp.js, so both share assets/gs-plp.css.
+            4:5 image with hover second image, tag pill (bottom-left), wishlist heart (top-right), mobile quick-add
+            icon (top-left, <gs-quick-add> from gs-ui.js), desktop hover size row (direct add to bag), title with
+            star rating, "Fit · Colour" line, price with red struck-through compare-at.
+
+  Params
+    product   (product, required)
+    position  (number) 1-based position
+    eager     (boolean) eager-load the first image
+    badge     (number) Top 10 rank badge (top 10 carousel only)
+    labels    (object-ish) not used; strings come from the l_* params below
+    l_new, l_quick_add, l_select_size, l_add, l_adding, l_added, l_sold_out, l_error, l_close, l_save, l_remove,
+    l_saved, l_removed, l_colours ("{n} colours"), l_off ("{n}% Off")
+{% endcomment %}
+{%- if product != blank -%}
+{%- liquid
+  assign c_img = product.featured_image
+  assign c_img2 = product.images[1]
+  if eager
+    assign c_loading = 'eager'
+  else
+    assign c_loading = 'lazy'
+  endif
+  assign c_variant = product.selected_or_first_available_variant
+  assign c_price = product.price_min
+  assign c_compare = product.compare_at_price_max | default: 0
+
+  # Tag: promotional message > discount > badge tag > new
+  assign c_tag = ''
+  assign c_tag_kind = ''
+  assign c_promo = product.metafields.gymshark.promotional_messaging.value | default: product.metafields.custom.promo_message.value
+  if c_promo != blank and c_promo.size <= 24
+    assign c_tag = c_promo
+    assign c_tag_kind = 'promo'
+  endif
+  if c_tag == blank and c_compare > c_price
+    assign c_off = c_compare | minus: c_price | times: 100.0 | divided_by: c_compare | round
+    assign c_off_label = l_off | default: '{n}% Off'
+    assign c_tag = c_off_label | replace: '{n}', c_off
+    assign c_tag_kind = 'sale'
+  endif
+  if c_tag == blank
+    for c_t in product.tags
+      assign c_t_down = c_t | downcase
+      if c_t_down contains 'badge:'
+        assign c_tag = c_t | split: ':' | last | strip
+        assign c_tag_kind = 'badge'
+        break
+      endif
+    endfor
+  endif
+  if c_tag == blank
+    assign c_new = product.metafields.gymshark.is_new_release.value
+    assign c_tags_down = product.tags | join: ',' | downcase | prepend: ',' | append: ','
+    if c_new == true or c_tags_down contains ',new,' or c_tags_down contains ',gymshark-label:new,'
+      assign c_tag = l_new | default: 'New'
+      assign c_tag_kind = 'new'
+    endif
+  endif
+
+  # Rating: imported average > standard reviews.rating > Air Reviews
+  assign c_rating = product.metafields.gymshark.star_rating.value
+  if c_rating == blank
+    assign c_rating = product.metafields.reviews.rating.value.rating
+  endif
+  if c_rating == blank
+    assign c_rating = product.metafields.air_reviews_product.review_avg.value
+  endif
+  assign c_rating_text = ''
+  if c_rating != blank
+    assign c_rating_num = c_rating | times: 1.0
+    if c_rating_num > 0
+      assign c_rating_text = c_rating_num | times: 10 | round | divided_by: 10.0
+      assign c_rating_int = c_rating_text | floor
+      if c_rating_int == c_rating_text
+        assign c_rating_text = c_rating_int
+      endif
+    endif
+  endif
+
+  # Sub line: Fit · Colour
+  assign c_fit = product.metafields.gymshark.fit.value | default: product.metafields.custom.filter_fit.value | default: product.metafields.custom.fit.value
+  if c_fit != blank
+    assign c_fit = c_fit | capitalize
+  endif
+  assign c_colour = product.metafields.gymshark.colour_name.value
+  assign c_colour_count = 0
+  assign c_size_index = -1
+  for c_opt in product.options_with_values
+    assign c_opt_name = c_opt.name | downcase
+    if c_opt_name == 'color' or c_opt_name == 'colour'
+      assign c_colour_count = c_opt.values | size
+      if c_colour == blank and c_colour_count == 1
+        assign c_colour = c_opt.values | first
+      endif
+    endif
+    if c_opt_name == 'size'
+      assign c_size_index = forloop.index0
+    endif
+  endfor
+  if c_colour == blank and c_colour_count > 1
+    assign c_colours_label = l_colours | default: '{n} colours'
+    assign c_colour = c_colours_label | replace: '{n}', c_colour_count
+  endif
+  assign c_sub = ''
+  if c_fit != blank
+    assign c_sub = c_fit
+  endif
+  if c_colour != blank
+    if c_sub != blank
+      assign c_sub = c_sub | append: ' · '
+    endif
+    assign c_sub = c_sub | append: c_colour
+  endif
+-%}
+<article class="gs-plp-card" data-gs-plp-card data-product-id="{{ product.id }}"{% if position %} data-position="{{ position }}"{% endif %}>
+  <div class="gs-plp-card__media">
+    <a class="gs-plp-card__frame" href="{{ product.url }}" tabindex="-1" aria-hidden="true">
+      {%- if c_img != blank -%}
+        {{ c_img | image_url: width: 720 | image_tag:
+          class: 'gs-plp-card__img gs-plp-card__img--primary',
+          widths: '360,540,720,900',
+          sizes: '(min-width: 1024px) 20vw, (min-width: 768px) 33vw, 50vw',
+          loading: c_loading,
+          alt: product.title
+        }}
+      {%- endif -%}
+      {%- if c_img2 != blank -%}
+        {{ c_img2 | image_url: width: 720 | image_tag:
+          class: 'gs-plp-card__img gs-plp-card__img--secondary',
+          widths: '360,540,720,900',
+          sizes: '(min-width: 1024px) 20vw, (min-width: 768px) 33vw, 50vw',
+          loading: 'lazy',
+          alt: ''
+        }}
+      {%- endif -%}
+    </a>
+    {%- if badge -%}<span class="gs-plp-top10__badge">{{ badge }}</span>{%- endif -%}
+    {%- if c_tag != blank -%}
+      <span class="gs-plp-card__tag{% if c_tag_kind == 'promo' %} gs-plp-card__tag--promo{% endif %}">{{ c_tag }}</span>
+    {%- endif -%}
+
+    <gs-wishlist-button
+      class="gs-plp-card__wishlist"
+      data-gs-product-id="{{ product.id }}"
+      data-gs-label-save="{{ l_save | default: 'Save to wishlist' | escape }}"
+      data-gs-label-remove="{{ l_remove | default: 'Remove from wishlist' | escape }}"
+      data-gs-toast-saved="{{ l_saved | default: 'Saved to wishlist' | escape }}"
+      data-gs-toast-removed="{{ l_removed | default: 'Removed from wishlist' | escape }}"
+    >
+      <button type="button" class="gs-wishlist gs-wishlist--card" aria-pressed="false" aria-label="{{ l_save | default: 'Save to wishlist' | escape }}">
+        <span class="gs-wishlist__icon gs-wishlist__icon--outline">{% render 'gs-icon', icon: 'heart', size: 20 %}</span>
+        <span class="gs-wishlist__icon gs-wishlist__icon--fill">{% render 'gs-icon', icon: 'heart-fill', size: 20 %}</span>
+      </button>
+    </gs-wishlist-button>
+
+    {%- if product.available -%}
+      <gs-quick-add
+        class="gs-plp-card__qa"
+        data-gs-product-id="{{ product.id }}"
+        data-gs-product-title="{{ product.title | escape }}"
+        data-gs-product-url="{{ product.url }}"
+        data-gs-product-image="{% if c_img != blank %}{{ c_img | image_url: width: 240 }}{% endif %}"
+        data-gs-product-price="{{ c_variant.price }}"
+        data-gs-product-compare="{{ c_variant.compare_at_price | default: 0 }}"
+        data-gs-option-names="{{ product.options | join: '|' | escape }}"
+        data-gs-label-title="{{ l_quick_add | default: 'Quick add' | escape }}"
+        data-gs-label-select="{{ l_select_size | default: 'Select size' | escape }}"
+        data-gs-label-add="{{ l_add | default: 'Add to bag' | escape }}"
+        data-gs-label-adding="{{ l_adding | default: 'Adding' | escape }}"
+        data-gs-label-added="{{ l_added | default: 'Added' | escape }}"
+        data-gs-label-soldout="{{ l_sold_out | default: 'Out of stock' | escape }}"
+        data-gs-label-error="{{ l_error | default: 'Something went wrong, please try again' | escape }}"
+        data-gs-label-close="{{ l_close | default: 'Close' | escape }}"
+      >
+        <button type="button" class="gs-quick-add__trigger" aria-label="{{ l_quick_add | default: 'Quick add' | escape }}: {{ product.title | escape }}" aria-haspopup="dialog">
+          {% render 'gs-icon', icon: 'bag-add', size: 20 %}
+        </button>
+        <script type="application/json" data-gs-variants>
+          [
+            {%- for v in product.variants limit: 40 -%}
+              {"id":{{ v.id }},"title":{{ v.title | json }},"option1":{{ v.option1 | json }},"option2":{{ v.option2 | json }},"option3":{{ v.option3 | json }},"available":{{ v.available | json }},"price":{{ v.price | json }},"compare_at_price":{{ v.compare_at_price | json }}}{% unless forloop.last %},{% endunless %}
+            {%- endfor -%}
+          ]
+        </script>
+      </gs-quick-add>
+
+      {%- if c_size_index >= 0 -%}
+        {%- liquid
+          assign c_colour_index = -1
+          for c_opt in product.options
+            assign c_on = c_opt | downcase
+            if c_on == 'color' or c_on == 'colour'
+              assign c_colour_index = forloop.index0
+            endif
+          endfor
+          assign c_first_colour = ''
+          if c_colour_index >= 0
+            assign c_first_colour = c_variant.options[c_colour_index]
+          endif
+        -%}
+        <div class="gs-plp-card__sizes" data-gs-plp-sizes>
+          <p class="gs-plp-card__sizes-label">{{ l_select_size | default: 'Select size' }}</p>
+          <div class="gs-plp-card__size-list">
+            {%- for v in product.variants -%}
+              {%- if c_colour_index >= 0 and v.options[c_colour_index] != c_first_colour -%}{%- continue -%}{%- endif -%}
+              <button type="button" class="gs-plp-size" data-gs-plp-add="{{ v.id }}"{% unless v.available %} disabled{% endunless %} aria-label="{{ l_add | default: 'Add to bag' | escape }}: {{ v.options[c_size_index] | escape }}">{{ v.options[c_size_index] }}</button>
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+  <div class="gs-plp-card__info">
+    <a class="gs-plp-card__title-link" href="{{ product.url }}">
+      <h3 class="gs-plp-card__title">{{ product.title }}</h3>
+    </a>
+    {%- if c_rating_text != blank -%}
+      <span class="gs-plp-card__rating" aria-label="{{ c_rating_text }} / 5">{% render 'gs-icon', icon: 'star', size: 10 %}{{ c_rating_text }}</span>
+    {%- endif -%}
+    {%- if c_sub != blank -%}<p class="gs-plp-card__sub">{{ c_sub }}</p>{%- endif -%}
+    <p class="gs-plp-card__price{% if c_compare > c_price %} is-sale{% endif %}">
+      {%- if product.price_varies -%}<span class="gs-visually-hidden">From</span>{%- endif -%}
+      <span>{{ c_price | money_without_trailing_zeros }}</span>
+      {%- if c_compare > c_price -%}<s><span class="gs-visually-hidden">Regular price</span>{{ c_compare | money_without_trailing_zeros }}</s>{%- endif -%}
+    </p>
+  </div>
+</article>
+{%- endif -%}

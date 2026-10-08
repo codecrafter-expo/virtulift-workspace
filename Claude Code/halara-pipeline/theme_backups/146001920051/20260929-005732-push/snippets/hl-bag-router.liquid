@@ -1,0 +1,163 @@
+{%- comment -%}
+  snippets/hl-bag-router.liquid: links the Halara-style pages to the Halara bag (/cart?view=halara).
+  Rendered by sections/shopdev-halara-legging-product-page-new.liquid and sections/halara-style-collection-grid.liquid.
+  - Links to /cart and the header bag toggle go to the Halara bag. Registered on window in the capture phase, so it
+    runs before gs-cart-drawer (document capture) and the theme header script, and stops them.
+  - Add-to-cart forms inside [data-hl-bag-scope] are posted with Ajax. Halara behaviour: the page stays put, the header
+    count goes up, and a "Check Your Cart ->" bar appears above the sticky add bar.
+  - The collection quick add fires `hl:bag:added` and gets the same bar (auto-hides after 6 s).
+  Params: mode ('pdp' | 'collection')
+  Round 13 (C45): `added_text` retired with the post-add toast (C43). `protection_handle` retired with the badge
+  writer (C42) - snippets/hl-header.liquid owns the count and its own exclusion rule, so there is no fourth
+  hard-coded copy of the protection handle here. `mode` is still read by nobody in this snippet: C20 (render the
+  CTA in flow under the PDP buy button, fixed only for the collection grid) is the change that wires it up, and it
+  also touches sections/shopdev-halara-legging-product-page-new.liquid, which is outside this file's ownership.
+{%- endcomment -%}
+<div class="hl-check-cart" data-hl-check-cart hidden>
+  {%- comment -%}
+    Round 13 (C19): aria-label is "To", TWO SPACES, "Bag". That double space is verbatim parity (README 1) and is
+    deliberate - do not let a later cleanup pass collapse it.
+    Round 13 (C21): Halara's own inline styles kill both the shadow and the border
+    (style="box-shadow:none;border-style:none;" on the wrapper, style="width:100%;border-radius:5px;" on the
+    button), and the chevron is a 13x9 FILLED glyph, not a 22x14 stroked one. font-weight 700 and the #244317 text
+    colour stay - both were already correct.
+  {%- endcomment -%}
+  <a href="{{ routes.cart_url }}?view=halara" class="hl-check-cart__btn" aria-label="To  Bag">
+    <span>Check Your Cart</span>
+    <svg width="13" height="9" viewBox="0 0 13 9" aria-hidden="true"><path d="M0 3.6h8.7V1.1c0-.5.5-.8.9-.5l3.2 3.5c.2.3.2.6 0 .8l-3.2 3.5c-.4.3-.9 0-.9-.5V5.4H0Z" fill="#244317"/></svg>
+  </a>
+  <p class="hl-check-cart__msg" role="status" aria-live="polite" data-hl-check-cart-msg></p>
+</div>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;700&display=swap');
+  .hl-check-cart { position: fixed; left: 12px; right: 12px; z-index: 55; bottom: calc(16px + env(safe-area-inset-bottom)); transition: bottom .2s ease; }
+  .hl-check-cart[hidden] { display: none; }
+  /* C21: no shadow, no border, width 100%. C54: Ubuntu joins the fallback chain so a Mukta failure does not drop
+     straight to generic sans-serif. */
+  .hl-check-cart__btn {
+    display: flex; align-items: center; justify-content: center; position: relative; width: 100%; height: 30px;
+    border-radius: 5px; background: #fff; color: #244317 !important; text-decoration: none !important;
+    font: 700 16px/1 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+  }
+  .hl-check-cart__btn svg { position: absolute; right: 14px; }
+  .hl-check-cart__msg { margin: 6px auto 0; width: fit-content; max-width: 100%; padding: 4px 8px; border-radius: 4px; background: #fff; text-align: center; font: 13px/1.3 'Mukta', sans-serif; color: #B40A0A; }
+  .hl-check-cart__msg:empty { display: none; }
+  @media (min-width: 990px) { .hl-check-cart { left: auto; right: 24px; width: 360px; } }
+  /* C43: .hl-added-toast is retired with the toast itself. */
+  .hl-bag-bump { animation: hl-bag-bump .5s ease; }
+  @keyframes hl-bag-bump { 30% { transform: scale(1.35); } 60% { transform: scale(.9); } }
+</style>
+<script>
+(() => {
+  if (window.__hlBagRouter) return;
+  window.__hlBagRouter = true;
+  const BAG_URL = {{ routes.cart_url | append: '?view=halara' | json }};
+  window.HL_BAG_URL = BAG_URL;
+  const bar = document.querySelector('[data-hl-check-cart]');
+  const msg = document.querySelector('[data-hl-check-cart-msg]');
+  let hideTimer;
+
+  const isCartLink = (a) => {
+    if (!a) return false;
+    if (a.closest('[data-hl-check-cart]')) return false;
+    if (a.matches('[data-cart-toggle]')) return true;
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('#')) return false;
+    try { const u = new URL(href, location.href); return u.origin === location.origin && /\/cart\/?$/.test(u.pathname) && !u.searchParams.get('view'); } catch (e) { return false; }
+  };
+  window.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const a = e.target.closest && e.target.closest('a[href], [data-cart-toggle]');
+    if (!isCartLink(a)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    location.href = BAG_URL;
+  }, true);
+
+  const positionBar = () => {
+    const sticky = document.querySelector('.pp-sticky-atc.visible');
+    const top = sticky ? sticky.getBoundingClientRect().top : 0;
+    bar.style.bottom = sticky && getComputedStyle(sticky).display !== 'none' ? `${Math.round(innerHeight - top) + 8}px` : '';
+  };
+  // Round 13 (C42) - ONE badge writer. This function used to write the number too, on its own exclusion rule
+  // (by handle: kaching-cart-toggle) and toggling both is-empty AND hidden. snippets/hl-header.liquid's
+  // cart:updated listener runs AFTER it (afterAdd dispatches the event below), excludes by requires_shipping,
+  // wins the number - and never clears `hidden`. Three writers, three rules, one of them writing a class nobody
+  // cleared. The number is now hl-header's alone; this keeps only the bump animation.
+  const bumpBadges = () => {
+    document.querySelectorAll('[data-hl-count], [data-cart-count], .cart-count-bubble, .cl-bag__count').forEach((el) => {
+      el.classList.remove('hl-bag-bump'); void el.offsetWidth; el.classList.add('hl-bag-bump');
+    });
+  };
+  // While the bar is on screen it is fixed over the page, which was clipping the "More To Love" cards underneath -
+  // the very cross-sell it should be standing beside. Reserve its height instead of covering content with it.
+  const reserve = () => {
+    const h = bar.hidden ? 0 : Math.ceil(bar.getBoundingClientRect().height) + 16;
+    document.body.style.paddingBottom = h ? h + 'px' : '';
+  };
+  // Round 13 (C43) - the PDP post-add toast is GONE. README 1 records exactly two things happening on the PDP
+  // after an add, and neither is a toast: the header count goes up and the "Check Your Cart" bar appears. The one
+  // toast Halara does have lives on /bag, is server-driven (cartPrice.mysteryBoxMsg) and runs ~2.5 s. The
+  // `added_text` snippet parameter (C45) retires with it; .hl-added-toast's CSS is kept out too.
+  const showBar = (autoHide) => {
+    msg.textContent = '';
+    bar.hidden = false;
+    positionBar();
+    reserve();
+    clearTimeout(hideTimer);
+    if (autoHide) hideTimer = setTimeout(() => { bar.hidden = true; reserve(); }, 6000);
+  };
+  const afterAdd = async (autoHide) => {
+    const cart = await fetch('/cart.js').then((r) => r.json()).catch(() => null);
+    if (cart) {
+      bumpBadges();
+      // snippets/hl-header.liquid owns the number and reads it off this event's detail.cart (C42).
+      document.dispatchEvent(new CustomEvent('cart:updated', { detail: { cart, source: 'hl-bag-router' } }));
+    }
+    showBar(autoHide);
+    // Halara re-aims the cross-sell strip at the product's own offer the moment the add lands; the parity layer
+    // listens for this and activates that tab.
+    document.dispatchEvent(new CustomEvent('hl:pdp:added'));
+  };
+  window.addEventListener('scroll', () => { if (!bar.hidden) positionBar(); }, { passive: true });
+  window.addEventListener('resize', () => { if (!bar.hidden) { positionBar(); reserve(); } }, { passive: true });
+  document.addEventListener('hl:bag:added', () => afterAdd(true));
+
+  const inScope = (form) => form instanceof HTMLFormElement
+    && !!form.closest('.shopify-section.shopdev, [data-hl-bag-scope]')
+    && /\/cart\/add/.test(form.getAttribute('action') || '');
+  let adding = false;
+  const addForm = async (form, btn) => {
+    if (adding) return;
+    adding = true;
+    if (btn) btn.setAttribute('aria-busy', 'true');
+    try {
+      const res = await fetch('/cart/add.js', { method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(form) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.status) throw new Error(data.description || data.message || 'Could not add this item.');
+      document.dispatchEvent(new CustomEvent('product:added', { detail: { item: data } }));
+      await afterAdd(false);
+    } catch (err) {
+      bar.hidden = false; positionBar();
+      msg.textContent = err.message;
+    } finally {
+      adding = false;
+      if (btn) btn.removeAttribute('aria-busy');
+    }
+  };
+  // Click and submit are both caught here, so the theme's own add-to-cart handlers never run twice.
+  window.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('button[type="submit"], input[type="submit"]');
+    if (!btn || !inScope(btn.form)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!btn.disabled) addForm(btn.form, btn);
+  }, true);
+  window.addEventListener('submit', (e) => {
+    if (!inScope(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    addForm(e.target, e.submitter);
+  }, true);
+})();
+</script>

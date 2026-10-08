@@ -1,0 +1,245 @@
+{%- comment -%}
+  True Classic product template - story sections (P5, study section 13): accordions, the first one open.
+  Content comes only from product data. An accordion without data is not rendered, and the section renders nothing
+  when no accordion has data.
+    Why       heading: custom.pdp_community_title (else the setting). custom.pdp_fabric_description: first line is the
+              headline, the rest is the body. custom.pdp_community_points (bullets) and
+              custom.pdp_designed_for_title / custom.pdp_designed_for_items (pills). Falls back to the product
+              description when none of these exist.
+    Features  custom.product_highlights (metaobjects: title, description).
+    Fit       custom.tech_spec, custom.fit_features, the model note for the colour on screen (custom.model_notes;
+              assets/tc-pdp.js swaps it when the gallery colour changes), size guide link (opens the main section's
+              size guide).
+    Fabric    custom.pdp_fabric_feature (icon + text), custom.pdp_key_attributes (label/value; labels listed in the
+              "hide" setting are skipped), custom.care_instruction, else custom.pdp_care_text (one item per line).
+{%- endcomment -%}
+{{ 'tc-pdp.css' | asset_url | stylesheet_tag }}
+
+{%- liquid
+  assign mf = product.metafields.custom
+  assign current = product.selected_or_first_available_variant
+
+  assign why_heading = mf.pdp_community_title.value | default: section.settings.why_heading
+  assign fd = mf.pdp_fabric_description.value
+  assign fd_lines = fd | escape | newline_to_br | split: '<br />'
+  assign why_headline = fd_lines.first | strip
+  assign points = mf.pdp_community_points.value
+  assign designed_items = mf.pdp_designed_for_items.value
+  assign has_story = false
+  if fd != blank or points != blank or designed_items != blank
+    assign has_story = true
+  endif
+  assign use_description = false
+  if has_story == false and section.settings.description_fallback and product.description != blank
+    assign use_description = true
+    assign why_heading = section.settings.description_heading
+  endif
+  assign why_index = section.settings.why_media_index | minus: 1
+  assign why_media = product.media[why_index] | default: product.featured_media
+
+  assign highlights = mf.product_highlights.value
+
+  assign notes = mf.model_notes.value
+  assign note = ''
+  if notes != blank
+    for ov in current.options
+      if notes[ov] != blank
+        assign note = notes[ov]
+      endif
+    endfor
+  endif
+  assign tech = mf.tech_spec.value
+  assign fitf = mf.fit_features.value
+  assign has_guide = false
+  if section.settings.size_guide_link and mf.pdp_size_chart_data != blank
+    assign has_guide = true
+  endif
+  assign has_fit = false
+  if tech != blank or fitf != blank or notes != blank or has_guide
+    assign has_fit = true
+  endif
+
+  assign attrs = mf.pdp_key_attributes.value
+  assign hide_key = '|'
+  assign hide_list = section.settings.hide_attributes | downcase | split: ','
+  for h in hide_list
+    assign hs = h | strip
+    assign hide_key = hide_key | append: hs | append: '|'
+  endfor
+  assign fabric_feats = mf.pdp_fabric_feature.value
+  assign care_list = mf.care_instruction.value
+  assign care_text = mf.pdp_care_text.value
+  assign has_care = false
+  if care_list != blank or care_text != blank
+    assign has_care = true
+  endif
+  assign has_fabric = false
+  if attrs != blank or fabric_feats != blank or has_care
+    assign has_fabric = true
+  endif
+
+  assign opened = true
+  if section.settings.open_first
+    assign opened = false
+  endif
+-%}
+
+{%- if has_story or use_description or highlights != blank or has_fit or has_fabric -%}
+  <section class="tc tc-story full-width" aria-label="{{ section.settings.aria_label | escape }}" data-tc-story>
+    {%- if has_story or use_description -%}
+      <details class="tc-acc"{% unless opened %} open{% endunless %}>
+        {%- assign opened = true -%}
+        <summary class="tc-acc__head">{{ why_heading }}</summary>
+        <div class="tc-acc__body">
+          {%- if use_description -%}
+            <div class="tc-rte">{{ product.description }}</div>
+          {%- else -%}
+            <div class="tc-why">
+              {%- if why_media.preview_image -%}
+                <div class="tc-why__media">
+                  {{ why_media.preview_image | image_url: width: 480 | image_tag: loading: 'lazy', widths: '240, 360, 480', sizes: '160px', alt: '' }}
+                </div>
+              {%- endif -%}
+              <div class="tc-why__text">
+                {%- if why_headline != blank -%}<h3 class="tc-why__headline">{{ why_headline }}</h3>{%- endif -%}
+                {%- for line in fd_lines offset: 1 -%}
+                  {%- assign l = line | strip -%}
+                  {%- if l != blank -%}<p class="tc-why__body">{{ l }}</p>{%- endif -%}
+                {%- endfor -%}
+                {%- if points != blank -%}
+                  <ul class="tc-bullets">
+                    {%- for pt in points -%}<li>{{ pt | escape }}</li>{%- endfor -%}
+                  </ul>
+                {%- endif -%}
+                {%- if designed_items != blank -%}
+                  <p class="tc-acc__sub">{{ mf.pdp_designed_for_title.value | default: 'Designed for' }}</p>
+                  <ul class="tc-pills" role="list">
+                    {%- for it in designed_items -%}<li>{{ it | escape }}</li>{%- endfor -%}
+                  </ul>
+                {%- endif -%}
+              </div>
+            </div>
+          {%- endif -%}
+        </div>
+      </details>
+    {%- endif -%}
+
+    {%- if highlights != blank -%}
+      <details class="tc-acc"{% unless opened %} open{% endunless %}>
+        {%- assign opened = true -%}
+        <summary class="tc-acc__head">{{ section.settings.features_heading }}</summary>
+        <div class="tc-acc__body">
+          <ul class="tc-bullets">
+            {%- for hl in highlights -%}
+              {%- assign ht = hl.title.value | strip -%}
+              {%- assign hd = hl.description.value | strip -%}
+              {%- if ht != blank or hd != blank -%}
+                <li>{% if ht != blank %}<strong>{{ ht | escape }}.</strong> {% endif %}{{ hd | escape }}</li>
+              {%- endif -%}
+            {%- endfor -%}
+          </ul>
+        </div>
+      </details>
+    {%- endif -%}
+
+    {%- if has_fit -%}
+      <details class="tc-acc"{% unless opened %} open{% endunless %}>
+        {%- assign opened = true -%}
+        <summary class="tc-acc__head">{{ section.settings.fit_heading }}</summary>
+        <div class="tc-acc__body">
+          <ul class="tc-bullets">
+            {%- if tech != blank -%}<li>{{ tech | escape }}</li>{%- endif -%}
+            {%- if fitf != blank -%}<li>{{ section.settings.fit_label }}: {{ fitf | escape }}</li>{%- endif -%}
+            {%- if notes != blank -%}
+              <li data-tc-model-note data-notes="{{ notes | json | escape }}"{% if note == blank %} hidden{% endif %}>{{ note | escape }}</li>
+            {%- endif -%}
+          </ul>
+          {%- if has_guide -%}
+            <button type="button" class="tc-link" data-tc-open="size-guide" aria-haspopup="dialog">{{ section.settings.size_guide_label }}</button>
+          {%- endif -%}
+        </div>
+      </details>
+    {%- endif -%}
+
+    {%- if has_fabric -%}
+      <details class="tc-acc"{% unless opened %} open{% endunless %}>
+        {%- assign opened = true -%}
+        <summary class="tc-acc__head">{{ section.settings.fabric_heading }}</summary>
+        <div class="tc-acc__body">
+          {%- if fabric_feats != blank -%}
+            <ul class="tc-pills" role="list">
+              {%- for ff in fabric_feats -%}
+                {%- assign ft = ff.text.value | strip -%}
+                {%- if ft != blank -%}
+                  <li>
+                    {%- if ff.icon.value -%}{{ ff.icon.value | image_url: width: 48 | image_tag: loading: 'lazy', alt: '', width: 18, height: 18 }}{%- endif -%}
+                    {{ ft | escape }}
+                  </li>
+                {%- endif -%}
+              {%- endfor -%}
+            </ul>
+          {%- endif -%}
+          {%- if attrs != blank -%}
+            <table class="tc-specs">
+              <tbody>
+                {%- for a in attrs -%}
+                  {%- assign al = a.label | downcase | strip -%}
+                  {%- assign probe = '|' | append: al | append: '|' -%}
+                  {%- unless hide_key contains probe or a.value == blank -%}
+                    <tr><th scope="row">{{ a.label | escape }}</th><td>{{ a.value | escape }}</td></tr>
+                  {%- endunless -%}
+                {%- endfor -%}
+              </tbody>
+            </table>
+          {%- endif -%}
+          {%- if has_care -%}
+            <h3 class="tc-acc__sub">{{ section.settings.care_heading }}</h3>
+            <ul class="tc-bullets">
+              {%- if care_list != blank -%}
+                {%- for c in care_list -%}<li>{{ c | escape }}</li>{%- endfor -%}
+              {%- else -%}
+                {%- assign care_lines = care_text | escape | newline_to_br | split: '<br />' -%}
+                {%- for line in care_lines -%}
+                  {%- assign l = line | strip -%}
+                  {%- if l != blank -%}<li>{{ l }}</li>{%- endif -%}
+                {%- endfor -%}
+              {%- endif -%}
+            </ul>
+          {%- endif -%}
+        </div>
+      </details>
+    {%- endif -%}
+  </section>
+{%- elsif request.design_mode -%}
+  <p class="tc tc-notice full-width">True Classic details: this product has no story, feature, fit or fabric data yet.</p>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "True Classic details",
+  "tag": "div",
+  "class": "section-tc-product-details",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "aria_label", "label": "Section name for screen readers", "default": "About this product" },
+    { "type": "checkbox", "id": "open_first", "label": "Open the first panel", "default": true },
+    { "type": "header", "content": "Why" },
+    { "type": "text", "id": "why_heading", "label": "Heading", "info": "Used when the product has no custom.pdp_community_title.", "default": "Why you'll love it" },
+    { "type": "range", "id": "why_media_index", "label": "Image (position in the product media)", "min": 1, "max": 10, "step": 1, "default": 2 },
+    { "type": "checkbox", "id": "description_fallback", "label": "Show the product description when there is no story data", "default": true },
+    { "type": "text", "id": "description_heading", "label": "Description heading", "default": "Description" },
+    { "type": "header", "content": "Features" },
+    { "type": "text", "id": "features_heading", "label": "Heading", "default": "Features" },
+    { "type": "header", "content": "Fit" },
+    { "type": "text", "id": "fit_heading", "label": "Heading", "default": "Fit" },
+    { "type": "text", "id": "fit_label", "label": "Fit feature label", "default": "Fit" },
+    { "type": "checkbox", "id": "size_guide_link", "label": "Show size guide link", "default": true },
+    { "type": "text", "id": "size_guide_label", "label": "Size guide link label", "default": "View size guide" },
+    { "type": "header", "content": "Fabric and care" },
+    { "type": "text", "id": "fabric_heading", "label": "Heading", "default": "Fabric & care" },
+    { "type": "text", "id": "hide_attributes", "label": "Attribute labels to hide", "info": "Comma separated labels from custom.pdp_key_attributes.", "default": "Feature" },
+    { "type": "text", "id": "care_heading", "label": "Care heading", "default": "Care" }
+  ],
+  "presets": [{ "name": "True Classic details" }]
+}
+{% endschema %}

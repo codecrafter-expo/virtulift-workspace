@@ -1,0 +1,82 @@
+# "Text offers" SMS opt-in, modelled on the True Classic checkout: a short
+# pitch, a mobile number field with an inline "Subscribe*" button, and the
+# legal disclosure, sitting directly under Contact (the Gruns placement).
+#
+# CONSENT MECHANICS - read before changing any copy:
+# Shopify records SMS marketing consent only through its consent CHECKBOX
+# (policy "sms-marketing"); the consent phone field just holds the number.
+# A plain button can't set consent. So the Subscribe click mounts Shopify's
+# consent checkbox already ticked: the click is the buyer's affirmative act,
+# and the ticked box stays visible so they can see it and untick it. Shopify
+# saves the result on the customer, which TxtCart and Klaviyo sync.
+# - Never mount the checkbox ticked before the buyer clicks Subscribe, and
+#   never set checked/defaultChecked any other way - that is not consent.
+# - The disclosure says "By entering your number and clicking Subscribe".
+#   Keep it matched to the control.
+# - The consent checkbox mirrors Shopify's own "Text me with news and offers"
+#   box (verified 2026-10-05). The checkout editor warns about duplicate SMS
+#   collection; turn the native option off when this profile is published.
+#
+# api_version 2026-10: Shopify no longer accepts 2025-07 for NEW checkout
+# extensions (minimum 2025-10, enforced at deploy). Same API line and package
+# as celeste-checkout-banner.
+api_version = "2026-10"
+
+[[extensions]]
+name = "Celeste checkout text offers"
+handle = "celeste-checkout-sms"
+uid = "ff4f28dd-4176-18cc-7350-6b7d80a015a45f159833"
+type = "ui_extension"
+
+# Static target directly under the Contact section - the Gruns placement.
+# It is the earliest point in a one-page checkout, so a number is captured
+# before a buyer can abandon at delivery or payment, which is exactly when
+# cart-reminder texts are worth the most.
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.checkout.contact.render-after"
+
+# Required for the consent checkbox and consent phone field: without it
+# Shopify renders neither (the block shows a red warning in the checkout
+# editor). Only sms_marketing is enabled - this extension never reads or
+# changes cookie / tracking consent, so customer_privacy stays off.
+[extensions.capabilities.collect_buyer_consent]
+sms_marketing = true
+
+# Every string is editable in the checkout editor. Blank fields fall back to
+# the defaults in src/Checkout.jsx.
+[extensions.settings]
+
+  [[extensions.settings.fields]]
+  key = "heading"
+  type = "single_line_text_field"
+  name = "Heading"
+  description = "Default: Text offers"
+
+  [[extensions.settings.fields]]
+  key = "subheading"
+  type = "single_line_text_field"
+  name = "Pitch line"
+
+  [[extensions.settings.fields]]
+  key = "field_label"
+  type = "single_line_text_field"
+  name = "Phone field label"
+
+  [[extensions.settings.fields]]
+  key = "button_label"
+  type = "single_line_text_field"
+  name = "Button label"
+  description = "Default: Subscribe* (keep the * - it points to the disclosure)."
+
+  [[extensions.settings.fields]]
+  key = "checkbox_label"
+  type = "single_line_text_field"
+  name = "Confirmation checkbox text"
+  description = "Shown ticked after the buyer clicks Subscribe; unticking cancels."
+
+  [[extensions.settings.fields]]
+  key = "disclosure"
+  type = "multi_line_text_field"
+  name = "Legal disclosure"
+  description = "Must describe the real program and say 'By entering your number and clicking Subscribe'. Links to Terms and Privacy are added automatically."

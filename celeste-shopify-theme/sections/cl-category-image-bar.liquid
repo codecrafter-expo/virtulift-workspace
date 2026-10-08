@@ -1,0 +1,1334 @@
+{% comment %}
+  Section: CL Category Image Bar
+  Purpose: Halara-style horizontal collection/category image bar.
+  Updated: Each category card can link directly to a Shopify collection picker.
+{% endcomment %}
+
+{%- liquid
+  assign section_id = 'cl-tag-filter-' | append: section.id
+
+  if collection
+    assign current_sort = collection.sort_by | default: collection.default_sort_by
+  endif
+-%}
+
+<section
+  id="{{ section_id }}"
+  class="cl-tag-filter-section {% if section.settings.enable_sticky %}cl-tag-filter-section--sticky{% endif %}"
+  style="
+    --cl-top-offset: {{ section.settings.sticky_top }}px;
+    --cl-bg: {{ section.settings.background_color }};
+    --cl-card-bg: {{ section.settings.card_background }};
+    --cl-title-color: {{ section.settings.title_color }};
+    --cl-subtitle-color: {{ section.settings.subtitle_color }};
+    --cl-border-color: {{ section.settings.border_color }};
+    --cl-gap: {{ section.settings.card_gap }}px;
+    --cl-image-height: {{ section.settings.image_height }}px;
+    --cl-card-width-desktop: {{ section.settings.card_width_desktop }}px;
+    --cl-card-width-mobile: {{ section.settings.card_width_mobile }}px;
+    --cl-image-position: {{ section.settings.image_position }};
+    --cl-title-weight: {{ section.settings.title_weight }};
+    --cl-subtitle-weight: {{ section.settings.subtitle_weight }};
+  "
+>
+  <div class="cl-tag-filter-container cl-container-{{ section.settings.container }}">
+    {% if section.settings.show_heading and section.settings.heading != blank %}
+      <div class="cl-tag-filter-heading">
+        <h2>{{ section.settings.heading }}</h2>
+      </div>
+    {% endif %}
+
+    <div class="cl-tag-filter-scroll-wrap">
+      <div
+        class="cl-tag-filter-scroll"
+        role="list"
+        aria-label="{{ section.settings.aria_label | escape }}"
+      >
+        {% for block in section.blocks %}
+          {% liquid
+            assign card_collection = block.settings.collection
+            assign card_link = block.settings.link
+
+            if card_collection != blank
+              assign card_link = card_collection.url
+            endif
+
+            if card_link == blank
+              assign card_link = '#'
+            endif
+
+            assign card_title = block.settings.title
+            if card_title == blank and card_collection != blank
+              assign card_title = card_collection.title
+            endif
+
+            assign card_subtitle = block.settings.subtitle
+            if card_subtitle == blank and block.settings.use_collection_description and card_collection != blank and card_collection.description != blank
+              assign card_subtitle = card_collection.description | strip_html | truncate: 80
+            endif
+
+            assign image_alt = block.settings.custom_alt | default: card_title
+          %}
+
+          <div class="cl-tag-filter-card-wrap" role="listitem" {{ block.shopify_attributes }}>
+            <a
+              class="cl-tag-filter-card {% if block.settings.active %}is-active{% endif %}"
+              href="{{ card_link }}"
+              aria-label="{{ card_title | escape }}"
+              {% if block.settings.open_new_tab %}
+                target="_blank" rel="noopener noreferrer"
+              {% endif %}
+            >
+              <div class="cl-tag-filter-image-wrap">
+                {% if block.settings.show_badge and block.settings.badge_text != blank %}
+                  <span class="cl-tag-filter-badge">
+                    {{ block.settings.badge_text }}
+                  </span>
+                {% endif %}
+
+                {% if block.settings.image != blank %}
+                  {{
+                    block.settings.image
+                    | image_url: width: 600
+                    | image_tag:
+                      loading: 'lazy',
+                      class: 'cl-tag-filter-image',
+                      alt: image_alt
+                  }}
+                {% elsif block.settings.use_collection_image and card_collection != blank and card_collection.featured_image != blank %}
+                  {{
+                    card_collection.featured_image
+                    | image_url: width: 600
+                    | image_tag:
+                      loading: 'lazy',
+                      class: 'cl-tag-filter-image',
+                      alt: image_alt
+                  }}
+                {% elsif block.settings.image_url != blank %}
+                  <img
+                    class="cl-tag-filter-image"
+                    src="{{ block.settings.image_url | escape }}"
+                    alt="{{ image_alt | escape }}"
+                    loading="lazy"
+                  >
+                {% else %}
+                  <div class="cl-tag-filter-placeholder" aria-hidden="true">
+                    {{ 'collection-1' | placeholder_svg_tag }}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="cl-tag-filter-content">
+                {% if card_title != blank %}
+                  <div class="cl-tag-filter-title">
+                    {{ card_title }}
+                  </div>
+                {% endif %}
+
+                {% if card_subtitle != blank %}
+                  <div class="cl-tag-filter-subtitle">
+                    {{ card_subtitle }}
+                  </div>
+                {% endif %}
+              </div>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if section.settings.show_bottom_bar and template.name contains 'collection' and collection %}
+      <div class="cl-tag-filter-bottom-bar">
+        <form class="cl-tag-filter-sort-form" method="get" action="{{ collection.url }}">
+          {% for filter in collection.filters %}
+            {% for value in filter.active_values %}
+              <input type="hidden" name="{{ value.param_name }}" value="{{ value.value }}">
+            {% endfor %}
+
+            {% if filter.type == 'price_range' %}
+              {% if filter.min_value.value %}
+                <input
+                  type="hidden"
+                  name="{{ filter.min_value.param_name }}"
+                  value="{{ filter.min_value.value | money_without_currency }}"
+                >
+              {% endif %}
+
+              {% if filter.max_value.value %}
+                <input
+                  type="hidden"
+                  name="{{ filter.max_value.param_name }}"
+                  value="{{ filter.max_value.value | money_without_currency }}"
+                >
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+
+          <label class="visually-hidden" for="SortBy-{{ section.id }}">
+            Sort
+          </label>
+
+          <select
+            id="SortBy-{{ section.id }}"
+            name="sort_by"
+            class="cl-tag-filter-sort-select"
+            onchange="this.form.submit()"
+          >
+            {% for option in collection.sort_options %}
+              <option
+                value="{{ option.value | escape }}"
+                {% if option.value == current_sort %}
+                  selected="selected"
+                {% endif %}
+              >
+                {{ option.name | escape }}
+              </option>
+            {% endfor %}
+          </select>
+        </form>
+
+        <div class="cl-tag-filter-count">
+          {{ collection.products_count }} Items
+        </div>
+
+        <button
+          type="button"
+          class="cl-tag-filter-filter-button"
+          data-cl-filter-trigger
+          aria-label="Open filters"
+        >
+          {{ section.settings.filter_button_label }}
+          <span aria-hidden="true">⌄</span>
+        </button>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<style>
+  #{{ section_id }} {
+    font-size: 16px;
+    --swiper-theme-color: #007aff;
+    --swiper-navigation-size: 44px;
+
+    {% case section.settings.font_family %}
+      {% when 'mukta' %}
+        font-family: Mukta, -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+      {% when 'system' %}
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      {% else %}
+        font-family: var(--font-body-family);
+    {% endcase %}
+
+    -webkit-font-smoothing: antialiased;
+    font-weight: 700;
+    text-size-adjust: 100%;
+    box-sizing: border-box;
+    width: 100%;
+    background: var(--cl-bg);
+    margin: auto;
+    transition: top .3s cubic-bezier(.445,.05,.55,.95);
+    position: unset;
+    display: block;
+    top: var(--cl-top-offset);
+    z-index: {{ section.settings.z_index }};
+  }
+
+  #{{ section_id }}.cl-tag-filter-section--sticky {
+    position: sticky;
+    top: var(--cl-top-offset);
+  }
+
+  #{{ section_id }} *,
+  #{{ section_id }} *::before,
+  #{{ section_id }} *::after {
+    box-sizing: border-box;
+  }
+
+  #{{ section_id }} .cl-tag-filter-container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #{{ section_id }} .cl-container-container-fluid {
+    max-width: 1900px;
+    padding-left: {{ section.settings.side_padding }}px;
+    padding-right: {{ section.settings.side_padding }}px;
+  }
+
+  #{{ section_id }} .cl-container-container {
+    max-width: 1440px;
+    padding-left: {{ section.settings.side_padding }}px;
+    padding-right: {{ section.settings.side_padding }}px;
+  }
+
+  #{{ section_id }} .cl-container-w-full {
+    max-width: 100%;
+    padding-left: {{ section.settings.side_padding }}px;
+    padding-right: {{ section.settings.side_padding }}px;
+  }
+
+  #{{ section_id }} .cl-tag-filter-heading {
+    padding: 0 0 8px;
+  }
+
+  #{{ section_id }} .cl-tag-filter-heading h2 {
+    margin: 0;
+    font-size: {{ section.settings.heading_size }}px;
+    line-height: 1.2;
+    color: var(--cl-title-color);
+    font-weight: {{ section.settings.heading_weight }};
+  }
+
+  #{{ section_id }} .cl-tag-filter-scroll-wrap {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  #{{ section_id }} .cl-tag-filter-scroll {
+    display: flex;
+    align-items: stretch;
+    gap: var(--cl-gap);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding-top: {{ section.settings.padding_top }}px;
+    padding-bottom: {{ section.settings.padding_bottom }}px;
+    padding-left: 0;
+    padding-right: 0;
+    scrollbar-width: none;
+  }
+
+  #{{ section_id }} .cl-tag-filter-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  #{{ section_id }} .cl-tag-filter-card-wrap {
+    flex: 0 0 var(--cl-card-width-desktop);
+    min-width: var(--cl-card-width-desktop);
+    scroll-snap-align: start;
+  }
+
+  #{{ section_id }} .cl-tag-filter-card {
+    display: block;
+    height: 100%;
+    text-decoration: none;
+    color: inherit;
+    background: var(--cl-card-bg);
+    border: {{ section.settings.border_width }}px solid var(--cl-border-color);
+    border-radius: {{ section.settings.card_radius }}px;
+    overflow: hidden;
+    box-shadow: {% if section.settings.enable_shadow %}0 2px 7px rgba(0,0,0,.12){% else %}none{% endif %};
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+
+  {% if section.settings.enable_hover_lift %}
+    #{{ section_id }} .cl-tag-filter-card:hover {
+      transform: translateY(-1px);
+      box-shadow: {% if section.settings.enable_shadow %}0 4px 12px rgba(0,0,0,.14){% else %}none{% endif %};
+    }
+  {% endif %}
+
+  #{{ section_id }} .cl-tag-filter-card.is-active {
+    border-color: {{ section.settings.active_border_color }};
+  }
+
+  #{{ section_id }} .cl-tag-filter-image-wrap {
+    position: relative;
+    width: 100%;
+    height: var(--cl-image-height);
+    background: {{ section.settings.image_background }};
+    overflow: hidden;
+  }
+
+  #{{ section_id }} .cl-tag-filter-image {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: {{ section.settings.image_fit }};
+    object-position: var(--cl-image-position);
+  }
+
+  #{{ section_id }} .cl-tag-filter-placeholder {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    opacity: .45;
+  }
+
+  #{{ section_id }} .cl-tag-filter-placeholder svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  #{{ section_id }} .cl-tag-filter-badge {
+    position: absolute;
+    top: {{ section.settings.badge_top }}px;
+    left: {{ section.settings.badge_left }}px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 16px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: {{ section.settings.badge_background }};
+    color: {{ section.settings.badge_text_color }};
+    font-size: {{ section.settings.badge_size }}px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+  }
+
+  #{{ section_id }} .cl-tag-filter-content {
+    padding: {{ section.settings.content_padding_top }}px {{ section.settings.content_padding_x }}px {{ section.settings.content_padding_bottom }}px;
+    background: var(--cl-card-bg);
+  }
+
+  #{{ section_id }} .cl-tag-filter-title {
+    color: var(--cl-title-color);
+    font-size: {{ section.settings.title_size }}px;
+    line-height: 1.15;
+    font-weight: var(--cl-title-weight);
+    margin-bottom: {{ section.settings.title_subtitle_gap }}px;
+    white-space: normal;
+
+    {% if section.settings.underline_title %}
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    {% else %}
+      text-decoration: none;
+    {% endif %}
+  }
+
+  #{{ section_id }} .cl-tag-filter-subtitle {
+    color: var(--cl-subtitle-color);
+    font-size: {{ section.settings.subtitle_size }}px;
+    line-height: 1.25;
+    font-weight: var(--cl-subtitle-weight);
+    white-space: normal;
+  }
+
+  #{{ section_id }} .cl-tag-filter-bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-top: 1px solid var(--cl-border-color);
+    border-bottom: 1px solid var(--cl-border-color);
+    padding: 10px 0;
+    background: var(--cl-bg);
+  }
+
+  #{{ section_id }} .cl-tag-filter-sort-form {
+    margin: 0;
+  }
+
+  #{{ section_id }} .cl-tag-filter-sort-select,
+  #{{ section_id }} .cl-tag-filter-filter-button,
+  #{{ section_id }} .cl-tag-filter-count {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--cl-title-color);
+    font-family: inherit;
+    font-size: {{ section.settings.bottom_bar_text_size }}px;
+    line-height: 1;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  #{{ section_id }} .cl-tag-filter-sort-select {
+    padding-right: 18px;
+  }
+
+  #{{ section_id }} .cl-tag-filter-filter-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+  }
+
+  #{{ section_id }} .visually-hidden {
+    position: absolute !important;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    clip: rect(0 0 0 0);
+    word-wrap: normal !important;
+  }
+
+  @media screen and (max-width: 989px) {
+    #{{ section_id }} .cl-container-container-fluid,
+    #{{ section_id }} .cl-container-container,
+    #{{ section_id }} .cl-container-w-full {
+      padding-left: {{ section.settings.mobile_side_padding }}px;
+      padding-right: {{ section.settings.mobile_side_padding }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-heading h2 {
+      font-size: {{ section.settings.mobile_heading_size }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-scroll {
+      gap: {{ section.settings.mobile_card_gap }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-card-wrap {
+      flex-basis: var(--cl-card-width-mobile);
+      min-width: var(--cl-card-width-mobile);
+    }
+
+    #{{ section_id }} .cl-tag-filter-image-wrap {
+      height: {{ section.settings.mobile_image_height }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-title {
+      font-size: {{ section.settings.mobile_title_size }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-subtitle {
+      font-size: {{ section.settings.mobile_subtitle_size }}px;
+    }
+
+    #{{ section_id }} .cl-tag-filter-sort-select,
+    #{{ section_id }} .cl-tag-filter-filter-button,
+    #{{ section_id }} .cl-tag-filter-count {
+      font-size: {{ section.settings.mobile_bottom_bar_text_size }}px;
+    }
+  }
+
+  @media screen and (max-width: 480px) {
+    #{{ section_id }} .cl-tag-filter-content {
+      padding: 7px 8px 9px;
+    }
+  }
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var section = document.getElementById('{{ section_id }}');
+    if (!section) return;
+
+    var filterButton = section.querySelector('[data-cl-filter-trigger]');
+    if (!filterButton) return;
+
+    filterButton.addEventListener('click', function () {
+      var possibleTriggers = [
+        '[data-filter-trigger]',
+        '[data-facets-drawer-trigger]',
+        '[data-open-filter]',
+        '.js-filter',
+        '.facets__open',
+        '.mobile-facets__open',
+        'button[aria-controls="FacetFiltersForm"]'
+      ];
+
+      for (var i = 0; i < possibleTriggers.length; i++) {
+        var trigger = document.querySelector(possibleTriggers[i]);
+        if (trigger && trigger !== filterButton) {
+          trigger.click();
+          return;
+        }
+      }
+
+      var facets = document.querySelector('#FacetFiltersForm, .facets-container, .collection-filters');
+      if (facets) {
+        facets.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+</script>
+
+{% schema %}
+{
+  "name": "CL Category Image Bar",
+  "tag": "section",
+  "class": "section-cl-category-image-bar",
+  "max_blocks": 20,
+  "settings": [
+    {
+      "type": "header",
+      "content": "Section layout"
+    },
+    {
+      "type": "select",
+      "id": "container",
+      "label": "Container type",
+      "default": "container-fluid",
+      "options": [
+        {
+          "value": "container-fluid",
+          "label": "Default / Max 1900"
+        },
+        {
+          "value": "w-full",
+          "label": "Full width"
+        },
+        {
+          "value": "container",
+          "label": "Use container box"
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "id": "show_heading",
+      "label": "Show section heading",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Optional heading",
+      "default": "Shop by style"
+    },
+    {
+      "type": "range",
+      "id": "heading_size",
+      "label": "Heading size desktop",
+      "min": 14,
+      "max": 44,
+      "step": 1,
+      "unit": "px",
+      "default": 22
+    },
+    {
+      "type": "range",
+      "id": "mobile_heading_size",
+      "label": "Heading size mobile",
+      "min": 14,
+      "max": 34,
+      "step": 1,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "select",
+      "id": "heading_weight",
+      "label": "Heading font weight",
+      "default": "700",
+      "options": [
+        {
+          "value": "500",
+          "label": "Medium"
+        },
+        {
+          "value": "600",
+          "label": "Semi-bold"
+        },
+        {
+          "value": "700",
+          "label": "Bold"
+        },
+        {
+          "value": "800",
+          "label": "Extra bold"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "aria_label",
+      "label": "Accessibility label",
+      "default": "Shop leggings by category"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_sticky",
+      "label": "Enable sticky bar",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "sticky_top",
+      "label": "Sticky top offset",
+      "min": 0,
+      "max": 180,
+      "step": 2,
+      "unit": "px",
+      "default": 42
+    },
+    {
+      "type": "range",
+      "id": "z_index",
+      "label": "Z-index",
+      "min": 1,
+      "max": 50,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "checkbox",
+      "id": "show_bottom_bar",
+      "label": "Show sort / item count / filter bar",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "filter_button_label",
+      "label": "Filter button label",
+      "default": "Filter"
+    },
+    {
+      "type": "header",
+      "content": "Desktop card sizing"
+    },
+    {
+      "type": "range",
+      "id": "card_width_desktop",
+      "label": "Card width desktop",
+      "min": 120,
+      "max": 280,
+      "step": 5,
+      "unit": "px",
+      "default": 150
+    },
+    {
+      "type": "range",
+      "id": "image_height",
+      "label": "Image height desktop",
+      "min": 80,
+      "max": 280,
+      "step": 5,
+      "unit": "px",
+      "default": 95
+    },
+    {
+      "type": "range",
+      "id": "card_gap",
+      "label": "Card gap desktop",
+      "min": 0,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "side_padding",
+      "label": "Side padding desktop",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "header",
+      "content": "Mobile card sizing"
+    },
+    {
+      "type": "range",
+      "id": "card_width_mobile",
+      "label": "Card width mobile",
+      "min": 100,
+      "max": 240,
+      "step": 5,
+      "unit": "px",
+      "default": 145
+    },
+    {
+      "type": "range",
+      "id": "mobile_image_height",
+      "label": "Image height mobile",
+      "min": 80,
+      "max": 240,
+      "step": 5,
+      "unit": "px",
+      "default": 105
+    },
+    {
+      "type": "range",
+      "id": "mobile_card_gap",
+      "label": "Card gap mobile",
+      "min": 0,
+      "max": 32,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "mobile_side_padding",
+      "label": "Side padding mobile",
+      "min": 0,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Section spacing"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top padding",
+      "min": 0,
+      "max": 60,
+      "step": 2,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom padding",
+      "min": 0,
+      "max": 60,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Image style"
+    },
+    {
+      "type": "select",
+      "id": "image_fit",
+      "label": "Image fit",
+      "default": "cover",
+      "options": [
+        {
+          "value": "cover",
+          "label": "Cover"
+        },
+        {
+          "value": "contain",
+          "label": "Contain"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "image_position",
+      "label": "Image position",
+      "default": "center center",
+      "options": [
+        {
+          "value": "center center",
+          "label": "Center"
+        },
+        {
+          "value": "top center",
+          "label": "Top center"
+        },
+        {
+          "value": "bottom center",
+          "label": "Bottom center"
+        },
+        {
+          "value": "left center",
+          "label": "Left center"
+        },
+        {
+          "value": "right center",
+          "label": "Right center"
+        }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Card style"
+    },
+    {
+      "type": "range",
+      "id": "card_radius",
+      "label": "Card corner radius",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "border_width",
+      "label": "Card border width",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "unit": "px",
+      "default": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_shadow",
+      "label": "Enable card shadow",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_hover_lift",
+      "label": "Enable hover lift",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "underline_title",
+      "label": "Underline card title",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Content spacing"
+    },
+    {
+      "type": "range",
+      "id": "content_padding_top",
+      "label": "Content top padding",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "range",
+      "id": "content_padding_bottom",
+      "label": "Content bottom padding",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "content_padding_x",
+      "label": "Content left/right padding",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "title_subtitle_gap",
+      "label": "Title/subtitle gap",
+      "min": 0,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 3
+    },
+    {
+      "type": "header",
+      "content": "Typography"
+    },
+    {
+      "type": "select",
+      "id": "font_family",
+      "label": "Font family",
+      "default": "theme",
+      "options": [
+        {
+          "value": "theme",
+          "label": "Use theme font"
+        },
+        {
+          "value": "mukta",
+          "label": "Mukta-style fallback"
+        },
+        {
+          "value": "system",
+          "label": "System font"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "title_size",
+      "label": "Title size desktop",
+      "min": 10,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "subtitle_size",
+      "label": "Subtitle size desktop",
+      "min": 10,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 11
+    },
+    {
+      "type": "range",
+      "id": "mobile_title_size",
+      "label": "Title size mobile",
+      "min": 10,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "mobile_subtitle_size",
+      "label": "Subtitle size mobile",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 11
+    },
+    {
+      "type": "select",
+      "id": "title_weight",
+      "label": "Title font weight",
+      "default": "800",
+      "options": [
+        {
+          "value": "500",
+          "label": "Medium"
+        },
+        {
+          "value": "600",
+          "label": "Semi-bold"
+        },
+        {
+          "value": "700",
+          "label": "Bold"
+        },
+        {
+          "value": "800",
+          "label": "Extra bold"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "subtitle_weight",
+      "label": "Subtitle font weight",
+      "default": "500",
+      "options": [
+        {
+          "value": "400",
+          "label": "Regular"
+        },
+        {
+          "value": "500",
+          "label": "Medium"
+        },
+        {
+          "value": "600",
+          "label": "Semi-bold"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "bottom_bar_text_size",
+      "label": "Bottom bar text size desktop",
+      "min": 10,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "mobile_bottom_bar_text_size",
+      "label": "Bottom bar text size mobile",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "header",
+      "content": "Badge style"
+    },
+    {
+      "type": "range",
+      "id": "badge_size",
+      "label": "Badge font size",
+      "min": 8,
+      "max": 16,
+      "step": 1,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "badge_top",
+      "label": "Badge top position",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 5
+    },
+    {
+      "type": "range",
+      "id": "badge_left",
+      "label": "Badge left position",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 5
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Section background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "card_background",
+      "label": "Card background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "image_background",
+      "label": "Image background",
+      "default": "#e5e5e5"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "Title color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "subtitle_color",
+      "label": "Subtitle color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "border_color",
+      "label": "Border color",
+      "default": "#eeeeee"
+    },
+    {
+      "type": "color",
+      "id": "active_border_color",
+      "label": "Active border color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "badge_background",
+      "label": "Badge background",
+      "default": "#a03030ff"
+    },
+    {
+      "type": "color",
+      "id": "badge_text_color",
+      "label": "Badge text color",
+      "default": "#ffffff"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "category_card",
+      "name": "Category card",
+      "settings": [
+        {
+          "type": "header",
+          "content": "Card collection link"
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Shopify collection",
+          "info": "Select the collection this category card should link to. This creates the collection picker shown in your screenshot."
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Custom link / fallback",
+          "info": "Used only if no Shopify collection is selected."
+        },
+        {
+          "type": "checkbox",
+          "id": "open_new_tab",
+          "label": "Open link in new tab",
+          "default": false
+        },
+        {
+          "type": "header",
+          "content": "Card content"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Card title",
+          "default": "UltraSculpt™ Leggings",
+          "info": "Leave as-is or customize. If blank, the selected collection title will be used."
+        },
+        {
+          "type": "textarea",
+          "id": "subtitle",
+          "label": "Card subtitle",
+          "default": "Contour-sculpting leggings"
+        },
+        {
+          "type": "checkbox",
+          "id": "use_collection_description",
+          "label": "Use collection description if subtitle is blank",
+          "default": false
+        },
+        {
+          "type": "header",
+          "content": "Card image"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Custom card image"
+        },
+        {
+          "type": "checkbox",
+          "id": "use_collection_image",
+          "label": "Use collection featured image if no custom image",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "image_url",
+          "label": "Fallback external image URL",
+          "info": "Used only if no custom image or collection featured image is available."
+        },
+        {
+          "type": "text",
+          "id": "custom_alt",
+          "label": "Custom image alt text"
+        },
+        {
+          "type": "header",
+          "content": "Badge"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_badge",
+          "label": "Show badge",
+          "default": false
+        },
+        {
+          "type": "text",
+          "id": "badge_text",
+          "label": "Badge text",
+          "default": "HOT"
+        },
+        {
+          "type": "header",
+          "content": "Card state"
+        },
+        {
+          "type": "checkbox",
+          "id": "active",
+          "label": "Mark as active",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "CL Category Image Bar",
+      "blocks": [
+        {
+          "type": "category_card",
+          "settings": {
+            "show_badge": true,
+            "badge_text": "HOT",
+            "title": "UltraSculpt™ Leggings",
+            "subtitle": "Contour-sculpting leggings",
+            "link": "/collections/ultrasculpt-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "High Waisted Leggings",
+            "subtitle": "Leggings with secure coverage",
+            "link": "/collections/high-waisted-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Pocket Leggings",
+            "subtitle": "Leggings with storage for essentials",
+            "link": "/collections/side-pocket-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Butt Lifting Leggings",
+            "subtitle": "Sculpting fit, ultimate support.",
+            "link": "/collections/butt-lifting-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Tummy Control Leggings",
+            "subtitle": "Confidence-enhancing leggings",
+            "link": "/collections/tummy-control-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Seamless Flow Leggings",
+            "subtitle": "Leggings with a seamless fit.",
+            "link": "/collections/seamless-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Crossover Leggings",
+            "subtitle": "Waist-defining leggings",
+            "link": "/collections/crossover-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Flare Leggings",
+            "subtitle": "Retro-inspired leggings",
+            "link": "/collections/flare-leggings"
+          }
+        },
+        {
+          "type": "category_card",
+          "settings": {
+            "title": "Softlyzero™ Leggings",
+            "subtitle": "Ultra soft and light leggings.",
+            "link": "/collections/softlyzero-leggings"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

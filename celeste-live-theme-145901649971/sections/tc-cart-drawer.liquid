@@ -1,0 +1,80 @@
+{%- comment -%}
+  True Classic bag (P4; study AUDIT-3 "closed-loop cart"). A section of templates/product.true-classic.json only, so
+  it exists on True Classic pages and nowhere else. sections/cart-drawer.liquid renders nothing on this template.
+  - Opens on `cart-drawer:open` (the header bag button and every add). After each change it re-renders
+    [data-tc-cart-body] through the Section Rendering API and emits `cart:updated` so the header count stays right.
+  - Lines (snippets/tc-cart-lines.liquid): lines sharing `_celeste_bundle` become one pack card with photos, pack
+    name, sizes, pack total with the regular price struck, "Show N items", Edit and Remove. Other lines keep a
+    quantity stepper. Tapping a line or pack opens the quick-shop sheet (sections/tc-quick-shop.liquid) prefilled,
+    instead of leaving the bag.
+  - Suggestions: Shopify complementary products for the most recently added item (related as a fallback), minus
+    what is already in the bag. + opens the quick-shop sheet over the bag.
+  - Free-shipping bar (shop custom.policy_shipping_threshold, shipping-country shoppers only), delivery estimate,
+    shipping protection switch (theme settings; opt-in), savings, total and checkout with a busy state.
+  JS: assets/tc-cart.js (<tc-cart-drawer>). CSS: assets/tc-cart.css.
+{%- endcomment -%}
+{{ 'tc-pdp.css' | asset_url | stylesheet_tag }}
+{{ 'tc-cart.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tc-cart.js' | asset_url }}" defer></script>
+
+<tc-cart-drawer
+  class="tc tc-cart"
+  data-section-id="{{ section.id }}"
+  data-recs-limit="{{ section.settings.recs_limit }}"
+  data-closed-loop="{{ section.settings.closed_loop }}"
+  data-money-format="{{ shop.money_format | escape }}"
+>
+  <dialog class="tc tc-drawer" data-tc-cart-dialog aria-labelledby="tc-cart-title-{{ section.id }}">
+    <div class="tc-drawer__panel" data-tc-cart-body="{{ section.id }}">
+      {% render 'tc-cart-body', s: section.settings, sid: section.id, page_product: product %}
+    </div>
+    <div class="tc-snack" data-tc-snack role="status" aria-live="polite" hidden></div>
+  </dialog>
+
+  <dialog class="tc tc-sheet tc-quick" data-tc-quick aria-label="{{ section.settings.quick_label | escape }}">
+    <div class="tc-sheet__inner">
+      <header class="tc-sheet__head tc-quick__head">
+        <p class="tc-quick__eyebrow">{{ section.settings.quick_label }}</p>
+        <button type="button" class="tc-sheet__close" data-tc-quick-close aria-label="Close">&times;</button>
+      </header>
+      <div class="tc-quick__body" data-tc-quick-body></div>
+    </div>
+  </dialog>
+</tc-cart-drawer>
+
+{% schema %}
+{
+  "name": "True Classic bag",
+  "tag": "div",
+  "class": "section-tc-cart-drawer",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "title", "label": "Title", "default": "Your bag" },
+    { "type": "text", "id": "empty_title", "label": "Empty bag message", "default": "Your bag is empty" },
+    { "type": "text", "id": "empty_button", "label": "Empty bag button", "default": "Continue shopping" },
+    { "type": "checkbox", "id": "closed_loop", "label": "Open products in the quick-shop sheet", "info": "Tapping a bag line or a suggestion opens the quick-shop sheet instead of leaving the bag.", "default": true },
+    { "type": "text", "id": "quick_label", "label": "Quick-shop sheet label", "default": "Quick shop" },
+    { "type": "text", "id": "colour_option_names", "label": "Colour option names", "info": "Comma separated; used for line photos and pack sizes.", "default": "Color,Colour" },
+    { "type": "text", "id": "size_option_names", "label": "Size option names", "default": "Size" },
+    { "type": "header", "content": "Suggestions" },
+    { "type": "text", "id": "recs_title", "label": "Heading", "default": "Complete your look" },
+    { "type": "range", "id": "recs_limit", "label": "Products", "min": 2, "max": 10, "step": 1, "default": 6 },
+    { "type": "header", "content": "Shipping and delivery" },
+    { "type": "text", "id": "shipping_country", "label": "Shipping country code", "info": "Free-shipping bar and delivery estimate show only to shoppers in this country. Threshold: shop metafield custom.policy_shipping_threshold.", "default": "US" },
+    { "type": "text", "id": "progress_text", "label": "Free-shipping progress text", "info": "[amount] is replaced with the amount still needed.", "default": "You're [amount] away from free standard shipping" },
+    { "type": "text", "id": "success_text", "label": "Free-shipping unlocked text", "default": "Free standard shipping unlocked" },
+    { "type": "checkbox", "id": "show_delivery", "label": "Show delivery estimate", "default": true },
+    { "type": "text", "id": "delivery_label", "label": "Delivery label", "default": "Standard delivery" },
+    { "type": "range", "id": "processing_min", "label": "Processing days (fewest)", "min": 0, "max": 10, "step": 1, "default": 1 },
+    { "type": "range", "id": "processing_max", "label": "Processing days (most)", "min": 0, "max": 10, "step": 1, "default": 3 },
+    { "type": "range", "id": "transit_min", "label": "Transit business days (fewest)", "min": 1, "max": 20, "step": 1, "default": 3 },
+    { "type": "range", "id": "transit_max", "label": "Transit business days (most)", "min": 1, "max": 20, "step": 1, "default": 5 },
+    { "type": "range", "id": "cutoff_hour", "label": "Order cutoff hour (24h, store time)", "min": 0, "max": 23, "step": 1, "default": 12 },
+    { "type": "text", "id": "timezone", "label": "Store time zone", "default": "America/New_York" },
+    { "type": "header", "content": "Checkout" },
+    { "type": "text", "id": "checkout_label", "label": "Checkout button", "default": "Secure checkout" },
+    { "type": "text", "id": "note", "label": "Note under the total", "default": "Taxes and shipping are calculated at checkout. Discount codes can be entered at checkout." }
+  ],
+  "presets": [{ "name": "True Classic bag" }]
+}
+{% endschema %}

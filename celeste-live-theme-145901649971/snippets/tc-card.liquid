@@ -1,0 +1,48 @@
+{% doc %}
+  Product card for True Classic rails: image, title, price (with "From" when variant prices differ), colour count and a
+  quick-shop + button. The + opens the bag's quick-shop sheet (assets/tc-cart.js); it is hidden on pages without the
+  True Classic bag.
+
+  @param {object} card_product - the product to show
+  @param {boolean} [show_compare] - show the compare-at price when it is higher than the price
+
+  @example
+  {% render 'tc-card', card_product: p, show_compare: false %}
+{% enddoc %}
+{%- liquid
+  assign cp = card_product
+  assign img = cp.featured_media.preview_image
+  assign colour_count = 0
+  for o in cp.options_with_values
+    assign on = o.name | downcase | strip
+    if on == 'color' or on == 'colour'
+      assign colour_count = o.values.size
+    endif
+  endfor
+  assign on_sale = false
+  if show_compare and cp.compare_at_price > cp.price
+    assign on_sale = true
+  endif
+-%}
+<li class="tc-card">
+  <div class="tc-card__media-wrap">
+    <a class="tc-card__media" href="{{ cp.url }}" tabindex="-1" aria-hidden="true">
+      {%- if img -%}
+        {{ img | image_url: width: 480 | image_tag: loading: 'lazy', widths: '240, 360, 480', sizes: '(min-width: 990px) 208px, 176px', alt: '' }}
+      {%- else -%}
+        {{ 'product-1' | placeholder_svg_tag: 'tc-card__placeholder' }}
+      {%- endif -%}
+    </a>
+    <button type="button" class="tc-card__add" data-tc-quick-shop="{{ cp.handle }}" aria-haspopup="dialog" aria-label="Quick shop {{ cp.title | escape }}">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <a class="tc-card__link" href="{{ cp.url }}">
+    <span class="tc-card__title">{{ cp.title }}</span>
+    <span class="tc-card__price">
+      {%- if on_sale -%}<s><span class="tc-visually-hidden">Regular price </span>{{ cp.compare_at_price | money }}</s> {% endif -%}
+      <strong>{% if cp.price_varies %}From {% endif %}{{ cp.price | money }}</strong>
+    </span>
+    {%- if colour_count > 1 -%}<span class="tc-card__meta">{{ colour_count }} colors</span>{%- endif -%}
+  </a>
+</li>

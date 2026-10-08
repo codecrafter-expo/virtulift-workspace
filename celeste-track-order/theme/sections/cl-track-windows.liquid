@@ -1,0 +1,198 @@
+{% comment %}
+  WHAT: The delivery window table. What each shipping service costs and how
+  long it takes, so a customer can work out whether their order is actually
+  late before they email support.
+
+  USE WHEN: templates/page.tracking.json, under the journey timeline.
+  DO NOT USE WHEN: as a shipping policy page - this is a summary that links
+  to the real policy, not a replacement for it.
+
+  WHERE THE NUMBERS COME FROM: the live delivery profile on this store
+  (General profile, gid 91975221299), read from the Admin API. Verbatim, the
+  active US rate definitions are:
+    Economy Shipping (5-8 business days)                 flat $4.99, carts $0.00-$74.99
+    Standard Shipping (3-5 business days)                flat $7.99, carts $0.00-$74.99
+    Complimentary Standard Shipping (3-5 business days)  flat $0.00, carts $75.00 and over
+    Express Shipping (2 business days)                   flat $25.00, no cart condition
+    Expedited Shipping (1 business day)                  flat $35.00, no cart condition
+  International quotes live to 26 countries and is carrier-calculated, so it
+  has no fixed price to print and this section does not invent one.
+
+  THE DEFAULT COPY DELIBERATELY SAYS these windows start when the order
+  SHIPS, not when it is placed, because picking and packing takes a further
+  1 to 3 business days and conflating the two is the single biggest driver of
+  "my order is late" tickets.
+
+  If a rate is edited in Shopify admin, update the blocks here to match. This
+  section holds plain text, it does not read the delivery profile at runtime -
+  Liquid has no access to it.
+
+  KEY SETTINGS: heading, the note, and one block per service.
+  REQUIRES: assets/cl-track.css.
+{% endcomment %}
+
+{{ 'cl-track.css' | asset_url | stylesheet_tag }}
+
+<div class="cl-tk cl-tk-windows" style="--cl-tk-pad: {{ section.settings.padding_block }}px;">
+  <div class="cl-tk__wrap">
+
+    <div class="cl-tk-sechead cl-tk-sechead--center">
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="cl-tk-eyebrow"><span class="cl-tk-eyebrow__rule" aria-hidden="true"></span>{{ section.settings.eyebrow | escape }}</p>
+      {%- endif -%}
+      <h2 class="cl-tk-sechead__title">{{ section.settings.heading | escape }}</h2>
+      {%- if section.settings.subheading != blank -%}
+        <p class="cl-tk-sechead__sub">{{ section.settings.subheading | escape }}</p>
+      {%- endif -%}
+    </div>
+
+    {%- if section.blocks.size > 0 -%}
+      <div class="cl-tk-rates">
+        <div class="cl-tk-rates__head" aria-hidden="true">
+          <span>Service</span>
+          <span>Time in transit</span>
+          <span>Cost</span>
+        </div>
+        <ul class="cl-tk-rates__list" role="list">
+          {%- for block in section.blocks -%}
+            <li class="cl-tk-rate{% if block.settings.highlight %} cl-tk-rate--hi{% endif %}" {{ block.shopify_attributes }}>
+              <div class="cl-tk-rate__name">
+                <span class="cl-tk-rate__title">{{ block.settings.name | escape }}</span>
+                {%- if block.settings.note != blank -%}
+                  <span class="cl-tk-rate__note">{{ block.settings.note | escape }}</span>
+                {%- endif -%}
+              </div>
+              <div class="cl-tk-rate__cell">
+                <span class="cl-tk-rate__k" aria-hidden="true">Transit</span>
+                <span class="cl-tk-rate__v">{{ block.settings.transit | escape }}</span>
+              </div>
+              <div class="cl-tk-rate__cell">
+                <span class="cl-tk-rate__k" aria-hidden="true">Cost</span>
+                <span class="cl-tk-rate__v cl-tk-rate__v--price">{{ block.settings.cost | escape }}</span>
+              </div>
+            </li>
+          {%- endfor -%}
+        </ul>
+      </div>
+    {%- endif -%}
+
+    {%- if section.settings.note != blank -%}
+      <div class="cl-tk-windows__note rte">{{ section.settings.note }}</div>
+    {%- endif -%}
+
+  </div>
+</div>
+
+{% stylesheet %}
+  .cl-tk.cl-tk-windows { background: var(--tk-paper); }
+
+  .cl-tk-rates {
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+    overflow: hidden;
+  }
+  .cl-tk-rates__head {
+    display: none;
+    padding: 13px 20px;
+    background: var(--tk-canvas);
+    border-bottom: 1px solid var(--tk-line);
+    font-family: var(--tk-font-ui);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--tk-muted);
+  }
+  .cl-tk-rates__list { list-style: none; margin: 0; padding: 0; }
+
+  .cl-tk-rate { padding: 18px 20px; border-bottom: 1px solid var(--tk-line); }
+  .cl-tk-rate:last-child { border-bottom: 0; }
+  .cl-tk-rate--hi { background: var(--tk-green-soft); }
+
+  .cl-tk-rate__title {
+    display: block;
+    font-family: var(--tk-font-head);
+    font-size: 16px; font-weight: 600; color: var(--tk-ink);
+  }
+  .cl-tk-rate__note {
+    display: block; margin-top: 3px;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.5; color: var(--tk-muted);
+  }
+
+  .cl-tk-rate__cell { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+  .cl-tk-rate__k {
+    font-family: var(--tk-font-ui);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--tk-muted); min-width: 62px;
+  }
+  .cl-tk-rate__v { font-family: var(--tk-font-body); font-size: 15px; color: var(--tk-ink); }
+  .cl-tk-rate__v--price { font-family: var(--tk-font-ui); font-weight: 700; color: var(--tk-ink-strong); }
+  .cl-tk-rate--hi .cl-tk-rate__v--price { color: var(--tk-green); }
+
+  /* Three-column table from tablet up. Below that each row stacks with its
+     own labels, which is why the labels exist in the markup at all. */
+  @media (min-width: 700px) {
+    .cl-tk-rates__head,
+    .cl-tk-rate {
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.3fr) minmax(0, 0.9fr);
+      gap: 16px;
+      align-items: center;
+    }
+    .cl-tk-rate__cell { margin-top: 0; }
+    .cl-tk-rate__k { display: none; }
+    .cl-tk-rates__head { display: grid; }
+    .cl-tk-rates__head span:last-child { text-align: right; }
+    .cl-tk-rate__cell:last-child { justify-content: flex-end; }
+  }
+
+  .cl-tk-windows__note {
+    margin-top: 18px;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.7; color: var(--tk-muted);
+  }
+  .cl-tk-windows__note :where(p):first-child { margin-top: 0; }
+  .cl-tk-windows__note :where(p):last-child { margin-bottom: 0; }
+  .cl-tk-windows__note :where(strong) { color: var(--tk-ink); font-weight: 700; }
+  .cl-tk-windows__note :where(a) { color: var(--tk-green); text-underline-offset: 3px; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Track: delivery windows",
+  "tag": "section",
+  "class": "cl-tk-section",
+  "max_blocks": 8,
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Delivery windows" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "How long shipping takes" },
+    { "type": "textarea", "id": "subheading", "label": "Subheading", "default": "These windows start the day your order ships, not the day you place it. Add 1 to 3 business days of picking and packing before the clock starts." },
+    { "type": "richtext", "id": "note", "label": "Footnote", "default": "<p>Business days are Monday to Friday and exclude public holidays. We ship to 26 countries outside the US, where the rate is quoted live at checkout by the carrier and transit time varies by destination and customs.</p><p>Full detail is in our <a href=\"/policies/shipping-policy\">shipping policy</a>.</p>" },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 24, "max": 140, "step": 4, "unit": "px", "default": 72 }
+  ],
+  "blocks": [
+    {
+      "type": "rate",
+      "name": "Service",
+      "settings": [
+        { "type": "text", "id": "name", "label": "Service name", "default": "Standard Shipping" },
+        { "type": "text", "id": "note", "label": "Condition note" },
+        { "type": "text", "id": "transit", "label": "Time in transit", "default": "3 to 5 business days" },
+        { "type": "text", "id": "cost", "label": "Cost", "default": "$7.99" },
+        { "type": "checkbox", "id": "highlight", "label": "Highlight this row", "default": false }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Track: delivery windows",
+      "blocks": [
+        { "type": "rate", "settings": { "name": "Complimentary Standard", "note": "Automatically applied on US orders of $75 or more", "transit": "3 to 5 business days", "cost": "Free", "highlight": true } },
+        { "type": "rate", "settings": { "name": "Economy Shipping", "note": "US orders under $75", "transit": "5 to 8 business days", "cost": "$4.99", "highlight": false } },
+        { "type": "rate", "settings": { "name": "Standard Shipping", "note": "US orders under $75", "transit": "3 to 5 business days", "cost": "$7.99", "highlight": false } },
+        { "type": "rate", "settings": { "name": "Express Shipping", "note": "US, any order value", "transit": "2 business days", "cost": "$25.00", "highlight": false } },
+        { "type": "rate", "settings": { "name": "Expedited Shipping", "note": "US, any order value. Orders placed after 12:00 PM local time or at a weekend ship the next business day", "transit": "1 business day", "cost": "$35.00", "highlight": false } },
+        { "type": "rate", "settings": { "name": "International", "note": "26 countries. Quoted live at checkout by the carrier", "transit": "Varies by destination and customs", "cost": "At checkout", "highlight": false } }
+      ]
+    }
+  ]
+}
+{% endschema %}

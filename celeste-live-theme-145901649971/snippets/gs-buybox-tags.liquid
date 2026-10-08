@@ -1,0 +1,123 @@
+{%- comment -%}
+  gs-buybox-tags.liquid
+  Purpose: single tag pill above the title. Exactly one pill, priority:
+           custom.promo_message (<= 20 chars) > product tag "badge:*" > sale (compare-at > price) > new
+           (created within N days, or tag "new"). Renders nothing when no rule matches.
+  Owner:   BUYBOX
+  Events:  none
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign current_variant = product.selected_or_first_available_variant
+  assign pill_key = ''
+  assign pill_text = ''
+  assign pill_suffix = ''
+
+  comment
+    Source precedence (GS-DATA-ADAPTER.md): gymshark.* import data first, then custom.*, then product tags.
+  endcomment
+  assign gs = product.metafields.gymshark
+  assign promo = gs.promotional_messaging.value | strip
+  if promo == blank
+    assign promo = product.metafields.custom.promo_message.value | strip
+  endif
+  if promo == blank and block.settings.use_promo_tag
+    for tag in product.tags
+      assign tag_prefix = tag | slice: 0, 6 | downcase
+      if tag_prefix == 'promo:'
+        assign promo = tag | remove_first: tag_prefix | strip
+        break
+      endif
+    endfor
+  endif
+  if promo != blank and promo.size <= 20
+    assign pill_key = 'promotion'
+    assign pill_text = promo
+  endif
+
+  if pill_key == ''
+    for tag in product.tags
+      assign tag_prefix = tag | slice: 0, 6 | downcase
+      if tag_prefix == 'badge:'
+        assign badge_value = tag | slice: 6, 200 | strip
+        if badge_value != blank
+          assign pill_key = 'badge'
+          assign pill_text = badge_value
+          break
+        endif
+      endif
+    endfor
+  endif
+
+  assign on_sale = false
+  if current_variant.compare_at_price > current_variant.price
+    assign on_sale = true
+  endif
+
+  assign gs_discount = gs.discount_percentage.value | plus: 0
+  if pill_key == '' and gs_discount > 0
+    assign pill_key = 'sale'
+    assign pill_text = '-' | append: gs_discount | append: '%'
+  endif
+
+  if pill_key == '' and on_sale
+    assign pill_key = 'sale'
+    assign pill_text = block.settings.label_sale | default: 'Sale'
+  endif
+
+  if pill_key == ''
+    assign is_new = false
+    if gs.is_new_release.value == true
+      assign is_new = true
+    endif
+    assign gs_labels = gs.labels.value
+    if gs_labels contains 'new'
+      assign is_new = true
+    endif
+    assign new_days = block.settings.new_days | default: 60
+    if new_days > 0
+      assign created_s = product.created_at | date: '%s' | plus: 0
+      assign now_s = 'now' | date: '%s' | plus: 0
+      assign age_days = now_s | minus: created_s | divided_by: 86400
+      if age_days < new_days
+        assign is_new = true
+      endif
+    endif
+    unless is_new
+      for tag in product.tags
+        assign tag_lower = tag | downcase | strip
+        if tag_lower == 'new' or tag_lower == 'new-releases'
+          assign is_new = true
+          break
+        endif
+      endfor
+    endunless
+    if is_new
+      assign pill_key = 'new'
+      assign pill_text = block.settings.label_new | default: 'New'
+    endif
+  endif
+
+  comment
+    Savings suffix (reference: "Sale | Save $12") only on the sale / new / badge pills, never on the promo pill.
+  endcomment
+  if on_sale and block.settings.show_savings and pill_key != 'promotion' and pill_key != ''
+    assign saved = current_variant.compare_at_price | minus: current_variant.price
+    if saved > 0
+      assign saved_money = saved | money_without_trailing_zeros
+      assign pill_suffix = block.settings.savings_label | default: 'Save {amount}' | replace: '{amount}', saved_money
+    endif
+  endif
+-%}
+
+{%- if pill_key != '' -%}
+  <div class="gs-block gs-block--tags gs-tags" data-gs-tags data-gs-tag-key="{{ pill_key }}" {{ block.shopify_attributes }}>
+    <span class="gs-tag gs-tag--{{ pill_key }}">
+      <span class="gs-tag__text">{{ pill_text | escape }}</span>
+      {%- if pill_suffix != blank -%}
+        <span class="gs-tag__suffix" aria-hidden="true"> | </span><span class="gs-tag__savings">{{ pill_suffix | escape }}</span>
+      {%- endif -%}
+    </span>
+  </div>
+{%- endif -%}

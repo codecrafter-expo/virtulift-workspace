@@ -1,0 +1,54 @@
+#
+# Buy 2, Get 1 Free - PER PRODUCT.
+#
+# THE COLLECTION ID IS INLINE, NOT A VARIABLE, AND MUST STAY THAT WAY.
+#
+# A first version declared it as $offerCollectionIds with a default. The build
+# succeeded and the version was then REJECTED:
+#
+#   input.variables: Variable definitions are missing. Ensure you have defined
+#   them in your extension configuration.
+#   https://shopify.dev/api/functions/input-query-variables
+#
+# A Function input query has no runtime variables of its own: every variable has
+# to be declared in shopify.extension.toml and fed from a single JSON metafield
+# on the discount. A GraphQL default is not enough. Since this collection is
+# fixed, a literal argument is simpler than carrying a metafield for it - the
+# cost is that changing the collection means editing this file and redeploying.
+#
+# gid://shopify/Collection/300378325043 is "Buy 2, Get 1 FREE" (102 products,
+# manual collection).
+#
+query CartLinesDiscountsGenerateRunInput {
+  discount {
+    # A discount may be registered for several classes; this one only ever acts
+    # as a PRODUCT discount, and must do nothing when invoked for another class.
+    discountClasses
+  }
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        # The CURRENT per-unit price, after anything else that has already
+        # discounted this line. Zeroing a unit means discounting exactly this.
+        amountPerQuantity {
+          amount
+        }
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          product {
+            # Grouping is by PRODUCT, not variant: three of the same legging in
+            # three different colours is still three of that legging.
+            id
+            inOfferCollection: inAnyCollection(
+              ids: ["gid://shopify/Collection/300378325043"]
+            )
+          }
+        }
+      }
+    }
+  }
+}

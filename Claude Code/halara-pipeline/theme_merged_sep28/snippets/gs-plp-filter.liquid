@@ -1,0 +1,95 @@
+{% comment %}
+  gs-plp-filter.liquid
+  Purpose : One collapsible filter group in the gs-plp filter & sort panel (Shopify data source).
+  Params
+    filter    (filter, required) an item of collection.filters
+    label     (string) display label (after the section's rename map)
+    swatches  (string) "Name:#hex" lines used when a value has no native swatch
+    limit     (number) max values shown (reference: 16)
+    uid       (string) unique id prefix
+{% endcomment %}
+{%- liquid
+  assign f_limit = limit | default: 16
+  assign f_id = uid | append: '-' | append: filter.param_name | handleize
+  assign f_label_down = label | downcase
+  assign f_is_colour = false
+  if f_label_down contains 'color' or f_label_down contains 'colour'
+    assign f_is_colour = true
+  endif
+  assign f_active = filter.active_values | size
+  if filter.type == 'price_range'
+    if filter.min_value.value != blank or filter.max_value.value != blank
+      assign f_active = 1
+    endif
+  endif
+  assign f_swatch_lines = swatches | newline_to_br | split: '<br />'
+  assign f_shown = 0
+  for v in filter.values
+    if v.count > 0 or v.active
+      assign f_shown = f_shown | plus: 1
+    endif
+  endfor
+-%}
+{%- if filter.type == 'price_range' or f_shown > 0 -%}
+<div class="gs-plp-group" data-gs-plp-group="{{ filter.param_name | escape }}">
+  <button type="button" class="gs-plp-group__toggle" aria-expanded="{% if f_active > 0 %}true{% else %}false{% endif %}" aria-controls="{{ f_id }}">
+    <span>{{ label }}</span>
+    <span class="gs-plp-group__meta">
+      {%- if f_active > 0 and filter.type != 'price_range' -%}<span class="gs-plp-group__active">({{ f_active }})</span>{%- endif -%}
+      <span class="gs-plp-group__chevron">{% render 'gs-icon', icon: 'chevron-down', size: 16 %}</span>
+    </span>
+  </button>
+  <div class="gs-plp-group__body" id="{{ f_id }}"{% if f_active == 0 %} hidden{% endif %}>
+    {%- case filter.type -%}
+      {%- when 'price_range' -%}
+        <div class="gs-plp-price">
+          <label>
+            <span>{{ 'Min' }} ({{ cart.currency.symbol }})</span>
+            <input type="number" inputmode="decimal" min="0" max="{{ filter.range_max | money_without_currency | remove: ',' }}"
+              name="{{ filter.min_value.param_name }}" placeholder="0"
+              value="{% if filter.min_value.value %}{{ filter.min_value.value | money_without_currency | remove: ',' }}{% endif %}">
+          </label>
+          <label>
+            <span>{{ 'Max' }} ({{ cart.currency.symbol }})</span>
+            <input type="number" inputmode="decimal" min="0" max="{{ filter.range_max | money_without_currency | remove: ',' }}"
+              name="{{ filter.max_value.param_name }}" placeholder="{{ filter.range_max | money_without_currency | remove: ',' }}"
+              value="{% if filter.max_value.value %}{{ filter.max_value.value | money_without_currency | remove: ',' }}{% endif %}">
+          </label>
+        </div>
+      {%- else -%}
+        <ul class="gs-plp-group__list" role="list">
+          {%- for v in filter.values -%}
+            {%- unless v.count > 0 or v.active -%}{%- continue -%}{%- endunless -%}
+            {%- if forloop.index > f_limit and v.active == false -%}{%- continue -%}{%- endif -%}
+            {%- liquid
+              assign sw = ''
+              if v.swatch.color
+                assign sw = v.swatch.color
+              elsif v.swatch.image
+                assign sw = v.swatch.image | image_url: width: 40 | prepend: 'url(' | append: ')'
+              elsif f_is_colour
+                assign v_down = v.label | downcase
+                for line in f_swatch_lines
+                  assign parts = line | split: ':'
+                  assign key = parts[0] | strip | downcase
+                  if key == v_down
+                    assign sw = parts[1] | strip
+                    break
+                  endif
+                endfor
+              endif
+            -%}
+            <li>
+              <label class="gs-plp-opt{% if sw != blank %} gs-plp-opt--swatch{% endif %}">
+                <input type="checkbox" name="{{ v.param_name }}" value="{{ v.value | escape }}"{% if v.active %} checked{% endif %}>
+                <span class="gs-plp-opt__box">{% render 'gs-icon', icon: 'check', size: 14 %}</span>
+                {%- if sw != blank -%}<span class="gs-plp-opt__swatch" style="--swatch: {{ sw }}"></span>{%- endif -%}
+                <span>{{ v.label }}</span>
+              </label>
+            </li>
+          {%- endfor -%}
+        </ul>
+    {%- endcase -%}
+  </div>
+</div>
+{%- endif -%}

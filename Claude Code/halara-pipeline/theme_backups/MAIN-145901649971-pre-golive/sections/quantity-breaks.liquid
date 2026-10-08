@@ -1,0 +1,416 @@
+{% comment %}
+  WHAT: Standalone quantity-tier ("buy more, save more") presentation,
+  independent of sections/main-product.liquid's own volume_tiers PDP block
+  (snippets/product-volume-tiers.liquid). Each tier tile is a real add to
+  cart action of its own — adds the product's current variant at that
+  tier's quantity via the same cart store every quick-add element in the
+  theme uses — so it works dropped anywhere on a product template, not only
+  nested inside the main buy-box form.
+
+  USE WHEN: a merchant wants quantity-break pricing as its own block on the
+  page (e.g. below the main buy box, or on a page template built around one
+  product) rather than, or in addition to, the volume_tiers block already
+  built into the PDP's block stack.
+  DO NOT USE WHEN: the product already has a volume_tiers block in its
+  main-product.liquid block stack and a second one would just duplicate the
+  same choice twice on one page — pick one.
+  KEY SETTINGS: "I have created a matching discount in Shopify" (source id
+  discount_configured) gates whether tier prices show a projected discounted
+  total at all — same truthfulness rule as the volume_tiers PDP block and
+  BYOB-SPEC.md's doctrine: this section can never make Shopify apply a
+  discount, only display one that already exists. Left off, "When no
+  discount is configured" decides whether tiers still show (informational,
+  no $ claims) or the section hides entirely.
+  REQUIRES: a product — either the template's own `product` object (default,
+  correct on a product template) or an explicit product picked in the
+  settings (for use on a non-product template). At least one tier block with
+  a quantity > 0, or the section renders nothing.
+{% endcomment %}
+
+{%- liquid
+  assign target = section.settings.product | default: product
+  assign variant = target.selected_or_first_available_variant
+  assign base_price = variant.price
+
+  assign discount_configured = section.settings.discount_configured
+  assign show_when_undiscounted = true
+  if section.settings.undiscounted_display == 'hidden'
+    assign show_when_undiscounted = false
+  endif
+
+  assign show_prices = true
+  if discount_configured == false and show_when_undiscounted == false
+    assign show_prices = false
+  endif
+
+  assign has_tiers = false
+  for block in section.blocks
+    if block.settings.quantity > 0
+      assign has_tiers = true
+      break
+    endif
+  endfor
+-%}
+
+{%- if target != blank and base_price != blank and has_tiers and show_prices -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+  >
+    <quantity-breaks class="quantity-breaks" data-variant-id="{{ variant.id }}">
+      {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+        <div class="quantity-breaks__header" data-reveal>
+          {%- if section.settings.heading != blank -%}
+            <h2 class="quantity-breaks__heading h3">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="quantity-breaks__subheading muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div class="quantity-breaks__list" data-reveal-group>
+        {%- for block in section.blocks -%}
+          {%- liquid
+            assign qty = block.settings.quantity
+            assign discount = block.settings.discount_percent | default: 0
+            if discount_configured == false
+              assign discount = 0
+            endif
+          -%}
+
+          {%- if qty and qty > 0 -%}
+            {%- liquid
+              # `| times: 1.0` forces float division before rounding so this
+              # never ticks a cent off from what the cart itself will charge
+              # once the merchant's real discount is applied at checkout.
+              assign line_total = base_price | times: qty
+              assign saved = line_total | times: discount | times: 1.0 | divided_by: 100 | round
+              assign discounted_total = line_total | minus: saved
+              assign per_unit = discounted_total | times: 1.0 | divided_by: qty | round
+
+              assign label = block.settings.label
+              if label == blank
+                assign label = 'products.product.volume.quantity' | t: count: qty
+              endif
+
+              # Format before translating: `| t:` then `| money` would hand
+              # the money filter an already-rendered string.
+              assign per_unit_money = per_unit | money
+              assign saved_money = saved | money
+              assign discount_percent_label = discount | append: '%'
+
+              assign button_label = section.settings.button_label
+              if button_label == blank
+                assign button_label = 'sections.quantity_breaks.add_button' | t
+              endif
+              assign button_text = button_label | replace: '[qty]', qty
+            -%}
+
+            <div class="quantity-break" {{ block.shopify_attributes }}>
+              {%- if block.settings.badge != blank -%}
+                <span class="quantity-break__badge badge badge--accent">{{ block.settings.badge }}</span>
+              {%- endif -%}
+
+              <span class="quantity-break__title">{{ label }}</span>
+              <span class="quantity-break__unit muted">
+                {{- 'products.product.volume.each' | t: amount: per_unit_money -}}
+              </span>
+
+              <span class="quantity-break__pricing">
+                <span class="quantity-break__price">{{ discounted_total | money }}</span>
+                {%- if discount > 0 -%}
+                  <s class="quantity-break__compare">{{ line_total | money }}</s>
+                {%- endif -%}
+              </span>
+
+              {%- if discount > 0 -%}
+                <span class="quantity-break__savings">
+                  {%- if section.settings.savings_format == 'amount' -%}
+                    {{- 'products.product.volume.save' | t: amount: saved_money -}}
+                  {%- else -%}
+                    {{- 'products.product.volume.save' | t: amount: discount_percent_label -}}
+                  {%- endif -%}
+                </span>
+              {%- endif -%}
+
+              <quick-add-quantity data-quantity="{{ qty }}">
+                <button type="button" class="button button--small button--full">
+                  <span class="button__text">{{ button_text }}</span>
+                  <span class="button__spinner"><span class="spinner"></span></span>
+                </button>
+              </quick-add-quantity>
+            </div>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+
+      {%- if section.settings.cross_variant_note != blank and target.variants.size > 1 -%}
+        <p class="quantity-breaks__note text-xs muted">
+          {% render 'icon', icon: 'info', size: 14 %}
+          {{ section.settings.cross_variant_note }}
+        </p>
+      {%- endif -%}
+
+      {%- unless discount_configured -%}
+        <p class="quantity-breaks__note text-xs muted">{{ 'sections.quantity_breaks.informational_note' | t }}</p>
+      {%- endunless -%}
+    </quantity-breaks>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .quantity-breaks {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .quantity-breaks__header {
+    max-width: var(--narrow-width);
+  }
+
+  .quantity-breaks__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .quantity-breaks__list {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  @media screen and (min-width: 750px) {
+    .quantity-breaks__list {
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    }
+  }
+
+  .quantity-break {
+    position: relative;
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .quantity-break__badge {
+    position: absolute;
+    top: 0;
+    left: var(--space-5);
+    transform: translateY(-50%);
+    box-shadow: 0 0 0 3px var(--color-background);
+  }
+
+  .quantity-break__title {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .quantity-break__unit {
+    font-size: var(--text-sm);
+  }
+
+  .quantity-break__pricing {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quantity-break__price {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .quantity-break__compare {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .quantity-break__savings {
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-sale);
+  }
+
+  .quantity-breaks__note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .quantity-breaks__note svg {
+    flex-shrink: 0;
+    margin-block-start: 0.15em;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    /** One tile's add-to-cart button: adds the section's current variant at
+     *  that tile's fixed quantity, independent of any surrounding PDP form. */
+    class QuickAddQuantity extends HTMLElement {
+      connectedCallback() {
+        this.button = this.querySelector('button');
+        this.root = this.closest('quantity-breaks');
+        if (!this.button || !this.root) return;
+
+        this._onClick = async () => {
+          const variantId = Number(this.root.dataset.variantId);
+          const quantity = Number(this.dataset.quantity) || 1;
+          if (!variantId || !window.MasterTheme) return;
+
+          this.button.setAttribute('aria-busy', 'true');
+          try {
+            await window.MasterTheme.cart.add({ id: variantId, quantity });
+          } catch (error) {
+            /* MasterTheme.cart already surfaces a toast/error via cart:error. */
+          } finally {
+            this.button.removeAttribute('aria-busy');
+          }
+        };
+        this.button.addEventListener('click', this._onClick);
+      }
+
+      disconnectedCallback() {
+        if (this.button) this.button.removeEventListener('click', this._onClick);
+      }
+    }
+
+    if (!customElements.get('quick-add-quantity')) {
+      customElements.define('quick-add-quantity', QuickAddQuantity);
+    }
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Quantity breaks",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Leave blank on a product template to use the page's own product automatically."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Buy more, save more"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading"
+    },
+    {
+      "type": "header",
+      "content": "Discount"
+    },
+    {
+      "type": "checkbox",
+      "id": "discount_configured",
+      "label": "I have created a matching discount in Shopify",
+      "info": "Celeste L'Amour displays the savings; the discount itself must exist in Shopify (Discounts → Amount off products, an automatic discount, or a bundles app). It never changes cart prices.",
+      "default": false
+    },
+    {
+      "type": "select",
+      "id": "undiscounted_display",
+      "label": "When no discount is configured",
+      "options": [
+        { "value": "informational", "label": "Show tiers without a dollar claim" },
+        { "value": "hidden", "label": "Hide this section" }
+      ],
+      "default": "informational"
+    },
+    {
+      "type": "select",
+      "id": "savings_format",
+      "label": "Savings format",
+      "options": [
+        { "value": "percent", "label": "Percent off" },
+        { "value": "amount", "label": "Amount off" }
+      ],
+      "default": "percent"
+    },
+    {
+      "type": "text",
+      "id": "cross_variant_note",
+      "label": "Cross-variant note",
+      "info": "Optional. Shown only when the product has more than one variant. Informational copy only. Tiers always add the variant currently selected on this page, Shopify has no native way to discount a mix of different variants in one line."
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "info": "Use [qty] where the tier's quantity should appear.",
+      "default": "Add [qty] to cart"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "tier",
+      "name": "Tier",
+      "limit": 5,
+      "settings": [
+        {
+          "type": "number",
+          "id": "quantity",
+          "label": "Quantity"
+        },
+        {
+          "type": "range",
+          "id": "discount_percent",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 0
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label"
+        },
+        {
+          "type": "text",
+          "id": "badge",
+          "label": "Badge"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Quantity breaks",
+      "blocks": [
+        { "type": "tier", "settings": { "quantity": 1, "discount_percent": 0, "label": "1 item" } },
+        { "type": "tier", "settings": { "quantity": 2, "discount_percent": 10, "label": "2 items", "badge": "Popular" } },
+        { "type": "tier", "settings": { "quantity": 3, "discount_percent": 15, "label": "3 items", "badge": "Best value" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

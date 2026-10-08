@@ -1,0 +1,485 @@
+{% doc %}
+  Shared cart progress meter. Rendered from sections/cart-drawer.liquid and
+  sections/main-cart.liquid so the drawer and the cart page always agree.
+
+  Two independent modes, each off by default so an untouched store never
+  changes behaviour:
+    1. Free shipping threshold, driven by cart.total_price.
+    2. Bundle quantity milestones, driven by cart.item_count, matching the
+       cart-bundle-progress markup the owner's reference mirrors from its
+       bundle page into the cart (box / hats / wrapper-bar / bar / bar-fill /
+       points / point.active / selection / selection-item / price).
+
+  Takes no params: both modes read straight from the global theme settings
+  (Cart & AOV > Cart progress meter) so one configuration drives every
+  section that renders this snippet, and from `cart`, so it recalculates
+  correctly no matter which page or drawer instance renders it.
+
+  Updates on cart change through the theme's existing mechanism: both parent
+  sections wrap their content in [data-cart-section], and the cart store
+  (assets/theme.js) re-renders that wrapper via the Section Rendering API
+  after every add/change/update. No separate JS is added here.
+{% enddoc %}
+
+{%- liquid
+  assign s = settings
+
+  assign show_shipping = false
+  if s.cart_progress_shipping_enabled
+    assign show_shipping = true
+  endif
+
+  assign show_bundle = false
+  if s.cart_progress_bundle_enabled
+    assign show_bundle = true
+  endif
+
+  # Filled in by cart-drawer.liquid's / main-cart.liquid's own scoped script
+  # below on every cart:updated event. `[count]`/`[amount]` are placeholders,
+  # not real values — translate once here, substitute client-side, same
+  # pattern product-volume-tiers.liquid uses for theme.js's tier re-render.
+  assign live_template = 'sections.cart.live_update' | t: count: '[count]', amount: '[amount]'
+-%}
+
+{%- comment -%}
+  Cart-wide aria-live announcer (COMPLIANCE-CHECKLIST.md #53: dynamic cart
+  changes must be announced to screen readers). Rendered unconditionally —
+  independent of both progress-meter modes above, which are separate,
+  opt-in merchant features — because this snippet is the one place both
+  cart-drawer.liquid and main-cart.liquid always render, so it is the
+  single spot this can live without duplicating the listener in both
+  sections' own {% javascript %} blocks (Shopify dedupes a snippet's
+  {% javascript %} tag once per page regardless of how many parents render
+  it, so wiring it here also avoids a double-bound listener on the cart
+  page, where both sections are present at once).
+{%- endcomment -%}
+<div class="visually-hidden" data-cart-live-region role="status" aria-live="polite" data-live-template="{{ live_template | escape }}"></div>
+
+{%- if show_shipping or show_bundle -%}
+  <div class="cart-progress-meter">
+    {%- if show_shipping -%}
+      {%- liquid
+        # Threshold is stored in whole store-currency units; cart.total_price
+        # is cents, matching the theme's existing shipping_bar_* convention.
+        assign shipping_threshold_cents = s.cart_progress_shipping_threshold | times: 100
+
+        # A threshold of 0 (or a cart already past it) must not divide by
+        # zero and must read as instantly unlocked rather than crash or show
+        # a nonsense percentage.
+        if shipping_threshold_cents > 0
+          assign shipping_remaining = shipping_threshold_cents | minus: cart.total_price
+          if shipping_remaining < 0
+            assign shipping_remaining = 0
+          endif
+          assign shipping_percent = cart.total_price | times: 100.0 | divided_by: shipping_threshold_cents
+          if shipping_percent > 100
+            assign shipping_percent = 100
+          endif
+        else
+          assign shipping_remaining = 0
+          assign shipping_percent = 100
+        endif
+
+        assign shipping_percent = shipping_percent | round
+        assign shipping_remaining_money = shipping_remaining | money
+      -%}
+      <div class="cart-progress-meter__shipping{% if shipping_remaining <= 0 %} progress--complete{% endif %}">
+        <p class="cart-progress-meter__shipping-message">
+          {%- if shipping_remaining <= 0 -%}
+            {% render 'icon', icon: 'check-circle', size: 15 %}
+            {{ s.cart_progress_shipping_success_text }}
+          {%- else -%}
+            {{ s.cart_progress_shipping_progress_text | replace: '[amount]', shipping_remaining_money }}
+          {%- endif -%}
+        </p>
+        <div class="progress">
+          <div class="progress__fill" style="--progress: {{ shipping_percent }}%;"></div>
+        </div>
+      </div>
+    {%- endif -%}
+
+    {%- if show_bundle -%}
+      {%- liquid
+        assign qty_per_milestone = s.cart_progress_bundle_quantity_per_milestone
+        if qty_per_milestone < 1
+          assign qty_per_milestone = 1
+        endif
+
+        assign milestone_count = s.cart_progress_bundle_milestone_count
+        if milestone_count < 1
+          assign milestone_count = 1
+        endif
+
+        assign item_count = cart.item_count
+        assign target_qty = milestone_count | times: qty_per_milestone
+
+        assign bundle_percent = 0
+        if target_qty > 0
+          assign bundle_percent = item_count | times: 100.0 | divided_by: target_qty
+          if bundle_percent > 100
+            assign bundle_percent = 100
+          endif
+        endif
+        assign bundle_percent = bundle_percent | round
+
+        assign unit_singular = s.cart_progress_bundle_unit_singular
+        assign unit_plural = s.cart_progress_bundle_unit_plural
+
+        # Up to 5 optional per-milestone notes (matches the setting's max of
+        # 5 milestones). Deliberately plain merchant-entered strings rather
+        # than a computed per-unit price: the real price depends on whatever
+        # bundle discount is running, which has no generic source in the
+        # cart alone. "none" is this theme's blank-text sentinel.
+        assign has_notes = false
+        for i in (1..milestone_count)
+          assign note_key = 'cart_progress_bundle_note_' | append: i
+          assign note = s[note_key]
+          if note != blank and note != 'none'
+            assign has_notes = true
+          endif
+        endfor
+      -%}
+      <div class="cart-bundle-progress" data-cart-bundle-progress>
+        <div class="cart-bundle-progress__box">
+          <div class="cart-bundle-progress__hats">
+            {%- for i in (1..milestone_count) -%}
+              {%- liquid
+                assign milestone_qty = i | times: qty_per_milestone
+                assign unit_word = unit_plural
+                if milestone_qty == 1
+                  assign unit_word = unit_singular
+                endif
+                assign milestone_label = milestone_qty | append: ' ' | append: unit_word
+                if i == milestone_count and s.cart_progress_bundle_plus_on_last
+                  assign milestone_label = '+' | append: milestone_label
+                endif
+              -%}
+              <span class="cart-bundle-progress__hat">{{ milestone_label }}</span>
+            {%- endfor -%}
+          </div>
+
+          <div class="cart-bundle-progress__wrapper-bar">
+            <div class="cart-bundle-progress-bar">
+              <div class="cart-bundle-progress-bar-fill" style="width: {{ bundle_percent }}%;"></div>
+            </div>
+            <div class="cart-bundle-progress-points">
+              {%- for i in (1..milestone_count) -%}
+                {%- liquid
+                  assign milestone_qty = i | times: qty_per_milestone
+                  assign is_active = false
+                  if item_count >= milestone_qty
+                    assign is_active = true
+                  endif
+                -%}
+                <div class="cart-bundle-progress-point{% if is_active %} active{% endif %}" data-step="{{ i }}">
+                  <span class="cart-bundle-progress-label">
+                    {% render 'icon', icon: 'check', size: 10 %}
+                  </span>
+                </div>
+              {%- endfor -%}
+            </div>
+          </div>
+
+          {%- if has_notes -%}
+            <div class="cart-bundle-progress__selection">
+              {%- for i in (1..milestone_count) -%}
+                {%- assign note_key = 'cart_progress_bundle_note_' | append: i -%}
+                {%- assign note = s[note_key] -%}
+                <div class="cart-bundle-progress__selection-item">
+                  {%- if note != blank and note != 'none' -%}
+                    <span class="cart-bundle-progress__price">{{ note }}</span>
+                  {%- endif -%}
+                </div>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+        </div>
+      </div>
+    {%- endif -%}
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .cart-progress-meter {
+    display: grid;
+    gap: var(--space-4);
+    margin-block-end: var(--space-4);
+  }
+
+  /* ---------- Free shipping mode ---------- */
+
+  .cart-progress-meter__shipping {
+    display: block;
+    padding: var(--space-4) var(--space-5);
+    background-color: rgb(var(--color-accent-rgb) / 0.06);
+    border-radius: var(--radius-card);
+  }
+
+  .cart-progress-meter__shipping.progress--complete {
+    background-color: rgb(var(--color-success-rgb) / 0.09);
+  }
+
+  .cart-progress-meter__shipping-message {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cart-progress-meter__shipping.progress--complete .cart-progress-meter__shipping-message {
+    color: var(--color-success);
+  }
+
+  /* ---------- Bundle milestone mode ---------- */
+
+  .cart-bundle-progress__box {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    background-color: rgb(var(--color-accent-rgb) / 0.06);
+    border-radius: var(--radius-card);
+  }
+
+  .cart-bundle-progress__hats {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .cart-bundle-progress__hat {
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+  }
+
+  .cart-bundle-progress__wrapper-bar {
+    position: relative;
+    margin-block-start: var(--space-4);
+  }
+
+  .cart-bundle-progress-bar {
+    display: flex;
+    align-items: center;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(var(--color-text-rgb) / 0.1);
+    overflow: hidden;
+  }
+
+  .cart-bundle-progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    background-color: var(--color-success);
+    transition: width 520ms var(--ease-out);
+  }
+
+  .cart-bundle-progress-points {
+    position: absolute;
+    inset-inline: 0;
+    top: -8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .cart-bundle-progress-point {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-background);
+    color: var(--color-text-muted);
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .cart-bundle-progress-point.active {
+    border-color: transparent;
+    background-color: rgb(var(--color-success-rgb) / 0.18);
+    color: var(--color-success);
+  }
+
+  .cart-bundle-progress-label {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cart-bundle-progress-point .cart-bundle-progress-label .icon {
+    display: none;
+  }
+
+  .cart-bundle-progress-point.active .cart-bundle-progress-label .icon {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cart-bundle-progress__selection {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .cart-bundle-progress__selection-item {
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+    text-align: center;
+  }
+
+  .cart-bundle-progress__price {
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-sale);
+  }
+
+  /* ---------- Optimistic pending state (line price / subtotal) ---------- */
+
+  .is-pending {
+    opacity: 0.75;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    // Rendered from both cart-drawer.liquid and main-cart.liquid, both
+    // present at once on the cart page — Shopify dedupes a snippet's own
+    // javascript block per page, but this guard costs nothing and keeps
+    // the module safe even if that ever changes.
+    if (window.__celesteCartLiveInit) return;
+    window.__celesteCartLiveInit = true;
+
+    const formatMoney = (cents) => {
+      if (window.MasterTheme && typeof window.MasterTheme.formatMoney === 'function') {
+        return window.MasterTheme.formatMoney(cents);
+      }
+      return `$${(Number(cents) / 100).toFixed(2)}`;
+    };
+
+    const fill = (template, values) => {
+      let out = template || '';
+      Object.keys(values).forEach((key) => {
+        out = out.split(`[${key}]`).join(values[key]);
+      });
+      return out;
+    };
+
+    /* ---------- Cart-wide aria-live announcer ---------- */
+    /* COMPLIANCE-CHECKLIST.md #53: cart quantity/total changes must be
+       announced to screen readers. cart:updated already fires after every
+       add/change/update once CartStore (assets/theme.js) has swapped in the
+       real section HTML, so this only ever announces confirmed server
+       state, never a guess. */
+
+    document.addEventListener('cart:updated', (event) => {
+      const detail = event.detail || {};
+      const cart = detail.cart;
+      if (!cart || detail.action === 'init') return;
+
+      document.querySelectorAll('[data-cart-live-region]').forEach((region) => {
+        region.textContent = fill(region.dataset.liveTemplate, {
+          count: cart.item_count,
+          amount: formatMoney(cart.total_price),
+        });
+      });
+
+      // The section-render swap that produced this event already carries
+      // the true server price, so any optimistic preview below is now
+      // reconciled — drop the pending state theme-wide.
+      document.querySelectorAll('.is-pending').forEach((el) => el.classList.remove('is-pending'));
+    });
+
+    /* ---------- Optimistic quantity / subtotal preview ---------- */
+    /* Reconciliation is not custom code here: the real request still goes
+       through CartStore.changeLine() -> routes.cart_change_url exactly as
+       before (assets/theme.js, untouched), and its response replaces this
+       entire [data-cart-section] via the existing Section Rendering API
+       swap. This only makes the wait feel instant by writing the same math
+       the server will confirm a moment later — never a discount or price
+       Shopify did not already compute server-side into `line.final_price`. */
+
+    // The subtotal renders via Liquid's `money_with_currency` filter (e.g.
+    // "$84.00 USD"), while formatMoney() here only knows shop.money_format
+    // (no currency-code suffix). Capturing the server-rendered suffix once
+    // and re-appending it keeps the optimistic preview from silently
+    // dropping " USD" for the brief window before the real swap lands.
+    const currencySuffix = (el) => {
+      if (el.dataset.suffixCached === undefined) {
+        const match = (el.textContent || '').match(/[^\d.,\s]+\s*$/);
+        el.dataset.suffixCached = match ? ` ${match[0].trim()}` : '';
+      }
+      return el.dataset.suffixCached;
+    };
+
+    const recomputeSubtotal = (section, skipLine) => {
+      const subtotalEl = section.querySelector('[data-cart-subtotal]');
+      if (!subtotalEl) return;
+
+      const suffix = currencySuffix(subtotalEl);
+      let total = 0;
+      section.querySelectorAll('[data-unit-price]').forEach((line) => {
+        if (line === skipLine) return;
+        const unit = Number(line.dataset.unitPrice) || 0;
+        const input = line.querySelector('.quantity__input');
+        const qty = input ? Number(input.value) || 0 : 0;
+        total += unit * qty;
+      });
+
+      subtotalEl.textContent = formatMoney(total) + suffix;
+      subtotalEl.classList.add('is-pending');
+    };
+
+    document.addEventListener('quantity:change', (event) => {
+      const line = event.target.closest ? event.target.closest('[data-unit-price]') : null;
+      if (!line) return;
+      const section = line.closest('[data-cart-section]');
+      if (!section) return;
+
+      const unit = Number(line.dataset.unitPrice) || 0;
+      const qty = Number(event.detail && event.detail.value) || 0;
+      // '.price__current' rather than a bespoke data-hook: it is already the
+      // one class every per-line price markup shares (cart-drawer.liquid,
+      // main-cart.liquid, and Bo's cart-bundle-group.liquid all render it),
+      // so this needs no coordination with another seat's file to work.
+      const priceEl = line.querySelector('.price__current');
+      if (priceEl) priceEl.textContent = formatMoney(unit * qty);
+      line.classList.add('is-pending');
+
+      recomputeSubtotal(section);
+    });
+
+    document.addEventListener('click', (event) => {
+      const removeButton = event.target.closest('[data-cart-remove]');
+      if (!removeButton) return;
+      const line = removeButton.closest('[data-unit-price]');
+      const section = line && line.closest('[data-cart-section]');
+      if (!section) return;
+
+      line.classList.add('is-pending');
+      const priceEl = line.querySelector('.price__current');
+      if (priceEl) priceEl.textContent = formatMoney(0);
+
+      // The line being removed is excluded entirely, previewing the
+      // subtotal as it will read once the server confirms the removal.
+      recomputeSubtotal(section, line);
+    });
+  })();
+{% endjavascript %}

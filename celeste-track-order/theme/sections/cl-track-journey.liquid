@@ -1,0 +1,219 @@
+{% comment %}
+  WHAT: The order journey timeline plus the callout that explains why a
+  shipped order may have no tracking number.
+
+  USE WHEN: templates/page.tracking.json, under the order list.
+  DO NOT USE WHEN: elsewhere - the timings are specific to this store.
+
+  WHY THIS BLOCK EXISTS AND WHY IT IS NOT FILLER:
+  measured across all 204 fulfilment records on this store, only 35 (17%)
+  carry a tracking number. 141 successfully-shipped orders that display as
+  Fulfilled have none at all. So the single most common question this page
+  has to answer is not "where is my parcel" but "my order says shipped and
+  there is no tracking number, what is going on". Answering that honestly,
+  before the customer emails support, is the highest-value thing on the page.
+
+  COPY RULES THIS SECTION FOLLOWS:
+  - It never promises a delivery date. Liquid has no estimated_delivery_at,
+    and deliveredAt is populated on only 2 of 204 fulfilments.
+  - It never names USPS, UPS or DHL as carriers we ship with, because no such
+    shipment has ever been recorded on this store.
+  - It never says a blank tracking number means the parcel has not shipped,
+    because on this store that is usually false.
+
+  KEY SETTINGS: heading, the callout, and one block per journey step.
+  REQUIRES: snippets/cl-track-icon.liquid, assets/cl-track.css.
+{% endcomment %}
+
+{{ 'cl-track.css' | asset_url | stylesheet_tag }}
+
+<div class="cl-tk cl-tk-journey" style="--cl-tk-pad: {{ section.settings.padding_block }}px;">
+  <div class="cl-tk__wrap">
+
+    <div class="cl-tk-sechead cl-tk-sechead--center">
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="cl-tk-eyebrow"><span class="cl-tk-eyebrow__rule" aria-hidden="true"></span>{{ section.settings.eyebrow | escape }}</p>
+      {%- endif -%}
+      <h2 class="cl-tk-sechead__title">{{ section.settings.heading | escape }}</h2>
+      {%- if section.settings.subheading != blank -%}
+        <p class="cl-tk-sechead__sub">{{ section.settings.subheading | escape }}</p>
+      {%- endif -%}
+    </div>
+
+    {%- if section.blocks.size > 0 -%}
+      <ol class="cl-tk-steps" role="list">
+        {%- for block in section.blocks -%}
+          <li class="cl-tk-step" {{ block.shopify_attributes }}>
+            <div class="cl-tk-step__rail" aria-hidden="true">
+              <span class="cl-tk-step__dot">{% render 'cl-track-icon', icon: block.settings.icon, size: 16 %}</span>
+              {%- unless forloop.last -%}<span class="cl-tk-step__line"></span>{%- endunless -%}
+            </div>
+            <div class="cl-tk-step__body">
+              <div class="cl-tk-step__head">
+                <h3 class="cl-tk-step__title">{{ block.settings.title | escape }}</h3>
+                {%- if block.settings.timing != blank -%}
+                  <span class="cl-tk-step__timing">{{ block.settings.timing | escape }}</span>
+                {%- endif -%}
+              </div>
+              {%- if block.settings.body != blank -%}
+                <div class="cl-tk-step__text rte">{{ block.settings.body }}</div>
+              {%- endif -%}
+            </div>
+          </li>
+        {%- endfor -%}
+      </ol>
+    {%- endif -%}
+
+    {%- if section.settings.callout_title != blank -%}
+      <aside class="cl-tk-callout">
+        <span class="cl-tk-callout__icon">{% render 'cl-track-icon', icon: 'alert', size: 20 %}</span>
+        <div class="cl-tk-callout__body">
+          <h3 class="cl-tk-callout__title">{{ section.settings.callout_title | escape }}</h3>
+          <div class="cl-tk-callout__text rte">{{ section.settings.callout_body }}</div>
+          {%- if section.settings.callout_cta_text != blank and section.settings.callout_cta_link != blank -%}
+            <a class="cl-tk-textlink cl-tk-callout__cta" href="{{ section.settings.callout_cta_link }}">
+              <span>{{ section.settings.callout_cta_text | escape }}</span>
+              {% render 'cl-track-icon', icon: 'arrow-right', size: 15 %}
+            </a>
+          {%- endif -%}
+        </div>
+      </aside>
+    {%- endif -%}
+
+  </div>
+</div>
+
+{% stylesheet %}
+  .cl-tk.cl-tk-journey { background: var(--tk-canvas); }
+
+  .cl-tk-steps { list-style: none; margin: 0; padding: 0; }
+  .cl-tk-step { display: grid; grid-template-columns: 36px 1fr; gap: 16px; }
+
+  .cl-tk-step__rail { display: flex; flex-direction: column; align-items: center; }
+  .cl-tk-step__dot {
+    flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line-2);
+    color: var(--tk-green);
+  }
+  .cl-tk-step__line {
+    flex: 1; width: 1px; min-height: 22px;
+    background: var(--tk-line-2);
+    margin-block: 6px;
+  }
+
+  .cl-tk-step__body { padding-bottom: 26px; }
+  .cl-tk-step:last-child .cl-tk-step__body { padding-bottom: 0; }
+  .cl-tk-step__head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+    padding-top: 7px;
+  }
+  .cl-tk-step__title {
+    margin: 0;
+    font-family: var(--tk-font-head);
+    font-size: 17px; font-weight: 600; color: var(--tk-ink);
+  }
+  .cl-tk-step__timing {
+    font-family: var(--tk-font-ui);
+    font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--tk-muted);
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-pill);
+    padding: 4px 12px;
+    white-space: nowrap;
+  }
+  .cl-tk-step__text {
+    margin-top: 7px;
+    font-family: var(--tk-font-body);
+    font-size: 15px; line-height: 1.7; color: var(--tk-muted);
+  }
+  .cl-tk-step__text :where(p):first-child { margin-top: 0; }
+  .cl-tk-step__text :where(p):last-child { margin-bottom: 0; }
+  .cl-tk-step__text :where(strong) { color: var(--tk-ink); font-weight: 700; }
+  .cl-tk-step__text :where(a) { color: var(--tk-green); text-underline-offset: 3px; }
+
+  /* ---- callout ------------------------------------------------------------- */
+  .cl-tk-callout {
+    display: flex; gap: 14px;
+    margin-top: 30px;
+    padding: 20px;
+    background: var(--tk-green-soft);
+    border: 1px solid rgb(36 67 23 / 0.25);
+    border-radius: var(--tk-r-lg);
+  }
+  @media (min-width: 640px) { .cl-tk-callout { padding: 24px; } }
+  .cl-tk-callout__icon { flex: none; color: var(--tk-green); display: inline-flex; padding-top: 2px; }
+  .cl-tk-callout__title {
+    margin: 0;
+    font-family: var(--tk-font-head);
+    font-size: 17px; font-weight: 600; color: var(--tk-ink);
+  }
+  .cl-tk-callout__text {
+    margin-top: 8px;
+    font-family: var(--tk-font-body);
+    font-size: 15px; line-height: 1.7; color: var(--tk-ink);
+  }
+  .cl-tk-callout__text :where(p):first-child { margin-top: 0; }
+  .cl-tk-callout__text :where(p):last-child { margin-bottom: 0; }
+  .cl-tk-callout__text :where(strong) { color: var(--tk-ink); font-weight: 700; }
+  .cl-tk-callout__cta { margin-top: 14px; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Track: order journey",
+  "tag": "section",
+  "class": "cl-tk-section",
+  "max_blocks": 6,
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "What happens next" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "The journey your order takes" },
+    { "type": "textarea", "id": "subheading", "label": "Subheading", "default": "Four stages, and the one most people get stuck on is the third." },
+    { "type": "header", "content": "Callout" },
+    { "type": "text", "id": "callout_title", "label": "Callout title", "default": "Shipped, but no tracking number? That is normal here." },
+    { "type": "richtext", "id": "callout_body", "label": "Callout body", "default": "<p>Most of our parcels travel on consolidated postal networks that do not always issue a scannable number, and when they do it can take a few days to appear. <strong>A missing tracking number does not mean your order has not shipped.</strong></p><p>If your order is past the delivery window above and you still have nothing, message us with your order number and we will chase it for you.</p>" },
+    { "type": "text", "id": "callout_cta_text", "label": "Callout link text", "default": "Message us about an order" },
+    { "type": "url", "id": "callout_cta_link", "label": "Callout link", "info": "Set this to /pages/contact. url settings cannot carry a schema default." },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 24, "max": 140, "step": 4, "unit": "px", "default": 72 }
+  ],
+  "blocks": [
+    {
+      "type": "step",
+      "name": "Step",
+      "settings": [
+        {
+          "type": "select", "id": "icon", "label": "Icon", "default": "check-circle",
+          "options": [
+            { "value": "check-circle", "label": "Confirmed" },
+            { "value": "box", "label": "Packing" },
+            { "value": "truck", "label": "In transit" },
+            { "value": "home", "label": "Delivered" },
+            { "value": "clock", "label": "Waiting" },
+            { "value": "globe", "label": "International" },
+            { "value": "mail", "label": "Email" }
+          ]
+        },
+        { "type": "text", "id": "title", "label": "Title", "default": "Step" },
+        { "type": "text", "id": "timing", "label": "Timing badge" },
+        { "type": "richtext", "id": "body", "label": "Body" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Track: order journey",
+      "blocks": [
+        { "type": "step", "settings": { "icon": "check-circle", "title": "Order confirmed", "timing": "Straight away", "body": "<p>You get an order confirmation email within a few minutes. If it has not arrived, check your promotions and spam folders before assuming the order failed.</p>" } },
+        { "type": "step", "settings": { "icon": "box", "title": "Picked and packed", "timing": "1 to 3 business days", "body": "<p>Your order is picked, quality-checked and packed. Nothing moves on weekends or public holidays.</p>" } },
+        { "type": "step", "settings": { "icon": "truck", "title": "In transit", "timing": "See the delivery windows", "body": "<p>This is the quiet stretch. Once a parcel is handed over, updates depend entirely on the carrier, and cross-border parcels can sit for several days between scans without anything being wrong.</p>" } },
+        { "type": "step", "settings": { "icon": "home", "title": "Delivered", "timing": "", "body": "<p>Parcels are usually left in your normal mail location. If it is marked delivered and you cannot find it, check with neighbours and your building first, then message us.</p>" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

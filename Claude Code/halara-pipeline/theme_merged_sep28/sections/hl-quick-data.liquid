@@ -1,0 +1,128 @@
+{%- comment -%}
+  HL QUICK DATA - everything the quick view needs about one product, as JSON.
+
+  Fetched by handle through the Section Rendering API:
+      /products/<handle>?section_id=hl-quick-data
+  An unplaced section renders this way, so it costs nothing until a "+" is tapped.
+
+  WHY THIS REPLACED /products/<handle>.js. That endpoint is fine for price and availability and
+  carries nothing else the quick view now needs:
+    - SWATCH COLOURS. The swatches were product photographs in circles; they should be the colour.
+      The hex comes from snippets/hl-swatch-hex.liquid, which is the store's canonical lookup
+      (custom.pdp_swatch_hex_map, then a name list, then the native swatch). None of it is in JSON.
+    - PER-COLOUR GALLERIES. Choosing a colour changed the main photo but left the thumbnail strip on
+      the previous colour, because a variant carries ONE featured_image and .js has no media alt
+      text. Shopify cannot attach a gallery to a variant, so the convention on this store is media
+      ALT TEXT naming the colour - see the one-media-per-variant note. Grouping media by alt is the
+      only way to get a real per-colour strip, and it needs Liquid.
+    - THE PROMO. "Buy 2, Get 1 Free" lives in metafields.
+
+  Emitting JSON rather than markup keeps the picking logic in one place (assets/hl-quick.js) instead
+  of splitting it between Liquid and JS, which is how the two would drift.
+{%- endcomment -%}
+{%- liquid
+  assign colour_names = 'color,colour' | split: ','
+  assign colour_opt = nil
+  for opt in product.options_with_values
+    assign lower = opt.name | downcase | strip
+    if colour_names contains lower
+      assign colour_opt = opt
+    endif
+  endfor
+
+  assign promo = product.metafields.custom.promo_text
+  if promo == blank
+    assign promo = product.metafields.custom.offer_primary_label.value | join: ', '
+  endif
+  if promo == blank
+    assign promo = product.metafields.custom.collection_benefit
+  endif
+
+  assign rating = product.metafields.air_reviews_product.review_avg | default: product.metafields.reviews.rating.value.rating
+  assign rcount = product.metafields.air_reviews_product.review_count | default: product.metafields.reviews.rating_count
+-%}
+{
+  "handle": {{ product.handle | json }},
+  "title": {{ product.title | json }},
+  "url": {{ product.url | json }},
+  "price": {{ product.price | json }},
+  "compare_at": {{ product.compare_at_price | json }},
+  "available": {{ product.available | json }},
+  "promo": {{ promo | default: '' | json }},
+  "rating": {
+    "value": {{ rating | default: '' | json }},
+    "count": {{ rcount | default: '' | json }}
+  },
+  "options": [
+    {%- for opt in product.options_with_values -%}
+      {%- assign lower = opt.name | downcase | strip -%}
+      {%- assign is_colour = false -%}
+      {%- if colour_names contains lower -%}{%- assign is_colour = true -%}{%- endif -%}
+      {
+        "name": {{ opt.name | json }},
+        "colour": {{ is_colour | json }},
+        "values": [
+          {%- for v in opt.values -%}
+            {%- capture hex -%}{%- render 'hl-swatch-hex', product: product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}
+            {
+              "value": {{ v.name | json }},
+              "hex": {{ hex | strip | json }},
+              "image": {%- if v.swatch.image -%}{{ v.swatch.image | image_url: width: 80 | json }}{%- else -%}null{%- endif -%}
+            }{%- unless forloop.last -%},{%- endunless -%}
+          {%- endfor -%}
+        ]
+      }{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ],
+  "variants": [
+    {%- for v in product.variants -%}
+      {
+        "id": {{ v.id | json }},
+        "options": {{ v.options | json }},
+        "available": {{ v.available | json }},
+        "price": {{ v.price | json }},
+        "compare_at": {{ v.compare_at_price | json }},
+        "image": {%- if v.featured_media -%}{{ v.featured_media.preview_image | image_url: width: 800 | json }}{%- else -%}null{%- endif -%}
+      }{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ],
+  {%- comment -%}
+    Media grouped by the colour named in its ALT TEXT. A product with no alt-text convention simply
+    produces empty groups and the quick view falls back to the whole gallery, so this never leaves
+    the strip empty.
+  {%- endcomment -%}
+  "colour_media": {
+    {%- if colour_opt -%}
+      {%- for v in colour_opt.values -%}
+        {%- assign needle = v.name | downcase -%}
+        {{ v.name | json }}: [
+          {%- assign shown = 0 -%}
+          {%- for m in product.media -%}
+            {%- assign alt = m.alt | default: '' | downcase -%}
+            {%- if alt contains needle -%}
+              {%- if shown > 0 -%},{%- endif -%}
+              {{ m.preview_image | image_url: width: 800 | json }}
+              {%- assign shown = shown | plus: 1 -%}
+            {%- endif -%}
+          {%- endfor -%}
+        ]{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    {%- endif -%}
+  },
+  "images": [
+    {%- for m in product.media limit: 12 -%}
+      {{ m.preview_image | image_url: width: 800 | json }}{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ]
+}
+
+{% schema %}
+{
+  "name": "Halara quick view data",
+  "tag": "div",
+  "class": "section-hl-quick-data",
+  "settings": [
+    { "type": "paragraph", "content": "Emits one product as JSON for the quick view, fetched by handle through the Section Rendering API. It exists because swatch colours, per-colour galleries and the promo line are Liquid-only. Nothing to configure." }
+  ]
+}
+{% endschema %}

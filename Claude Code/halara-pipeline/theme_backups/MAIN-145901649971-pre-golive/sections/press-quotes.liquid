@@ -1,0 +1,292 @@
+{% comment %}
+  WHAT: Editorial pull-quotes attributed to named publications, in a row grid,
+  a stacked editorial list, or a <scroll-carousel>-driven carousel.
+
+  USE WHEN: the client has real, substantial press quotes (a full sentence or
+  more) worth quoting, not just a logo to display.
+  DO NOT USE WHEN: all there is are publication logos with no real quote text.
+  Use press-marquee.liquid for a scrolling logo strip or featured-in.liquid
+  for a static logo grid with an optional short one-line pull-quote instead.
+  KEY SETTINGS: Layout (row/stacked/carousel) and quote_typography_size set
+  how much visual weight the quotes carry.
+  REQUIRES: real quotes actually written by the named publication, never
+  invent one. The preset ships three blocks with placeholder "Replace this..."
+  copy and generic "Publication 1/2/3" labels, this renders as-is if not
+  swapped out, it does not self-hide.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+  "
+>
+  <div
+    class="press-quotes press-quotes--size-{{ section.settings.quote_typography_size }}"
+    data-reveal-group
+  >
+    {% if section.settings.heading != blank %}
+      <h2 class="press-quotes__heading h2 text-center balance">{{ section.settings.heading }}</h2>
+    {% endif %}
+
+    {% if section.settings.layout == 'carousel' %}
+      <scroll-carousel class="press-quotes__carousel">
+    {% endif %}
+
+      <div
+        class="press-quotes__list press-quotes__list--{{ section.settings.layout }}{% if section.settings.layout == 'carousel' %} scroller{% endif %}"
+        style="--scroller-item-width: 88%; --scroller-item-width-desktop: 46%;"
+      >
+        {% for block in section.blocks %}
+          <figure class="press-quotes__item" data-reveal {{ block.shopify_attributes }}>
+            {% render 'icon', icon: 'quote', size: 24, class: 'press-quotes__mark' %}
+
+            {% if block.settings.quote_text != blank %}
+              <blockquote class="press-quotes__quote">{{ block.settings.quote_text }}</blockquote>
+            {% endif %}
+
+            <figcaption class="press-quotes__source">
+              {% if block.settings.publication_logo != blank %}
+                {% render 'image', image: block.settings.publication_logo, ratio: 'adapt', width: 160, class: 'press-quotes__logo' %}
+              {% elsif block.settings.publication_name != blank %}
+                <span class="press-quotes__name label">{{ block.settings.publication_name }}</span>
+              {% endif %}
+            </figcaption>
+
+            {% if block.settings.link != blank %}
+              <a
+                href="{{ block.settings.link }}"
+                class="press-quotes__link-overlay"
+                aria-label="Read the full {{ block.settings.publication_name | default: 'article' }} feature"
+              ></a>
+            {% endif %}
+          </figure>
+        {% endfor %}
+      </div>
+
+    {% if section.settings.layout == 'carousel' %}
+        <div class="press-quotes__arrows">
+          <button type="button" class="icon-button" data-carousel-prev aria-label="Previous quote">
+            {% render 'icon', icon: 'chevron-left' %}
+          </button>
+          <button type="button" class="icon-button" data-carousel-next aria-label="Next quote">
+            {% render 'icon', icon: 'chevron-right' %}
+          </button>
+        </div>
+      </scroll-carousel>
+    {% endif %}
+  </div>
+</div>
+
+{% stylesheet %}
+  .press-quotes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+  }
+
+  .press-quotes__heading {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+  }
+
+  .press-quotes__list--row {
+    display: grid;
+    gap: var(--grid-gap);
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  .press-quotes__list--stacked {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+  }
+
+  .press-quotes__list--stacked .press-quotes__item {
+    padding-block-end: var(--space-10);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .press-quotes__list--stacked .press-quotes__item:last-child {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
+  .press-quotes__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .press-quotes__list--row .press-quotes__item {
+    padding: var(--space-6);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .press-quotes__mark {
+    color: var(--color-accent);
+    opacity: 0.7;
+  }
+
+  .press-quotes__quote {
+    font-family: var(--font-heading);
+    font-weight: var(--font-heading-weight);
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+
+  .press-quotes--size-md .press-quotes__quote {
+    font-size: var(--text-lg);
+  }
+
+  .press-quotes--size-lg .press-quotes__quote {
+    font-size: var(--text-2xl);
+  }
+
+  .press-quotes--size-xl .press-quotes__quote {
+    font-size: var(--text-3xl);
+  }
+
+  .press-quotes__source {
+    display: flex;
+    align-items: center;
+  }
+
+  .press-quotes__logo {
+    width: 120px;
+  }
+
+  .press-quotes__name {
+    color: var(--color-text-muted);
+  }
+
+  .press-quotes__link-overlay {
+    position: absolute;
+    inset: 0;
+  }
+
+  .press-quotes__arrows {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-block-start: var(--space-5);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Press quotes",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "In the press"
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "row", "label": "Row" },
+        { "value": "stacked", "label": "Stacked" },
+        { "value": "carousel", "label": "Carousel" }
+      ],
+      "default": "row"
+    },
+    {
+      "type": "select",
+      "id": "quote_typography_size",
+      "label": "Quote typography size",
+      "options": [
+        { "value": "md", "label": "Medium" },
+        { "value": "lg", "label": "Large" },
+        { "value": "xl", "label": "Extra large" }
+      ],
+      "default": "lg"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "quote",
+      "name": "Quote",
+      "settings": [
+        {
+          "type": "textarea",
+          "id": "quote_text",
+          "label": "Quote text",
+          "info": "Only use a quote a publication actually wrote about you.",
+          "default": "Replace this with a real quote from a review or press mention."
+        },
+        {
+          "type": "image_picker",
+          "id": "publication_logo",
+          "label": "Publication logo"
+        },
+        {
+          "type": "text",
+          "id": "publication_name",
+          "label": "Publication name",
+          "info": "Only name a publication that actually wrote this.",
+          "default": "Publication name"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link (optional)"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Press quotes",
+      "blocks": [
+        {
+          "type": "quote",
+          "settings": {
+            "quote_text": "Replace this with a real quote from a review or press mention.",
+            "publication_name": "Publication 1"
+          }
+        },
+        {
+          "type": "quote",
+          "settings": {
+            "quote_text": "Replace this with a real quote from a review or press mention.",
+            "publication_name": "Publication 2"
+          }
+        },
+        {
+          "type": "quote",
+          "settings": {
+            "quote_text": "Replace this with a real quote from a review or press mention.",
+            "publication_name": "Publication 3"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

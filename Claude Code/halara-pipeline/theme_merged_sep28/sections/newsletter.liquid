@@ -1,0 +1,338 @@
+{% comment %}
+  WHAT: Email capture using Shopify's native 'customer' form, tagged
+  newsletter. Copy is community-framed by default, per research, never
+  "join our email list".
+
+  USE WHEN: any page needs an email capture moment, homepage, footer area,
+  landing page close, or a dedicated section.
+  DO NOT USE WHEN: more than an email needs to be collected (name,
+  preferences), this form only captures contact[email] plus the tag.
+  KEY SETTINGS: Layout (centered/side-by-side/background-image) changes the
+  whole composition. Show social icons pulls from the theme's global social
+  links, nothing to configure here.
+  REQUIRES: nothing structurally, every field has a sensible default and the
+  preset is presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign layout = section.settings.layout
+  assign has_bg = false
+  if layout == 'background-image' and section.settings.background_image
+    assign has_bg = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <div class="newsletter newsletter--{{ layout }} {% if has_bg %}newsletter--has-image{% endif %}" data-reveal-group>
+    {%- if has_bg -%}
+      <div class="newsletter__media">
+        {% render 'image', image: section.settings.background_image, ratio: 'adapt', width: 1800, sizes: '100vw', class: 'newsletter__image' %}
+        <div class="newsletter__overlay"></div>
+      </div>
+    {%- endif -%}
+
+    <div class="newsletter__content">
+      {%- if section.settings.heading != blank -%}
+        <h2 class="newsletter__heading h2 balance">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+      {%- if section.settings.subheading != blank -%}
+        <p class="newsletter__subheading">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {% form 'customer', id: 'NewsletterForm', class: 'newsletter__form' %}
+        <input type="hidden" name="contact[tags]" value="newsletter">
+
+        {%- if form.posted_successfully? -%}
+          <p class="newsletter__success" role="status">
+            {% render 'icon', icon: 'check-circle' %}
+            {{ 'general.newsletter.success' | t }}
+          </p>
+        {%- else -%}
+          <div class="newsletter__field-group">
+            <div class="field newsletter__field">
+              <label class="visually-hidden" for="NewsletterEmail-{{ section.id }}">{{ 'general.newsletter.label' | t }}</label>
+              <input
+                type="email"
+                class="input"
+                id="NewsletterEmail-{{ section.id }}"
+                name="contact[email]"
+                value="{{ form.email }}"
+                placeholder="{{ section.settings.placeholder }}"
+                autocomplete="email"
+                required
+              >
+            </div>
+            <button type="submit" class="button">{{ section.settings.button_text }}</button>
+          </div>
+
+          {%- if form.errors -%}
+            <div class="contact-form__errors" role="alert">
+              {%- for field in form.errors -%}
+                <p class="field__error">{{ form.errors.messages[field] }}</p>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+        {%- endif -%}
+      {% endform %}
+
+      {%- if section.settings.disclaimer != blank -%}
+        <p class="newsletter__disclaimer muted text-sm">{{ section.settings.disclaimer }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.show_social_icons -%}
+        <div class="newsletter__social">
+          {%- if settings.social_instagram_link != blank -%}
+            <a href="{{ settings.social_instagram_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="Instagram">{% render 'icon', icon: 'instagram' %}</a>
+          {%- endif -%}
+          {%- if settings.social_tiktok_link != blank -%}
+            <a href="{{ settings.social_tiktok_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="TikTok">{% render 'icon', icon: 'tiktok' %}</a>
+          {%- endif -%}
+          {%- if settings.social_facebook_link != blank -%}
+            <a href="{{ settings.social_facebook_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="Facebook">{% render 'icon', icon: 'facebook' %}</a>
+          {%- endif -%}
+          {%- if settings.social_youtube_link != blank -%}
+            <a href="{{ settings.social_youtube_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="YouTube">{% render 'icon', icon: 'youtube' %}</a>
+          {%- endif -%}
+          {%- if settings.social_x_link != blank -%}
+            <a href="{{ settings.social_x_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="X">{% render 'icon', icon: 'x' %}</a>
+          {%- endif -%}
+          {%- if settings.social_pinterest_link != blank -%}
+            <a href="{{ settings.social_pinterest_link }}" class="icon-button" target="_blank" rel="noopener" aria-label="Pinterest">{% render 'icon', icon: 'pinterest' %}</a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .newsletter {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .newsletter--centered .newsletter__content {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    text-align: center;
+    align-items: center;
+  }
+
+  .newsletter--side-by-side {
+    display: grid;
+    gap: var(--space-8);
+    align-items: center;
+  }
+
+  @media screen and (min-width: 750px) {
+    .newsletter--side-by-side {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  .newsletter__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .newsletter--has-image {
+    justify-content: center;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .newsletter--has-image .newsletter__media {
+    position: absolute;
+    inset: 0;
+  }
+
+  .newsletter--has-image .newsletter__image {
+    height: 100%;
+  }
+
+  .newsletter__overlay {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(0 0 0 / 0.45);
+  }
+
+  .newsletter--has-image .newsletter__content {
+    position: relative;
+    z-index: 1;
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    padding: var(--space-8);
+    padding-block: var(--space-24);
+    text-align: center;
+    align-items: center;
+    color: #fff;
+  }
+
+  .newsletter--has-image .newsletter__subheading,
+  .newsletter--has-image .newsletter__disclaimer {
+    color: rgb(255 255 255 / 0.85);
+  }
+
+  .newsletter__form {
+    width: 100%;
+  }
+
+  .newsletter__field-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .newsletter__field {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .newsletter__success {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--color-success);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .newsletter--has-image .newsletter__success {
+    color: #fff;
+  }
+
+  .newsletter__social {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .newsletter--side-by-side .newsletter__social,
+  .newsletter:not(.newsletter--centered):not(.newsletter--has-image) .newsletter__social {
+    justify-content: flex-start;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Newsletter",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Join the community"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Be the first to know about new drops, restocks, and stories from the people who wear it."
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "Button text",
+      "default": "Join us"
+    },
+    {
+      "type": "text",
+      "id": "placeholder",
+      "label": "Input placeholder",
+      "default": "Enter your email"
+    },
+    {
+      "type": "text",
+      "id": "disclaimer",
+      "label": "Disclaimer text",
+      "default": "No spam, ever. Unsubscribe anytime."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "centered", "label": "Centered" },
+        { "value": "side-by-side", "label": "Side by side" },
+        { "value": "background-image", "label": "With background image" }
+      ],
+      "default": "centered"
+    },
+    {
+      "type": "image_picker",
+      "id": "background_image",
+      "label": "Background image"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_social_icons",
+      "label": "Show social icons",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Newsletter"
+    }
+  ]
+}
+{% endschema %}

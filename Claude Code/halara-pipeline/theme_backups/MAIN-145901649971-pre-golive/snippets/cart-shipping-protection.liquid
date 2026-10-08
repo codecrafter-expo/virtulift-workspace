@@ -1,0 +1,79 @@
+{% doc %}
+  Shipping protection opt-in for the cart. Rendered by sections/cart-drawer.liquid
+  (between the line list and the upsell rail) and sections/main-cart.liquid
+  (in the summary card above the subtotal), so both cart surfaces show the
+  same switch and agree on its state.
+
+  The fee is a real single-variant product (Theme settings > Shipping
+  protection > Protection product, falling back to the product with handle
+  `kaching-cart-toggle`). Ticking the switch adds that variant to the cart,
+  unticking removes it; the JavaScript that does so lives in
+  cart-drawer.liquid's {% javascript %} block and is delegated on `document`,
+  so it survives the Section Rendering API replacing this markup after every
+  cart mutation. The hosts hide the fee's own cart line
+  (cart-bundle-group.liquid, `protection_variant_id`) and keep it out of the
+  free-shipping math, so to the shopper it reads as an option, not an item.
+
+  Renders nothing when the feature is disabled, the product cannot be
+  resolved or is unavailable, or the cart is empty.
+
+  @param {object} cart - The `cart` global.
+  @param {string} context - 'drawer' or 'page'. Only affects the modifier
+    class and the input id, so the two instances never share an id.
+
+  @example
+  {% render 'cart-shipping-protection', cart: cart, context: 'drawer' %}
+{% enddoc %}
+
+{%- liquid
+  assign ctx = context | default: 'drawer'
+
+  assign protection_product = settings.protection_product
+  if protection_product == blank or protection_product.id == blank
+    assign protection_product = all_products['kaching-cart-toggle']
+  endif
+  assign protection_variant = protection_product.selected_or_first_available_variant
+
+  assign show_protection = false
+  if settings.protection_enabled and cart.item_count > 0 and protection_product != blank and protection_product.id != blank and protection_product.available and protection_variant != blank
+    assign show_protection = true
+  endif
+
+  assign in_cart = false
+  if show_protection
+    for line in cart.items
+      if line.variant_id == protection_variant.id
+        assign in_cart = true
+      endif
+    endfor
+  endif
+-%}
+
+{%- if show_protection -%}
+  {%- assign protection_price = protection_variant.price | money -%}
+  <div
+    class="cart-protection cart-protection--{{ ctx }}"
+    data-cart-protection
+    data-variant-id="{{ protection_variant.id }}"
+    data-handle="{{ protection_product.handle }}"
+    data-default-on="{{ settings.protection_default_on }}"
+  >
+    <label class="cart-protection__row" for="CartProtection-{{ ctx }}">
+      <input
+        type="checkbox"
+        id="CartProtection-{{ ctx }}"
+        class="cart-protection__input"
+        data-protection-toggle
+        {% if in_cart %}checked{% endif %}
+        aria-label="{{ 'sections.cart.protection_toggle' | t: price: protection_price }}"
+      >
+      <span class="cart-protection__switch" aria-hidden="true"></span>
+      {% render 'icon', icon: 'shield', size: 18, class: 'cart-protection__icon' %}
+      <span class="cart-protection__body">
+        <span class="cart-protection__title">{{ settings.protection_title }}</span>
+        <span class="cart-protection__text">{{ settings.protection_text }}</span>
+      </span>
+      <span class="cart-protection__price">{{ protection_price }}</span>
+    </label>
+  </div>
+{%- endif -%}

@@ -1,0 +1,108 @@
+{%- comment -%}
+  amz-colour-event - piece 10 of the mobile parity plan: restore the tc:colour broadcast.
+
+  READ THIS BEFORE JUDGING WHETHER IT WORKS: ON THIS PRODUCT IT IS CURRENTLY INERT, ON PURPOSE.
+  It is the contract, not a visible feature. Everything below was checked before it was written.
+
+  WHAT ACTUALLY PRODUCES THE EVENT. Not swapGallery. `tc-pdp.js` dispatches it from showColour:
+
+      async showColour(colour){
+        if(!colour || colour === this.colour) return;
+        this.colour = colour;
+        this.announce && document.dispatchEvent(new CustomEvent("tc:colour",{detail:{colour}}));
+        ...
+      }
+
+  amz-pack-selector's swapGallery assigns `g.colour = colour` BEFORE writing the track, so a later
+  showColour for that same colour hits the equality guard and returns without announcing. That is the
+  suppression the plan describes, and it is real - verified live by patching dispatchEvent and changing
+  colour: zero `tc:` events of any kind.
+
+  WHO WOULD LISTEN, AND WHY NEITHER FIRES TODAY.
+
+  1. tc-pdp.js: `document.addEventListener("tc:colour", ...)` updates every `[data-tc-model-note]` from a
+     per-colour JSON blob on the element. There are ZERO such elements on this page, and none of the
+     product's 100 metafields carries per-colour model notes, so there is nothing to populate one.
+
+  2. amz-pack-selector: a back-sync listener whose own comment says "the shopper can still change colour
+     inside the tc buy box". That row is `[data-tc-row="pack"]`, which this product hides through
+     `hide_tc_pack_row: true` - measured `display: none` - so it has no reachable trigger. And after a pack
+     tile commit its guard `colour === state.colour` is already true, so it returns immediately.
+
+  So this restores a broadcast that nothing currently consumes. It is worth having because it costs almost
+  nothing and it is what makes the model-note feature work the day those notes exist; it is NOT worth
+  reporting as a visible improvement, because there is none.
+
+  THE LOOP GUARD the plan asks for. The pack-selector listener reacts by calling swapGallery again. The
+  colour is remembered and re-announced only when it has genuinely changed, so a dispatch can never feed
+  itself, and a repeated change event for the same colour is collapsed to one.
+{%- endcomment -%}
+
+{%- if section.settings.enabled -%}
+<script data-amz-colour-event>
+  (function () {
+    'use strict';
+
+    var PACK = '[data-amz-ps-pack]';
+    var last = null;
+    var primed = false;
+    var tries = 0;
+
+    function currentColour() {
+      var r = document.querySelectorAll(PACK);
+      for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+      return null;
+    }
+
+    function announce() {
+      var c = currentColour();
+      if (!c || c === last) return;
+      last = c;
+      document.dispatchEvent(new CustomEvent('tc:colour', { detail: { colour: c } }));
+    }
+
+    /* Remember the colour the page arrives on WITHOUT announcing it. The plan's check is that a colour
+       CHANGE fires exactly one event; firing once on load would be a change that never happened. */
+    function prime() {
+      var c = currentColour();
+      if (c) { last = c; primed = true; return; }
+      if (++tries > 120) return;
+      requestAnimationFrame(prime);
+    }
+
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.hasAttribute || !t.hasAttribute('data-amz-ps-pack')) return;
+      /* After their handler, so the checked radio reflects the new choice by the time it is read. */
+      window.setTimeout(function () {
+        if (!primed) { last = currentColour(); primed = true; return; }
+        announce();
+      }, 0);
+    }, true);
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', prime, { once: true });
+    } else {
+      prime();
+    }
+  })();
+</script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "AMZ colour event",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Re-broadcasts tc:colour when the pack colour changes. amz-pack-selector suppresses the theme's own broadcast by setting the gallery's colour before the theme can announce it. Nothing on THIS product listens yet - there are no [data-tc-model-note] elements and no per-colour note metafield - so this is a contract for when there are, not a visible change."
+    },
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Broadcast tc:colour on a colour change",
+      "default": true
+    }
+  ]
+}
+{% endschema %}

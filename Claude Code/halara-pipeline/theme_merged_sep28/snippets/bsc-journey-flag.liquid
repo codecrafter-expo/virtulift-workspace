@@ -1,0 +1,49 @@
+{%- comment -%}
+  snippets/bsc-journey-flag.liquid  —  the Best Seller Clone journey scope.
+
+  WHY THIS EXISTS. The journey has to behave differently from every other visit, and the
+  difference has to survive navigation: a shopper who lands on /collections/best-seller-clone,
+  opens a product, then opens the bag is still in the journey three page loads later. Shopify
+  Liquid cannot read a cookie, and `template.suffix` only tells you about the page you are ON,
+  not where the visit started — so template-based scoping (snippets/gs-cd-scope.liquid) cannot
+  express this. The flag is therefore set in JS and published as a class on <html>.
+
+  SET when: the path contains `best-seller-clone`, or the URL carries `?bsc=1`.
+  KEPT in sessionStorage, so it dies with the tab and never leaks into a later unrelated visit.
+  MIRRORED to a cookie so server-rendered links and a storage-denied browser still work.
+  CLEARED by `?bsc=0`, which gives a way out for testing without closing the tab.
+
+  Runs in <head>, synchronously, BEFORE first paint, so journey-only CSS never flashes.
+  Everything downstream gates on `document.documentElement.classList.contains('bsc-on')` or the
+  CSS `html.bsc-on` — there is no second source of truth.
+{%- endcomment -%}
+<script>
+(function () {
+  var KEY = 'hl-bsc-journey';          /* free: audited against every existing storage key */
+  var root = document.documentElement;
+  var on = false;
+  var q = '';
+  try { q = window.location.search || ''; } catch (e) { q = ''; }
+
+  function read() {
+    try { if (sessionStorage.getItem(KEY) === '1') return true; } catch (e) {}
+    return document.cookie.indexOf(KEY + '=1') !== -1;
+  }
+  function write(v) {
+    try { v ? sessionStorage.setItem(KEY, '1') : sessionStorage.removeItem(KEY); } catch (e) {}
+    document.cookie = KEY + '=' + (v ? '1' : '0') + ';path=/;SameSite=Lax' + (v ? '' : ';max-age=0');
+  }
+
+  if (/[?&]bsc=0/.test(q)) {
+    write(false);
+  } else if (/best-seller-clone/i.test(window.location.pathname) || /[?&]bsc=1/.test(q)) {
+    on = true;
+    write(true);
+  } else {
+    on = read();
+  }
+
+  if (on) root.classList.add('bsc-on');
+  window.HL_BSC = on;
+})();
+</script>

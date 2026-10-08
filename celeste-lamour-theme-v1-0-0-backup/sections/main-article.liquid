@@ -1,0 +1,431 @@
+{% comment %}
+  WHAT: Single blog article template, optional hero image, title and meta,
+  rich text content, tags, share links, a related-articles rail, and an
+  optional comments thread with a posting form.
+
+  USE WHEN: always, it is the sole content section Shopify renders on the
+  article template (templates/article.json), one per published blog post.
+  DO NOT USE WHEN: never placed on any other template, it reads article
+  and blog objects that only exist on an article page.
+  KEY SETTINGS: Content width narrow keeps a readable single column, wide
+  removes that cap. Show hero image, show author, and show date each only
+  render if the article actually has that data. Show comments also needs
+  the blog's own comments setting turned on, both must be true for the
+  thread and form to appear.
+  REQUIRES: an article with body content. Hero image needs article.image
+  set or it is skipped. The related-articles rail needs at least one other
+  article in the same blog, otherwise it does not render.
+{% endcomment %}
+
+{%- liquid
+  # Liquid's assign takes a value, not a boolean expression, so the two
+  # conditions are combined with an if rather than an `and`.
+  assign show_comments = false
+  if section.settings.show_comments and blog.comments_enabled?
+    assign show_comments = true
+  endif
+
+  assign formatted_date = article.published_at | date: '%B %d, %Y'
+
+  assign related_count = 0
+  for related_article in blog.articles
+    if related_article.id != article.id and related_count < 4
+      assign related_count = related_count | plus: 1
+    endif
+  endfor
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <article class="article article--{{ section.settings.content_width }}" data-reveal-group>
+    <div class="article__header">
+      <a href="{{ blog.url }}" class="article__back muted text-sm">
+        {% render 'icon', icon: 'arrow-left', size: 14 %}
+        {{ 'sections.article.back_to_blog' | t: title: blog.title }}
+      </a>
+
+      <h1 class="article__title h1 balance">{{ article.title }}</h1>
+
+      <div class="article__meta muted text-sm">
+        {%- if section.settings.show_date -%}
+          <time datetime="{{ article.published_at | date: '%Y-%m-%d' }}">
+            {{ 'sections.blog.posted_on' | t: date: formatted_date }}
+          </time>
+        {%- endif -%}
+        {%- if section.settings.show_author -%}
+          <span>{{ 'sections.blog.by_author' | t: author: article.author }}</span>
+        {%- endif -%}
+      </div>
+    </div>
+
+    {%- if section.settings.show_hero_image and article.image -%}
+      <div class="article__hero">
+        {% render 'image', image: article.image, ratio: 'wide', width: 1800, sizes: '100vw', eager: true, class: 'article__hero-image' %}
+      </div>
+    {%- endif -%}
+
+    <div class="article__body">
+      <div class="article__content rte">
+        {{ article.content }}
+      </div>
+
+      {%- if section.settings.show_tags and article.tags.size > 0 -%}
+        <ul class="article__tags" aria-label="{{ 'sections.blog.tags' | t }}">
+          {%- for tag in article.tags -%}
+            <li class="badge badge--outline">{{ tag }}</li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if section.settings.show_share -%}
+        <div class="article__share">
+          <span class="label">{{ 'general.share.label' | t }}</span>
+          <div class="article__share-links">
+            <a
+              href="https://www.facebook.com/sharer/sharer.php?u={{ article.url | prepend: request.origin }}"
+              class="icon-button"
+              target="_blank"
+              rel="noopener"
+              aria-label="{{ 'general.share.label' | t }} Facebook"
+            >
+              {% render 'icon', icon: 'facebook' %}
+            </a>
+            <a
+              href="https://twitter.com/intent/tweet?url={{ article.url | prepend: request.origin }}&text={{ article.title | url_encode }}"
+              class="icon-button"
+              target="_blank"
+              rel="noopener"
+              aria-label="{{ 'general.share.label' | t }} X"
+            >
+              {% render 'icon', icon: 'x' %}
+            </a>
+            <a
+              href="https://pinterest.com/pin/create/button/?url={{ article.url | prepend: request.origin }}&media={{ article.image | image_url: width: 1200 }}&description={{ article.title | url_encode }}"
+              class="icon-button"
+              target="_blank"
+              rel="noopener"
+              aria-label="{{ 'general.share.label' | t }} Pinterest"
+            >
+              {% render 'icon', icon: 'pinterest' %}
+            </a>
+            <a
+              href="mailto:?subject={{ article.title | url_encode }}&body={{ article.url | prepend: request.origin }}"
+              class="icon-button"
+              aria-label="{{ 'general.share.label' | t }} Email"
+            >
+              {% render 'icon', icon: 'mail' %}
+            </a>
+          </div>
+        </div>
+      {%- endif -%}
+    </div>
+
+    {%- if related_count > 0 -%}
+      <div class="article__related">
+        <h2 class="h4">{{ blog.title }}</h2>
+        <div class="scroller scroller--bleed article__related-scroller">
+          {%- assign shown = 0 -%}
+          {%- for related_article in blog.articles -%}
+            {%- if related_article.id != article.id and shown < 4 -%}
+              {%- assign shown = shown | plus: 1 -%}
+              <a href="{{ related_article.url }}" class="card card--bordered article__related-card">
+                {%- if related_article.image -%}
+                  {% render 'image', image: related_article.image, ratio: 'landscape', width: 600, sizes: '280px', class: 'article__related-image' %}
+                {%- endif -%}
+                <div class="article__related-content">
+                  <h3 class="h6">{{ related_article.title }}</h3>
+                </div>
+              </a>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      </div>
+    {%- endif -%}
+
+    {%- if show_comments -%}
+      <div class="article__comments" id="comments">
+        <h2 class="h4">{{ 'sections.article.comments' | t: count: article.comments_count }}</h2>
+
+        {%- if article.comments_count > 0 -%}
+          {% paginate article.comments by 10 %}
+            <ul class="article__comment-list">
+              {%- for comment in article.comments -%}
+                <li class="article__comment">
+                  <p class="article__comment-author">{{ comment.author }}</p>
+                  <p class="article__comment-date muted text-sm">{{ comment.created_at | date: '%B %d, %Y' }}</p>
+                  <div class="article__comment-body">{{ comment.content }}</div>
+                </li>
+              {%- endfor -%}
+            </ul>
+
+            {%- if paginate.pages > 1 -%}
+              <nav class="pagination" role="navigation" aria-label="{{ 'general.pagination.label' | t }}">
+                <ul class="pagination__list">
+                  {%- if paginate.previous -%}
+                    <li><a href="{{ paginate.previous.url }}#comments" class="pagination__link" rel="prev">{{ 'general.pagination.previous' | t }}</a></li>
+                  {%- endif -%}
+                  {%- if paginate.next -%}
+                    <li><a href="{{ paginate.next.url }}#comments" class="pagination__link" rel="next">{{ 'general.pagination.next' | t }}</a></li>
+                  {%- endif -%}
+                </ul>
+              </nav>
+            {%- endif -%}
+          {% endpaginate %}
+        {%- endif -%}
+
+        <div class="article__comment-form">
+          <h3 class="h5">{{ 'sections.article.comment_form_title' | t }}</h3>
+
+          {%- if blog.moderated? -%}
+            <p class="muted text-sm">{{ 'sections.article.comment_moderated' | t }}</p>
+          {%- endif -%}
+
+          {% form 'new_comment', article %}
+            {%- if form.posted_successfully? -%}
+              <p class="field__success" role="status">{{ 'sections.article.comment_success' | t }}</p>
+            {%- endif -%}
+
+            {%- if form.errors -%}
+              <div class="contact-form__errors" role="alert">
+                {%- for field in form.errors -%}
+                  <p class="field__error">{{ form.errors.messages[field] }}</p>
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+
+            <div class="stack">
+              <div class="field">
+                <label class="field__label" for="CommentAuthor-{{ section.id }}">{{ 'sections.article.name' | t }}</label>
+                <input
+                  type="text"
+                  class="input"
+                  id="CommentAuthor-{{ section.id }}"
+                  name="comment[author]"
+                  value="{{ form.author }}"
+                  required
+                >
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="CommentEmail-{{ section.id }}">{{ 'sections.article.email' | t }}</label>
+                <input
+                  type="email"
+                  class="input"
+                  id="CommentEmail-{{ section.id }}"
+                  name="comment[email]"
+                  value="{{ form.email }}"
+                  required
+                >
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="CommentBody-{{ section.id }}">{{ 'sections.article.message' | t }}</label>
+                <textarea class="input" id="CommentBody-{{ section.id }}" name="comment[body]" required>{{ form.body }}</textarea>
+              </div>
+
+              <button type="submit" class="button">{{ 'sections.article.post' | t }}</button>
+            </div>
+          {% endform %}
+        </div>
+      </div>
+    {%- endif -%}
+  </article>
+</div>
+
+{% stylesheet %}
+  .article {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .article--narrow .article__header,
+  .article--narrow .article__body,
+  .article--narrow .article__comments {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    width: 100%;
+  }
+
+  .article__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .article__back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    text-decoration: none;
+    width: fit-content;
+  }
+
+  .article__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .article__hero {
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .article__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .article__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .article__share {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .article__share-links {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .article__related {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .article__related-scroller {
+    --scroller-item-width: 78%;
+    --scroller-item-width-desktop: 320px;
+  }
+
+  .article__related-card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+  }
+
+  .article__related-content {
+    padding: var(--space-4);
+  }
+
+  .article__comments {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding-block-start: var(--space-8);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .article__comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .article__comment {
+    padding-block-end: var(--space-5);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .article__comment-author {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .article__comment-body {
+    margin-block-start: var(--space-2);
+  }
+
+  .article__comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .field__success {
+    color: var(--color-success);
+    font-weight: var(--font-weight-medium);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Article",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "show_hero_image",
+      "label": "Show hero image",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "content_width",
+      "label": "Content width",
+      "options": [
+        { "value": "narrow", "label": "Narrow (readable)" },
+        { "value": "wide", "label": "Wide" }
+      ],
+      "default": "narrow"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_author",
+      "label": "Show author",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_date",
+      "label": "Show date",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_tags",
+      "label": "Show tags",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_share",
+      "label": "Show share links",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_comments",
+      "label": "Show comments",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

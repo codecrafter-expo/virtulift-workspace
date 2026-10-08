@@ -1,0 +1,325 @@
+{% comment %}
+  WHAT: Generic N-column content grid, 2-4 columns. Each column block is
+  independent: optional media (a theme icon or a real image, sized as
+  actual photography rather than a small icon slot), a heading, a line of
+  text, and an optional link. Media defaults to icon but can be turned off
+  entirely for a plain text-column layout.
+
+  USE WHEN: laying out any set of parallel content blocks that are not
+  specifically "benefits" with a trust-badge feel, feature highlights with
+  real photography per column, editorial points, a comparison of use cases,
+  anything that wants a real image (or no media at all) rather than a small
+  circular icon.
+  DO NOT USE WHEN: the content is specifically 3-4 short trust-building
+  benefit claims with a heading of their own, icon-benefits.liquid is
+  purpose-built for that exact framing (circular icon treatment, benefit
+  wording) and is the better fit. Not for a thin one-line trust strip, use
+  value-props-bar.liquid.
+  KEY SETTINGS: Columns (desktop) and Columns (mobile) set the grid.
+  Alignment applies to every column. Each column's own Media setting
+  controls whether that column shows an icon, an image, or neither,
+  independently of the others.
+  REQUIRES: nothing structurally, the preset ships three real columns and is
+  presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign column_blocks = section.blocks | where: 'type', 'column'
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="multicolumn multicolumn--{{ section.settings.alignment }}">
+    {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="multicolumn__header" data-reveal>
+        {%- if section.settings.heading != blank -%}
+          <h2 class="multicolumn__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="multicolumn__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div
+      class="multicolumn__grid"
+      style="
+        --cols-mobile: {{ section.settings.columns_mobile }};
+        --cols-desktop: {{ section.settings.columns_desktop }};
+      "
+      data-reveal-group
+    >
+      {%- for block in column_blocks -%}
+        <div class="multicolumn__item" {{ block.shopify_attributes }}>
+          {%- if block.settings.media_type == 'icon' -%}
+            <span class="multicolumn__icon">
+              {% render 'icon', icon: block.settings.icon, size: 30 %}
+            </span>
+          {%- elsif block.settings.media_type == 'image' and block.settings.image != blank -%}
+            {% render 'image', image: block.settings.image, ratio: section.settings.image_ratio, width: 700, sizes: '(min-width: 750px) 25vw, 90vw', class: 'multicolumn__image' %}
+          {%- endif -%}
+
+          {%- if block.settings.heading != blank -%}
+            <h3 class="multicolumn__item-heading h5">{{ block.settings.heading }}</h3>
+          {%- endif -%}
+          {%- if block.settings.text != blank -%}
+            <p class="multicolumn__item-text muted">{{ block.settings.text }}</p>
+          {%- endif -%}
+          {%- if block.settings.link_text != blank -%}
+            <a href="{{ block.settings.link | default: '#' }}" class="multicolumn__item-link">
+              {{ block.settings.link_text }}
+              {% render 'icon', icon: 'arrow-right', size: 14 %}
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endfor -%}
+    </div>
+
+    {%- if section.settings.cta_text != blank -%}
+      <div class="multicolumn__cta" data-reveal>
+        <a href="{{ section.settings.cta_link | default: '#' }}" class="button button--secondary">
+          {{ section.settings.cta_text }}
+        </a>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .multicolumn__header {
+    max-width: var(--narrow-width);
+    margin-block-end: var(--space-8);
+  }
+
+  .multicolumn--center .multicolumn__header {
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .multicolumn__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .multicolumn__grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols-mobile, 1), minmax(0, 1fr));
+    gap: var(--space-8) var(--grid-gap);
+  }
+
+  @media screen and (min-width: 750px) {
+    .multicolumn__grid {
+      grid-template-columns: repeat(var(--cols-desktop, 3), minmax(0, 1fr));
+    }
+  }
+
+  .multicolumn__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .multicolumn--center .multicolumn__item {
+    align-items: center;
+    text-align: center;
+  }
+
+  .multicolumn__icon {
+    display: inline-flex;
+    color: var(--color-accent);
+  }
+
+  .multicolumn__image {
+    width: 100%;
+    border-radius: var(--radius-media);
+    margin-block-end: var(--space-1);
+  }
+
+  .multicolumn__item-text {
+    font-size: var(--text-sm);
+  }
+
+  .multicolumn__item-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .multicolumn__item-link:hover {
+    text-decoration: underline;
+  }
+
+  .multicolumn__cta {
+    margin-block-start: var(--space-10);
+    text-align: center;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Multicolumn",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "What makes us different"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns (desktop)",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "select",
+      "id": "columns_mobile",
+      "label": "Columns (mobile)",
+      "options": [
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" }
+      ],
+      "default": "1"
+    },
+    {
+      "type": "select",
+      "id": "alignment",
+      "label": "Alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "info": "Applies to any column using an image.",
+      "options": [
+        { "value": "square", "label": "Square" },
+        { "value": "landscape", "label": "Landscape" },
+        { "value": "portrait", "label": "Portrait" },
+        { "value": "adapt", "label": "Adapt to image" }
+      ],
+      "default": "landscape"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label",
+      "info": "Optional, shown centered below the grid."
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "Button link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "column",
+      "name": "Column",
+      "settings": [
+        {
+          "type": "select",
+          "id": "media_type",
+          "label": "Media",
+          "options": [
+            { "value": "none", "label": "None" },
+            { "value": "icon", "label": "Theme icon" },
+            { "value": "image", "label": "Image" }
+          ],
+          "default": "icon"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Theme icon",
+          "options": [
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "award", "label": "Award" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "users", "label": "Users" },
+            { "value": "clock", "label": "Clock" }
+          ],
+          "default": "sparkle"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Column heading"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "A sentence or two describing this column's point."
+        },
+        {
+          "type": "text",
+          "id": "link_text",
+          "label": "Link label",
+          "info": "Optional."
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Multicolumn",
+      "blocks": [
+        { "type": "column", "settings": { "icon": "sparkle", "heading": "Thoughtfully designed", "text": "Every detail is considered before it ships." } },
+        { "type": "column", "settings": { "icon": "shield-check", "heading": "Built to last", "text": "Tested well past normal use before we call it finished." } },
+        { "type": "column", "settings": { "icon": "heart", "heading": "Backed by real people", "text": "A team that actually answers when you reach out." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

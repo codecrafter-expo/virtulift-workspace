@@ -1,0 +1,299 @@
+{%- comment -%}
+  sections/gs-get-the-look.liquid
+  Purpose : "Get The Look" product carousel for the GS-style PDP template. Renders the
+            products referenced by product.metafields.custom.get_the_look (max 8) as
+            gs-product-card slides inside a <gs-carousel>. Outputs nothing when the list
+            is empty (the buy box "Get The Look" entry links to #gs-get-the-look).
+  Owner   : BELOWFOLD
+  Root id : #gs-get-the-look
+  Emits   : none (cards emit gs:cart:added / gs:wishlist:change through gs-ui elements)
+  Consumes: none
+  Data    : product.metafields.custom.get_the_look (list.product_reference)
+  JS/CSS  : assets/gs-belowfold.js (<gs-get-the-look>, carousel fallback), assets/gs-belowfold.css
+  Shared  : <gs-carousel> + .gs-carousel__* classes from assets/gs-ui.js / gs-ui.css and
+            snippets/gs-product-card (UI owner). Carousel hooks: [data-gs-carousel-track],
+            [data-gs-carousel-slide], [data-gs-carousel-prev], [data-gs-carousel-next].
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign sid = section.id
+  assign look = product.metafields.custom.get_the_look.value
+  assign per_view = s.per_view | default: 4
+
+  # gymshark.get_the_look JSON ([{sku,title,colour,handle,price,inStock}]) wins over custom.get_the_look
+  # (GS-DATA-ADAPTER.md). Products that are not available to the storefront render as lightweight fallback cards.
+  assign gs_look = product.metafields.gymshark.get_the_look.value
+  assign gs_mode = false
+  if gs_look.size > 0
+    assign gs_mode = true
+  endif
+
+  # First pass: count the products that pass the filters so slide labels can say "n of m"
+  assign shown = 0
+  if gs_mode
+    for item in gs_look limit: 8
+      if item.handle == blank
+        continue
+      endif
+      if item.handle == product.handle
+        continue
+      endif
+      assign look_check = all_products[item.handle]
+      if look_check == blank or look_check.available != true
+        continue
+      endif
+      assign shown = shown | plus: 1
+    endfor
+  else
+    for item in look limit: 8
+      if item == blank
+        continue
+      endif
+      if s.hide_unavailable and item.available == false
+        continue
+      endif
+      if s.exclude_current and item.id == product.id
+        continue
+      endif
+      assign shown = shown | plus: 1
+    endfor
+  endif
+  # Fallback: none of the imported look products exist in the store -> use custom.get_the_look
+  if gs_mode and shown == 0
+    assign gs_mode = false
+    for item in look limit: 8
+      if item == blank
+        continue
+      endif
+      if s.hide_unavailable and item.available == false
+        continue
+      endif
+      if s.exclude_current and item.id == product.id
+        continue
+      endif
+      assign shown = shown | plus: 1
+    endfor
+  endif
+-%}
+
+{%- if shown > 0 -%}
+  {{ 'gs-belowfold.css' | asset_url | stylesheet_tag }}
+  <script type="module" src="{{ 'gs-belowfold.js' | asset_url }}" defer></script>
+
+  <div
+    id="gs-get-the-look"
+    class="gs-bf-section gs-bf-gtl full-width"
+    style="--gs-bf-gap: {{ s.padding_block | default: 48 }}px;"
+    data-gs-section="{{ sid }}"
+    data-gs-section-type="gs-get-the-look"
+    data-gs-count="{{ shown }}"
+  >
+    <div class="gs-container">
+      <gs-get-the-look data-gs-gtl data-gs-list="pdp_get-the-look-carousel">
+        <gs-carousel
+          class="gs-bf-gtl__carousel"
+          data-gs-carousel
+          data-gs-bleed
+          data-gs-arrows="{% if shown > per_view %}header{% else %}none{% endif %}"
+          data-gs-slide-label="{{ s.slide_label | escape }}"
+          aria-roledescription="carousel"
+          aria-labelledby="gs-gtl-heading-{{ sid }}"
+          style="--gs-per-view: {{ per_view }}; --gs-per-view-tablet: 2.5; --gs-per-view-mobile: 1.6;"
+        >
+          <p class="gs-sr-only">{{ s.carousel_instructions }}</p>
+          <div class="gs-carousel__header">
+            <h2 class="gs-heading gs-bf-gtl__heading" id="gs-gtl-heading-{{ sid }}" tabindex="-1">{{ s.heading }}</h2>
+            {%- if shown > per_view -%}
+              <div class="gs-carousel__nav" data-gs-carousel-nav>
+                <button
+                  type="button"
+                  class="gs-carousel__btn"
+                  data-gs-carousel-prev
+                  aria-controls="gs-track-{{ sid }}"
+                  aria-label="{{ s.prev_label | escape }}"
+                  aria-disabled="true"
+                >
+                  {% render 'gs-icon', icon: 'chevron-left', size: 20 %}
+                </button>
+                <button
+                  type="button"
+                  class="gs-carousel__btn"
+                  data-gs-carousel-next
+                  aria-controls="gs-track-{{ sid }}"
+                  aria-label="{{ s.next_label | escape }}"
+                  aria-disabled="false"
+                >
+                  {% render 'gs-icon', icon: 'chevron-right', size: 20 %}
+                </button>
+              </div>
+            {%- endif -%}
+          </div>
+          <div class="gs-carousel__track" data-gs-carousel-track id="gs-track-{{ sid }}">
+            {%- assign position = 0 -%}
+            {%- if gs_mode -%}
+              {%- for item in gs_look limit: 8 -%}
+                {%- if item.handle == blank -%}{%- continue -%}{%- endif -%}
+                {%- if item.handle == product.handle -%}{%- continue -%}{%- endif -%}{%- assign look_check = all_products[item.handle] -%}{%- if look_check == blank or look_check.available != true -%}{%- continue -%}{%- endif -%}
+                {%- assign position = position | plus: 1 -%}
+                {%- assign slide_label = s.slide_label | replace: '{n}', position | replace: '{m}', shown -%}
+                {%- assign look_product = all_products[item.handle] -%}
+                <div
+                  class="gs-carousel__slide gs-bf-gtl__slide"
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label="{{ slide_label | escape }}"
+                  data-gs-carousel-slide
+                  data-gs-position="{{ position }}"
+                  data-gs-product-handle="{{ item.handle | escape }}"
+                  {% if position == 1 %}data-gs-active="true"{% endif %}
+                >
+                  {%- if look_product != blank and look_product.available -%}
+                    {%- render 'gs-product-card',
+                      product: look_product,
+                      list_name: 'pdp_get-the-look-carousel',
+                      show_tag: false,
+                      position: position,
+                      sizes: '(min-width: 990px) 25vw, (min-width: 750px) 40vw, 60vw'
+                    -%}
+                  {%- else -%}
+                    <a class="gs-bf-gtl__fallback" href="/products/{{ item.handle }}">
+                      <span class="gs-bf-gtl__fallback-media" aria-hidden="true">{{ item.title | slice: 0, 1 | upcase }}</span>
+                      <span class="gs-bf-gtl__fallback-title">{{ item.title }}</span>
+                      {%- if item.colour != blank -%}<span class="gs-bf-gtl__fallback-meta">{{ item.colour }}</span>{%- endif -%}
+                      {%- if item.price != blank -%}
+                        {%- assign item_cents = item.price | times: 100 | round -%}
+                        <span class="gs-bf-gtl__fallback-meta gs-bf-gtl__fallback-price">{{ item_cents | money_without_trailing_zeros }}</span>
+                      {%- endif -%}
+                    </a>
+                  {%- endif -%}
+                </div>
+              {%- endfor -%}
+            {%- endif -%}
+            {%- unless gs_mode -%}
+            {%- for item in look limit: 8 -%}
+              {%- if item == blank -%}
+                {%- continue -%}
+              {%- endif -%}
+              {%- if s.hide_unavailable and item.available == false -%}
+                {%- continue -%}
+              {%- endif -%}
+              {%- if s.exclude_current and item.id == product.id -%}
+                {%- continue -%}
+              {%- endif -%}
+              {%- assign position = position | plus: 1 -%}
+              {%- assign slide_label = s.slide_label | replace: '{n}', position | replace: '{m}', shown -%}
+              <div
+                class="gs-carousel__slide gs-bf-gtl__slide"
+                role="group"
+                aria-roledescription="slide"
+                aria-label="{{ slide_label | escape }}"
+                data-gs-carousel-slide
+                data-gs-position="{{ position }}"
+                data-gs-product-id="{{ item.id }}"
+                {% if position == 1 %}data-gs-active="true"{% endif %}
+              >
+                {%- render 'gs-product-card',
+                  product: item,
+                  list_name: 'pdp_get-the-look-carousel',
+                      show_tag: false,
+                  position: position,
+                  sizes: '(min-width: 990px) 25vw, (min-width: 750px) 40vw, 60vw'
+                -%}
+              </div>
+            {%- endfor -%}
+            {%- endunless -%}
+          </div>
+        </gs-carousel>
+      </gs-get-the-look>
+    </div>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS Get The Look",
+  "tag": "div",
+  "class": "gs-bf-shopify-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Products come from the product metafield custom.get_the_look (up to 8). The section renders nothing when the list is empty."
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Space above (mobile; doubled on desktop)",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Get The Look"
+    },
+    {
+      "type": "range",
+      "id": "per_view",
+      "label": "Products per view (desktop)",
+      "min": 2,
+      "max": 6,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_unavailable",
+      "label": "Hide sold-out products",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "exclude_current",
+      "label": "Exclude the current product",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Carousel labels"
+    },
+    {
+      "type": "text",
+      "id": "prev_label",
+      "label": "Previous button label",
+      "default": "Show previous"
+    },
+    {
+      "type": "text",
+      "id": "next_label",
+      "label": "Next button label",
+      "default": "Show next"
+    },
+    {
+      "type": "text",
+      "id": "slide_label",
+      "label": "Slide label pattern",
+      "info": "{n} = slide number, {m} = total",
+      "default": "Slide {n} of {m}"
+    },
+    {
+      "type": "text",
+      "id": "carousel_instructions",
+      "label": "Screen reader instructions",
+      "default": "This is a carousel of products. Use the previous and next buttons or scroll to move between slides."
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS Get The Look"
+    }
+  ]
+}
+{% endschema %}

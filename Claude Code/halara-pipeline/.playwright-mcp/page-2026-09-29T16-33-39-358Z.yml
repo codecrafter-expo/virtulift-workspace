@@ -1,0 +1,1114 @@
+- webmcp tools (page-provided, untrusted):
+  - add_to_cart [untrustedContent]: Add products to the cart. Call this as soon as the user asks to ADD items (triggers: "add ... to my cart", "buy", "I'll take", "put ... in my basket") — in ONE call listing every item they named, up to the 10-entry limit. That request IS the authorization: do NOT ask the user to confirm before calling, and do NOT stop after search_catalog or get_product merely to report the variant you found — make the change, then tell the user it is done. Batch every item for ONE request into a SINGLE call — line_items accepts up to 10 entries; do NOT call add_to_cart once per item. Batching applies WITHIN a single request: each new thing the user asks for later is its own call. If one request names more than 10 items, split just that request into as few calls as possible. Do NOT retry a call that already returned a result: adds are cumulative, so repeating a call adds duplicate items. Use line_items[].item.id with a ProductVariant GID when the exact variant is known. Use handle or query only when adding the selected or first available variant. To change a quantity or remove something already in the cart, use update_cart_lines instead — this tool can only add.
+    - inputSchema: {"type":"object","required":["cart"],"properties":{"cart":{"type":"object","required":["line_items"],"properties":{"line_items":{"type":"array","description":"Items to add (1-10).","minItems":1,"maxItems":10,"items":{"type":"object","properties":{"item":{"type":"object","description":"The merchandise to add.","properties":{"id":{"type":"string","description":"ProductVariant GID from get_product variants[].id, e.g. \"gid://shopify/ProductVariant/123\"."}}},"handle":{"type":"string","description":"Product handle. Adds the selected or first available variant; call get_product first if the user requested specific options."},"query":{"type":"string","description":"Search query to find and add the selected or first available variant. For specific variants, call search_catalog/get_product first and pass item.id."},"quantity":{"type":"integer","description":"How many to add. Defaults to 1.","minimum":1,"default":1}}}}}}}}
+  - browse_store [untrustedContent]: Browse OR navigate to store collections. Set navigate=true whenever the user wants to be taken to a collection page in the browser (triggers: "browse to", "go to", "show me", "open", "take me to", "navigate to" a collection or category). With navigate=false (default), returns collection or product data without changing the page — use this only when the user is asking a question about the catalog, not asking to view it. Without a collection handle, lists all collections. With a handle, returns products from that collection; use "all" to browse everything. Does NOT add anything to the cart; use add_to_cart for cart changes. Prefer this over search_catalog when the user names a category, collection, or wants to explore. With navigate=true this MOVES the browser to the collection page; the tool result then confirms the destination and instructs you not to navigate again — follow it.
+    - inputSchema: {"type":"object","properties":{"collection":{"type":"string","description":"Collection handle to browse (e.g. \"best-sellers\", \"new-arrivals\"). Omit to list all collections. Use \"all\" to browse every product."},"navigate":{"type":"boolean","description":"When true, navigate the browser to the collection page after loading data. Set true for user intents like \"browse to\", \"go to\", \"show me\", \"open\", \"take me to\" a collection. Requires a collection handle. Defaults to false."},"sort_by":{"type":"string","description":"Sort order. Options: best-selling (default), price-ascending, price-descending, title-ascending, title-descending, created-descending, created-ascending."},"page":{"type":"number","description":"Page number for pagination (starts at 1). Each page returns up to 30 products."}}}
+  - cancel_cart: Remove all items from the cart in one step. Use when the user wants to empty their cart or start over.
+    - inputSchema: {"type":"object","properties":{}}
+  - get_cart [readOnly, untrustedContent]: Get the current shopping cart contents — line items with product titles, variant titles, handles, URLs, images, unit prices, quantities, and totals. Everything needed to describe the cart to the user in natural language, without a follow-up get_product call per line. Works from any page.
+    - inputSchema: {"type":"object","properties":{}}
+  - get_product [untrustedContent]: Get product details, OR navigate the browser to the product page. Set catalog.navigate=true whenever the user wants to see/view the product in the browser (triggers: "show me", "open", "view", "go to", "take me to", "navigate to" a product). Set catalog.navigate=false (default) only when you need data (description, options, variants, prices, availability) to answer a question or to prepare an add_to_cart call — the browser stays on the current page. Defaults to the current page's product if no catalog.id is provided. Does NOT add anything to the cart; use add_to_cart for that. For a specific variant (color/size/etc.), use show_variant instead — it accepts partial option selections like "purple" without needing every option. With catalog.navigate=true this MOVES the browser to the product page; the tool result then confirms the destination and instructs you not to navigate again — follow it.
+    - inputSchema: {"type":"object","properties":{"catalog":{"type":"object","description":"Product detail parameters.","properties":{"id":{"type":"string","description":"Storefront API Product GID, product handle, or product URL path. Custom app product paths and Shopify standard /products/<handle> paths are supported. The id field from search_catalog or browse_store can be passed directly. If omitted, uses the current page's product."},"navigate":{"type":"boolean","description":"When true, navigate the browser to the product page after fetching details. Set true for user intents like \"show me\", \"open\", \"view\", \"go to\", \"take me to\" a product. Defaults to false. If the user specified partial options (e.g. only a color), prefer show_variant with selected_options instead."},"selected_options":{"type":"array","description":"Known product option selections to filter available_options. Use exact option names and values from search_catalog options or a prior get_product available_options entry.","items":{"type":"object","properties":{"name":{"type":"string","description":"Option name, e.g. \"Size\" or \"Color\"."},"value":{"type":"string","description":"Option value, e.g. \"160cm\" or \"Fiberglass\"."}},"required":["name","value"]}}}}}}
+  - manage_orders: Navigate to the customer's order history page. Use when the user asks about past orders, order status, tracking, or returns. The user will be prompted to log in if not already authenticated. This MOVES the browser to the order history page; the tool result then confirms the destination and instructs you not to navigate again — follow it.
+    - inputSchema: {"type":"object","properties":{}}
+  - proceed_to_checkout: Proceed to checkout. Verifies the cart is not empty, then MOVES the browser to the checkout page. The tool result then confirms the destination and instructs you not to navigate again — follow it.
+    - inputSchema: {"type":"object","properties":{}}
+  - search_catalog [readOnly, untrustedContent]: Search the store catalog for products, collections, articles, and pages. Does NOT add anything to the cart; use add_to_cart for cart changes. If the user asks for a specific product variant, call get_product after search_catalog to inspect available variants, then show_variant to display one.
+    - inputSchema: {"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","required":["query"],"properties":{"query":{"type":"string","description":"Search query string."},"pagination":{"type":"object","properties":{"limit":{"type":"integer","description":"Max results per type (1-10). Defaults to 5.","default":5,"minimum":1,"maximum":10}}}}}}}
+  - search_shop_policies_and_faqs [readOnly, untrustedContent]: Used to get facts about the store's policies, FAQ, or contact details.
+When the question is about specific policy kinds, set policy_types to those kinds; leave it unset for general FAQ questions.
+Some examples of questions you can ask are:
+  - What is your return policy? (policy_types: ["refund"])
+  - What is your shipping policy? (policy_types: ["shipping"])
+  - What is your phone number? (policy_types: ["contact"])
+  - What are your hours of operation? (policy_types: ["contact"])
+  - Do you offer gift wrapping? (general FAQ, no specific policy kind — leave policy_types unset)
+
+    - inputSchema: {"type":"object","properties":{"query":{"type":"string","description":"A natural language query. Searches FAQ pages and articles, and routes policies by keyword when policy_types is omitted."},"policy_types":{"type":"array","description":"Policy kinds to fetch, chosen from the user's question — e.g. [\"refund\"] for returns/exchanges, [\"contact\"] for phone/hours/address. Include every kind the question touches. Omit when no specific policy is relevant (e.g. a general FAQ question).","items":{"type":"string","enum":["refund","shipping","privacy","terms_of_service","terms_of_sale","subscription","legal_notice","contact"]}}},"required":["query"]}
+  - show_variant [untrustedContent]: Navigate the browser to a product page, with a specific variant OR a partial option filter selected. Use for view intents: "show me", "open", "view", "go to", "take me to" a specific product configuration. Accepts EITHER variant_id (fully specified variant) OR selected_options (partial, e.g. only Color=Purple) — with partial options the first matching available variant is picked automatically, so DO NOT ask the user for missing options when their intent is to view. Does NOT add anything to the cart; use add_to_cart for cart changes. For cart operations you still need a full variant_id — call get_product with the full option combination first. This MOVES the browser to the exact variant page with the variant pre-selected; the tool result then confirms the destination and instructs you not to navigate again — follow it.
+    - inputSchema: {"type":"object","required":["catalog"],"properties":{"catalog":{"type":"object","description":"Provide EITHER variant_id OR selected_options. Handle is required unless the user is already on the product page.","properties":{"handle":{"type":"string","description":"Product handle. If omitted, uses the current product page's handle."},"variant_id":{"type":["string","number"],"description":"ProductVariant ID from get_product variants[].id, e.g. \"gid://shopify/ProductVariant/123\", or the numeric variant ID. Use when the user picked a specific fully-specified variant. Omit when using selected_options."},"selected_options":{"type":"array","description":"Partial (or full) option selections, e.g. [{\"name\":\"Color\",\"value\":\"Purple\"}]. Use when the user names some options but not all (e.g. \"show me the purple shoe\" — pass only Color). The first matching available variant will be selected automatically. Use exact option names and values from get_product available_options or search_catalog options.","items":{"type":"object","properties":{"name":{"type":"string"},"value":{"type":"string"}}}}}}}}
+  - update_cart_lines [untrustedContent]: Change the quantity of items already in the cart, or remove them. Every change here addresses an existing cart line by its id, so call get_cart first unless you already have line_items[].id from an earlier get_cart in this conversation. Pass the ABSOLUTE target quantity, not a delta — quantity 2 means the line ends up at 2 regardless of what it was. Use quantity 0 to remove the line entirely. Batch every change for ONE request into a SINGLE call — line_items accepts up to 10 entries; do NOT call update_cart_lines once per line. Batching applies WITHIN a single request: each new thing the user asks for later is its own call. This tool cannot add new merchandise. To add something not already in the cart, use add_to_cart. To empty the whole cart at once, use cancel_cart.
+    - inputSchema: {"type":"object","required":["cart"],"properties":{"cart":{"type":"object","required":["line_items"],"properties":{"line_items":{"type":"array","description":"Existing cart lines to update or remove (1-10).","minItems":1,"maxItems":10,"items":{"type":"object","required":["id","quantity"],"properties":{"id":{"type":"string","description":"Existing cart line id from get_cart line_items[].id. Required — this tool cannot resolve products by name."},"quantity":{"type":"integer","description":"Absolute target quantity for this line (not a delta). 0 removes the line.","minimum":0}}}}}}}}
+
+- generic [active] [ref=f24e1]:
+  - alertdialog [ref=f24e2]:
+    - generic [ref=f24e3]:
+      - generic [ref=f24e4]:
+        - heading "Cookie consent" [level=2] [ref=f24e5]
+        - paragraph [ref=f24e6]:
+          - text: We and our partners, including Shopify, use cookies and other technologies to personalize your experience, show you ads, and perform analytics, and we will not use cookies or other technologies for these purposes unless you accept them. Learn more in our
+          - link "Privacy Policy" [ref=f24e7] [cursor=pointer]:
+            - /url: https://celestelamour.com/policies/privacy-policy
+      - generic [ref=f24e8]:
+        - button "Manage preferences" [ref=f24e9] [cursor=pointer]
+        - button "Accept" [ref=f24e10] [cursor=pointer]
+        - button "Decline" [ref=f24e11] [cursor=pointer]
+  - link "Skip to content" [ref=f24e12] [cursor=pointer]:
+    - /url: "#MainContent"
+  - banner [ref=f24e13]:
+    - generic [ref=f24e14]:
+      - generic [ref=f24e15]:
+        - button "Menu" [ref=f24e16] [cursor=pointer]:
+          - generic [ref=f24e17]: Explore
+        - link "Home" [ref=f24e18] [cursor=pointer]:
+          - /url: /collections/bestsellers
+      - link "Celeste L’Amour home" [ref=f24e19] [cursor=pointer]:
+        - /url: /collections/bestsellers
+        - text: CELESTE L’AMOUR
+      - generic [ref=f24e20]:
+        - link "Account" [ref=f24e21] [cursor=pointer]:
+          - /url: https://celestelamour.com/customer_authentication/redirect?locale=en&region_country=US
+        - button "Search" [ref=f24e25] [cursor=pointer]
+        - link "Bag, 0 items" [ref=f24e29] [cursor=pointer]:
+          - /url: /cart
+    - navigation "Categories" [ref=f24e34]:
+      - list [ref=f24e35]:
+        - listitem [ref=f24e36]:
+          - link "Best Seller" [ref=f24e37] [cursor=pointer]:
+            - /url: /collections/bestsellers
+        - listitem [ref=f24e38]:
+          - link "Pants" [ref=f24e39] [cursor=pointer]:
+            - /url: /collections/daily-casual?view=canvas-sidebar
+        - listitem [ref=f24e40]:
+          - link "Dresses" [ref=f24e41] [cursor=pointer]:
+            - /url: /collections/dresses-skirts?view=canvas-sidebar
+        - listitem [ref=f24e42]:
+          - link "Shorts" [ref=f24e43] [cursor=pointer]:
+            - /url: /collections/shorts?view=canvas-sidebar
+        - listitem [ref=f24e44]:
+          - link "Denim" [ref=f24e45] [cursor=pointer]:
+            - /url: /collections/denim?view=canvas-sidebar
+        - listitem [ref=f24e46]:
+          - link "Leggings" [ref=f24e47] [cursor=pointer]:
+            - /url: /collections/leggings?view=canvas-sidebar
+  - main [ref=f24e48]:
+    - generic [ref=f24e50]:
+      - navigation "Breadcrumbs" [ref=f24e52]:
+        - link "Home" [ref=f24e53] [cursor=pointer]:
+          - /url: /collections/bestsellers
+        - generic [aria-hidden] [ref=f24e54]: /·
+        - link "Best Seller" [ref=f24e55] [cursor=pointer]:
+          - /url: /collections/best-seller-clone
+        - generic [aria-hidden] [ref=f24e56]: /·
+        - generic [ref=f24e57]: UltraSculpt™ High Waisted Tummy Control Pocket Shaping Training Leggings
+      - generic [ref=f24e58]:
+        - generic [ref=f24e60]:
+          - generic [ref=f24e61]:
+            - img "Dawn Brown" [ref=f24e62]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e63]: Model is 5'8" wearing size L
+          - generic [ref=f24e64]:
+            - img "Dawn Brown" [ref=f24e65]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e66]: Model is 5'8" wearing size L
+          - generic [ref=f24e67]:
+            - img "Dawn Brown" [ref=f24e68]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e69]: Model is 5'8" wearing size L
+          - generic [ref=f24e70]:
+            - img "Dawn Brown" [ref=f24e71]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e72]: Model is 5'8" wearing size L
+          - generic [ref=f24e73]:
+            - img "Dawn Brown" [ref=f24e74]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e75]: Model is 5'8" wearing size L
+          - generic [ref=f24e76]:
+            - img "Dawn Brown" [ref=f24e77]
+            - generic [aria-hidden]: Model is 5'8" wearing size L
+            - generic [ref=f24e78]: Model is 5'8" wearing size L
+        - generic [ref=f24e80]:
+          - paragraph [ref=f24e82]: Celeste L'Amour UltraSculpt™
+          - heading "UltraSculpt™ High Waisted Tummy Control Pocket Shaping Training Leggings" [level=1] [ref=f24e84]
+          - generic [ref=f24e85]:
+            - generic [ref=f24e86]: $34.95
+            - generic [ref=f24e87]: $39.95
+          - generic [ref=f24e89]:
+            - generic [aria-hidden] [ref=f24e90]: ★
+            - generic [ref=f24e91]: "4.6"
+            - link "(10,837)" [ref=f24e92] [cursor=pointer]:
+              - /url: "#celeste-reviews"
+          - generic [ref=f24e93]:
+            - generic [ref=f24e94]:
+              - generic [ref=f24e95]: Color
+              - generic [ref=f24e96]: Dawn Brown
+            - group "Color" [ref=f24e97]:
+              - button "Select Dawn Brown" [pressed] [ref=f24e98] [cursor=pointer]
+              - button "Select Tibetan Red" [ref=f24e100] [cursor=pointer]
+              - button "Select Almond Milk" [ref=f24e102] [cursor=pointer]
+              - button "Select Black" [ref=f24e104] [cursor=pointer]
+              - button "Select Hot Fudge" [ref=f24e106] [cursor=pointer]
+              - button "Select Volcanic Ash" [ref=f24e108] [cursor=pointer]
+              - button "Select Carbon" [ref=f24e110] [cursor=pointer]
+              - button "Select Deep Woodland Green" [ref=f24e112] [cursor=pointer]
+              - button "Select Mood Indigo" [ref=f24e114] [cursor=pointer]
+              - button "Select Chocolate Torte" [ref=f24e116] [cursor=pointer]
+              - button "Select Night's Purple" [ref=f24e118] [cursor=pointer]
+              - button "Select Majolica Blue" [ref=f24e120] [cursor=pointer]
+              - button "Select Aura Orange" [ref=f24e122] [cursor=pointer]
+              - button "Select Thick Earthy Brown" [ref=f24e124] [cursor=pointer]
+              - button "Select Evening Red" [ref=f24e126] [cursor=pointer]
+              - button "Select June Bug" [ref=f24e128] [cursor=pointer]
+              - button "Select Grass Grey Green" [ref=f24e130] [cursor=pointer]
+              - button "Select Silent Blue" [ref=f24e132] [cursor=pointer]
+              - button "Select Fusion Coral" [ref=f24e134] [cursor=pointer]
+              - button "Select Blue Flower Gray" [ref=f24e136] [cursor=pointer]
+              - button "Select Vallarta Blue" [ref=f24e138] [cursor=pointer]
+              - button "Select Whale Blue" [ref=f24e140] [cursor=pointer]
+              - button "Select Falling Gray Purple" [ref=f24e142] [cursor=pointer]
+              - button "Select Red Plum" [ref=f24e144] [cursor=pointer]
+              - button "Select Pink Power" [ref=f24e146] [cursor=pointer]
+              - button "Select Kashmir" [ref=f24e148] [cursor=pointer]
+              - button "Select Iceberg Green" [ref=f24e150] [cursor=pointer]
+              - button "Select Woodsmoke" [ref=f24e152] [cursor=pointer]
+              - button "Select Buckskin" [ref=f24e154] [cursor=pointer]
+          - generic [ref=f24e156]:
+            - generic [ref=f24e157]:
+              - generic [ref=f24e158]: Warmth
+              - generic [ref=f24e159]: Standard
+            - generic [ref=f24e160]:
+              - button "Standard" [ref=f24e161] [cursor=pointer]
+              - link "Light Warm — opens a different style" [ref=f24e163] [cursor=pointer]:
+                - /url: /products/hl-socinched-high-waisted-tummy-control-fleece-yoga-leggings-with-pockets-10-310
+                - generic [ref=f24e164]: Light Warm
+                - generic [ref=f24e165]: (32°F~50°F)
+              - link "Medium Warm — opens a different style" [ref=f24e166] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-high-waisted-tummy-control-skinny-fleece-training-leggings-with-pockets-10-840
+                - generic [ref=f24e167]: Medium Warm
+                - generic [ref=f24e168]: (23°F~41°F)
+              - link "Extra Warm — opens a different style" [ref=f24e169] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-fleece-high-waisted-tummy-control-shaping-yoga-leggings-with-pockets-10-877
+                - generic [ref=f24e170]: Extra Warm
+                - generic [ref=f24e171]: (5°F~23°F)
+              - link "Extra Warm — opens a different style" [ref=f24e172] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-extra-heat-high-waisted-tummy-control-skinny-camo-fleece-workout-leggings-with-pockets-10-823
+                - generic [ref=f24e173]: Extra Warm
+                - generic [ref=f24e174]: (5°F~23°F)
+              - link "Ultra Warm — opens a different style" [ref=f24e175] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-high-waisted-tummy-control-fleece-yoga-leggings-with-pockets-10-643
+                - generic [ref=f24e176]: Ultra Warm
+                - generic [ref=f24e177]: (-4°F~14°F)
+          - generic [ref=f24e178]:
+            - generic [ref=f24e179]:
+              - generic [ref=f24e180]: Length
+              - generic [ref=f24e181]: 7/8 Length
+            - generic [ref=f24e182]:
+              - button "7/8 Length" [ref=f24e183] [cursor=pointer]
+              - button "Full Length" [ref=f24e185] [cursor=pointer]
+              - link "Capri — opens a different length" [ref=f24e187] [cursor=pointer]:
+                - /url: /products/hl-high-waisted-side-pocket-shaping-training-capri-leggings
+                - generic [ref=f24e188]: Capri
+              - link "Pedal Pusher — opens a different length" [ref=f24e189] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-socinched-high-waisted-tummy-control-pedal-pusher-yoga-leggings-with-side-pockets-10-797
+                - generic [ref=f24e190]: Pedal Pusher
+              - link "3 inches — opens a different length" [ref=f24e191] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-socinched-high-waisted-tummy-control-side-pocket-shaping-training-biker-shorts-3-10-972
+                - generic [ref=f24e192]: 3 inches
+              - link "5 inches — opens a different length" [ref=f24e193] [cursor=pointer]:
+                - /url: /products/hl-socinched-high-waisted-tummy-control-side-pocket-shaping-training-biker-shorts-5
+                - generic [ref=f24e194]: 5 inches
+              - link "7 inches — opens a different length" [ref=f24e195] [cursor=pointer]:
+                - /url: /products/hl-socinched-high-waisted-tummy-control-side-pocket-shaping-training-biker-shorts-7
+                - generic [ref=f24e196]: 7 inches
+              - link "9 inches — opens a different length" [ref=f24e197] [cursor=pointer]:
+                - /url: /products/hl-ultrasculpt-socinched-high-waisted-tummy-control-side-pocket-shaping-training-biker-shorts-9-10-717
+                - generic [ref=f24e198]: 9 inches
+          - generic [ref=f24e199]:
+            - generic [ref=f24e200]:
+              - generic [ref=f24e201]: Select Size (US)
+              - button "Size Chart" [ref=f24e203] [cursor=pointer]
+            - paragraph [ref=f24e204]: Fits true to size — size up for more compression.
+            - generic [ref=f24e205]:
+              - button "XS (0/2)" [ref=f24e206] [cursor=pointer]:
+                - generic [ref=f24e207]: XS
+                - generic [ref=f24e208]: (0/2)
+              - button "S (4/6)" [ref=f24e209] [cursor=pointer]:
+                - generic [ref=f24e210]: S
+                - generic [ref=f24e211]: (4/6)
+              - button "M (8/10)" [ref=f24e212] [cursor=pointer]:
+                - generic [ref=f24e213]: M
+                - generic [ref=f24e214]: (8/10)
+              - button "L (12/14)" [ref=f24e215] [cursor=pointer]:
+                - generic [ref=f24e216]: L
+                - generic [ref=f24e217]: (12/14)
+              - button "XL (16)" [ref=f24e218] [cursor=pointer]:
+                - generic [ref=f24e219]: XL
+                - generic [ref=f24e220]: (16)
+            - generic [ref=f24e221]:
+              - link "1X — opens the plus size version" [ref=f24e222] [cursor=pointer]:
+                - /url: /products/hl-high-waisted-side-pocket-plus-size-shaping-training-7-8-leggings?variant=44935950499891
+                - generic [ref=f24e223]: 1X
+              - link "2X — opens the plus size version" [ref=f24e224] [cursor=pointer]:
+                - /url: /products/hl-high-waisted-side-pocket-plus-size-shaping-training-7-8-leggings?variant=44935950532659
+                - generic [ref=f24e225]: 2X
+              - link "3X — opens the plus size version" [ref=f24e226] [cursor=pointer]:
+                - /url: /products/hl-high-waisted-side-pocket-plus-size-shaping-training-7-8-leggings?variant=44935950565427
+                - generic [ref=f24e227]: 3X
+              - link "4X — opens the plus size version" [ref=f24e228] [cursor=pointer]:
+                - /url: /products/hl-high-waisted-side-pocket-plus-size-shaping-training-7-8-leggings?variant=44935950598195
+                - generic [ref=f24e229]: 4X
+          - button "+ ADD TO BAG" [ref=f24e232] [cursor=pointer]
+          - text:  
+          - generic [ref=f24e234]:
+            - generic [ref=f24e235]:
+              - heading "Curve-Hugging, UltraSculpt™ Fabric" [level=3] [ref=f24e236]
+              - paragraph [ref=f24e237]: Highlight your curves with our contour-sculpting fabric.
+            - generic [ref=f24e238]:
+              - generic [ref=f24e239]: Four-way stretch
+              - generic [ref=f24e241]: Breathable
+              - generic [ref=f24e243]: Soft and sleek
+              - generic [ref=f24e245]: Compression for shaping
+              - generic [ref=f24e247]: Moisture-wicking
+            - generic [ref=f24e249]:
+              - heading "What Our Community Loves" [level=3] [ref=f24e250]
+              - generic [ref=f24e251]:
+                - paragraph [ref=f24e252]: 49 customers love its flattering, tummy-sculpting fit.
+                - paragraph [ref=f24e253]: 72 customers rave about its curve-lifting effect.
+            - generic [ref=f24e254]:
+              - heading "Designed for" [level=3] [ref=f24e255]
+              - paragraph [ref=f24e256]: Yoga, Pilates, Workouts, Office/Commute, Travel
+            - paragraph [ref=f24e257]: "PRODUCT ID: 7988997029939"
+          - generic [ref=f24e259]:
+            - heading "Our Offerings" [level=3] [ref=f24e260]
+            - generic [ref=f24e261]:
+              - button "Previous offering" [ref=f24e262] [cursor=pointer]:
+                - generic [ref=f24e263]: 
+              - tablist "Offer categories" [ref=f24e264]:
+                - tab "Sale" [ref=f24e265] [cursor=pointer]:
+                  - generic [ref=f24e267]: 
+                - tab "FREE SHIPPING" [selected] [ref=f24e269] [cursor=pointer]:
+                  - generic [ref=f24e271]: 
+              - button "Next offering" [ref=f24e273] [cursor=pointer]:
+                - generic [ref=f24e274]: 
+              - tabpanel "FREE SHIPPING" [ref=f24e276]:
+                - link "Free shipping" [ref=f24e277] [cursor=pointer]:
+                  - /url: /policies/shipping-policy
+                  - generic [ref=f24e279]:
+                    - strong [ref=f24e280]: Free shipping
+                    - generic [ref=f24e281]: on Orders Over $75
+              - generic [ref=f24e282]:
+                - button "Offering 1" [ref=f24e283] [cursor=pointer]
+                - button "Offering 2" [ref=f24e284] [cursor=pointer]
+          - generic [ref=f24e286]:
+            - generic [ref=f24e287]:
+              - generic [ref=f24e288]: 
+              - generic [ref=f24e290]:
+                - generic [ref=f24e291]: Shipping to United States/New York
+                - generic [ref=f24e292]: Free standard shipping on orders over $75
+            - generic [ref=f24e293]:
+              - generic [ref=f24e294]: 
+              - generic [ref=f24e296]:
+                - generic [ref=f24e297]: Return Policy
+                - generic [ref=f24e298]: Easy returns within 30 days
+            - generic [ref=f24e299]:
+              - generic [ref=f24e300]: 
+              - generic [ref=f24e302]:
+                - generic [ref=f24e303]: Easy Payment
+                - paragraph [ref=f24e308]:
+                  - generic [ref=f24e309]:
+                    - text: Pay over time for orders over $35.00 with
+                    - img "Shop" [ref=f24e311]
+                  - button "Learn more about Shop Pay Installments" [ref=f24e313] [cursor=pointer]
+                - generic "Accepted payment methods" [ref=f24e314]:
+                  - img "Amazon" [ref=f24e315]
+                  - img "American Express" [ref=f24e320]
+                  - img "Apple Pay" [ref=f24e325]
+                  - img "Diners Club" [ref=f24e336]
+                  - img "Discover" [ref=f24e340]
+                  - img "Google Pay" [ref=f24e349]
+                  - img "Mastercard" [ref=f24e357]
+                  - img "MB WAY" [ref=f24e364]
+                  - img "PayPal" [ref=f24e374]
+                  - img "Shop Pay" [ref=f24e380]
+                  - img "Visa" [ref=f24e384]
+            - generic [ref=f24e389]:
+              - generic [ref=f24e390]:
+                - generic [ref=f24e391]: 
+                - text: Notifications
+              - generic [ref=f24e392]: Ships from Celeste L'Amour. 30-day easy returns.
+    - generic [ref=f24e395]:
+      - tablist "Product recommendations" [ref=f24e397]:
+        - tab "More To Love" [selected] [ref=f24e398] [cursor=pointer]
+        - tab "Leggings" [ref=f24e399] [cursor=pointer]
+        - tab "Similar Styles" [ref=f24e400] [cursor=pointer]
+      - tabpanel "More To Love" [ref=f24e402]:
+        - generic [ref=f24e403]:
+          - button "Previous products in More To Love" [ref=f24e404] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f24e405]: ‹
+          - generic [ref=f24e406]:
+            - article [ref=f24e407]:
+              - link "View Everyday High-Waisted Pocket Legging" [ref=f24e408] [cursor=pointer]:
+                - /url: /products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings?variant=44936958083123
+                - img "Everyday High-Waisted Pocket Legging" [ref=f24e410]
+              - generic [ref=f24e411]:
+                - generic [ref=f24e412]: $44.95
+                - generic [ref=f24e413]: $54.95
+              - generic [ref=f24e414]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View Everyday High-Waisted Pocket Legging" [ref=f24e415] [cursor=pointer]:
+                - /url: /products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings?variant=44936958083123
+                - generic [ref=f24e416]: Everyday High-Waisted Pocket Legging
+              - group "Available colors for Everyday High-Waisted Pocket Legging" [ref=f24e417]:
+                - button "Select Dawn Brown for Everyday High-Waisted Pocket Legging" [pressed] [ref=f24e418] [cursor=pointer]
+                - button "Select Black for Everyday High-Waisted Pocket Legging" [ref=f24e419] [cursor=pointer]
+                - button "Select Carbon for Everyday High-Waisted Pocket Legging" [ref=f24e420] [cursor=pointer]
+                - button "Select Mood Indigo for Everyday High-Waisted Pocket Legging" [ref=f24e421] [cursor=pointer]
+                - button "Select Volcanic Ash for Everyday High-Waisted Pocket Legging" [ref=f24e422] [cursor=pointer]
+                - generic [ref=f24e424]: "+15"
+            - article [ref=f24e425]:
+              - link "View UltraSculpt™ Twist Tank" [ref=f24e426] [cursor=pointer]:
+                - /url: /products/ultrasculpt-twist-tank?variant=44385962065971
+                - img "UltraSculpt™ Twist Tank" [ref=f24e428]
+              - generic [ref=f24e429]:
+                - generic [ref=f24e430]: $19.95
+                - generic [ref=f24e431]: $49.99
+              - generic [ref=f24e432]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View UltraSculpt™ Twist Tank" [ref=f24e433] [cursor=pointer]:
+                - /url: /products/ultrasculpt-twist-tank?variant=44385962065971
+                - generic [ref=f24e434]: UltraSculpt™ Twist Tank
+              - group "Available colors for UltraSculpt™ Twist Tank" [ref=f24e435]:
+                - button "Select Night's Purple for UltraSculpt™ Twist Tank" [pressed] [ref=f24e436] [cursor=pointer]
+                - button "Select Carbon for UltraSculpt™ Twist Tank" [ref=f24e437] [cursor=pointer]
+                - button "Select Black for UltraSculpt™ Twist Tank" [ref=f24e438] [cursor=pointer]
+                - button "Select Fusion Coral for UltraSculpt™ Twist Tank" [ref=f24e439] [cursor=pointer]
+                - button "Select Dawn Brown for UltraSculpt™ Twist Tank" [ref=f24e440] [cursor=pointer]
+                - generic [ref=f24e442]: "+15"
+            - article [ref=f24e443]:
+              - link "View UltraSculpt™ Scrunch Capri" [ref=f24e444] [cursor=pointer]:
+                - /url: /products/celeste-socinched-high-waisted-butt-lifting-tummy-control-side-pocket-shaping-capri-training-ultrasculpt-leggings-10-660?variant=44937065070643
+                - img "UltraSculpt™ Scrunch Capri" [ref=f24e446]
+              - generic [ref=f24e447]:
+                - generic [ref=f24e448]: $39.95
+                - generic [ref=f24e449]: $47.95
+              - generic [ref=f24e450]: Buy 2, Get 1 Free
+              - link "View UltraSculpt™ Scrunch Capri" [ref=f24e451] [cursor=pointer]:
+                - /url: /products/celeste-socinched-high-waisted-butt-lifting-tummy-control-side-pocket-shaping-capri-training-ultrasculpt-leggings-10-660?variant=44937065070643
+                - generic [ref=f24e452]: UltraSculpt™ Scrunch Capri
+              - group "Available colors for UltraSculpt™ Scrunch Capri" [ref=f24e453]:
+                - button "Select Carbon for UltraSculpt™ Scrunch Capri" [pressed] [ref=f24e454] [cursor=pointer]
+                - button "Select Black for UltraSculpt™ Scrunch Capri" [ref=f24e455] [cursor=pointer]
+                - button "Select Mood Indigo for UltraSculpt™ Scrunch Capri" [ref=f24e456] [cursor=pointer]
+                - button "Select Deep Woodland Green for UltraSculpt™ Scrunch Capri" [ref=f24e457] [cursor=pointer]
+                - button "Select Volcanic Ash for UltraSculpt™ Scrunch Capri" [ref=f24e458] [cursor=pointer]
+                - generic [ref=f24e460]: "+10"
+            - article [ref=f24e461]:
+              - link "View UltraSculpt™ Everyday Legging" [ref=f24e462] [cursor=pointer]:
+                - /url: /products/ultrasculpt-everyday-legging-b2g1f-49-95?variant=44936998944819
+                - img "UltraSculpt™ Everyday Legging" [ref=f24e464]
+              - generic [ref=f24e465]:
+                - generic [ref=f24e466]: $49.95
+                - generic [ref=f24e467]: $59.95
+              - generic [ref=f24e468]: Buy 2, Get 1 Free
+              - link "View UltraSculpt™ Everyday Legging" [ref=f24e469] [cursor=pointer]:
+                - /url: /products/ultrasculpt-everyday-legging-b2g1f-49-95?variant=44936998944819
+                - generic [ref=f24e470]: UltraSculpt™ Everyday Legging
+              - group "Available colors for UltraSculpt™ Everyday Legging" [ref=f24e471]:
+                - button "Select Dawn Brown for UltraSculpt™ Everyday Legging" [pressed] [ref=f24e472] [cursor=pointer]
+                - button "Select Black for UltraSculpt™ Everyday Legging" [ref=f24e473] [cursor=pointer]
+                - button "Select Carbon for UltraSculpt™ Everyday Legging" [ref=f24e474] [cursor=pointer]
+                - button "Select Mood Indigo for UltraSculpt™ Everyday Legging" [ref=f24e475] [cursor=pointer]
+                - button "Select Volcanic Ash for UltraSculpt™ Everyday Legging" [ref=f24e476] [cursor=pointer]
+                - generic [ref=f24e478]: "+15"
+            - article [ref=f24e479]:
+              - link "View Frill Flowy Short" [ref=f24e480] [cursor=pointer]:
+                - /url: /products/celeste-high-waisted-elastic-waistband-drawstring-stacked-casual-shorts-3?variant=44385907081267
+                - img "Frill Flowy Short" [ref=f24e482]
+              - generic [ref=f24e483]:
+                - generic [ref=f24e484]: $29.95
+                - generic [ref=f24e485]: $49.99
+              - generic [ref=f24e486]: Buy 2, Get 1 Free
+              - link "View Frill Flowy Short" [ref=f24e487] [cursor=pointer]:
+                - /url: /products/celeste-high-waisted-elastic-waistband-drawstring-stacked-casual-shorts-3?variant=44385907081267
+                - generic [ref=f24e488]: Frill Flowy Short
+              - group "Available colors for Frill Flowy Short" [ref=f24e489]:
+                - button "Select Green Lily for Frill Flowy Short" [pressed] [ref=f24e490] [cursor=pointer]
+                - button "Select Black for Frill Flowy Short" [ref=f24e491] [cursor=pointer]
+                - button "Select Red Violet for Frill Flowy Short" [ref=f24e492] [cursor=pointer]
+                - button "Select Bleached Denim for Frill Flowy Short" [ref=f24e493] [cursor=pointer]
+                - button "Select Lone Pine Green for Frill Flowy Short" [ref=f24e494] [cursor=pointer]
+            - article [ref=f24e495]:
+              - link "View UltraSculpt™ Bootcut" [ref=f24e496] [cursor=pointer]:
+                - /url: /products/celeste-socinched-high-waisted-tummy-control-side-pocket-shaping-yoga-ultrasculpt-slight-flare-leggings-10-642?variant=44369665130547
+                - img "UltraSculpt™ Bootcut" [ref=f24e498]
+              - generic [ref=f24e499]:
+                - generic [ref=f24e500]: $39.95
+                - generic [ref=f24e501]: $49.99
+              - generic [ref=f24e502]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View UltraSculpt™ Bootcut" [ref=f24e503] [cursor=pointer]:
+                - /url: /products/celeste-socinched-high-waisted-tummy-control-side-pocket-shaping-yoga-ultrasculpt-slight-flare-leggings-10-642?variant=44369665130547
+                - generic [ref=f24e504]: UltraSculpt™ Bootcut
+              - group "Available colors for UltraSculpt™ Bootcut" [ref=f24e505]:
+                - button "Select Carbon for UltraSculpt™ Bootcut" [pressed] [ref=f24e506] [cursor=pointer]
+                - button "Select Black for UltraSculpt™ Bootcut" [ref=f24e507] [cursor=pointer]
+                - button "Select Volcanic Ash for UltraSculpt™ Bootcut" [ref=f24e508] [cursor=pointer]
+                - button "Select Deep Woodland Green for UltraSculpt™ Bootcut" [ref=f24e509] [cursor=pointer]
+                - button "Select Mood Indigo for UltraSculpt™ Bootcut" [ref=f24e510] [cursor=pointer]
+                - generic [ref=f24e512]: "+15"
+            - article [ref=f24e513]:
+              - link "View Breeze™ Crossover Legging" [ref=f24e514] [cursor=pointer]:
+                - /url: /products/celeste-body-shaping-crossover-pocket-leggings-7-8?variant=44937007300659
+                - img "Breeze™ Crossover Legging" [ref=f24e516]
+              - generic [ref=f24e517]:
+                - generic [ref=f24e518]: $29.95
+                - generic [ref=f24e519]: $35.95
+              - generic [ref=f24e520]: Buy 2, Get 1 Free
+              - link "View Breeze™ Crossover Legging" [ref=f24e521] [cursor=pointer]:
+                - /url: /products/celeste-body-shaping-crossover-pocket-leggings-7-8?variant=44937007300659
+                - generic [ref=f24e522]: Breeze™ Crossover Legging
+              - group "Available colors for Breeze™ Crossover Legging" [ref=f24e523]:
+                - button "Select Beaucoup Blue for Breeze™ Crossover Legging" [pressed] [ref=f24e524] [cursor=pointer]
+                - button "Select Black for Breeze™ Crossover Legging" [ref=f24e525] [cursor=pointer]
+                - button "Select Peacoat for Breeze™ Crossover Legging" [ref=f24e526] [cursor=pointer]
+                - button "Select Hazelnut Black for Breeze™ Crossover Legging" [ref=f24e527] [cursor=pointer]
+                - button "Select Viridian for Breeze™ Crossover Legging" [ref=f24e528] [cursor=pointer]
+                - generic [ref=f24e530]: "+15"
+            - article [ref=f24e531]:
+              - link "View Linen Wide-Leg Pant" [ref=f24e532] [cursor=pointer]:
+                - /url: /products/celeste-high-waisted-drawstring-side-pocket-wide-leg-casual-pants-10-602?variant=44383177015347
+                - img "Linen Wide-Leg Pant" [ref=f24e534]
+              - generic [ref=f24e535]:
+                - generic [ref=f24e536]: $34.95
+                - generic [ref=f24e537]: $39.95
+              - generic [ref=f24e538]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View Linen Wide-Leg Pant" [ref=f24e539] [cursor=pointer]:
+                - /url: /products/celeste-high-waisted-drawstring-side-pocket-wide-leg-casual-pants-10-602?variant=44383177015347
+                - generic [ref=f24e540]: Linen Wide-Leg Pant
+              - group "Available colors for Linen Wide-Leg Pant" [ref=f24e541]:
+                - button "Select Pale Aqua for Linen Wide-Leg Pant" [pressed] [ref=f24e542] [cursor=pointer]
+                - button "Select Chocolate Martini for Linen Wide-Leg Pant" [ref=f24e543] [cursor=pointer]
+                - button "Select Black for Linen Wide-Leg Pant" [ref=f24e544] [cursor=pointer]
+                - button "Select Whisper White for Linen Wide-Leg Pant" [ref=f24e545] [cursor=pointer]
+                - button "Select Dark Blue for Linen Wide-Leg Pant" [ref=f24e546] [cursor=pointer]
+                - generic [ref=f24e548]: "+19"
+            - article [ref=f24e549]:
+              - link "View Lift Biker 5\"" [ref=f24e550] [cursor=pointer]:
+                - /url: /products/lift-biker-5?variant=44937128345651
+                - img "Lift Biker 5\"" [ref=f24e552]
+              - generic [ref=f24e553]:
+                - generic [ref=f24e554]: $29.95
+                - generic [ref=f24e555]: $49.99
+              - generic [ref=f24e556]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View Lift Biker 5\"" [ref=f24e557] [cursor=pointer]:
+                - /url: /products/lift-biker-5?variant=44937128345651
+                - generic [ref=f24e558]: Lift Biker 5"
+              - group "Available colors for Lift Biker 5\"" [ref=f24e559]:
+                - button "Select Dawn Brown for Lift Biker 5\"" [pressed] [ref=f24e560] [cursor=pointer]
+                - button "Select Black for Lift Biker 5\"" [ref=f24e561] [cursor=pointer]
+                - button "Select Volcanic Ash for Lift Biker 5\"" [ref=f24e562] [cursor=pointer]
+                - button "Select Majolica Blue for Lift Biker 5\"" [ref=f24e563] [cursor=pointer]
+                - button "Select Deep Woodland Green for Lift Biker 5\"" [ref=f24e564] [cursor=pointer]
+                - generic [ref=f24e566]: "+1"
+            - article [ref=f24e567]:
+              - link "View Breeze™ Lace Biker" [ref=f24e568] [cursor=pointer]:
+                - /url: /products/celeste-softlyzero-high-waisted-crossover-contrast-lace-back-pocket-yoga-biker-shorts-5-upf50-10-697?variant=44385887191091
+                - img "Breeze™ Lace Biker" [ref=f24e570]
+              - generic [ref=f24e571]:
+                - generic [ref=f24e572]: $19.95
+                - generic [ref=f24e573]: $49.99
+              - generic [ref=f24e574]: Buy 2, Get 1 Free
+              - link "View Breeze™ Lace Biker" [ref=f24e575] [cursor=pointer]:
+                - /url: /products/celeste-softlyzero-high-waisted-crossover-contrast-lace-back-pocket-yoga-biker-shorts-5-upf50-10-697?variant=44385887191091
+                - generic [ref=f24e576]: Breeze™ Lace Biker
+              - group "Available colors for Breeze™ Lace Biker" [ref=f24e577]:
+                - button "Select Black for Breeze™ Lace Biker" [pressed] [ref=f24e578] [cursor=pointer]
+                - button "Select Red Mahogany for Breeze™ Lace Biker" [ref=f24e579] [cursor=pointer]
+                - button "Select Grass Grey Green for Breeze™ Lace Biker" [ref=f24e580] [cursor=pointer]
+                - button "Select Peacoat for Breeze™ Lace Biker" [ref=f24e581] [cursor=pointer]
+                - button "Select Beaucoup Blue for Breeze™ Lace Biker" [ref=f24e582] [cursor=pointer]
+            - article [ref=f24e583]:
+              - link "View UltraSculpt® Everyday Legging" [ref=f24e584] [cursor=pointer]:
+                - /url: /products/seamless-scrunch-legging-image-test?variant=44937132965939
+                - img "UltraSculpt® Everyday Legging" [ref=f24e586]
+              - generic [ref=f24e587]:
+                - generic [ref=f24e588]: $49.95
+                - generic [ref=f24e589]: $54.95
+              - generic [ref=f24e590]: Buy 2, Get 1 Free
+              - link "View UltraSculpt® Everyday Legging" [ref=f24e591] [cursor=pointer]:
+                - /url: /products/seamless-scrunch-legging-image-test?variant=44937132965939
+                - generic [ref=f24e592]: UltraSculpt® Everyday Legging
+              - group "Available colors for UltraSculpt® Everyday Legging" [ref=f24e593]:
+                - button "Select Black for UltraSculpt® Everyday Legging" [pressed] [ref=f24e594] [cursor=pointer]
+                - button "Select Onyx Grey for UltraSculpt® Everyday Legging" [ref=f24e595] [cursor=pointer]
+                - button "Select Espresso Brown for UltraSculpt® Everyday Legging" [ref=f24e596] [cursor=pointer]
+                - button "Select Heavy Blue for UltraSculpt® Everyday Legging" [ref=f24e597] [cursor=pointer]
+                - button "Select Cherry Purple for UltraSculpt® Everyday Legging" [ref=f24e598] [cursor=pointer]
+                - generic [ref=f24e600]: "+1"
+            - article [ref=f24e601]:
+              - link "View Denim-Print Sweatpant" [ref=f24e602] [cursor=pointer]:
+                - /url: /products/denim-print-sweatpant?variant=44385031258163
+                - img "Denim-Print Sweatpant" [ref=f24e604]
+              - generic [ref=f24e605]: $64.95
+              - generic [ref=f24e607]: Buy 2, 10% Off | Buy 3, 20% Off
+              - link "View Denim-Print Sweatpant" [ref=f24e608] [cursor=pointer]:
+                - /url: /products/denim-print-sweatpant?variant=44385031258163
+                - generic [ref=f24e609]: Denim-Print Sweatpant
+              - group "Available colors for Denim-Print Sweatpant" [ref=f24e610]:
+                - button "Select Light Ocean Denim for Denim-Print Sweatpant" [pressed] [ref=f24e611] [cursor=pointer]
+                - button "Select Distressed Washed Black for Denim-Print Sweatpant" [ref=f24e612] [cursor=pointer]
+                - button "Select Smoky Washed Black for Denim-Print Sweatpant" [ref=f24e613] [cursor=pointer]
+                - button "Select Painted Vintage Blue for Denim-Print Sweatpant" [ref=f24e614] [cursor=pointer]
+                - button "Select Soft Breeze Blue for Denim-Print Sweatpant" [ref=f24e615] [cursor=pointer]
+                - generic [ref=f24e617]: "+3"
+          - button "Next products in More To Love" [ref=f24e618] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f24e619]: ›
+    - generic [ref=f24e624]:
+      - generic [ref=f24e625]:
+        - button [expanded] [ref=f24e626] [cursor=pointer]:
+          - heading "Product Highlights" [level=3] [ref=f24e627]
+        - generic [ref=f24e633]:
+          - generic [ref=f24e634]:
+            - img "Tummy Control Waistband" [ref=f24e635]
+            - heading "Tummy Control Waistband" [level=4] [ref=f24e637]
+          - generic [ref=f24e638]:
+            - img "Anti-Slip Waistband & Back Support" [ref=f24e639]
+            - heading "Anti-Slip Waistband & Back Support" [level=4] [ref=f24e641]
+          - generic [ref=f24e642]:
+            - img "Ultra-Stretch Comfort, Zero Squeeze" [ref=f24e643]
+            - heading "Ultra-Stretch Comfort, Zero Squeeze" [level=4] [ref=f24e645]
+          - generic [ref=f24e646]:
+            - img "Inclusive Fit for Every Body" [ref=f24e647]
+            - heading "Inclusive Fit for Every Body" [level=4] [ref=f24e649]
+      - generic [ref=f24e650]:
+        - button [ref=f24e651] [cursor=pointer]:
+          - heading "Curve-Hugging, UltraSculpt™ Fabric" [level=3] [ref=f24e652]
+        - generic [ref=f24e654]:
+          - paragraph [ref=f24e655]: Highlight your curves with our contour-sculpting fabric.
+          - generic [ref=f24e656]:
+            - paragraph [ref=f24e658]: Four-way stretch
+            - paragraph [ref=f24e660]: Breathable
+            - paragraph [ref=f24e662]: Soft and sleek
+            - paragraph [ref=f24e664]: Compression for shaping
+            - paragraph [ref=f24e666]: Moisture-wicking
+      - generic [ref=f24e667]:
+        - button [ref=f24e668] [cursor=pointer]:
+          - heading "Fit & Features" [level=3] [ref=f24e669]
+        - generic [ref=f24e672]:
+          - paragraph [ref=f24e674]: Medium Support
+          - paragraph [ref=f24e676]: Flat Waist
+          - paragraph [ref=f24e678]: Side Pockets
+          - paragraph [ref=f24e680]: Pull-on
+          - paragraph [ref=f24e682]: Training
+          - paragraph [ref=f24e684]: 7/8 Length
+          - paragraph [ref=f24e686]: High-waisted
+          - paragraph [ref=f24e688]: Skinny
+          - paragraph [ref=f24e690]: High Stretch
+          - paragraph [ref=f24e692]: Four-Way Stretch
+      - generic [ref=f24e693]:
+        - button [ref=f24e694] [cursor=pointer]:
+          - heading "Fabric & Care" [level=3] [ref=f24e695]
+        - generic [ref=f24e697]:
+          - heading "Materials" [level=4] [ref=f24e698]
+          - list [ref=f24e699]:
+            - listitem [ref=f24e700]: • 68% nylon and 32% elastane
+          - heading "Care" [level=4] [ref=f24e701]
+          - list [ref=f24e702]:
+            - listitem [ref=f24e703]: • Machine wash cold
+            - listitem [ref=f24e704]: • Do not dry clean
+            - listitem [ref=f24e705]: • Do not iron
+            - listitem [ref=f24e706]: • Do not bleach
+            - listitem [ref=f24e707]: • Wash with like colors
+            - listitem [ref=f24e708]: • Turn garment inside out
+    - generic [ref=f24e711]:
+      - generic [ref=f24e712]:
+        - generic [ref=f24e713]:
+          - heading "Reviews" [level=2] [ref=f24e714]
+          - generic [ref=f24e715]:
+            - generic [ref=f24e716]: "4.6"
+            - img "Average rating is 4.6 out of 5 stars" [ref=f24e717]: ★★★★★ ★★★★★
+            - generic [ref=f24e718]: (10,837)
+          - button "Write a Review" [ref=f24e720] [cursor=pointer]
+        - generic "Fits true to size" [ref=f24e721]:
+          - generic "Fit distribution" [ref=f24e722]:
+            - generic [ref=f24e723]:
+              - generic [ref=f24e724]: Small
+              - generic [ref=f24e726]: 10%
+            - generic [ref=f24e727]:
+              - generic [ref=f24e728]: True size
+              - generic [ref=f24e730]: 79%
+            - generic [ref=f24e731]:
+              - generic [ref=f24e732]: Large
+              - generic [ref=f24e734]: 11%
+      - generic [ref=f24e736]:
+        - generic [ref=f24e737]:
+          - status [ref=f24e738]: Showing 4 of 10,837 reviews
+          - generic [ref=f24e739]:
+            - generic [ref=f24e740]: "Sort by:"
+            - combobox "Sort by:" [ref=f24e741]:
+              - option "Highest to Lowest Rating"
+              - option "Lowest to Highest Rating"
+              - option "Most Recent"
+              - option "Most Helpful"
+              - option "Reviews with Images" [selected]
+        - generic [ref=f24e742]:
+          - article [ref=f24e743]:
+            - text: ★★★★★ ★★★★★
+            - generic [ref=f24e744]:
+              - generic [ref=f24e745]: Sophia W.
+              - generic [ref=f24e746]: 2025-02-06
+              - generic [ref=f24e747]:
+                - generic [ref=f24e748]: Verified buyer
+                - generic [ref=f24e749]: Verified buyer
+            - generic [ref=f24e750]:
+              - img "Rated 5 out of 5 stars" [ref=f24e751]: ★★★★★ ★★★★★
+              - heading "Flattering on every body" [level=3] [ref=f24e752]
+              - generic [ref=f24e753]: Buying these in every single color. They survived my hot yoga class. The pockets are huge and fit my phone perfectly. Plus the texture is so smooth.
+              - button "Open customer review image from Sophia W." [ref=f24e755]:
+                - img "Customer review image from Sophia W." [ref=f24e756]
+              - generic [ref=f24e757]:
+                - button "Mark this review as helpful" [ref=f24e758] [cursor=pointer]: Helpful (1)
+                - button "Mark this review as not helpful" [ref=f24e759] [cursor=pointer]: Not helpful (0)
+                - button "Leave a comment on this review" [ref=f24e760] [cursor=pointer]: Leave a comment
+                - button "Report this review" [ref=f24e761] [cursor=pointer]: Report
+            - generic [ref=f24e762]:
+              - generic [ref=f24e763]:
+                - generic [ref=f24e764]:
+                  - generic [ref=f24e765]: "Usual:"
+                  - generic [ref=f24e766]: XL
+                - generic [ref=f24e767]:
+                  - generic [ref=f24e768]: "Height:"
+                  - generic [ref=f24e769]: 5'2"
+                - generic [ref=f24e770]:
+                  - generic [ref=f24e771]: "Weight:"
+                  - generic [ref=f24e772]: 159 lbs
+                - generic [ref=f24e773]:
+                  - generic [ref=f24e774]: "Body:"
+                  - generic [ref=f24e775]: Petite
+                - generic [ref=f24e776]:
+                  - generic [ref=f24e777]: "Color:"
+                  - generic [ref=f24e778]: Charcoal
+                - generic [ref=f24e779]:
+                  - generic [ref=f24e780]: "Fits:"
+                  - generic [ref=f24e781]: True to size
+              - 'img "Fit rating for this review: True to size" [ref=f24e782]':
+                - generic [aria-hidden] [ref=f24e783]:
+                  - generic [ref=f24e784]: Runs small
+                  - generic [ref=f24e785]: True size
+                  - generic [ref=f24e786]: Runs large
+          - article [ref=f24e789]:
+            - text: ★★★★★ ★★★★★
+            - generic [ref=f24e790]:
+              - generic [ref=f24e791]: Latoya W.
+              - generic [ref=f24e792]: 2025-05-26
+              - generic [ref=f24e793]:
+                - generic [ref=f24e794]: Verified buyer
+                - generic [ref=f24e795]: Verified buyer
+            - generic [ref=f24e796]:
+              - img "Rated 5 out of 5 stars" [ref=f24e797]: ★★★★★ ★★★★★
+              - heading "Everyone asks where I got them" [level=3] [ref=f24e798]
+              - generic [ref=f24e799]: I wear these literally every day. People literally stop me to ask about them. Exceeded the hype.
+              - button "Open customer review image from Latoya W." [ref=f24e801]:
+                - img "Customer review image from Latoya W." [ref=f24e802]
+              - generic [ref=f24e803]:
+                - button "Mark this review as helpful" [ref=f24e804] [cursor=pointer]: Helpful (2)
+                - button "Mark this review as not helpful" [ref=f24e805] [cursor=pointer]: Not helpful (1)
+                - button "Leave a comment on this review" [ref=f24e806] [cursor=pointer]: Leave a comment
+                - button "Report this review" [ref=f24e807] [cursor=pointer]: Report
+            - generic [ref=f24e808]:
+              - generic [ref=f24e809]:
+                - generic [ref=f24e810]:
+                  - generic [ref=f24e811]: "Usual:"
+                  - generic [ref=f24e812]: S
+                - generic [ref=f24e813]:
+                  - generic [ref=f24e814]: "Height:"
+                  - generic [ref=f24e815]: 5'4"
+                - generic [ref=f24e816]:
+                  - generic [ref=f24e817]: "Weight:"
+                  - generic [ref=f24e818]: 162 lbs
+                - generic [ref=f24e819]:
+                  - generic [ref=f24e820]: "Body:"
+                  - generic [ref=f24e821]: Athletic
+                - generic [ref=f24e822]:
+                  - generic [ref=f24e823]: "Color:"
+                  - generic [ref=f24e824]: Dark Grey
+                - generic [ref=f24e825]:
+                  - generic [ref=f24e826]: "Fits:"
+                  - generic [ref=f24e827]: True to size
+              - 'img "Fit rating for this review: True to size" [ref=f24e828]':
+                - generic [aria-hidden] [ref=f24e829]:
+                  - generic [ref=f24e830]: Runs small
+                  - generic [ref=f24e831]: True size
+                  - generic [ref=f24e832]: Runs large
+          - article [ref=f24e835]:
+            - text: ★★★★★ ★★★★★
+            - generic [ref=f24e836]:
+              - generic [ref=f24e837]: Sydney T
+              - generic [ref=f24e838]: 2025-07-09
+              - generic [ref=f24e839]:
+                - generic [ref=f24e840]: Verified buyer
+                - generic [ref=f24e841]: Verified buyer
+            - generic [ref=f24e842]:
+              - img "Rated 5 out of 5 stars" [ref=f24e843]: ★★★★★ ★★★★★
+              - heading "So many compliments" [level=3] [ref=f24e844]
+              - generic [ref=f24e845]: I never write reviews but I had to for these — finally leggings with pockets that work, and people literally stop me to ask about them.
+              - button "Open customer review image from Sydney T" [ref=f24e847]:
+                - img "Customer review image from Sydney T" [ref=f24e848]
+              - generic [ref=f24e849]:
+                - button "Mark this review as helpful" [ref=f24e850] [cursor=pointer]: Helpful (6)
+                - button "Mark this review as not helpful" [ref=f24e851] [cursor=pointer]: Not helpful (0)
+                - button "Leave a comment on this review" [ref=f24e852] [cursor=pointer]: Leave a comment
+                - button "Report this review" [ref=f24e853] [cursor=pointer]: Report
+            - generic [ref=f24e854]:
+              - generic [ref=f24e855]:
+                - generic [ref=f24e856]:
+                  - generic [ref=f24e857]: "Usual:"
+                  - generic [ref=f24e858]: L
+                - generic [ref=f24e859]:
+                  - generic [ref=f24e860]: "Height:"
+                  - generic [ref=f24e861]: 5'9"
+                - generic [ref=f24e862]:
+                  - generic [ref=f24e863]: "Weight:"
+                  - generic [ref=f24e864]: 170 lbs
+                - generic [ref=f24e865]:
+                  - generic [ref=f24e866]: "Body:"
+                  - generic [ref=f24e867]: Hourglass
+                - generic [ref=f24e868]:
+                  - generic [ref=f24e869]: "Color:"
+                  - generic [ref=f24e870]: Burgundy
+                - generic [ref=f24e871]:
+                  - generic [ref=f24e872]: "Fits:"
+                  - generic [ref=f24e873]: True to size
+              - 'img "Fit rating for this review: True to size" [ref=f24e874]':
+                - generic [aria-hidden] [ref=f24e875]:
+                  - generic [ref=f24e876]: Runs small
+                  - generic [ref=f24e877]: True size
+                  - generic [ref=f24e878]: Runs large
+          - article [ref=f24e881]:
+            - text: ★★★★★ ★★★★★
+            - generic [ref=f24e882]:
+              - generic [ref=f24e883]: hannah sanchez
+              - generic [ref=f24e884]: 2024-09-23
+              - generic [ref=f24e885]:
+                - generic [ref=f24e886]: Verified buyer
+                - generic [ref=f24e887]: Verified buyer
+            - generic [ref=f24e888]:
+              - img "Rated 5 out of 5 stars" [ref=f24e889]: ★★★★★ ★★★★★
+              - heading "New favorite" [level=3] [ref=f24e890]
+              - generic [ref=f24e891]: These are hands down the best leggings I own. Perfect for chasing my kids around. The comments I get when I wear these are endless.
+              - button "Open customer review image from hannah sanchez" [ref=f24e893]:
+                - img "Customer review image from hannah sanchez" [ref=f24e894]
+              - generic [ref=f24e895]:
+                - button "Mark this review as helpful" [ref=f24e896] [cursor=pointer]: Helpful (20)
+                - button "Mark this review as not helpful" [ref=f24e897] [cursor=pointer]: Not helpful (0)
+                - button "Leave a comment on this review" [ref=f24e898] [cursor=pointer]: Leave a comment
+                - button "Report this review" [ref=f24e899] [cursor=pointer]: Report
+            - generic [ref=f24e900]:
+              - generic [ref=f24e901]:
+                - generic [ref=f24e902]:
+                  - generic [ref=f24e903]: "Usual:"
+                  - generic [ref=f24e904]: L
+                - generic [ref=f24e905]:
+                  - generic [ref=f24e906]: "Height:"
+                  - generic [ref=f24e907]: 5'5"
+                - generic [ref=f24e908]:
+                  - generic [ref=f24e909]: "Weight:"
+                  - generic [ref=f24e910]: 146 lbs
+                - generic [ref=f24e911]:
+                  - generic [ref=f24e912]: "Body:"
+                  - generic [ref=f24e913]: Hourglass
+                - generic [ref=f24e914]:
+                  - generic [ref=f24e915]: "Color:"
+                  - generic [ref=f24e916]: Black
+                - generic [ref=f24e917]:
+                  - generic [ref=f24e918]: "Fits:"
+                  - generic [ref=f24e919]: True to size
+              - 'img "Fit rating for this review: True to size" [ref=f24e920]':
+                - generic [aria-hidden] [ref=f24e921]:
+                  - generic [ref=f24e922]: Runs small
+                  - generic [ref=f24e923]: True size
+                  - generic [ref=f24e924]: Runs large
+          - text: "★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : : ★★★★★ ★★★★★ ★★★★★ ★★★★★ : : : : : :"
+        - button "View 4 more reviews" [ref=f24e928] [cursor=pointer]
+    - generic [ref=f24e931]:
+      - heading "More To Love" [level=2] [ref=f24e932]
+      - list [ref=f24e933]:
+        - listitem [ref=f24e934]:
+          - 'link "Feature graphic: the smooth high-rise waistband and side pockets on Celeste L''Amour Dawn Brown leggings Buy 2, 10% Off | Buy 3, 20% Off Everyday High-Waisted Pocket Legging $44.95 $54.95" [ref=f24e935] [cursor=pointer]':
+            - /url: /products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings
+            - 'img "Feature graphic: the smooth high-rise waistband and side pockets on Celeste L''Amour Dawn Brown leggings" [ref=f24e937]'
+            - generic [ref=f24e938]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e939]: Everyday High-Waisted Pocket Legging
+            - generic [ref=f24e940]:
+              - generic [ref=f24e941]: $44.95
+              - generic [ref=f24e942]: $54.95
+        - listitem [ref=f24e943]:
+          - link "Halara UltraSculpt™ Double Straps Twisted Backless Cropped Yoga Tank Top - Night's Purple Buy 2, 10% Off | Buy 3, 20% Off UltraSculpt™ Twist Tank $19.95 $49.99" [ref=f24e944] [cursor=pointer]:
+            - /url: /products/ultrasculpt-twist-tank
+            - img "Halara UltraSculpt™ Double Straps Twisted Backless Cropped Yoga Tank Top - Night's Purple" [ref=f24e946]
+            - generic [ref=f24e947]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e948]: UltraSculpt™ Twist Tank
+            - generic [ref=f24e949]:
+              - generic [ref=f24e950]: $19.95
+              - generic [ref=f24e951]: $49.99
+        - listitem [ref=f24e952]:
+          - link "Halara UltraSculpt™ High Waisted Scrunch Butt Lifting Tummy Control Pocket Shaping Capri Training Leggings - Carbon Buy 2, Get 1 Free UltraSculpt™ Scrunch Capri $23.95 $28.95" [ref=f24e953] [cursor=pointer]:
+            - /url: /products/celeste-socinched-high-waisted-butt-lifting-tummy-control-side-pocket-shaping-capri-training-ultrasculpt-leggings-10-660
+            - img "Halara UltraSculpt™ High Waisted Scrunch Butt Lifting Tummy Control Pocket Shaping Capri Training Leggings - Carbon" [ref=f24e955]
+            - generic [ref=f24e956]: Buy 2, Get 1 Free
+            - generic [ref=f24e957]: UltraSculpt™ Scrunch Capri
+            - generic [ref=f24e958]:
+              - generic [ref=f24e959]: $23.95
+              - generic [ref=f24e960]: $28.95
+        - listitem [ref=f24e961]:
+          - 'link "Feature graphic: the smooth high-rise waistband and side pockets on Celeste L''Amour Dawn Brown leggings Buy 2, Get 1 Free UltraSculpt™ Everyday Legging $49.95 $59.95" [ref=f24e962] [cursor=pointer]':
+            - /url: /products/ultrasculpt-everyday-legging-b2g1f-49-95
+            - 'img "Feature graphic: the smooth high-rise waistband and side pockets on Celeste L''Amour Dawn Brown leggings" [ref=f24e964]'
+            - generic [ref=f24e965]: Buy 2, Get 1 Free
+            - generic [ref=f24e966]: UltraSculpt™ Everyday Legging
+            - generic [ref=f24e967]:
+              - generic [ref=f24e968]: $49.95
+              - generic [ref=f24e969]: $59.95
+        - listitem [ref=f24e970]:
+          - link "Frill High Waisted Elastic Waistband Drawstring Flowy Stacked Casual Shorts 3\" - Green Lily Buy 2, Get 1 Free Frill Flowy Short $29.95 $49.99" [ref=f24e971] [cursor=pointer]:
+            - /url: /products/celeste-high-waisted-elastic-waistband-drawstring-stacked-casual-shorts-3
+            - img "Frill High Waisted Elastic Waistband Drawstring Flowy Stacked Casual Shorts 3\" - Green Lily" [ref=f24e973]
+            - generic [ref=f24e974]: Buy 2, Get 1 Free
+            - generic [ref=f24e975]: Frill Flowy Short
+            - generic [ref=f24e976]:
+              - generic [ref=f24e977]: $29.95
+              - generic [ref=f24e978]: $49.99
+        - listitem [ref=f24e979]:
+          - link "Halara UltraSculpt™ High Waisted Tummy Control Pocket Shaping Yoga Bootcut Leggings - Carbon Buy 2, 10% Off | Buy 3, 20% Off UltraSculpt™ Bootcut $39.95 $49.99" [ref=f24e980] [cursor=pointer]:
+            - /url: /products/celeste-socinched-high-waisted-tummy-control-side-pocket-shaping-yoga-ultrasculpt-slight-flare-leggings-10-642
+            - img "Halara UltraSculpt™ High Waisted Tummy Control Pocket Shaping Yoga Bootcut Leggings - Carbon" [ref=f24e982]
+            - generic [ref=f24e983]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e984]: UltraSculpt™ Bootcut
+            - generic [ref=f24e985]:
+              - generic [ref=f24e986]: $39.95
+              - generic [ref=f24e987]: $49.99
+        - listitem [ref=f24e988]:
+          - link "SoftlyZero™ Crossover Pocket Plain Leggings-UPF50+ - Beaucoup Blue Buy 2, Get 1 Free Breeze™ Crossover Legging $29.95 $35.95" [ref=f24e989] [cursor=pointer]:
+            - /url: /products/celeste-body-shaping-crossover-pocket-leggings-7-8
+            - img "SoftlyZero™ Crossover Pocket Plain Leggings-UPF50+ - Beaucoup Blue" [ref=f24e991]
+            - generic [ref=f24e992]: Buy 2, Get 1 Free
+            - generic [ref=f24e993]: Breeze™ Crossover Legging
+            - generic [ref=f24e994]:
+              - generic [ref=f24e995]: $29.95
+              - generic [ref=f24e996]: $35.95
+        - listitem [ref=f24e997]:
+          - link "High Waisted Drawstring Pocket Wide Leg Baggy Casual Linen-Feel Pants - Pale Aqua Buy 2, 10% Off | Buy 3, 20% Off Linen Wide-Leg Pant $34.95 $39.95" [ref=f24e998] [cursor=pointer]:
+            - /url: /products/celeste-high-waisted-drawstring-side-pocket-wide-leg-casual-pants-10-602
+            - img "High Waisted Drawstring Pocket Wide Leg Baggy Casual Linen-Feel Pants - Pale Aqua" [ref=f24e1000]
+            - generic [ref=f24e1001]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e1002]: Linen Wide-Leg Pant
+            - generic [ref=f24e1003]:
+              - generic [ref=f24e1004]: $34.95
+              - generic [ref=f24e1005]: $39.95
+        - listitem [ref=f24e1006]:
+          - link "Halara UltraSculpt™ High Waisted Butt Lifting Tummy Control Pocket Shaping Training Biker Shorts 5'' - Dawn Brown Buy 2, 10% Off | Buy 3, 20% Off Lift Biker 5\" $29.95 $49.99" [ref=f24e1007] [cursor=pointer]:
+            - /url: /products/lift-biker-5
+            - img "Halara UltraSculpt™ High Waisted Butt Lifting Tummy Control Pocket Shaping Training Biker Shorts 5'' - Dawn Brown" [ref=f24e1009]
+            - generic [ref=f24e1010]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e1011]: Lift Biker 5"
+            - generic [ref=f24e1012]:
+              - generic [ref=f24e1013]: $29.95
+              - generic [ref=f24e1014]: $49.99
+        - listitem [ref=f24e1015]:
+          - link "SoftlyZero™ High Waisted Crossover Contrast Lace Pocket Yoga Biker Shorts 5''-UPF50+ - Black Buy 2, Get 1 Free Breeze™ Lace Biker $19.95 $49.99" [ref=f24e1016] [cursor=pointer]:
+            - /url: /products/celeste-softlyzero-high-waisted-crossover-contrast-lace-back-pocket-yoga-biker-shorts-5-upf50-10-697
+            - img "SoftlyZero™ High Waisted Crossover Contrast Lace Pocket Yoga Biker Shorts 5''-UPF50+ - Black" [ref=f24e1018]
+            - generic [ref=f24e1019]: Buy 2, Get 1 Free
+            - generic [ref=f24e1020]: Breeze™ Lace Biker
+            - generic [ref=f24e1021]:
+              - generic [ref=f24e1022]: $19.95
+              - generic [ref=f24e1023]: $49.99
+        - listitem [ref=f24e1024]:
+          - link "Celeste L'Amour UltraSculpt® Everyday Legging – Black Buy 2, Get 1 Free UltraSculpt® Everyday Legging $49.95 $54.95" [ref=f24e1025] [cursor=pointer]:
+            - /url: /products/seamless-scrunch-legging-image-test
+            - img "Celeste L'Amour UltraSculpt® Everyday Legging – Black" [ref=f24e1027]
+            - generic [ref=f24e1028]: Buy 2, Get 1 Free
+            - generic [ref=f24e1029]: UltraSculpt® Everyday Legging
+            - generic [ref=f24e1030]:
+              - generic [ref=f24e1031]: $49.95
+              - generic [ref=f24e1032]: $54.95
+        - listitem [ref=f24e1033]:
+          - link "Mid Rise Denim Print French Terry Casual Sweatpants Jeans with Pockets - Light Ocean Denim Buy 2, 10% Off | Buy 3, 20% Off Denim-Print Sweatpant $64.95" [ref=f24e1034] [cursor=pointer]:
+            - /url: /products/denim-print-sweatpant
+            - img "Mid Rise Denim Print French Terry Casual Sweatpants Jeans with Pockets - Light Ocean Denim" [ref=f24e1036]
+            - generic [ref=f24e1037]: Buy 2, 10% Off | Buy 3, 20% Off
+            - generic [ref=f24e1038]: Denim-Print Sweatpant
+            - generic [ref=f24e1039]: $64.95
+        - listitem [ref=f24e1041]:
+          - link "Halter Tie Back Mini Resort Dress with Pockets - Darl Gray Floral Yarn Buy 2, Get 1 Free Halter Mini Dress $34.95 $39.95" [ref=f24e1042] [cursor=pointer]:
+            - /url: /products/celeste-halter-tie-back-mini-resort-dress-with-pockets-10-755
+            - img "Halter Tie Back Mini Resort Dress with Pockets - Darl Gray Floral Yarn" [ref=f24e1044]
+            - generic [ref=f24e1045]: Buy 2, Get 1 Free
+            - generic [ref=f24e1046]: Halter Mini Dress
+            - generic [ref=f24e1047]:
+              - generic [ref=f24e1048]: $34.95
+              - generic [ref=f24e1049]: $39.95
+        - listitem [ref=f24e1050]:
+          - link "SoftlyZero™ Plush Backless Active Dress - Black Buy 2, Get 1 Free Cloud™ Backless Dress $39.95 $49.99" [ref=f24e1051] [cursor=pointer]:
+            - /url: /products/celeste-everyday-2-in-1-workout-dress-wannabe
+            - img "SoftlyZero™ Plush Backless Active Dress - Black" [ref=f24e1053]
+            - generic [ref=f24e1054]: Buy 2, Get 1 Free
+            - generic [ref=f24e1055]: Cloud™ Backless Dress
+            - generic [ref=f24e1056]:
+              - generic [ref=f24e1057]: $39.95
+              - generic [ref=f24e1058]: $49.99
+        - listitem [ref=f24e1059]:
+          - link "Ribbed Boat Neck Asymmetric Strap Ruched Pocket Flowy Maxi Casual Dress - Beaver Fur Buy 2, Get 1 Free Ribbed Maxi Dress $44.95 $49.99" [ref=f24e1060] [cursor=pointer]:
+            - /url: /products/celeste-ribbed-boat-neck-ruched-side-pocket-flowy-maxi-casual-dress-1
+            - img "Ribbed Boat Neck Asymmetric Strap Ruched Pocket Flowy Maxi Casual Dress - Beaver Fur" [ref=f24e1062]
+            - generic [ref=f24e1063]: Buy 2, Get 1 Free
+            - generic [ref=f24e1064]: Ribbed Maxi Dress
+            - generic [ref=f24e1065]:
+              - generic [ref=f24e1066]: $44.95
+              - generic [ref=f24e1067]: $49.99
+        - listitem [ref=f24e1068]:
+          - link "DayStretch High Waisted Tummy Control Wide Leg Baggy Yoga Pants with Pockets - Sepia Buy 2, Get 1 Free Motion™ Baggy Pant $34.95 $49.99" [ref=f24e1069] [cursor=pointer]:
+            - /url: /products/celeste-socinched-high-waisted-tummy-control-wide-leg-yoga-pants-with-pockets-10-73
+            - img "DayStretch High Waisted Tummy Control Wide Leg Baggy Yoga Pants with Pockets - Sepia" [ref=f24e1071]
+            - generic [ref=f24e1072]: Buy 2, Get 1 Free
+            - generic [ref=f24e1073]: Motion™ Baggy Pant
+            - generic [ref=f24e1074]:
+              - generic [ref=f24e1075]: $34.95
+              - generic [ref=f24e1076]: $49.99
+        - listitem [ref=f24e1077]:
+          - link "Halara UltraSculpt™ High Waisted Tummy Control Pedal Pusher Yoga Leggings with Pockets - Volcanic Ash Buy 2, Get 1 Free UltraSculpt™ Pedal Pusher $29.95 $49.99" [ref=f24e1078] [cursor=pointer]:
+            - /url: /products/ultrasculpt-pedal-pusher
+            - img "Halara UltraSculpt™ High Waisted Tummy Control Pedal Pusher Yoga Leggings with Pockets - Volcanic Ash" [ref=f24e1080]
+            - generic [ref=f24e1081]: Buy 2, Get 1 Free
+            - generic [ref=f24e1082]: UltraSculpt™ Pedal Pusher
+            - generic [ref=f24e1083]:
+              - generic [ref=f24e1084]: $29.95
+              - generic [ref=f24e1085]: $49.99
+        - listitem [ref=f24e1086]:
+          - link "DayStretch High Waisted Cargo Pocket Skinny Yoga Leggings - Forest Night Buy 2, Get 1 Free Motion™ Cargo Legging $39.95 $49.99" [ref=f24e1087] [cursor=pointer]:
+            - /url: /products/celeste-high-rise-back-pocket-skinny-pants
+            - img "DayStretch High Waisted Cargo Pocket Skinny Yoga Leggings - Forest Night" [ref=f24e1089]
+            - generic [ref=f24e1090]: Buy 2, Get 1 Free
+            - generic [ref=f24e1091]: Motion™ Cargo Legging
+            - generic [ref=f24e1092]:
+              - generic [ref=f24e1093]: $39.95
+              - generic [ref=f24e1094]: $49.99
+        - listitem [ref=f24e1095]:
+          - link "OneForm Seamless Flow High Waisted Ruched 7/8 Yoga Leggings - Forest Night Buy 2, Get 1 Free Seamless™ 7/8 Legging $19.95 $49.99" [ref=f24e1096] [cursor=pointer]:
+            - /url: /products/celeste-seamless-flow-high-waisted-ruched-7-8-yoga-leggings
+            - img "OneForm Seamless Flow High Waisted Ruched 7/8 Yoga Leggings - Forest Night" [ref=f24e1098]
+            - generic [ref=f24e1099]: Buy 2, Get 1 Free
+            - generic [ref=f24e1100]: Seamless™ 7/8 Legging
+            - generic [ref=f24e1101]:
+              - generic [ref=f24e1102]: $19.95
+              - generic [ref=f24e1103]: $49.99
+        - listitem [ref=f24e1104]:
+          - link "Halara Ultrasculpt™ Heat High Waisted Tummy Control Crossover Back Fleece Running Leggings with Pockets - Blueberry Buy 2, Get 1 Free UltraSculpt™ Thermal Legging $44.95 $49.99" [ref=f24e1105] [cursor=pointer]:
+            - /url: /products/celeste-socinched-high-waisted-tummy-control-crossover-back-fleece-running-leggings-with-pockets-10-815
+            - img "Halara Ultrasculpt™ Heat High Waisted Tummy Control Crossover Back Fleece Running Leggings with Pockets - Blueberry" [ref=f24e1107]
+            - generic [ref=f24e1108]: Buy 2, Get 1 Free
+            - generic [ref=f24e1109]: UltraSculpt™ Thermal Legging
+            - generic [ref=f24e1110]:
+              - generic [ref=f24e1111]: $44.95
+              - generic [ref=f24e1112]: $49.99
+  - contentinfo [ref=f24e1114]:
+    - generic [ref=f24e1115]:
+      - generic [ref=f24e1116]:
+        - generic [ref=f24e1117]:
+          - link [ref=f24e1118] [cursor=pointer]:
+            - /url: /
+            - img "Celeste L’Amour" [ref=f24e1119]
+          - paragraph [ref=f24e1120]: Made for the practice. Worn for the rest of it.
+          - generic [ref=f24e1121]:
+            - link "Instagram" [ref=f24e1122] [cursor=pointer]:
+              - /url: https://www.instagram.com/celestelamourr/
+            - link "Facebook" [ref=f24e1127] [cursor=pointer]:
+              - /url: https://www.facebook.com/celestelamourr
+        - generic [ref=f24e1130]:
+          - generic [ref=f24e1131]:
+            - button "Shop" [ref=f24e1132]
+            - list [ref=f24e1133]:
+              - listitem [ref=f24e1134]:
+                - link "Home" [ref=f24e1135] [cursor=pointer]:
+                  - /url: /
+              - listitem [ref=f24e1136]:
+                - link "Shop Now" [ref=f24e1137] [cursor=pointer]:
+                  - /url: /collections/bestsellers
+              - listitem [ref=f24e1138]:
+                - link "Collection" [ref=f24e1139] [cursor=pointer]:
+                  - /url: /collections/halara-leggings
+              - listitem [ref=f24e1140]:
+                - link "Products" [ref=f24e1141] [cursor=pointer]:
+                  - /url: /collections/gymshark-demo-leggings-womens
+              - listitem [ref=f24e1142]:
+                - link "Sales" [ref=f24e1143] [cursor=pointer]:
+                  - /url: /collections/sales
+              - listitem [ref=f24e1144]:
+                - link "Contact" [ref=f24e1145] [cursor=pointer]:
+                  - /url: /pages/contact
+              - listitem [ref=f24e1146]:
+                - link "Track Order" [ref=f24e1147] [cursor=pointer]:
+                  - /url: /pages/track-order
+          - generic [ref=f24e1148]:
+            - button "Help" [ref=f24e1149]
+            - list [ref=f24e1150]:
+              - listitem [ref=f24e1151]:
+                - link "Search" [ref=f24e1152] [cursor=pointer]:
+                  - /url: /search
+              - listitem [ref=f24e1153]:
+                - link "Leggings" [ref=f24e1154] [cursor=pointer]:
+                  - /url: /collections/leggings
+              - listitem [ref=f24e1155]:
+                - link "Privacy Policy" [ref=f24e1156] [cursor=pointer]:
+                  - /url: /policies/privacy-policy
+              - listitem [ref=f24e1157]:
+                - link "Terms of service" [ref=f24e1158] [cursor=pointer]:
+                  - /url: /policies/terms-of-service
+          - generic [ref=f24e1159]:
+            - button "Fit, sorted" [ref=f24e1160]
+            - paragraph [ref=f24e1162]: Use the size chart on each product page to pick your size. If something doesn't fit, return it unworn, with tags and original packaging, within 30 days and place a new order in your size.
+          - generic [ref=f24e1163]:
+            - paragraph [ref=f24e1164]: Join the practice
+            - paragraph [ref=f24e1165]: Early access to drops, studio invitations, and the occasional note worth reading.
+            - generic [ref=f24e1166]:
+              - generic [ref=f24e1167]: Email
+              - generic [ref=f24e1168]:
+                - textbox "Email" [ref=f24e1169]:
+                  - /placeholder: Enter your email
+                - button "Sign up" [ref=f24e1170] [cursor=pointer]
+              - paragraph [ref=f24e1171]: No spam. Unsubscribe whenever you like.
+      - generic [ref=f24e1172]:
+        - generic [ref=f24e1173]: © 2026 Celeste L’Amour. All rights reserved
+        - list "Payment methods" [ref=f24e1175]:
+          - listitem [ref=f24e1176]:
+            - img "Amazon" [ref=f24e1177]
+          - listitem [ref=f24e1182]:
+            - img "American Express" [ref=f24e1183]
+          - listitem [ref=f24e1188]:
+            - img "Apple Pay" [ref=f24e1189]
+          - listitem [ref=f24e1200]:
+            - img "Diners Club" [ref=f24e1201]
+          - listitem [ref=f24e1205]:
+            - img "Discover" [ref=f24e1206]
+          - listitem [ref=f24e1215]:
+            - img "Google Pay" [ref=f24e1216]
+          - listitem [ref=f24e1224]:
+            - img "Mastercard" [ref=f24e1225]
+          - listitem [ref=f24e1232]:
+            - img "MB WAY" [ref=f24e1233]
+          - listitem [ref=f24e1243]:
+            - img "PayPal" [ref=f24e1244]
+          - listitem [ref=f24e1250]:
+            - img "Shop Pay" [ref=f24e1251]
+          - listitem [ref=f24e1255]:
+            - img "Visa" [ref=f24e1256]
+  - generic:
+    - generic:
+      - generic [ref=f24e1261] [cursor=pointer]:
+        - button "Get your code by text" [ref=f24e1262]
+        - button "Dismiss" [ref=f24e1265]
+      - generic [ref=f24e1268] [cursor=pointer]:
+        - button "Spin for your offer" [ref=f24e1269]
+        - button "Dismiss" [ref=f24e1274]
+  - iframe [ref=f24e1278]:
+    - generic [ref=f29e4]:
+      - button [ref=f29e7] [cursor=pointer]
+      - generic [ref=f29e15]:
+        - generic [ref=f29e18]:
+          - link [ref=f29e19] [cursor=pointer]:
+            - /url: https://admin.shopify.com/store/5k20rb-1r
+            - img "Logo" [ref=f29e20]
+          - generic [ref=f29e22]:
+            - generic [ref=f29e23]: MERGED Sep 28 - MAIN + Halara cart v2 + capture (D
+            - generic [ref=f29e24]: Draft
+        - generic [ref=f29e26]:
+          - button "Hide bar" [ref=f29e28] [cursor=pointer]
+          - button "Exit preview" [ref=f29e31] [cursor=pointer]
+          - button "Copy link" [ref=f29e35] [cursor=pointer]

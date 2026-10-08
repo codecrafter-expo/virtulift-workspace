@@ -1,0 +1,71 @@
+# TRUE abandoned-cart flow: triggers on Shopify "Added to Cart" (someone put an item in the cart
+# and never bought), NOT "Checkout Started" (which is abandoned CHECKOUT — they reached checkout).
+# "Added to Cart" is a SINGLE-product event: no line_items array and no checkout_url, so every
+# product module uses `mode: added` (event.["Product Name"] / ImageURL / Price / Quantity / URL).
+flow:
+  key: abandoned_cart_added
+  name: "Celeste L'Amour · Abandoned Cart (Added to Cart)"
+  trigger: { type: metric, metric_name: "Added to Cart" }
+  suppress_if_converted: true
+emails:
+  - id: ac2_e1
+    delay: "20m"
+    intent: "Frictionless return — show the exact item they added, no discount"
+    offer: none
+    subject_variants: ["You left something behind","Still thinking it over?","Your cart's waiting"]
+    preview: "The piece you added is saved — pick up where you left off."
+    modules: [m0_announcement, m1_header, headline, product, bnpl, trust, xsell, footer]
+    copy_brief: "Warm, low-pressure. Lead with the item they added. No urgency, no discount."
+    seed_copy:
+      eyebrow: "Your cart's still warm"
+      headline: "You left something behind"
+      subcopy: "We saved it for you — pick up right where you left off."
+      by_module:
+        headline: { mode: added, cta_label: "Back to your cart" }
+        product: { mode: added, cta_label: "Back to your cart", cta_solid: true, alt: "The item you added to your cart" }
+  - id: ac2_e2
+    delay: "12h"
+    intent: "Value / guarantee reframe — still no discount"
+    offer: none
+    subject_variants: ["Free shipping over $75","Free shipping + easy returns"]
+    preview: "Orders $75+ ship free, with 30 days to return anything unworn."
+    modules: [m0_announcement, m1_header, headline, promise, product, trust, footer]
+    copy_brief: "Reframe value: ships free over $75 + 30-day returns + XS-3X. No code, no false claims."
+    seed_copy:
+      eyebrow: "A little good news"
+      headline: "Ships free over $75"
+      subcopy: "Orders over $75 ship free, and you have 30 days to return anything unworn."
+      by_module:
+        headline: { mode: added, cta_label: "Finish checking out" }
+        product: { mode: added, cta_label: "Back to your cart", cta_solid: true }
+  - id: ac2_e3
+    delay: "24h"
+    intent: "Social proof + light scarcity — still no discount"
+    offer: none
+    subject_variants: ["See why everyone's obsessed","The reviews say it all"]
+    preview: "Real reviews from real bodies — and yours is still in your cart."
+    modules: [m0_announcement, m1_header, headline, reviews, product, xsell, footer]
+    copy_brief: "Customer reviews (no invented counts). Light scarcity. No code."
+    seed_copy:
+      eyebrow: "Customer favorites"
+      eyebrow_color: "#E87AA8"
+      headline: "See why everyone's obsessed"
+      by_module:
+        product: { mode: added, cta_label: "Back to your cart", cta_solid: true, scarcity: "Selling fast" }
+  - id: ac2_e4
+    offer_ok: false
+    delay: "48h"
+    intent: "Last chance — saved bag, no discount"
+    subject_variants: ["Your bag is still saved","Still thinking it over?"]
+    preview: "Pick up right where you left off."
+    modules: [m0_announcement, m1_header, headline, product, derisk, trust, footer]
+    copy_brief: "Saved-bag reminder, no code (COMEBACK15 does not exist in Shopify). 30-day returns de-risk."
+    seed_copy:
+      eyebrow: "Still deciding?"
+      headline: "Your bag is waiting"
+      subcopy: "Everything you picked is saved and ready when you are."
+      cta_label: "Return to checkout"
+      by_module:
+        headline: { mode: added }
+        offer: { mode: added }
+        product: { mode: added, cta_label: "Back to your cart", cta_solid: true }

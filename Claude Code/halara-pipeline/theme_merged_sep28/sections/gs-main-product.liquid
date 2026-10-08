@@ -1,0 +1,861 @@
+{%- comment -%}
+  gs-main-product.liquid
+  Purpose: shell of the GS-style product page. Two-column row: media gallery (left, scrolls) + buy box (right,
+           sticky at >= 990px). Loads every gs-* stylesheet/module, outputs the product JSON consumed by the
+           gallery / purchase scripts, renders the buy-box blocks in editor order and the JSON-LD snippet.
+  Owner:   BUYBOX
+  Events:  emits none directly (blocks' JS lives in assets/gs-buybox.js: gs:tabs:select, gs:sheet:open);
+           the product JSON in [data-gs-product] is read by gs-gallery.js and gs-purchase.js.
+  Blocks:  tags, title, fit, price, rating, blurb, promotion, purchase (PURCHASE owns snippet), payment, usps,
+           get_the_look_entry, info_rows - see BUILD-CONTRACT.md section 3.
+{%- endcomment -%}
+
+{{ 'gs-tokens.css' | asset_url | stylesheet_tag }}
+{{ 'gs-ui.css' | asset_url | stylesheet_tag }}
+{{ 'gs-buybox.css' | asset_url | stylesheet_tag }}
+{{ 'gs-gallery.css' | asset_url | stylesheet_tag }}
+{{ 'gs-purchase.css' | asset_url | stylesheet_tag }}
+<script type="module" src="{{ 'gs-ui.js' | asset_url }}" defer></script>
+<script type="module" src="{{ 'gs-gallery.js' | asset_url }}" defer></script>
+<script type="module" src="{{ 'gs-buybox.js' | asset_url }}" defer></script>
+<script type="module" src="{{ 'gs-purchase.js' | asset_url }}" defer></script>
+{{ 'gs-font-archivo.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+{{ 'gs-font-barlow-condensed-800.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+{%- comment -%}
+  Template-scoped announcement bar (reference: #f5f5f5 strip, underlined 12 px message, pause button on the right, no
+  arrows). The live header group is shared with every template, so the switch happens here instead of in
+  sections/announcement-bar.liquid: the class hides the arrows (gs-tokens.css) and the pause button drives the
+  existing <announcement-rotator> (its play()/pause() methods).
+{%- endcomment -%}
+<script>
+  (function () {
+    var bar = document.querySelector('.announcement');
+    if (!bar || bar.classList.contains('announcement--gs')) return;
+    bar.classList.add('announcement--gs');
+    var end = bar.querySelector('.announcement__end');
+    var rotator = bar.querySelector('announcement-rotator');
+    if (!end || !rotator) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'announcement__pause';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', {{ section.settings.announcement_pause_label | default: 'Pause slide rotation' | json }});
+    btn.innerHTML = '<svg data-icon-pause viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="3" height="10" fill="currentColor"/><rect x="7" y="1" width="3" height="10" fill="currentColor"/></svg>'
+      + '<svg data-icon-play viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z" fill="currentColor"/></svg>';
+    btn.addEventListener('click', function () {
+      var paused = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+      rotator.__gsPaused = paused;
+      if (paused && rotator.pause) rotator.pause();
+      if (!paused && rotator.play) rotator.play();
+    });
+    // the rotator restarts itself on mouseleave/focusout; keep it paused while the shopper asked for it
+    ['mouseleave', 'focusout'].forEach(function (type) {
+      bar.addEventListener(type, function () { if (rotator.__gsPaused && rotator.pause) setTimeout(function () { rotator.pause(); }, 0); });
+    });
+    end.appendChild(btn);
+  })();
+</script>
+
+{%- liquid
+  assign current_variant = product.selected_or_first_available_variant
+  assign low_stock_threshold = product.metafields.custom.low_stock_threshold.value
+  if low_stock_threshold == blank
+    assign low_stock_threshold = section.settings.low_stock_threshold
+  endif
+  assign low_stock_threshold = low_stock_threshold | default: 5 | plus: 0
+
+  assign model_info = product.metafields.gymshark.model_info.value | strip
+  if model_info == blank
+    assign model_info = product.metafields.custom.model_info.value
+  endif
+  if model_info == blank
+    assign model_info = section.settings.model_info
+  endif
+  assign show_model_info = false
+  if section.settings.show_model_info and model_info != blank
+    assign show_model_info = true
+  endif
+  assign model_rendered = false
+  assign in_price_row = false
+-%}
+
+{%- comment -%}
+  `full-width` is the live theme's escape hatch: base.css turns every .shopify-section into a page-width grid
+  (children land in column 2); full-width spans all columns so .gs-pdp__inner controls its own container.
+{%- endcomment -%}
+<section
+  class="gs-pdp full-width{% if section.settings.sticky_buybox %} gs-pdp--sticky{% endif %}"
+  id="gs-main-product-{{ section.id }}"
+  data-gs-section="{{ section.id }}"
+  data-gs-product-id="{{ product.id }}"
+  data-gs-product-handle="{{ product.handle }}"
+  aria-label="{{ product.title | escape }}"
+>
+  {%- comment -%}
+    Product JSON. Read by gs-gallery.js (media + colour filter) and gs-purchase.js (variant resolution, stock).
+    Prices are in cents. `src` is the 2000px CDN URL; srcset variants are derived from it client-side.
+  {%- endcomment -%}
+  <script type="application/json" data-gs-product data-gs-section-id="{{ section.id }}">
+    {
+      "id": {{ product.id }},
+      "handle": {{ product.handle | json }},
+      "title": {{ product.title | json }},
+      "url": {{ product.url | json }},
+      "vendor": {{ product.vendor | json }},
+      "type": {{ product.type | json }},
+      "available": {{ product.available | json }},
+      "price_min": {{ product.price_min }},
+      "price_max": {{ product.price_max }},
+      "currency": {{ cart.currency.iso_code | json }},
+      "selected_variant_id": {{ current_variant.id | json }},
+      "low_stock_threshold": {{ low_stock_threshold }},
+      "options": [
+        {%- for opt in product.options_with_values -%}
+          {
+            "name": {{ opt.name | json }},
+            "position": {{ opt.position }},
+            "values": [
+              {%- for val in opt.values -%}
+                {{ val | append: '' | json }}{%- unless forloop.last -%},{%- endunless -%}
+              {%- endfor -%}
+            ]
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ],
+      "variants": [
+        {%- for v in product.variants -%}
+          {
+            "id": {{ v.id }},
+            "title": {{ v.title | json }},
+            "sku": {{ v.sku | json }},
+            "option1": {{ v.option1 | json }},
+            "option2": {{ v.option2 | json }},
+            "option3": {{ v.option3 | json }},
+            "available": {{ v.available | json }},
+            "inventory_quantity": {{ v.inventory_quantity | json }},
+            "inventory_management": {{ v.inventory_management | json }},
+            "inventory_policy": {{ v.inventory_policy | json }},
+            "price": {{ v.price }},
+            "compare_at_price": {{ v.compare_at_price | json }},
+            "featured_media": {% if v.featured_media %}{ "id": {{ v.featured_media.id }}, "alt": {{ v.featured_media.alt | json }} }{% else %}null{% endif %}
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ],
+      "media": [
+        {%- for m in product.media -%}
+          {
+            "id": {{ m.id }},
+            "position": {{ m.position }},
+            "alt": {{ m.alt | json }},
+            "media_type": {{ m.media_type | json }},
+            "src": {{ m | image_url: width: 2000 | json }},
+            "width": {{ m.preview_image.width | json }},
+            "height": {{ m.preview_image.height | json }},
+            "aspect_ratio": {{ m.preview_image.aspect_ratio | json }}
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ]
+    }
+  </script>
+
+  <div class="gs-pdp__inner">
+    <div class="gs-pdp__media" data-gs-media-column>
+      {% render 'gs-gallery', product: product, section_id: section.id, social_proof: section.settings.social_proof_count %}
+    </div>
+
+    <gs-buybox class="gs-pdp__buybox" data-gs-buybox data-gs-section-id="{{ section.id }}" data-gs-reviews-selector="{{ section.settings.reviews_anchor_selector | escape }}">
+      {%- for block in section.blocks -%}
+        {%- liquid
+          comment
+            Price and rating share one row when the rating block directly follows the price block (reference layout:
+            price left, rating anchor right). The wrapper opens before the price and closes after the rating.
+          endcomment
+          assign next_block = section.blocks[forloop.index]
+          if block.type == 'price' and next_block.type == 'rating'
+            assign in_price_row = true
+            echo '<div class="gs-price-row">'
+          endif
+          if block.type == 'info_rows' and show_model_info and model_rendered == false
+            assign model_rendered = true
+            render 'gs-buybox-model-info', text: model_info, section: section
+          endif
+        -%}
+        {%- case block.type -%}
+          {%- when 'tags' -%}
+            {% render 'gs-buybox-tags', block: block, product: product, section: section %}
+          {%- when 'title' -%}
+            {% render 'gs-buybox-title', block: block, product: product, section: section %}
+          {%- when 'fit' -%}
+            {% render 'gs-buybox-fit', block: block, product: product, section: section %}
+          {%- when 'price' -%}
+            {% render 'gs-buybox-price', block: block, product: product, section: section %}
+          {%- when 'rating' -%}
+            {% render 'gs-buybox-rating', block: block, product: product, section: section %}
+          {%- when 'blurb' -%}
+            {% render 'gs-buybox-blurb', block: block, product: product, section: section %}
+          {%- when 'promotion' -%}
+            {% render 'gs-buybox-promotion', block: block, product: product, section: section %}
+          {%- when 'purchase' -%}
+            {% render 'gs-purchase', block: block, product: product, section: section %}
+          {%- when 'payment' -%}
+            {% render 'gs-buybox-payment', block: block, product: product, section: section %}
+          {%- when 'usps' -%}
+            {% render 'gs-buybox-usps', block: block, product: product, section: section %}
+          {%- when 'get_the_look_entry' -%}
+            {% render 'gs-buybox-gtl-entry', block: block, product: product, section: section %}
+          {%- when 'info_rows' -%}
+            {% render 'gs-buybox-info-rows', block: block, product: product, section: section %}
+        {%- endcase -%}
+        {%- liquid
+          if in_price_row and block.type == 'rating'
+            assign in_price_row = false
+            echo '</div>'
+          endif
+        -%}
+      {%- endfor -%}
+      {%- liquid
+        if in_price_row
+          assign in_price_row = false
+          echo '</div>'
+        endif
+      -%}
+      {%- if show_model_info and model_rendered == false -%}
+        {% render 'gs-buybox-model-info', text: model_info, section: section %}
+      {%- endif -%}
+    </gs-buybox>
+  </div>
+
+  {% render 'gs-json-ld', product: product, section: section %}
+</section>
+
+{% schema %}
+{
+  "name": "GS product (main)",
+  "tag": "div",
+  "class": "gs-section-main-product",
+  "max_blocks": 20,
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    { "type": "text", "id": "announcement_pause_label", "label": "Announcement bar pause button (accessible name)", "default": "Pause slide rotation" },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_buybox",
+      "label": "Sticky buy box on desktop",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "social_proof_count",
+      "label": "Social proof chip on the first image",
+      "info": "Just the number, e.g. 1.2k (rendered as \"1.2k viewed\"). Leave blank to hide the chip."
+    },
+    {
+      "type": "header",
+      "content": "Data"
+    },
+    {
+      "type": "number",
+      "id": "free_shipping_threshold",
+      "label": "Free shipping threshold",
+      "info": "Whole currency units. Replaces {threshold} in the USP rows.",
+      "default": 75
+    },
+    {
+      "type": "number",
+      "id": "low_stock_threshold",
+      "label": "Low stock threshold (fallback)",
+      "info": "Used when the product has no custom.low_stock_threshold metafield.",
+      "default": 5
+    },
+    {
+      "type": "text",
+      "id": "fit_note",
+      "label": "Fit note (size recommender)",
+      "info": "Shown under the size grid with a check icon. Leave blank to hide.",
+      "default": "Most customers say this fits true to size."
+    },
+    {
+      "type": "richtext",
+      "id": "delivery_returns",
+      "label": "Delivery & Returns content",
+      "info": "Leave blank to use the shop metafield custom.delivery_returns."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_model_info",
+      "label": "Show model info line",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "model_info",
+      "label": "Model info (fallback)",
+      "info": "Used when the product has no custom.model_info metafield. Example: Model is 5'8\", wearing size S."
+    },
+    {
+      "type": "text",
+      "id": "reviews_anchor_selector",
+      "label": "Reviews anchor CSS selector",
+      "info": "Where the rating pill scrolls to when no #gs-reviews-anchor or [data-gs-reviews] element exists.",
+      "default": "[id$=\"__reviews\"]"
+    },
+    {
+      "type": "header",
+      "content": "SEO"
+    },
+    {
+      "type": "checkbox",
+      "id": "emit_json_ld",
+      "label": "Emit product JSON-LD from this section",
+      "info": "Keep off while the theme layout already outputs Product and BreadcrumbList structured data (it does today), otherwise search engines see the product twice.",
+      "default": false
+    }
+  ],
+  "blocks": [
+    {
+      "type": "tags",
+      "name": "Tag pill",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "label_new",
+          "label": "New label",
+          "default": "New"
+        },
+        {
+          "type": "range",
+          "id": "new_days",
+          "label": "Show \"New\" for products created within (days)",
+          "min": 0,
+          "max": 180,
+          "step": 5,
+          "default": 60
+        },
+        {
+          "type": "text",
+          "id": "label_sale",
+          "label": "Sale label",
+          "default": "Sale"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_savings",
+          "label": "Append savings to the sale label",
+          "info": "Example: Sale | Save $12",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "savings_label",
+          "label": "Savings text",
+          "info": "{amount} is replaced with the saved amount.",
+          "default": "Save {amount}"
+        },
+        {
+          "type": "checkbox",
+          "id": "use_promo_tag",
+          "label": "Also read a product tag starting with promo:",
+          "default": false
+        }
+      ]
+    },
+    {
+      "type": "title",
+      "name": "Title",
+      "limit": 1,
+      "settings": []
+    },
+    {
+      "type": "fit",
+      "name": "Fit line",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "prefix",
+          "label": "Prefix",
+          "info": "Optional, shown before the fit value. Example: Fit:"
+        }
+      ]
+    },
+    {
+      "type": "price",
+      "name": "Price",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "checkbox",
+          "id": "show_percent",
+          "label": "Show discount percentage when on sale",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "rating",
+      "name": "Rating anchor",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "a11y_label",
+          "label": "Accessible label",
+          "info": "{rating}, {max} and {count} are replaced.",
+          "default": "Rated {rating} out of {max} stars, {count} reviews. Jump to reviews."
+        },
+        {
+          "type": "checkbox",
+          "id": "show_count",
+          "label": "Show review count",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "blurb",
+      "name": "Designed-for blurb",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "textarea",
+          "id": "text",
+          "label": "Text",
+          "info": "Leave blank to use the product metafield custom.designed_for_blurb."
+        },
+        {
+          "type": "range",
+          "id": "clamp_lines",
+          "label": "Visible lines",
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "default": 2
+        },
+        {
+          "type": "text",
+          "id": "learn_more_label",
+          "label": "Learn more label",
+          "default": "Learn more"
+        },
+        {
+          "type": "text",
+          "id": "learn_more_a11y",
+          "label": "Learn more accessible description",
+          "default": "about what this product is designed for"
+        },
+        {
+          "type": "checkbox",
+          "id": "select_tab",
+          "label": "Select the Designed For tab when clicked",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "promotion",
+      "name": "Promotion box",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "info": "Product metafields custom.promotion_heading / custom.promotion_text win over these settings."
+        },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text"
+        },
+        {
+          "type": "image_picker",
+          "id": "icon",
+          "label": "Icon (optional, 40px box)"
+        },
+        {
+          "type": "select",
+          "id": "align",
+          "label": "Text alignment",
+          "options": [
+            { "value": "auto", "label": "Auto (centred without icon)" },
+            { "value": "start", "label": "Start" },
+            { "value": "center", "label": "Centre" }
+          ],
+          "default": "auto"
+        }
+      ]
+    },
+    {
+      "type": "purchase",
+      "name": "Purchase",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Colour swatches, size grid, size guide, add to bag, wishlist and the mobile sticky bar. Text settings for this block live in the section settings (fit note, low stock threshold)."
+        },
+        {
+          "type": "text",
+          "id": "add_to_bag_label",
+          "label": "Add to bag label",
+          "default": "Add to bag"
+        },
+        {
+          "type": "text",
+          "id": "sold_out_label",
+          "label": "Sold out label",
+          "default": "Out of stock"
+        },
+        {
+          "type": "text",
+          "id": "notify_label",
+          "label": "Notify me label",
+          "default": "Notify me"
+        },
+        {
+          "type": "text",
+          "id": "size_legend",
+          "label": "Size legend",
+          "default": "Select a size"
+        },
+        {
+          "type": "text",
+          "id": "size_guide_label",
+          "label": "Size guide button label",
+          "default": "Size Guide"
+        },
+        {
+          "type": "text",
+          "id": "select_size_error",
+          "label": "Missing size error",
+          "default": "Please select a size"
+        },
+        {
+          "type": "text",
+          "id": "low_stock_text",
+          "label": "Low stock text",
+          "default": "Last few remaining"
+        },
+        {
+          "type": "text",
+          "id": "cart_error_text",
+          "label": "Add to bag error",
+          "default": "Something went wrong, please try again"
+        }
+      ]
+    },
+    {
+      "type": "payment",
+      "name": "Payment messaging",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "checkbox",
+          "id": "show_terms",
+          "label": "Show instalment banner (Shop Pay Installments)",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Logos row label",
+          "default": "Also available at checkout:"
+        },
+        {
+          "type": "text",
+          "id": "label_no_terms",
+          "label": "Logos row label when no instalment banner",
+          "default": "Available at checkout:"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_1",
+          "label": "Logo 1"
+        },
+        {
+          "type": "text",
+          "id": "label_1",
+          "label": "Logo 1 name"
+        },
+        {
+          "type": "url",
+          "id": "url_1",
+          "label": "Logo 1 link"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_2",
+          "label": "Logo 2"
+        },
+        {
+          "type": "text",
+          "id": "label_2",
+          "label": "Logo 2 name"
+        },
+        {
+          "type": "url",
+          "id": "url_2",
+          "label": "Logo 2 link"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_3",
+          "label": "Logo 3"
+        },
+        {
+          "type": "text",
+          "id": "label_3",
+          "label": "Logo 3 name"
+        },
+        {
+          "type": "url",
+          "id": "url_3",
+          "label": "Logo 3 link"
+        }
+      ]
+    },
+    {
+      "type": "usps",
+      "name": "USP list",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "aria_label",
+          "label": "List accessible name",
+          "default": "Why shop with us"
+        },
+        {
+          "type": "paragraph",
+          "content": "Up to 4 rows. Use {threshold} for the free shipping amount and **double asterisks** for bold."
+        },
+        {
+          "type": "select",
+          "id": "icon_1",
+          "label": "Row 1 icon",
+          "options": [
+            { "value": "tick", "label": "Tick" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "bag", "label": "Bag" },
+            { "value": "info", "label": "Info" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" }
+          ],
+          "default": "truck"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_1",
+          "label": "Row 1 custom icon image"
+        },
+        {
+          "type": "text",
+          "id": "text_1",
+          "label": "Row 1 text",
+          "default": "**Free standard shipping** on orders over {threshold}"
+        },
+        {
+          "type": "url",
+          "id": "link_1",
+          "label": "Row 1 link"
+        },
+        {
+          "type": "select",
+          "id": "icon_2",
+          "label": "Row 2 icon",
+          "options": [
+            { "value": "tick", "label": "Tick" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "bag", "label": "Bag" },
+            { "value": "info", "label": "Info" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" }
+          ],
+          "default": "tick"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_2",
+          "label": "Row 2 custom icon image"
+        },
+        {
+          "type": "text",
+          "id": "text_2",
+          "label": "Row 2 text",
+          "default": "Express delivery available"
+        },
+        {
+          "type": "url",
+          "id": "link_2",
+          "label": "Row 2 link"
+        },
+        {
+          "type": "select",
+          "id": "icon_3",
+          "label": "Row 3 icon",
+          "options": [
+            { "value": "tick", "label": "Tick" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "bag", "label": "Bag" },
+            { "value": "info", "label": "Info" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" }
+          ],
+          "default": "returns"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_3",
+          "label": "Row 3 custom icon image"
+        },
+        {
+          "type": "text",
+          "id": "text_3",
+          "label": "Row 3 text",
+          "default": "30-day returns on unworn items with tags"
+        },
+        {
+          "type": "url",
+          "id": "link_3",
+          "label": "Row 3 link"
+        },
+        {
+          "type": "select",
+          "id": "icon_4",
+          "label": "Row 4 icon",
+          "options": [
+            { "value": "tick", "label": "Tick" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "bag", "label": "Bag" },
+            { "value": "info", "label": "Info" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" }
+          ],
+          "default": "tick"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_4",
+          "label": "Row 4 custom icon image"
+        },
+        {
+          "type": "text",
+          "id": "text_4",
+          "label": "Row 4 text"
+        },
+        {
+          "type": "url",
+          "id": "link_4",
+          "label": "Row 4 link"
+        }
+      ]
+    },
+    {
+      "type": "get_the_look_entry",
+      "name": "Get The Look entry",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Get The Look"
+        },
+        {
+          "type": "text",
+          "id": "count_label",
+          "label": "Count label",
+          "info": "{n} is replaced with the number of products.",
+          "default": "{n} Products"
+        },
+        {
+          "type": "text",
+          "id": "count_label_one",
+          "label": "Count label (single product)",
+          "default": "{n} Product"
+        },
+        {
+          "type": "text",
+          "id": "a11y_suffix",
+          "label": "Accessible suffix",
+          "default": "Jump to the Get The Look products"
+        }
+      ]
+    },
+    {
+      "type": "info_rows",
+      "name": "Info rows",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "checkbox",
+          "id": "show_delivery_returns",
+          "label": "Show Delivery & Returns row",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "delivery_title",
+          "label": "Delivery & Returns title",
+          "default": "Delivery & Returns"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_share",
+          "label": "Show Share row",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "share_label",
+          "label": "Share label",
+          "default": "Share"
+        },
+        {
+          "type": "text",
+          "id": "copied_label",
+          "label": "Link copied text",
+          "default": "Link copied"
+        },
+        {
+          "type": "text",
+          "id": "copy_failed_label",
+          "label": "Copy failed text",
+          "default": "Could not copy the link"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS product (main)",
+      "blocks": [
+        { "type": "tags" },
+        { "type": "title" },
+        { "type": "fit" },
+        { "type": "price" },
+        { "type": "rating" },
+        { "type": "blurb" },
+        { "type": "promotion" },
+        { "type": "purchase" },
+        { "type": "payment" },
+        { "type": "usps" },
+        { "type": "get_the_look_entry" },
+        { "type": "info_rows" }
+      ]
+    }
+  ]
+}
+{% endschema %}

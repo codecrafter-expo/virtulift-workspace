@@ -1,0 +1,402 @@
+/* hl-checkout.css: Halara-style pre-checkout steps (sections/hl-checkout.liquid, /cart?view=hl-checkout).
+   Tokens from reference/audit/checkout-research.md §1.7: page #F7F8FA, white cards with a 5px radius, rules #ECECEC,
+   error/asterisk #B40A0A, trust green #244317. Fonts: Mukta (body), Figtree 700 (headings and buttons, standing in for
+   Halara's licensed NexaBold), DM Sans 500 where Halara uses CircularMedium. Buttons: #244317 on step A (Halara's
+   address page), navy #14385C for CONTINUE TO PAYMENT. No purple anywhere. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500&family=Figtree:wght@700&family=Mukta:wght@300;400;500;700&display=swap');
+
+html.hl-co-lock, html.hl-co-lock body { overflow: hidden; }
+
+/* Round 9 (a11y): screen-reader-only text, the same rule as the bag's .hl-vh - the item row's price labels. */
+.hl-vh {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* third-party pop-ups (JustUno, Klaviyo) lock body scrolling; undo that here, but never while our own
+   state sheet is open (html.hl-co-lock) */
+html:not(.hl-co-lock) body:has(.hl-co) { overflow: visible !important; position: static !important; }
+
+.hl-co {
+  --hl-co-bg: #F7F8FA;
+  --hl-co-text: #121212;
+  --hl-co-muted: #6E6E6E;   /* Halara uses #848484 (3.5:1); darkened for WCAG AA */
+  --hl-co-rule: #ECECEC;
+  --hl-co-err: #B40A0A;
+  --hl-co-green: #244317;
+  --hl-co-navy: #14385C;
+  --hl-co-red: #E5585B;
+  --hl-co-head: 'Figtree', 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --hl-co-circ: 'DM Sans', 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  display: block;
+  min-height: 100vh;
+  padding-top: 42px;
+  background: var(--hl-co-bg);
+  color: var(--hl-co-text);
+  font-family: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+.hl-co *, .hl-co *::before, .hl-co *::after { box-sizing: border-box; }
+/* zero-specificity resets so the theme's own link/button/input styling cannot leak in */
+:where(.hl-co) a { color: inherit; text-decoration: none; }
+:where(.hl-co) button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+  letter-spacing: 0; text-transform: none; min-height: 0; min-width: 0; box-shadow: none; border-radius: 0;
+}
+:where(.hl-co) input {
+  font: inherit; color: inherit; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  padding: 0; margin: 0; min-height: 0; letter-spacing: normal; text-transform: none; width: 100%;
+}
+:where(.hl-co) :where(p, h1, h2, h3, dl, dd, ul, li) { margin: 0; padding: 0; }
+:where(.hl-co) :where(h1, h2, h3) { letter-spacing: normal; text-transform: none; }
+:where(.hl-co) ul { list-style: none; }
+.hl-co [hidden] { display: none !important; }
+/* the theme's own accent is purple; neutralise the variables this page inherits (build rule: no purple anywhere) */
+.hl-co, body:has(.hl-co) {
+  --color-accent: #244317; --color-accent-hover: #1B330F; --color-link: #244317;
+  --color-background: #FFFFFF; --color-foreground: #121212;
+}
+.hl-co :focus-visible { outline: 2px solid #244317; outline-offset: 2px; }
+.hl-co .hl-co-btn:focus-visible, .hl-co .hl-co-empty__btn:focus-visible { outline: 2px solid #121212; outline-offset: 2px; }
+
+/* Theme input styles leak in with real specificity (boxed, lavender fill, dark border), so they are overridden here.
+   Halara's rows are underline style: no box, the rule lives on .hl-f. */
+.hl-co .hl-f__input,
+.hl-co input[type="text"], .hl-co input[type="email"], .hl-co input[type="tel"], .hl-co input[type="number"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100% !important; height: auto !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important;
+  background: transparent !important; background-image: none !important;
+  border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline-offset: 2px;
+  font: 400 16px/22px 'Mukta', sans-serif !important; color: #121212 !important; caret-color: #121212;
+  letter-spacing: normal !important; text-transform: none !important;
+}
+.hl-co .hl-f__input:-webkit-autofill {
+  -webkit-text-fill-color: #121212; transition: background-color 100000s ease-in-out 0s;
+}
+.hl-co-req { color: var(--hl-co-err); }
+.hl-co-red { color: var(--hl-co-err); }
+.hl-co-chev { flex: none; color: #C7C7C7; }
+.hl-co-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── header ───────────────────────────────────────────────────────────────── */
+.hl-co__hdr {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: 42px;
+  display: flex; align-items: center; background: #fff;
+  box-shadow: 0 15px 10px -10px rgba(0, 0, 0, .05);
+}
+.hl-co__back {
+  position: absolute; left: 0; top: 0; height: 42px; min-width: 44px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; color: #121212;
+}
+.hl-co__back-text { display: none; font: 400 14px/1 'Mukta', sans-serif; }
+.hl-co__hdr-title {
+  flex: 1; min-width: 0; padding: 0 52px; text-align: center;
+  font: 700 20px/33px var(--hl-co-head); color: #030303;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hl-co__mark { display: none; }
+.hl-co__hdr-spacer { width: 44px; flex: none; }
+
+/* ── page frame ───────────────────────────────────────────────────────────── */
+.hl-co__wrap { padding: 10px 10px 0; }
+.hl-co__h1 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.hl-co-card {
+  display: block; width: 100%; background: #fff; border-radius: 5px; padding: 12px 12px 14px; margin-bottom: 10px;
+  text-align: left;
+}
+.hl-co-card__title { font: 700 14px/20px var(--hl-co-head); color: #222; margin-bottom: 6px; }
+.hl-co-band { height: 8px; margin: 0 -10px; background: #F0F1F3; }
+.hl-co-card--form { margin-bottom: 0; padding-bottom: 4px; }
+.hl-co-card--form + .hl-co-band + .hl-co-card--form { margin-bottom: 10px; padding-bottom: 8px; }
+
+/* ── email band ───────────────────────────────────────────────────────────── */
+.hl-co-email { background: #F6F7F8; border-radius: 5px; padding: 12px; margin-bottom: 10px; }
+.hl-co-email__help { font: 400 15px/21px 'Mukta', sans-serif; color: #333; margin-bottom: 2px; }
+.hl-co-email .hl-f__row { background: transparent; }
+.hl-co-email__legal { margin-top: 10px; font: 400 12px/17px 'Mukta', sans-serif; color: #555; }
+.hl-co-email__legal a { color: #252A2B; text-decoration: underline; }
+
+/* ── underline fields ─────────────────────────────────────────────────────── */
+.hl-f { position: relative; border-bottom: 1px solid var(--hl-co-rule); }
+.hl-f:last-child { border-bottom: 0; }
+.hl-f__row {
+  position: relative; display: flex; align-items: flex-end; gap: 8px; width: 100%;
+  min-height: 59px; padding: 22px 0 8px; text-align: left; background: transparent;
+}
+.hl-f__label {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%); transform-origin: left top;
+  font: 400 14px/18px 'Mukta', sans-serif; color: var(--hl-co-muted); pointer-events: none;
+  transition: transform .15s ease, font-size .15s ease, color .15s ease; white-space: nowrap;
+}
+.hl-f__label--up, .hl-f__row:focus-within .hl-f__label,
+.hl-f__row:has(.hl-f__input:not(:placeholder-shown)) .hl-f__label,
+.hl-f--pick .hl-f__label {
+  top: 8px; transform: none; font-size: 13px; line-height: 16px; color: #666;
+}
+.hl-f__input { flex: 1; min-width: 0; font: 400 16px/22px 'Mukta', sans-serif; color: #121212; }
+.hl-f__input::placeholder { color: transparent; }
+.hl-f__value { flex: 1; min-width: 0; font: 400 16px/22px 'Mukta', sans-serif; color: #121212; }
+.hl-f__value--strong { font-weight: 700; }
+.hl-f__value:empty { display: none; }
+.hl-f__placeholder { flex: 1; font: 400 16px/22px 'Mukta', sans-serif; color: #757575; }
+.hl-f__clear { flex: none; width: 44px; height: 44px; margin: -11px 0; display: inline-flex; align-items: center; justify-content: flex-end; }
+.hl-f__hint { margin: -4px 0 8px; font: 400 12px/16px 'Mukta', sans-serif; color: #6E6E6E; }
+.hl-f__hint--link { margin-top: 2px; }
+.hl-f__hint--link a { color: var(--hl-co-green); text-decoration: underline; }
+.hl-f__err { margin: -2px 0 8px; font: 400 12px/16px 'Mukta', sans-serif; color: var(--hl-co-err); }
+.hl-f.is-invalid { border-bottom-color: var(--hl-co-err); }
+.hl-f.is-invalid .hl-f__label { color: var(--hl-co-err); }
+.hl-f__pick { cursor: pointer; }
+.hl-f--static .hl-f__row { min-height: 52px; }
+
+/* ── buttons ──────────────────────────────────────────────────────────────── */
+.hl-co-btn {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 44px;
+  border-radius: 5px; color: #fff !important; font: 700 16px/1 var(--hl-co-head); text-transform: none;
+}
+.hl-co-btn--go { background: var(--hl-co-green); }
+.hl-co-btn--pay { background: var(--hl-co-navy); }
+.hl-co-btn[disabled], .hl-co-btn.is-busy { opacity: .75; cursor: default; }
+.hl-co-btn__spin {
+  display: none; position: absolute; right: 14px; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff; animation: hl-co-spin .8s linear infinite;
+}
+.hl-co-btn.is-busy .hl-co-btn__spin { display: block; }
+@keyframes hl-co-spin { to { transform: rotate(360deg); } }
+.hl-co-form__foot { padding: 16px 0 24px; }
+.hl-co-form__error { margin: 10px 0 0; font: 400 13px/18px 'Mukta', sans-serif; color: var(--hl-co-err); }
+
+/* ── step B ───────────────────────────────────────────────────────────────── */
+.hl-co-trust { height: 35px; overflow: hidden; margin-bottom: 4px; }
+.hl-co-trust__track { transition: transform .3s ease; }
+.hl-co-trust__item {
+  width: 100%; height: 35px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--hl-co-green) !important; font: 500 14px/1 'Mukta', sans-serif;
+}
+.hl-co-card--addr { display: flex; align-items: center; gap: 10px; min-height: 76px; cursor: pointer; }
+.hl-co-addr { flex: 1; min-width: 0; display: block; }
+.hl-co-addr__name { display: flex; gap: 10px; font: 400 15px/21px 'Mukta', sans-serif; color: #121212; }
+.hl-co-addr__name b { font: 700 15px/21px var(--hl-co-head); }
+.hl-co-addr__lines { display: block; margin-top: 4px; font: 400 14px/19px 'Mukta', sans-serif; color: #555; }
+.hl-co-card__edit { flex: none; display: inline-flex; align-items: center; gap: 4px; font: 400 13px 'Mukta', sans-serif; color: #6E6E6E; }
+
+.hl-co-ship { display: block; }
+.hl-co-ship__loading { font: 400 14px/20px 'Mukta', sans-serif; color: #6E6E6E; padding: 6px 0; }
+.hl-co-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0;
+  border-top: 1px solid var(--hl-co-rule); text-align: left; cursor: pointer;
+}
+.hl-co-ship .hl-co-opt:first-child { border-top: 0; }
+.hl-co-opt--static { cursor: default; }
+.hl-co-opt__radio {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #C9C9C9; background: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.hl-co-opt[aria-checked="true"] .hl-co-opt__radio { border-color: var(--hl-co-green); background: var(--hl-co-green); }
+.hl-co-opt[aria-checked="true"] .hl-co-opt__radio::after {
+  content: ''; width: 9px; height: 5px; border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+.hl-co-opt__text { flex: 1; min-width: 0; }
+.hl-co-opt__title { display: block; font: 400 15px/20px 'Mukta', sans-serif; color: #121212; }
+.hl-co-opt__desc { display: block; font: 400 12px/16px 'Mukta', sans-serif; color: #6E6E6E; }
+.hl-co-opt__price { flex: none; font: 700 15px/20px var(--hl-co-head); color: #121212; }
+.hl-co-opt__price--free { color: var(--hl-co-green); }
+.hl-co-ship__note { margin-top: 8px; font: 400 12px/17px 'Mukta', sans-serif; color: #6E6E6E; }
+
+.hl-co-coupon { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.hl-co-coupon__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hl-co .hl-co-coupon__input {
+  flex: 1; min-width: 0; height: 44px !important; padding: 0 12px !important;
+  border: 1px solid var(--hl-co-rule) !important; border-radius: 5px !important;
+  font: 400 15px 'Mukta', sans-serif !important; color: #121212 !important; background: #fff !important;
+}
+.hl-co-coupon__input::placeholder { color: #757575; }
+.hl-co-coupon__btn {
+  flex: none; height: 44px; min-width: 88px; padding: 0 16px; border-radius: 5px; background: #F2F3F5;
+  font: 700 14px/1 var(--hl-co-head); color: #222;
+}
+/* Journey audit 2026-09-19 (round 3): the coupon message has three states - refused, an explanation of the offer already
+   on the bag, and applied. Each gets its own shape as well as its own colour, so the state never rests on colour
+   alone (WCAG 1.4.1); all three keep at least 7:1 against the white card. The mark is a CSS mask painted in
+   currentColor: no image request, and screen readers read the sentence rather than the decoration. */
+.hl-co-coupon__msg {
+  margin-top: 8px; font: 400 13px/18px 'Mukta', sans-serif; color: var(--hl-co-err);
+  --hl-co-msg-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.2 15.2 14H.8L8 1.2Zm-.85 4.3h1.7v4.1h-1.7v-4.1Zm0 5.1h1.7v1.7h-1.7v-1.7Z'/%3E%3C/svg%3E");
+}
+.hl-co-coupon__msg.is-info {
+  color: #303030;
+  --hl-co-msg-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 .9a7.1 7.1 0 1 0 0 14.2A7.1 7.1 0 0 0 8 .9Zm-.85 3h1.7v1.7h-1.7V3.9Zm0 3h1.7v5.2h-1.7V6.9Z'/%3E%3C/svg%3E");
+}
+.hl-co-coupon__msg.is-ok {
+  color: var(--hl-co-green);
+  --hl-co-msg-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 13.2 1 8l1.7-1.7 3.5 3.5L13.3 2.7 15 4.4l-8.8 8.8Z'/%3E%3C/svg%3E");
+}
+.hl-co-coupon__msg::before {
+  content: ''; float: left; width: 13px; height: 13px; margin: 3px 6px 0 0; background: currentColor;
+  -webkit-mask: var(--hl-co-msg-mark) center / 13px 13px no-repeat;
+  mask: var(--hl-co-msg-mark) center / 13px 13px no-repeat;
+}
+.hl-co-coupon__note { margin-top: 8px; font: 400 12px/17px 'Mukta', sans-serif; color: #6E6E6E; }
+/* Round 10: the codes the cart is carrying, each with its own Remove. The code is the loud part, Remove the quiet
+   one; both sit on the same 44px-tall rhythm as the field above them and the button clears the 24px target size. */
+.hl-co-coupon__applied { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.hl-co-coupon__chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 4px 4px 4px 10px; border: 1px solid var(--hl-co-rule); border-radius: 5px; background: #F7F8FA;
+}
+.hl-co-coupon__code { font: 700 13px/20px 'Mukta', sans-serif; color: #121212; overflow-wrap: anywhere; }
+.hl-co-coupon__remove {
+  flex: none; min-height: 32px; padding: 0 8px; border-radius: 4px; background: transparent;
+  font: 400 12px/20px 'Mukta', sans-serif; color: #5A5A5A; text-decoration: underline;
+}
+.hl-co-coupon__remove:hover { color: #121212; }
+.hl-co-coupon__remove:focus-visible { outline: 2px solid #121212; outline-offset: 2px; }
+.hl-co-coupon__remove[aria-busy="true"] { opacity: .55; pointer-events: none; }
+/* Round 11 (2026-09-22): the acknowledgement line above the address form on step A. It reuses the coupon card's own
+   message and chip styles - same colours, same three shapes, same 44px rhythm - and only supplies the box that
+   holds them on one line. Hidden until there is something to say, so the form starts where it always did. */
+.hl-co__codeline {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  margin: 0 0 14px; padding: 10px 12px;
+  border: 1px solid var(--hl-co-rule); border-radius: 6px; background: #fff;
+}
+.hl-co__codeline .hl-co-coupon__msg { flex: 1 1 220px; min-width: 0; margin-top: 0; }
+.hl-co__codeline .hl-co-coupon__applied { flex: 0 0 auto; margin: 0; }
+.hl-co [data-hl-intl][aria-busy="true"] { pointer-events: none; opacity: .6; }
+
+.hl-co-items { display: block; }
+.hl-co-item { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--hl-co-rule); }
+.hl-co-item:first-child { border-top: 0; }
+.hl-co-item__media { flex: none; width: 55px; height: 70px; border-radius: 4px; overflow: hidden; background: #F2F2F2; }
+.hl-co-item__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hl-co-item--protect .hl-co-item__media { display: none; }
+.hl-co-item__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hl-co-item__title {
+  font: 400 14px/18px 'Mukta', sans-serif; color: #212121;
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hl-co-item__opt { margin-top: 4px; font: 400 12px/16px 'Mukta', sans-serif; color: #6E6E6E; }
+.hl-co-item__row { margin-top: auto; padding-top: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hl-co-item__price b { font: 700 15px/19px var(--hl-co-head); color: #121212; }
+/* decision 4: the unit is red only when something is struck beside it - the same rule, and the same #E5585B, as the bag */
+.hl-co-item__price b.is-struck { color: var(--hl-co-red); }
+.hl-co-item__price s { margin-left: 5px; font: 400 12px 'Mukta', sans-serif; color: #6E6E6E; }
+.hl-co-item__qty { font: 400 13px 'Mukta', sans-serif; color: #6E6E6E; }
+/* Journey audit 2026-09-19 (round 6): unit price - was-price - quantity - line total, on one baseline. The unit and
+   was-price elements are always in the DOM so the JS can fill them after a cart change; an empty one collapses. */
+.hl-co-item__price b:empty, .hl-co-item__price s:empty { display: none; }
+.hl-co-item__line b { font: 700 15px/19px var(--hl-co-head); color: #121212; }
+.hl-co-item__price b { font-weight: 600; }
+
+.hl-co-totals { display: block; }
+.hl-co-totals > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.hl-co-totals dt { font: 400 14px/20px 'Mukta', sans-serif; color: #555; }
+.hl-co-totals dd { font: 400 14px/20px 'Mukta', sans-serif; color: #222; }
+.hl-co-totals__total { margin-top: 4px; padding-top: 10px !important; border-top: 1px solid var(--hl-co-rule); }
+.hl-co-totals__total dt { font: 700 15px/21px var(--hl-co-head); color: #121212; }
+.hl-co-totals__total dd { font: 700 17px/22px var(--hl-co-head); color: #121212; }
+
+.hl-co-pay { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.hl-co-pay li { display: inline-flex; }
+.hl-co-pay__icon { width: 38px; height: 24px; display: block; }
+.hl-co-pay__note { margin-top: 10px; font: 400 12px/17px 'Mukta', sans-serif; color: #555; }
+
+/* sticky bar (mobile) / part of the summary column (desktop) */
+.hl-co__bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  background: #fff; box-shadow: 0 -2px 10px rgba(0, 0, 0, .06);
+}
+.hl-co__bar-total { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; padding: 2px 0 8px; font: 400 13px/18px 'Mukta', sans-serif; color: #555; }
+.hl-co__bar-total b { font: 700 18px/22px var(--hl-co-head); color: #121212; }
+.hl-co__bar-error { margin-top: 8px; font: 400 13px/18px 'Mukta', sans-serif; color: var(--hl-co-err); }
+.hl-co:has([data-hl-step="confirm"]:not([hidden])) .hl-co__wrap { padding-bottom: 140px; }
+
+/* ── state sheet ──────────────────────────────────────────────────────────── */
+.hl-co-sheet { position: fixed; inset: 0; z-index: 70; }
+.hl-co-sheet__mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); }
+.hl-co-sheet__panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 82vh; display: flex; flex-direction: column;
+  background: #fff; border-radius: 12px 12px 0 0; overflow: hidden;
+}
+.hl-co-sheet__head { position: relative; flex: none; height: 52px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--hl-co-rule); }
+.hl-co-sheet__head h2 { font: 700 16px/22px var(--hl-co-head); color: #222; }
+.hl-co-sheet__close { position: absolute; right: 0; top: 0; width: 52px; height: 52px; display: inline-flex; align-items: center; justify-content: center; color: #555; }
+.hl-co-sheet__search { flex: none; padding: 10px 14px; }
+.hl-co .hl-co-sheet__search input {
+  width: 100%; height: 40px !important; padding: 0 12px !important; border-radius: 20px !important;
+  background: #F2F3F5 !important; font: 400 15px 'Mukta', sans-serif !important; color: #121212 !important;
+  border: 0 !important; -webkit-appearance: none; appearance: none;
+}
+.hl-co-sheet__list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 24px; -webkit-overflow-scrolling: touch; }
+.hl-co-sheet__letter { padding: 10px 0 4px; font: 700 13px/18px var(--hl-co-head); color: #6E6E6E; }
+.hl-co-sheet__opt { display: flex; align-items: center; width: 100%; min-height: 44px; font: 400 15px/20px 'Mukta', sans-serif; color: #222; text-align: left; }
+.hl-co-sheet__opt[aria-selected="true"] { color: var(--hl-co-green); font-weight: 700; }
+.hl-co-sheet__index {
+  position: absolute; right: 2px; top: 110px; bottom: 16px; width: 22px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px;
+}
+.hl-co-sheet__index button { font: 400 10px/1 'Mukta', sans-serif; color: #6E6E6E; padding: 1px 4px; }
+.hl-co-sheet__empty { padding: 20px 14px; font: 400 14px 'Mukta', sans-serif; color: #6E6E6E; }
+
+/* ── empty bag ────────────────────────────────────────────────────────────── */
+.hl-co-empty { text-align: center; padding: 60px 0; }
+.hl-co-empty__art { display: block; margin: 0 auto 16px; }
+.hl-co-empty__title { font: 700 16px/24px var(--hl-co-head); color: #222; }
+.hl-co-empty__text { margin: 6px auto 0; max-width: 240px; font: 400 14px/20px 'Mukta', sans-serif; color: #6E6E6E; }
+.hl-co-empty__btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 44px; margin-top: 20px; padding: 0 20px;
+  border-radius: 5px; background: var(--hl-co-navy); color: #fff !important; font: 700 14px/1 var(--hl-co-head);
+}
+
+/* ── toast ────────────────────────────────────────────────────────────────── */
+.hl-co-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 80; max-width: 86vw;
+  padding: 10px 16px; border-radius: 6px; background: rgba(0, 0, 0, .82); color: #fff;
+  font: 400 14px/19px 'Mukta', sans-serif; text-align: center;
+}
+
+/* ── desktop ──────────────────────────────────────────────────────────────── */
+@media (min-width: 990px) {
+  .hl-co { padding-top: 60px; }
+  .hl-co__hdr { height: 60px; justify-content: center; }
+  .hl-co__back { min-width: 0; height: 60px; padding: 0 24px; gap: 8px; }
+  .hl-co__back-text { display: inline; }
+  .hl-co__hdr-title { display: none; }
+  .hl-co__mark { display: block; font: 700 20px/1 var(--hl-co-head); letter-spacing: .06em; color: #121212; }
+  .hl-co__hdr-spacer { display: none; }
+  .hl-co__wrap { max-width: 1000px; margin: 0 auto; padding: 24px 20px 60px; }
+  .hl-co__h1 {
+    position: static; width: auto; height: auto; clip: auto; overflow: visible; margin-bottom: 16px;
+    font: 700 24px/32px var(--hl-co-head); color: #030303;
+  }
+  .hl-co-email { padding: 18px 20px; }
+  .hl-co-card { padding: 16px 20px 18px; }
+  .hl-co-band { display: none; }
+  .hl-co-card--form { margin-bottom: 10px; padding-bottom: 8px; }
+  .hl-co-form__foot { max-width: 420px; padding-bottom: 40px; }
+  .hl-co__cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  .hl-co__side { position: sticky; top: 76px; }
+  .hl-co__bar {
+    position: static; padding: 0; background: transparent; box-shadow: none;
+  }
+  .hl-co__bar-total { justify-content: space-between; padding: 0 0 10px; }
+  .hl-co:has([data-hl-step="confirm"]:not([hidden])) .hl-co__wrap { padding-bottom: 60px; }
+  .hl-co-sheet__panel {
+    left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%);
+    width: 460px; max-height: 70vh; border-radius: 8px;
+  }
+  .hl-co-sheet__index { top: 120px; right: calc(50% - 230px + 4px); bottom: auto; height: 50vh; }
+}

@@ -1,0 +1,533 @@
+{%- comment -%}
+  amz-quick-view - the quick-add popup, rebuilt against True Classic's.
+
+  WHAT THEIRS DOES. quick-add-button.js reads data-product-href off the plus button, hands it to a single
+  page-level quick-modal element, and that modal FETCHES THE TARGET PRODUCT and renders its whole buy
+  experience: a thumbnail gallery, every option row with its own Size Guide link, colour swatches with an
+  "N colors" count, price, expected delivery, a CTA that reads "Select A Size" until a size is chosen, a
+  "View full details" link, and a shimmer skeleton while the fetch is in flight.
+
+  WHAT OURS DID. A small pre-baked sheet: one still image, a SIZE row, a COLOR row, a price, a button.
+  No gallery, no swatches, no second option row, no escape hatch to the product page.
+
+  HOW THIS ONE WORKS. It renders one overlay per page and intercepts clicks on
+  button.tc-card__add[data-tc-quick-shop] in the CAPTURE phase, so it runs before the theme's own
+  delegated handler and can stop it. It then fetches /products/<handle>.js - which returns title, options,
+  every variant with its option values, price, availability and featured image, plus the full image list -
+  and composes the view from that. Verified against our cross-sell picks: 200, 2 options, 125 variants,
+  125 images. This works because every product in the rail is ACTIVE and published; the DRAFT host product
+  is never the target.
+
+  WHY .js AND NOT THE PDP HTML. Theirs scrapes rendered markup. Fetching JSON is smaller, needs no
+  assumptions about the other product's template, and cannot accidentally drag a competitor's markup onto
+  this page.
+
+  WHERE IT DOES NOT MATCH, AND WHY:
+
+  1. The star row under the title is PRODUCT-DRIVEN with the section settings as its fallback, so one
+     section serves every amazon-* template instead of a figure hard-coded per template. It prefers the
+     host product's amz.rating / amz.review_count metafields - the same pair amz-facts already reads -
+     and drops to the settings only where those are empty. Two limits stand. /products/<handle>.js
+     carries no rating, so once the modal fetches a DIFFERENT product the row still shows the host
+     product's figures; and Judge.me reports 0 reviews for every rail product, so whatever sits in those
+     metafields is mirrored Amazon data, not this store's own feedback. Both must be settled before
+     anything here is published; show_rating false removes the row entirely.
+
+  2. No struck compare-at price and no "% OFF" badge. The data does carry compare_at_price, but it is a
+     blanket 4999 on nine of the ten picks against prices from 1995 to 5495 - a bulk-set placeholder rather
+     than a real former price. The standing precedent on this build is to show no struck price anywhere,
+     and the rail already renders with show_compare false. Shown here as a single live price.
+
+  Also no expected-delivery line: that calculation lives in tc-main-product's settings for the host
+  product, and re-deriving it for a different product would be guesswork.
+{%- endcomment -%}
+
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <symbol id="amzQvStar" viewBox="0 0 16 16"><path d="M8 1.6l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.4l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></symbol>
+</svg>
+
+<div class="tc amz-qv" id="amz-qv-{{ section.id }}" data-amz-qv hidden>
+  <div class="amz-qv__backdrop" data-amz-qv-close></div>
+  <div class="amz-qv__panel" role="dialog" aria-modal="true" aria-label="{{ section.settings.aria_label | escape }}">
+    <button type="button" class="amz-qv__close" data-amz-qv-close aria-label="{{ section.settings.close_label | escape }}">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m5 5 14 14M19 5 5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <p class="amz-qv__eyebrow">{{ section.settings.eyebrow }}</p>
+
+    {%- comment -%} Skeleton, shown while the fetch is in flight, shaped like the final layout. {%- endcomment -%}
+    <div class="amz-qv__skeleton" data-amz-qv-skeleton>
+      <div class="amz-qv__sk-media"></div>
+      <div class="amz-qv__sk-body">
+        <span class="amz-qv__sk-line amz-qv__sk-line--title"></span>
+        <span class="amz-qv__sk-line amz-qv__sk-line--short"></span>
+        <span class="amz-qv__sk-line"></span>
+        <span class="amz-qv__sk-line"></span>
+        <span class="amz-qv__sk-line amz-qv__sk-line--cta"></span>
+      </div>
+    </div>
+
+    <div class="amz-qv__body" data-amz-qv-body hidden>
+      <div class="amz-qv__media">
+        <div class="amz-qv__main"><img alt="" data-amz-qv-main width="600" height="750"></div>
+        <ul class="amz-qv__thumbs" role="list" data-amz-qv-thumbs></ul>
+      </div>
+      <div class="amz-qv__content">
+        <h2 class="amz-qv__title" data-amz-qv-title></h2>
+        {%- comment -%}
+          Read from the product, not from the theme editor, so every amazon-* template can share this one
+          section: the metafields are the same pair amz-facts reads, and the settings only cover a product
+          whose mirror has not been written yet. A count of 0 is a real answer and is shown as such - only
+          a missing metafield falls back.
+
+          The Liquid values are the INITIAL state only. The modal fetches a different product over AJAX and
+          /products/<handle>.js carries no rating, so the JS below never repaints this row; it keeps showing
+          the host product's figures until real per-product rating data is wired into that fetch.
+        {%- endcomment -%}
+        {%- if section.settings.show_rating -%}
+          {%- liquid
+            assign qv_rating = product.metafields.amz.rating.value | default: section.settings.fallback_rating
+            assign qv_reviews = product.metafields.amz.review_count.value
+            if qv_reviews == blank
+              assign qv_reviews_text = section.settings.fallback_reviews_text
+            elsif qv_reviews == 1
+              assign qv_reviews_text = '1 Review'
+            else
+              assign qv_reviews_text = qv_reviews | append: ' Reviews'
+            endif
+            assign qv_star_width = qv_rating | times: 20
+          -%}
+          <p class="amz-qv__rating" data-amz-qv-rating>
+            <span class="amz-qv__stars" aria-hidden="true">
+              <span class="amz-qv__stars-bg">
+                <svg viewBox="0 0 80 16" width="80" height="16"><use href="#amzQvStar" x="0" y="0" width="16" height="16"/><use href="#amzQvStar" x="16" y="0" width="16" height="16"/><use href="#amzQvStar" x="32" y="0" width="16" height="16"/><use href="#amzQvStar" x="48" y="0" width="16" height="16"/><use href="#amzQvStar" x="64" y="0" width="16" height="16"/></svg>
+              </span>
+              <span class="amz-qv__stars-fg" style="width: {{ qv_star_width }}%">
+                <svg viewBox="0 0 80 16" width="80" height="16"><use href="#amzQvStar" x="0" y="0" width="16" height="16"/><use href="#amzQvStar" x="16" y="0" width="16" height="16"/><use href="#amzQvStar" x="32" y="0" width="16" height="16"/><use href="#amzQvStar" x="48" y="0" width="16" height="16"/><use href="#amzQvStar" x="64" y="0" width="16" height="16"/></svg>
+              </span>
+            </span>
+            <span class="amz-qv__rating-count">{{ qv_reviews_text }}</span>
+          </p>
+        {%- endif -%}
+        <div class="amz-qv__options" data-amz-qv-options></div>
+        <p class="amz-qv__price" data-amz-qv-price></p>
+        <p class="amz-qv__err" data-amz-qv-err hidden></p>
+        <button type="button" class="amz-qv__cta" data-amz-qv-cta></button>
+        <a class="amz-qv__full" data-amz-qv-full href="#">{{ section.settings.full_label }}</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .tc.amz-qv{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center}
+  .tc.amz-qv[hidden]{display:none}
+  .tc.amz-qv .amz-qv__backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+  .tc.amz-qv .amz-qv__panel{position:relative;width:100%;max-height:92dvh;overflow:auto;background:#fff;
+    border-radius:12px 12px 0 0;padding:16px;-webkit-overflow-scrolling:touch}
+  .tc.amz-qv .amz-qv__close{position:absolute;top:10px;right:10px;width:36px;height:36px;display:flex;
+    align-items:center;justify-content:center;border:0;border-radius:50%;background:#f2f2f2;
+    color:#1a1a1a;cursor:pointer;z-index:2}
+  .tc.amz-qv .amz-qv__eyebrow{margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--tc-muted,#5f5f68)}
+
+  /* Skeleton - shaped like the loaded state so the panel does not jump. */
+  .tc.amz-qv .amz-qv__skeleton{display:grid;gap:14px}
+  .tc.amz-qv .amz-qv__sk-media{width:100%;aspect-ratio:4/5;max-height:38dvh;border-radius:8px;background:#eee}
+  .tc.amz-qv .amz-qv__sk-body{display:grid;gap:10px}
+  .tc.amz-qv .amz-qv__sk-line{display:block;height:14px;border-radius:4px;background:#eee}
+  .tc.amz-qv .amz-qv__sk-line--title{height:20px;width:70%}
+  .tc.amz-qv .amz-qv__sk-line--short{width:40%}
+  .tc.amz-qv .amz-qv__sk-line--cta{height:48px;border-radius:8px;margin-top:6px}
+  .tc.amz-qv .amz-qv__skeleton [class*="sk-"]{animation:amzQvShimmer 1.4s ease-in-out infinite}
+  @keyframes amzQvShimmer{0%,100%{opacity:1}50%{opacity:.55}}
+
+  .tc.amz-qv .amz-qv__body{display:grid;gap:16px}
+  /* Grid and flex items default to min-width:auto, so the 25-swatch colour strip refuses to shrink and
+     pushes the content column to its min-content width - measured 1296px inside a 375px panel, which
+     made the panel scroll sideways. These floors let the scrollable strips actually scroll. */
+  .tc.amz-qv .amz-qv__body > *,
+  .tc.amz-qv .amz-qv__media,
+  .tc.amz-qv .amz-qv__content{min-width:0;max-width:100%}
+  .tc.amz-qv .amz-qv__swatches,
+  .tc.amz-qv .amz-qv__thumbs,
+  .tc.amz-qv .amz-qv__chips{min-width:0;max-width:100%}
+  .tc.amz-qv .amz-qv__main{width:100%;max-height:38dvh;aspect-ratio:4/5;overflow:hidden;border-radius:8px;background:#f4f4f4}
+  .tc.amz-qv .amz-qv__main img{width:100%;height:100%;object-fit:cover;display:block}
+  .tc.amz-qv .amz-qv__thumbs{display:flex;gap:8px;margin:8px 0 0;padding:0;list-style:none;
+    overflow-x:auto;scrollbar-width:none}
+  .tc.amz-qv .amz-qv__thumbs::-webkit-scrollbar{display:none}
+  .tc.amz-qv .amz-qv__thumbs li{flex:0 0 56px}
+  .tc.amz-qv .amz-qv__thumbs button{display:block;width:56px;height:70px;padding:0;overflow:hidden;
+    border:1px solid #e1e1e4;border-radius:6px;background:#f4f4f4;cursor:pointer}
+  .tc.amz-qv .amz-qv__thumbs button[aria-current="true"]{border-color:#1a1a1a;border-width:2px}
+  .tc.amz-qv .amz-qv__thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+
+  .tc.amz-qv .amz-qv__title{margin:0 0 4px;font-size:18px;font-weight:700;line-height:1.25;color:var(--tc-fg,#1a1a1a)}
+
+  /* Rating row. Same overlay technique Okendo uses on True Classic: a grey star strip with a gold copy
+     clipped to a percentage width, so a partial star is possible without half-star glyphs. */
+  .tc.amz-qv .amz-qv__rating{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 4px;font-size:13px}
+  .tc.amz-qv .amz-qv__stars{position:relative;display:inline-block;width:80px;height:16px;flex:0 0 auto}
+  .tc.amz-qv .amz-qv__stars-bg,.tc.amz-qv .amz-qv__stars-fg{position:absolute;inset:0;overflow:hidden}
+  .tc.amz-qv .amz-qv__stars-bg svg{fill:#d9d9de}
+  .tc.amz-qv .amz-qv__stars-fg{width:0}
+  .tc.amz-qv .amz-qv__stars-fg svg{fill:var(--tc-star,#df911a)}
+  .tc.amz-qv .amz-qv__rating-count{color:var(--tc-muted,#5f5f68);text-decoration:underline}
+  .tc.amz-qv .amz-qv__opt{margin:14px 0 0}
+  .tc.amz-qv .amz-qv__opt-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 8px}
+  .tc.amz-qv .amz-qv__opt-label{font-size:13px;font-weight:600;color:var(--tc-fg,#1a1a1a)}
+  .tc.amz-qv .amz-qv__opt-label em{font-style:normal;font-weight:400;color:var(--tc-muted,#5f5f68)}
+  .tc.amz-qv .amz-qv__opt-count{font-size:12px;color:var(--tc-muted,#5f5f68)}
+  .tc.amz-qv .amz-qv__chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+  .tc.amz-qv .amz-qv__chip{min-width:48px;min-height:44px;padding:0 12px;border:1px solid #d9d9d9;
+    border-radius:6px;background:#fff;font-size:13px;color:var(--tc-fg,#1a1a1a);cursor:pointer}
+  .tc.amz-qv .amz-qv__chip[aria-pressed="true"]{border-color:#1a1a1a;border-width:2px;font-weight:700}
+  .tc.amz-qv .amz-qv__chip:disabled{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+
+  /* Colour row is a scrollable strip of image swatches - 25 values will not fit as wrapped chips. */
+  .tc.amz-qv .amz-qv__swatches{display:flex;gap:8px;margin:0;padding:2px;list-style:none;
+    overflow-x:auto;scrollbar-width:none}
+  .tc.amz-qv .amz-qv__swatches::-webkit-scrollbar{display:none}
+  .tc.amz-qv .amz-qv__swatch{flex:0 0 auto;width:44px;height:44px;padding:0;overflow:hidden;
+    border:1px solid #d9d9d9;border-radius:6px;background:#f4f4f4;cursor:pointer}
+  .tc.amz-qv .amz-qv__swatch[aria-pressed="true"]{border-color:#1a1a1a;border-width:2px}
+  .tc.amz-qv .amz-qv__swatch img{width:100%;height:100%;object-fit:cover;display:block}
+  .tc.amz-qv .amz-qv__swatch:disabled{opacity:.3;cursor:not-allowed}
+
+  .tc.amz-qv .amz-qv__price{margin:16px 0 0;font-size:18px;font-weight:700;color:var(--tc-fg,#1a1a1a)}
+  .tc.amz-qv .amz-qv__err{margin:8px 0 0;font-size:13px;color:var(--tc-sale,#c2181d)}
+  .tc.amz-qv .amz-qv__err[hidden]{display:none}
+  .tc.amz-qv .amz-qv__cta{width:100%;min-height:48px;margin:12px 0 0;border:0;border-radius:8px;
+    background:#1a1a1a;color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+  .tc.amz-qv .amz-qv__cta[disabled]{opacity:.45;cursor:not-allowed}
+  .tc.amz-qv .amz-qv__full{display:inline-block;margin:12px 0 4px;font-size:13px;
+    color:var(--tc-muted,#5f5f68);text-decoration:underline}
+
+  @media (min-width:750px){
+    .tc.amz-qv{align-items:center}
+    .tc.amz-qv .amz-qv__panel{width:min(920px,calc(100% - 48px));max-height:86dvh;border-radius:12px;padding:24px}
+    .tc.amz-qv .amz-qv__body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+    .tc.amz-qv .amz-qv__skeleton{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+    .tc.amz-qv .amz-qv__main{max-height:none;aspect-ratio:4/5}
+    .tc.amz-qv .amz-qv__sk-media{max-height:none}
+    .tc.amz-qv .amz-qv__title{font-size:22px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .tc.amz-qv .amz-qv__skeleton [class*="sk-"]{animation:none}
+  }
+</style>
+
+<script>
+  (function () {
+    var root = document.getElementById('amz-qv-{{ section.id }}');
+    if (!root || root.dataset.amzQvBound) return;
+    root.dataset.amzQvBound = '1';
+
+    var money = {{ shop.money_format | json }};
+    var el = {
+      skeleton: root.querySelector('[data-amz-qv-skeleton]'),
+      body: root.querySelector('[data-amz-qv-body]'),
+      main: root.querySelector('[data-amz-qv-main]'),
+      thumbs: root.querySelector('[data-amz-qv-thumbs]'),
+      title: root.querySelector('[data-amz-qv-title]'),
+      options: root.querySelector('[data-amz-qv-options]'),
+      price: root.querySelector('[data-amz-qv-price]'),
+      err: root.querySelector('[data-amz-qv-err]'),
+      cta: root.querySelector('[data-amz-qv-cta]'),
+      full: root.querySelector('[data-amz-qv-full]')
+    };
+
+    var cache = {};
+    var product = null;
+    var chosen = [];
+    var lastFocus = null;
+
+    /* shop.money_format is a Liquid template whose placeholder is the word "amount" wrapped in a pair of
+       double braces. The regex is built from escaped code points so no literal double-brace appears
+       anywhere in this file - Liquid parses those even inside a JavaScript comment. */
+    var MONEY_RE = new RegExp('\\u007b\\u007b\\s*amount[^\\u007d]*\\u007d\\u007d');
+    function fmt(cents) {
+      var s = (cents / 100).toFixed(2);
+      var out = money.replace(MONEY_RE, s);
+      return out === money ? '$' + s : out;
+    }
+
+    /* ---------- open / close ---------- */
+    function open() {
+      lastFocus = document.activeElement;
+      root.hidden = false;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      root.querySelector('.amz-qv__close').focus();
+    }
+    function close() {
+      root.hidden = true;
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    root.addEventListener('click', function (e) {
+      if (e.target.closest('[data-amz-qv-close]')) { e.preventDefault(); close(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !root.hidden) close();
+    });
+
+    function showSkeleton(on) {
+      el.skeleton.hidden = !on;
+      el.body.hidden = on;
+    }
+
+    /* ---------- intercept the theme's quick shop ----------
+       Capture phase so this runs before the theme's own delegated handler, which would otherwise open
+       its smaller sheet. stopImmediatePropagation also blocks any sibling capture listener. */
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest && e.target.closest('[data-tc-quick-shop]');
+      if (!btn) return;
+      var handle = btn.getAttribute('data-tc-quick-shop');
+      if (!handle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      load(handle);
+    }, true);
+
+    function load(handle) {
+      showSkeleton(true);
+      open();
+      if (cache[handle]) { render(cache[handle]); return; }
+      fetch('/products/' + handle + '.js', { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (p) { cache[handle] = p; render(p); })
+        .catch(function () {
+          /* A failed fetch must not strand the shopper in an empty panel - send them to the PDP. */
+          window.location.href = '/products/' + handle;
+        });
+    }
+
+    /* ---------- render ---------- */
+    function isColour(name) { return /^colou?r$/i.test(name); }
+
+    function firstImageFor(optIndex, value) {
+      for (var i = 0; i < product.variants.length; i++) {
+        var v = product.variants[i];
+        if (v.options[optIndex] === value && v.featured_image && v.featured_image.src) return v.featured_image.src;
+      }
+      return null;
+    }
+
+    function variantFor(sel) {
+      for (var i = 0; i < product.variants.length; i++) {
+        var v = product.variants[i], ok = true;
+        for (var k = 0; k < sel.length; k++) { if (sel[k] != null && v.options[k] !== sel[k]) { ok = false; break; } }
+        if (ok) return v;
+      }
+      return null;
+    }
+    /* A value is offered only if some variant combining it with the OTHER chosen values is purchasable. */
+    function valueAvailable(optIndex, value) {
+      for (var i = 0; i < product.variants.length; i++) {
+        var v = product.variants[i];
+        if (v.options[optIndex] !== value || !v.available) continue;
+        var ok = true;
+        for (var k = 0; k < chosen.length; k++) {
+          if (k !== optIndex && chosen[k] != null && v.options[k] !== chosen[k]) { ok = false; break; }
+        }
+        if (ok) return true;
+      }
+      return false;
+    }
+
+    function setMain(src, alt) {
+      if (!src) return;
+      el.main.src = src.replace(/(\.[a-z]+)(\?|$)/i, '_600x$1$2');
+      el.main.alt = alt || '';
+    }
+
+    function renderThumbs() {
+      var imgs = (product.images || []).slice(0, 8);
+      el.thumbs.innerHTML = '';
+      imgs.forEach(function (src, i) {
+        var li = document.createElement('li');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Image ' + (i + 1));
+        if (i === 0) b.setAttribute('aria-current', 'true');
+        var im = document.createElement('img');
+        im.src = src.replace(/(\.[a-z]+)(\?|$)/i, '_120x$1$2');
+        im.alt = '';
+        im.loading = 'lazy';
+        b.appendChild(im);
+        b.addEventListener('click', function () {
+          setMain(src, product.title);
+          [].forEach.call(el.thumbs.querySelectorAll('button'), function (x) { x.removeAttribute('aria-current'); });
+          b.setAttribute('aria-current', 'true');
+        });
+        li.appendChild(b);
+        el.thumbs.appendChild(li);
+      });
+      el.thumbs.hidden = imgs.length < 2;
+    }
+
+    function renderOptions() {
+      el.options.innerHTML = '';
+      product.options.forEach(function (opt, idx) {
+        var wrap = document.createElement('div');
+        wrap.className = 'amz-qv__opt';
+
+        var head = document.createElement('div');
+        head.className = 'amz-qv__opt-head';
+        var label = document.createElement('span');
+        label.className = 'amz-qv__opt-label';
+        label.innerHTML = '';
+        var strong = document.createTextNode(opt.name + ': ');
+        label.appendChild(strong);
+        var em = document.createElement('em');
+        em.textContent = chosen[idx] || 'Choose a ' + opt.name.toLowerCase() + '.';
+        label.appendChild(em);
+        head.appendChild(label);
+        if (isColour(opt.name)) {
+          var count = document.createElement('span');
+          count.className = 'amz-qv__opt-count';
+          count.textContent = opt.values.length + (opt.values.length === 1 ? ' color' : ' colors');
+          head.appendChild(count);
+        }
+        wrap.appendChild(head);
+
+        var list = document.createElement('ul');
+        list.className = isColour(opt.name) ? 'amz-qv__swatches' : 'amz-qv__chips';
+        opt.values.forEach(function (value) {
+          var li = document.createElement('li');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = isColour(opt.name) ? 'amz-qv__swatch' : 'amz-qv__chip';
+          b.setAttribute('aria-pressed', chosen[idx] === value ? 'true' : 'false');
+          b.disabled = !valueAvailable(idx, value);
+          if (isColour(opt.name)) {
+            var src = firstImageFor(idx, value);
+            b.setAttribute('aria-label', value);
+            b.title = value;
+            if (src) {
+              var im = document.createElement('img');
+              im.src = src.replace(/(\.[a-z]+)(\?|$)/i, '_80x$1$2');
+              im.alt = '';
+              im.loading = 'lazy';
+              b.appendChild(im);
+            } else { b.textContent = value; }
+          } else {
+            b.textContent = value;
+          }
+          b.addEventListener('click', function () {
+            chosen[idx] = chosen[idx] === value ? null : value;
+            var src2 = isColour(opt.name) ? firstImageFor(idx, value) : null;
+            if (src2) setMain(src2, product.title);
+            renderOptions();
+            syncCta();
+          });
+          li.appendChild(b);
+          list.appendChild(li);
+        });
+        wrap.appendChild(list);
+        el.options.appendChild(wrap);
+      });
+    }
+
+    function missingOption() {
+      for (var i = 0; i < product.options.length; i++) if (chosen[i] == null) return product.options[i].name;
+      return null;
+    }
+
+    function syncCta() {
+      el.err.hidden = true;
+      var miss = missingOption();
+      var v = miss ? null : variantFor(chosen);
+      if (v) el.price.textContent = fmt(v.price);
+      if (miss) {
+        el.cta.textContent = 'Select a ' + miss.toLowerCase();
+        el.cta.disabled = false;
+        el.cta.dataset.variant = '';
+      } else if (!v || !v.available) {
+        el.cta.textContent = {{ section.settings.sold_out_label | json }};
+        el.cta.disabled = true;
+        el.cta.dataset.variant = '';
+      } else {
+        el.cta.textContent = {{ section.settings.atc_label | json }};
+        el.cta.disabled = false;
+        el.cta.dataset.variant = String(v.id);
+      }
+    }
+
+    function render(p) {
+      product = p;
+      chosen = p.options.map(function () { return null; });
+      /* Pre-select any option that has exactly one value, the way a single-colour product should. */
+      p.options.forEach(function (o, i) { if (o.values.length === 1) chosen[i] = o.values[0]; });
+      el.title.textContent = p.title;
+      el.full.href = p.url;
+      setMain((p.images || [])[0], p.title);
+      renderThumbs();
+      renderOptions();
+      el.price.textContent = fmt(p.price);
+      syncCta();
+      showSkeleton(false);
+    }
+
+    /* ---------- add to bag ---------- */
+    el.cta.addEventListener('click', function () {
+      var id = el.cta.dataset.variant;
+      if (!id) {
+        var miss = missingOption();
+        if (miss) {
+          el.err.hidden = false;
+          el.err.textContent = 'Choose a ' + miss.toLowerCase() + ' first.';
+        }
+        return;
+      }
+      el.cta.disabled = true;
+      el.cta.textContent = 'Adding...';
+      fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ id: Number(id), quantity: 1 }] })
+      }).then(function (r) {
+        if (!r.ok) return r.json().then(function (j) { throw new Error(j.description || j.message || 'Cart error'); });
+        return r.json();
+      }).then(function () {
+        close();
+        var drawer = document.querySelector('tc-cart-drawer');
+        if (drawer) {
+          if (typeof drawer.refresh === 'function') drawer.refresh();
+          if (typeof drawer.open === 'function') drawer.open();
+        }
+        document.dispatchEvent(new CustomEvent('cart:updated', { bubbles: true }));
+      }).catch(function (e) {
+        el.err.hidden = false;
+        el.err.textContent = e.message || 'Could not add that to the bag.';
+      }).then(function () {
+        syncCta();
+      });
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Amazon quick view",
+  "tag": "div",
+  "class": "section-amz-quick-view",
+  "settings": [
+    { "type": "text", "id": "aria_label", "label": "Dialog label", "default": "Quick view" },
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Quick view" },
+    { "type": "text", "id": "close_label", "label": "Close button label", "default": "Close quick view" },
+    { "type": "text", "id": "atc_label", "label": "Add to bag label", "default": "Add to Bag" },
+    { "type": "text", "id": "sold_out_label", "label": "Unavailable label", "default": "Unavailable" },
+    { "type": "text", "id": "full_label", "label": "Full details link", "default": "View full details" },
+    { "type": "header", "content": "Rating row" },
+    { "type": "paragraph", "content": "The row reads the product's amz.rating and amz.review_count metafields and only uses the two fallbacks below where a product has none. Those metafields mirror Amazon, not this store's own reviews, so they must be replaced with real review data before anything here is published." },
+    { "type": "checkbox", "id": "show_rating", "label": "Show the rating row", "default": true },
+    { "type": "range", "id": "fallback_rating", "label": "Fallback stars", "min": 1, "max": 5, "step": 0.1, "default": 4.5 },
+    { "type": "text", "id": "fallback_reviews_text", "label": "Fallback review count", "default": "2,190 Reviews" }
+  ],
+  "presets": [{ "name": "Amazon quick view" }]
+}
+{% endschema %}

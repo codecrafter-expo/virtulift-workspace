@@ -1,0 +1,123 @@
+{% doc %}
+  Trust row for sections/tc-main-product.liquid: the row of buttons under Add to Bag (part 'row') and the sheets
+  they open (part 'sheets'). All wording is the store's own policy text: product custom.pdp_return_text /
+  custom.pdp_shipping_text, else the shop's custom.policy_returns_long / custom.delivery_returns; the returns label
+  falls back to the shop's custom.policy_returns_short.
+
+  @param {string} part - 'row' or 'sheets'
+  @param {object} product - the product being shown
+  @param {object} s - section.settings of the main section
+  @param {string} sid - section id (dialog ids: tc-returns-<sid>, tc-shipping-<sid>, tc-paylater-<sid>)
+  @param {boolean} ships - the selected variant requires shipping (no returns/shipping items or sheets otherwise)
+  @param {number} free_ship_cents - free-shipping threshold in cents for this shopper (0 = none)
+  @param {boolean} has_paylater - Shopify reported Shop Pay Installments for this product
+  @param {boolean} show_estimate - the delivery estimate is shown to this shopper (sheets only)
+
+  @example
+  {% render 'tc-trust', part: 'row', product: product, s: section.settings, sid: section.id, ships: true, free_ship_cents: free_ship_cents, has_paylater: has_paylater, show_estimate: false %}
+{% enddoc %}
+{%- assign returns_label = s.returns_label | default: shop.metafields.custom.policy_returns_short.value -%}
+{%- if part == 'row' -%}
+{%- liquid
+  assign ship_label = s.shipping_label
+  if free_ship_cents > 0
+    assign ship_money = free_ship_cents | money_without_trailing_zeros
+    assign ship_label = 'Free shipping over ' | append: ship_money
+  endif
+-%}
+{%- if ships or has_paylater -%}
+<ul class="tc-trust" role="list" data-tc-trust>
+  {%- if returns_label != blank and ships -%}
+    <li>
+      <button type="button" class="tc-trust__item" data-tc-open="tc-returns-{{ sid }}" aria-haspopup="dialog">
+        <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>{{ returns_label }}</span>
+      </button>
+    </li>
+  {%- endif -%}
+  {%- if ships -%}
+    <li>
+      <button type="button" class="tc-trust__item" data-tc-open="tc-shipping-{{ sid }}" aria-haspopup="dialog">
+        <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>{{ ship_label }}</span>
+      </button>
+    </li>
+  {%- endif -%}
+  {%- if has_paylater -%}
+    <li>
+      <button type="button" class="tc-trust__item" data-tc-open="tc-paylater-{{ sid }}" aria-haspopup="dialog">
+        <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6.5h18v11H3zM3 10.5h18M7 14.5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>{{ s.paylater_label }}</span>
+      </button>
+    </li>
+  {%- endif -%}
+</ul>
+{%- endif -%}
+{%- else -%}
+{%- liquid
+  assign return_text = product.metafields.custom.pdp_return_text.value | default: shop.metafields.custom.policy_returns_long.value
+  assign ship_text = product.metafields.custom.pdp_shipping_text.value
+  assign cutoff = s.cutoff_hour
+  if cutoff == 0
+    assign cutoff_label = '12:00 AM'
+  elsif cutoff < 12
+    assign cutoff_label = cutoff | append: ':00 AM'
+  elsif cutoff == 12
+    assign cutoff_label = '12:00 PM'
+  else
+    assign cutoff_label = cutoff | minus: 12 | append: ':00 PM'
+  endif
+-%}
+{%- if returns_label != blank and ships -%}
+  <dialog class="tc tc-sheet" id="tc-returns-{{ sid }}" aria-labelledby="tc-returns-{{ sid }}-title" data-tc-sheet>
+    <div class="tc-sheet__inner">
+      <header class="tc-sheet__head">
+        <h2 class="tc-sheet__title" id="tc-returns-{{ sid }}-title">{{ product.metafields.custom.pdp_return_title.value | default: 'Returns' }}</h2>
+        <button type="button" class="tc-sheet__close" data-tc-close aria-label="Close">&times;</button>
+      </header>
+      <div class="tc-rte">
+        {%- assign lines = return_text | escape | newline_to_br | split: '<br />' -%}
+        {%- for line in lines -%}{%- assign l = line | strip -%}{%- if l != blank -%}<p>{{ l }}</p>{%- endif -%}{%- endfor -%}
+        {%- if shop.refund_policy.url != blank -%}
+          <p><a class="tc-link tc-link--inline" href="{{ shop.refund_policy.url }}">Read the full refund policy</a></p>
+        {%- endif -%}
+      </div>
+    </div>
+  </dialog>
+{%- endif -%}
+{%- if ships -%}
+  <dialog class="tc tc-sheet" id="tc-shipping-{{ sid }}" aria-labelledby="tc-shipping-{{ sid }}-title" data-tc-sheet>
+    <div class="tc-sheet__inner">
+      <header class="tc-sheet__head">
+        <h2 class="tc-sheet__title" id="tc-shipping-{{ sid }}-title">{{ product.metafields.custom.pdp_shipping_title.value | default: 'Shipping' }}</h2>
+        <button type="button" class="tc-sheet__close" data-tc-close aria-label="Close">&times;</button>
+      </header>
+      <div class="tc-rte">
+        {%- if ship_text != blank -%}
+          {%- assign lines = ship_text | escape | newline_to_br | split: '<br />' -%}
+          {%- for line in lines -%}{%- assign l = line | strip -%}{%- if l != blank -%}<p>{{ l }}</p>{%- endif -%}{%- endfor -%}
+        {%- elsif shop.metafields.custom.delivery_returns != blank -%}
+          {{ shop.metafields.custom.delivery_returns | metafield_tag }}
+        {%- endif -%}
+        {%- if show_estimate -%}
+          <p class="tc-muted">The delivery estimate on this page counts {{ s.processing_min }}&ndash;{{ s.processing_max }} business days to process your order plus {{ s.transit_min }}&ndash;{{ s.transit_max }} business days with standard shipping. Weekends are skipped, and orders placed after {{ cutoff_label }} {{ s.timezone_label }} start the next business day.</p>
+        {%- endif -%}
+        {%- if shop.shipping_policy.url != blank -%}
+          <p><a class="tc-link tc-link--inline" href="{{ shop.shipping_policy.url }}">Read the full shipping policy</a></p>
+        {%- endif -%}
+      </div>
+    </div>
+  </dialog>
+{%- endif -%}
+{%- if has_paylater -%}
+  <dialog class="tc tc-sheet" id="tc-paylater-{{ sid }}" aria-labelledby="tc-paylater-{{ sid }}-title" data-tc-sheet>
+    <div class="tc-sheet__inner">
+      <header class="tc-sheet__head">
+        <h2 class="tc-sheet__title" id="tc-paylater-{{ sid }}-title">{{ s.paylater_label }}</h2>
+        <button type="button" class="tc-sheet__close" data-tc-close aria-label="Close">&times;</button>
+      </header>
+      <div class="tc-rte">{{ s.paylater_text }}</div>
+    </div>
+  </dialog>
+{%- endif -%}
+{%- endif -%}

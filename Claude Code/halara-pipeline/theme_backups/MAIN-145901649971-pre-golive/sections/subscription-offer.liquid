@@ -1,0 +1,358 @@
+{% comment %}
+  WHAT: Subscribe-vs-one-time marketing section — a merchant-authored benefit
+  grid (the Grüns/Ryze "why subscribe" pattern, generalized into blocks) next
+  to a real, Shopify-priced purchase picker (snippets/selling-plan-picker.liquid).
+  Not the same section as sections/subscription-plan.liquid, which is a
+  cadence/savings explainer that can run on manual prices with no product at
+  all — this section always needs a real product and only ever shows real
+  selling plans.
+
+  USE WHEN: a homepage or landing-page moment making the case for
+  subscribing on one specific hero product, with room for a proper benefit
+  list rather than the PDP's compact purchase-option cards.
+  DO NOT USE WHEN: the product has no subscription program — see graceful
+  zero-plan state below, this section is not the tool for a plain product
+  spotlight (use featured-collection.liquid or image-with-text.liquid).
+  KEY SETTINGS: Product is required, nothing renders without one. When that
+  product has zero selling plans, the benefit content still renders (it is
+  merchant-authored marketing copy, not conjured from a plan that doesn't
+  exist) but the purchase picker is replaced by Fallback button, so the
+  section never ends in a dead, empty pricing widget.
+  REQUIRES: a product with at least one selling plan group for the real
+  picker to appear; the benefit grid and fallback CTA work with any product.
+{% endcomment %}
+
+{%- liquid
+  assign target = section.settings.product
+  assign has_plans = false
+  if target != blank and target.selling_plan_groups.size > 0
+    assign has_plans = true
+  endif
+
+  assign benefit_blocks = section.blocks | where: 'type', 'benefit'
+-%}
+
+{%- if target != blank -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+  >
+    <div class="subscription-offer">
+      {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank -%}
+        <div class="subscription-offer__header" data-reveal>
+          {%- if section.settings.eyebrow != blank -%}
+            <p class="subscription-offer__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+          {%- endif -%}
+          {%- if section.settings.heading != blank -%}
+            <h2 class="subscription-offer__heading h2">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="subscription-offer__subheading muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div class="subscription-offer__layout">
+        {%- if benefit_blocks.size > 0 -%}
+          <ul class="subscription-offer__benefits" data-reveal-group>
+            {%- for block in benefit_blocks -%}
+              <li class="subscription-offer__benefit" {{ block.shopify_attributes }}>
+                <span class="subscription-offer__benefit-icon">
+                  {% render 'icon', icon: block.settings.icon, size: 22 %}
+                </span>
+                <span class="subscription-offer__benefit-body">
+                  {%- if block.settings.heading != blank -%}
+                    <span class="subscription-offer__benefit-heading">{{ block.settings.heading }}</span>
+                  {%- endif -%}
+                  {%- if block.settings.text != blank -%}
+                    <span class="subscription-offer__benefit-text muted">{{ block.settings.text }}</span>
+                  {%- endif -%}
+                </span>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+
+        <div class="subscription-offer__purchase" data-reveal>
+          {%- if has_plans -%}
+            {%- comment -%}
+              This section has no buy-box form of its own on purpose — it is
+              a marketing moment, not a second PDP. The picker is still
+              fully real (real prices, real plan ids), so the CTA below
+              carries the shopper's choice through to the actual product via
+              Shopify's own `?selling_plan=<id>` query param rather than
+              discarding it, via the scoped script below.
+            {%- endcomment -%}
+            <subscription-offer-cta data-base-url="{{ target.url }}">
+              {% render 'selling-plan-picker',
+                product: target,
+                section_id: section.id,
+                compact: false,
+                default_selection: section.settings.default_selection,
+                subscribe_label: section.settings.subscribe_label,
+                show_benefits: false
+              %}
+
+              <a href="{{ target.url }}" class="button button--full button--large" data-subscription-offer-cta>
+                {{ section.settings.cta_text | default: 'View product' }}
+              </a>
+            </subscription-offer-cta>
+          {%- else -%}
+            <div class="subscription-offer__fallback">
+              {%- if section.settings.fallback_text != blank -%}
+                <p class="muted">{{ section.settings.fallback_text }}</p>
+              {%- endif -%}
+              <a href="{{ target.url }}" class="button button--full button--large">
+                {{ section.settings.fallback_cta_text | default: 'Shop now' }}
+              </a>
+            </div>
+          {%- endif -%}
+        </div>
+      </div>
+    </div>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .subscription-offer__header {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    margin-block-end: var(--space-10);
+    text-align: center;
+  }
+
+  .subscription-offer__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .subscription-offer__layout {
+    display: grid;
+    gap: var(--space-10);
+    max-width: var(--wide-width);
+    margin-inline: auto;
+  }
+
+  @media screen and (min-width: 900px) {
+    .subscription-offer__layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+      align-items: start;
+    }
+  }
+
+  .subscription-offer__benefits {
+    display: grid;
+    gap: var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .subscription-offer__benefit {
+    display: flex;
+    gap: var(--space-4);
+  }
+
+  .subscription-offer__benefit-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    color: var(--color-accent);
+  }
+
+  .subscription-offer__benefit-body {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+  }
+
+  .subscription-offer__benefit-heading {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .subscription-offer__purchase {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .subscription-offer__fallback {
+    display: grid;
+    gap: var(--space-3);
+    text-align: center;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    /** Keeps the CTA's link honest: whichever plan the picker inside shows
+     *  as selected is the one the shopper lands on the PDP with pre-picked,
+     *  via Shopify's own ?selling_plan= query param. One-time keeps the
+     *  plain product URL. */
+    class SubscriptionOfferCta extends HTMLElement {
+      connectedCallback() {
+        this.link = this.querySelector('[data-subscription-offer-cta]');
+        this.baseUrl = this.dataset.baseUrl;
+        if (!this.link || !this.baseUrl) return;
+
+        this._onChange = (event) => {
+          const id = event.detail && event.detail.sellingPlanId;
+          this.link.href = id ? `${this.baseUrl}?selling_plan=${id}` : this.baseUrl;
+        };
+        this.addEventListener('selling-plan:change', this._onChange);
+      }
+
+      disconnectedCallback() {
+        this.removeEventListener('selling-plan:change', this._onChange);
+      }
+    }
+
+    if (!customElements.get('subscription-offer-cta')) {
+      customElements.define('subscription-offer-cta', SubscriptionOfferCta);
+    }
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Subscription offer",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Required. The real purchase picker only appears once this product has a selling plan group configured in Shopify."
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Subscribe and save"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Never run out again"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading"
+    },
+    {
+      "type": "select",
+      "id": "default_selection",
+      "label": "Default selection",
+      "options": [
+        { "value": "subscribe", "label": "Subscribe" },
+        { "value": "onetime", "label": "One-time" }
+      ],
+      "default": "subscribe"
+    },
+    {
+      "type": "text",
+      "id": "subscribe_label",
+      "label": "Subscribe price label",
+      "default": "Subscribe & save"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label (with a plan)",
+      "default": "View product"
+    },
+    {
+      "type": "header",
+      "content": "When the product has no plan yet"
+    },
+    {
+      "type": "text",
+      "id": "fallback_text",
+      "label": "Fallback message",
+      "default": "Subscriptions for this product are coming soon."
+    },
+    {
+      "type": "text",
+      "id": "fallback_cta_text",
+      "label": "Fallback button label",
+      "default": "Shop now"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 80
+    }
+  ],
+  "blocks": [
+    {
+      "type": "benefit",
+      "name": "Benefit",
+      "limit": 6,
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "lock", "label": "Lock" }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Free shipping every order"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Every subscription order ships free, no minimum."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Subscription offer",
+      "blocks": [
+        { "type": "benefit", "settings": { "icon": "truck", "heading": "Free shipping every order", "text": "Every subscription order ships free, no minimum." } },
+        { "type": "benefit", "settings": { "icon": "refresh", "heading": "Skip, swap or cancel anytime", "text": "No phone call, no retention line. Manage it from your account." } },
+        { "type": "benefit", "settings": { "icon": "shield-check", "heading": "A full order, every time", "text": "Not a sample size. The same product you would get buying it outright." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

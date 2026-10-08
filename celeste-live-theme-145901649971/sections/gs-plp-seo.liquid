@@ -1,0 +1,60 @@
+{% comment %}
+  gs-plp-seo.liquid
+  Purpose : Collection-page SEO footer for the gs-plp template: headings, paragraphs, an accordion of guide
+            topics and columns of text links. All copy is merchant content (blocks).
+{% endcomment %}
+{{ 'gs-plp.css' | asset_url | stylesheet_tag }}
+<section class="gs-plp-seo gs-section-plp-seo">
+  <div class="gs-plp-seo__inner">
+    {%- for b in section.blocks -%}
+      {%- case b.type -%}
+        {%- when 'heading' -%}
+          <h2 class="gs-plp-seo__heading" {{ b.shopify_attributes }}>{{ b.settings.heading }}</h2>
+        {%- when 'text' -%}
+          <div class="gs-plp-seo__text" {{ b.shopify_attributes }}>{{ b.settings.text }}</div>
+        {%- when 'faq' -%}
+          <details class="gs-plp-seo__faq" {{ b.shopify_attributes }}>
+            <summary>{{ b.settings.title }}{% render 'gs-icon', icon: 'plus', size: 16 %}</summary>
+            <div class="gs-plp-seo__faq-body">{{ b.settings.text }}</div>
+          </details>
+        {%- when 'links' -%}
+          <div class="gs-plp-seo__links" {{ b.shopify_attributes }}>
+            {%- if b.settings.heading != blank -%}<h2 class="gs-plp-seo__heading">{{ b.settings.heading }}</h2>{%- endif -%}
+            <ul class="gs-plp-seo__link-grid" role="list">
+              {%- if b.settings.menu != blank -%}
+                {%- for l in b.settings.menu.links -%}<li><a href="{{ l.url }}">{{ l.title }}</a></li>{%- endfor -%}
+              {%- else -%}
+                {%- assign lines = b.settings.lines | newline_to_br | split: '<br />' -%}
+                {%- for line in lines -%}
+                  {%- assign parts = line | strip | split: '|' -%}
+                  {%- if parts.size >= 2 -%}<li><a href="{{ parts[1] | strip }}">{{ parts[0] | strip }}</a></li>{%- endif -%}
+                {%- endfor -%}
+              {%- endif -%}
+            </ul>
+          </div>
+      {%- endcase -%}
+    {%- endfor -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "GS collection SEO",
+  "tag": "div",
+  "blocks": [
+    { "type": "heading", "name": "Heading", "settings": [{ "type": "text", "id": "heading", "label": "Heading", "default": "Heading" }] },
+    { "type": "text", "name": "Text", "settings": [{ "type": "richtext", "id": "text", "label": "Text", "default": "<p>Tell shoppers about this collection.</p>" }] },
+    { "type": "faq", "name": "Accordion row", "settings": [
+      { "type": "text", "id": "title", "label": "Title", "default": "Question" },
+      { "type": "richtext", "id": "text", "label": "Text", "default": "<p>Answer</p>" }
+    ] },
+    { "type": "links", "name": "Link columns", "settings": [
+      { "type": "text", "id": "heading", "label": "Heading", "default": "Related" },
+      { "type": "link_list", "id": "menu", "label": "Menu" },
+      { "type": "textarea", "id": "lines", "label": "Links (when no menu)", "info": "One per line: Label|URL" }
+    ] }
+  ],
+  "presets": [{ "name": "GS collection SEO" }],
+  "enabled_on": { "templates": ["collection"] }
+}
+{% endschema %}

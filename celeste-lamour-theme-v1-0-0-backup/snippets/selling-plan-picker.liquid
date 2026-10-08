@@ -1,0 +1,498 @@
+{% doc %}
+  Selling-plan (subscribe & save) picker, reusable outside the PDP.
+
+  Extracted from snippets/product-subscription.liquid (CONTRACTS.md #2) so
+  Bo's bundle tiles and Tomas's quick-add can offer the same real,
+  Shopify-priced subscribe/one-time choice without a full PDP block context.
+  Renders nothing at all when the product carries zero selling plans, no
+  wrapper, no empty state markup — the theme's subscription UI only ever
+  renders real selling plans (PRODUCT-SPEC.md truthfulness doctrine).
+
+  Fixes AUDIT.md defect #3: on a selling-plan group with more than one
+  frequency at different prices, the displayed price now re-renders from the
+  chosen option's own allocation the instant the shopper changes frequency,
+  via this element's own scoped script below. This deliberately does not
+  touch assets/theme.js (owned by another seat) — every price shown here is
+  written from a data-price/data-compare attribute already present on the
+  selected <option>, sourced from the real selling_plan_allocation Shopify
+  computed for this variant. Nothing is estimated or interpolated.
+
+  @param {object} product - The product. Renders nothing if it has no selling plans.
+  @param {string} [section_id] - Used to build unique element ids/names. Falls back to product.id.
+  @param {string} [form_id] - Id of a <form> elsewhere in the document to associate the
+    radios with via the HTML `form` attribute (e.g. 'ProductForm-{{ section_id }}'). When
+    given, the input `name` is the literal `selling_plan`, matching what Shopify's product
+    form (and its no-JS fallback) expects. When omitted — a bundle tile or quick-add
+    popover with no real <form>, selection read via the `selling-plan:change` event instead
+    — the input name is scoped to this instance so multiple pickers on one page never
+    cross-talk through a shared native radio-group name.
+  @param {boolean} [compact] - Suppresses the benefit lists for a leaner presentation
+    inside tiles/popovers. Default false (full two-card PDP presentation).
+  @param {string} [heading] - Optional label above the options.
+  @param {string} [default_selection] - 'subscribe' pre-selects Subscribe & save. Anything
+    else (default) pre-selects one-time.
+  @param {string} [subscribe_label] - Defaults to a locale string.
+  @param {boolean} [show_benefits] - Show the benefit bullet lists. Ignored when compact.
+  @param {string} [one_time_benefits] - Newline-separated bullet copy for the one-time card.
+  @param {string} [subscribe_benefits] - Newline-separated bullet copy for the subscribe card.
+  @param {string} [footnote] - Optional small print under the options.
+  @param {object} [block] - Pass a section block to output block.shopify_attributes on the
+    root element for theme-editor selection. Omit outside a block context.
+
+  @example
+  {% render 'selling-plan-picker', product: product, section_id: section.id, form_id: product_form_id %}
+  {% render 'selling-plan-picker', product: product, section_id: 'BundleTile-' | append: product.id, compact: true %}
+{% enddoc %}
+
+{%- if product.selling_plan_groups.size > 0 -%}
+  {%- liquid
+    assign uid = section_id | default: product.id
+    assign variant = product.selected_or_first_available_variant
+    assign group = product.selling_plan_groups.first
+
+    # Take the plan from the ALLOCATION, not from group.selling_plans.first.
+    # The frequency dropdown below is built from allocations, so sourcing the
+    # radio's value from the group could post a plan id that is not among the
+    # options — leaving the dropdown blank while a different plan was charged.
+    assign first_allocation = variant.selling_plan_allocations.first
+    assign first_plan = first_allocation.selling_plan | default: group.selling_plans.first
+
+    assign sub_price = first_allocation.price | default: variant.price
+    assign sub_compare = first_allocation.compare_at_price | default: variant.price
+    assign one_time_price = variant.price
+
+    assign has_savings = false
+    assign savings_percent = 0
+    if sub_compare > sub_price
+      assign has_savings = true
+      assign savings = sub_compare | minus: sub_price
+      assign savings_percent = savings | times: 100 | divided_by: sub_compare
+    endif
+
+    assign multi_frequency = false
+    if group.selling_plans.size > 1
+      assign multi_frequency = true
+    endif
+
+    # Filters run left to right, so a merchant string handed straight to
+    # `| default: 'key' | t` would itself get passed to `t` when present —
+    # translating real merchant copy as though it were a locale key. Branch
+    # explicitly instead.
+    assign radiogroup_label = heading
+    if radiogroup_label == blank
+      assign radiogroup_label = 'products.product.subscription.frequency_label' | t
+    endif
+
+    assign subscribe_text = subscribe_label
+    if subscribe_text == blank
+      assign subscribe_text = 'products.product.subscription.subscribe' | t
+    endif
+
+    # theme.js never sees this element (a different custom element than the
+    # one it defines), so the frequency-change re-render below needs its own
+    # translated template, built the same way product-volume-tiers.liquid
+    # hands theme.js one: `[]` stands in for the number the script fills in.
+    assign save_template = 'products.product.subscription.save_amount' | t: percent: '[]'
+
+    # A literal `selling_plan` name is required when this picker is wired to
+    # a real product <form> (native no-JS fallback posts by that name). With
+    # no form, nothing reads the field by name, so it is scoped per instance
+    # instead — reusing the literal name across many tiles on one page would
+    # make every tile's radios fight over the same native radio group.
+    assign input_name = 'selling_plan'
+    if form_id == blank
+      assign input_name = uid | append: '-selling-plan'
+    endif
+  -%}
+
+  <selling-plan-picker
+    class="selling-plan-picker{% if compact %} selling-plan-picker--compact{% endif %}"
+    data-save-template="{{ save_template | escape }}"
+    {% if block %}{{ block.shopify_attributes }}{% endif %}
+  >
+    {%- if heading != blank -%}
+      <p class="selling-plan-picker__heading label">{{ heading }}</p>
+    {%- endif -%}
+
+    <div class="selling-plan-picker__options" role="radiogroup" aria-label="{{ radiogroup_label | escape }}">
+      {%- comment -%} One-time {%- endcomment -%}
+      <label class="selling-plan-picker__option" for="{{ uid }}-onetime">
+        <input
+          type="radio"
+          id="{{ uid }}-onetime"
+          class="visually-hidden"
+          name="{{ input_name }}"
+          value=""
+          {% if form_id != blank %}form="{{ form_id }}"{% endif %}
+          data-selling-plan-radio="onetime"
+          {% unless default_selection == 'subscribe' %}checked{% endunless %}
+        >
+        <span class="selling-plan-picker__radio" aria-hidden="true"></span>
+
+        <span class="selling-plan-picker__body">
+          <span class="selling-plan-picker__row">
+            <span class="selling-plan-picker__title">{{ 'products.product.subscription.one_time' | t }}</span>
+            <span class="selling-plan-picker__price">{{ one_time_price | money }}</span>
+          </span>
+
+          {%- unless compact -%}
+            {%- if show_benefits and one_time_benefits != blank -%}
+              <span class="selling-plan-picker__benefits selling-plan-picker__benefits--off">
+                {%- assign one_time_list = one_time_benefits | newline_to_br | split: '<br />' -%}
+                {%- for benefit in one_time_list -%}
+                  {%- assign trimmed = benefit | strip -%}
+                  {%- if trimmed != blank -%}
+                    <span class="selling-plan-picker__benefit">
+                      {% render 'icon', icon: 'close', size: 13 %}
+                      {{ trimmed }}
+                    </span>
+                  {%- endif -%}
+                {%- endfor -%}
+              </span>
+            {%- endif -%}
+          {%- endunless -%}
+        </span>
+      </label>
+
+      {%- comment -%} Subscribe {%- endcomment -%}
+      <label class="selling-plan-picker__option selling-plan-picker__option--featured" for="{{ uid }}-subscribe">
+        <input
+          type="radio"
+          id="{{ uid }}-subscribe"
+          class="visually-hidden"
+          name="{{ input_name }}"
+          value="{{ first_plan.id }}"
+          {% if form_id != blank %}form="{{ form_id }}"{% endif %}
+          data-selling-plan-radio="subscribe"
+          {% if default_selection == 'subscribe' %}checked{% endif %}
+        >
+        <span class="selling-plan-picker__radio" aria-hidden="true"></span>
+
+        <span class="selling-plan-picker__body">
+          <span class="selling-plan-picker__row">
+            <span class="selling-plan-picker__title">
+              {{ subscribe_text }}
+              <span class="badge badge--soft" data-selling-plan-savings-badge {% unless has_savings %}hidden{% endunless %}>
+                {{ 'products.product.subscription.save_amount' | t: percent: savings_percent }}
+              </span>
+            </span>
+            <span class="selling-plan-picker__price" data-selling-plan-price>
+              <s class="selling-plan-picker__compare" data-selling-plan-compare {% unless has_savings %}hidden{% endunless %}>{{ sub_compare | money }}</s>
+              <span data-selling-plan-current>{{ sub_price | money }}</span>
+            </span>
+          </span>
+
+          {%- if multi_frequency -%}
+            <span class="selling-plan-picker__frequency">
+              <label class="visually-hidden" for="{{ uid }}-frequency">
+                {{ 'products.product.subscription.frequency_label' | t }}
+              </label>
+              <select id="{{ uid }}-frequency" data-frequency-select>
+                {%- comment -%}
+                  Iterating allocations rather than plans, because the allocation
+                  is what carries the real price for this variant.
+                {%- endcomment -%}
+                {%- for allocation in variant.selling_plan_allocations -%}
+                  {%- if allocation.selling_plan_group_id == group.id -%}
+                    {%- assign option_compare = allocation.compare_at_price | default: variant.price -%}
+                    <option
+                      value="{{ allocation.selling_plan.id }}"
+                      data-price="{{ allocation.price }}"
+                      data-compare="{{ option_compare }}"
+                      {% if allocation.selling_plan.id == first_plan.id %}selected{% endif %}
+                    >
+                      {{ allocation.selling_plan.name }}
+                      {%- if allocation.price != variant.price %} | {{ allocation.price | money }}{% endif -%}
+                    </option>
+                  {%- endif -%}
+                {%- endfor -%}
+              </select>
+            </span>
+          {%- endif -%}
+
+          {%- unless compact -%}
+            {%- if show_benefits and subscribe_benefits != blank -%}
+              <span class="selling-plan-picker__benefits">
+                {%- assign sub_list = subscribe_benefits | newline_to_br | split: '<br />' -%}
+                {%- for benefit in sub_list -%}
+                  {%- assign trimmed = benefit | strip -%}
+                  {%- if trimmed != blank -%}
+                    <span class="selling-plan-picker__benefit">
+                      {% render 'icon', icon: 'check', size: 13 %}
+                      {{ trimmed }}
+                    </span>
+                  {%- endif -%}
+                {%- endfor -%}
+              </span>
+            {%- endif -%}
+          {%- endunless -%}
+        </span>
+      </label>
+    </div>
+
+    {%- if footnote != blank -%}
+      <p class="selling-plan-picker__footnote text-xs muted">{{ footnote }}</p>
+    {%- endif -%}
+  </selling-plan-picker>
+{%- endif -%}
+
+{% stylesheet %}
+  .selling-plan-picker {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .selling-plan-picker__heading {
+    color: var(--color-text-muted);
+  }
+
+  .selling-plan-picker__options {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .selling-plan-picker__option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-card);
+    cursor: pointer;
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .selling-plan-picker--compact .selling-plan-picker__option {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .selling-plan-picker__option:hover {
+    border-color: rgb(var(--color-text-rgb) / 0.3);
+  }
+
+  .selling-plan-picker__option:has(input:checked) {
+    border-color: var(--color-accent);
+    background-color: rgb(var(--color-accent-rgb) / 0.05);
+  }
+
+  .selling-plan-picker__option:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .selling-plan-picker__radio {
+    width: 20px;
+    height: 20px;
+    margin-block-start: 2px;
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    transition:
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
+  }
+
+  .selling-plan-picker--compact .selling-plan-picker__radio {
+    width: 16px;
+    height: 16px;
+  }
+
+  .selling-plan-picker__option:has(input:checked) .selling-plan-picker__radio {
+    border-color: var(--color-accent);
+    box-shadow: inset 0 0 0 4px var(--color-accent);
+  }
+
+  .selling-plan-picker__body {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .selling-plan-picker__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+  }
+
+  .selling-plan-picker__title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .selling-plan-picker--compact .selling-plan-picker__title,
+  .selling-plan-picker--compact .selling-plan-picker__price {
+    font-size: var(--text-sm);
+  }
+
+  .selling-plan-picker__price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .selling-plan-picker__compare {
+    font-weight: 400;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .selling-plan-picker__benefits {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .selling-plan-picker__benefit {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .selling-plan-picker__benefits .selling-plan-picker__benefit svg {
+    flex-shrink: 0;
+    color: var(--color-success);
+  }
+
+  .selling-plan-picker__benefits--off .selling-plan-picker__benefit {
+    color: var(--color-text-muted);
+  }
+
+  .selling-plan-picker__benefits--off .selling-plan-picker__benefit svg {
+    color: var(--color-text-muted);
+  }
+
+  /* The frequency picker is only meaningful once subscribe is chosen. */
+  .selling-plan-picker__frequency {
+    display: none;
+  }
+
+  .selling-plan-picker__option:has(input:checked) .selling-plan-picker__frequency {
+    display: block;
+  }
+
+  .selling-plan-picker__frequency select {
+    min-height: 42px;
+    font-size: var(--text-sm);
+  }
+
+  .selling-plan-picker--compact .selling-plan-picker__frequency select {
+    min-height: 36px;
+  }
+
+  .selling-plan-picker__footnote {
+    color: var(--color-text-muted);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    const formatMoney = (cents) => {
+      if (window.MasterTheme && typeof window.MasterTheme.formatMoney === 'function') {
+        return window.MasterTheme.formatMoney(cents);
+      }
+      // Defensive fallback only: theme.js should always have booted first
+      // (it loads with defer ahead of section javascript), this just keeps
+      // a frequency change from throwing if it somehow has not.
+      return `$${(Number(cents) / 100).toFixed(2)}`;
+    };
+
+    const fill = (template, value) => (template || '').replace('[]', value);
+
+    /**
+     * Subscribe & save, with a working price re-render on frequency change.
+     *
+     * A different tag than theme.js's own `subscription-picker` element on
+     * purpose (AUDIT.md defect #3): that element only ever rewrote the
+     * hidden radio's value, never the price text, so a shopper switching
+     * frequency saw a stale price on screen while a different one charged
+     * at checkout. This element owns its full price re-render instead.
+     */
+    class SellingPlanPicker extends HTMLElement {
+      connectedCallback() {
+        this.frequency = this.querySelector('[data-frequency-select]');
+        this.subscribeInput = this.querySelector('[data-selling-plan-radio="subscribe"]');
+        this.priceEl = this.querySelector('[data-selling-plan-current]');
+        this.compareEl = this.querySelector('[data-selling-plan-compare]');
+        this.badgeEl = this.querySelector('[data-selling-plan-savings-badge]');
+        this.saveTemplate = this.dataset.saveTemplate || '';
+
+        this._onFrequencyChange = () => this.applyFrequency();
+        this._onChange = (event) => this.onOptionChange(event);
+
+        if (this.frequency) {
+          this.frequency.addEventListener('change', this._onFrequencyChange);
+          // Clicking the dropdown should select the subscribe card, not just
+          // change a value on a still-unselected option.
+          this.frequency.addEventListener('click', (event) => event.stopPropagation());
+        }
+
+        this.addEventListener('change', this._onChange);
+      }
+
+      disconnectedCallback() {
+        if (this.frequency) this.frequency.removeEventListener('change', this._onFrequencyChange);
+        this.removeEventListener('change', this._onChange);
+      }
+
+      /** Bubbles a plain, form-independent event so a caller with no real
+       *  <form> (a bundle tile, a quick-add popover) can read the choice. */
+      onOptionChange(event) {
+        const target = event.target;
+        if (!target.matches || target === this.frequency) return;
+        if (!target.matches('input[data-selling-plan-radio]')) return;
+        this.dispatchEvent(
+          new CustomEvent('selling-plan:change', {
+            bubbles: true,
+            detail: { sellingPlanId: target.value || null },
+          })
+        );
+      }
+
+      applyFrequency() {
+        if (!this.frequency || !this.subscribeInput) return;
+        const option = this.frequency.selectedOptions[0];
+        if (!option) return;
+
+        this.subscribeInput.value = this.frequency.value;
+        if (!this.subscribeInput.checked) this.subscribeInput.checked = true;
+
+        const price = Number(option.dataset.price) || 0;
+        const compare = Number(option.dataset.compare) || 0;
+        const hasSavings = compare > price;
+
+        if (this.priceEl) this.priceEl.textContent = formatMoney(price);
+        if (this.compareEl) {
+          this.compareEl.hidden = !hasSavings;
+          if (hasSavings) this.compareEl.textContent = formatMoney(compare);
+        }
+        if (this.badgeEl) {
+          this.badgeEl.hidden = !hasSavings;
+          if (hasSavings) {
+            const percent = Math.round(((compare - price) * 100) / compare);
+            this.badgeEl.textContent = fill(this.saveTemplate, percent);
+          }
+        }
+
+        // Fires the radio's own 'change' so onOptionChange dispatches
+        // selling-plan:change with the now-current value, and so any
+        // enclosing <product-form> hears the same signal a manual click on
+        // the radio would have produced.
+        this.subscribeInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    if (!customElements.get('selling-plan-picker')) {
+      customElements.define('selling-plan-picker', SellingPlanPicker);
+    }
+  })();
+{% endjavascript %}

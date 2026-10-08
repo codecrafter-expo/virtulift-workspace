@@ -1,0 +1,68 @@
+{% comment %}
+  gs-sheet.liquid
+  Purpose : Markup for one <gs-sheet> overlay (right-side drawer at >= 750px,
+            bottom sheet below). Behaviour lives in assets/gs-ui.js (custom
+            element gs-sheet). Rendered closed ([hidden]); opened with
+            GS.openSheet(id), a `gs:sheet:open {id}` event, the `open`
+            attribute, or any <button data-gs-sheet-open="{id}">.
+  Owner   : UI
+  Events  : consumes gs:sheet:open / gs:sheet:close {id};
+            emits gs:sheet:opened / gs:sheet:closed {id, reason}
+
+  Params
+    id          (string, required) unique sheet id, e.g. 'gs-size-guide'
+    title       (string) visible heading; used as the dialog's accessible name
+    content     (string) captured HTML for the body
+    size        (string) 'default' (480px drawer) | 'wide' (720px drawer)
+    align       (string) 'start' | 'center' title alignment on desktop (mobile is always centred)
+    class       (string) extra classes on the host element
+    close_label (string) default "Close"
+    body_class  (string) extra classes on the body wrapper
+    hide_header (boolean) omit the visible header (title stays as sr-only for the dialog name)
+
+  Usage
+    {% capture sheet_body %}...{% endcapture %}
+    {% render 'gs-sheet', id: 'gs-delivery-returns', title: 'Delivery & Returns', content: sheet_body %}
+{% endcomment %}
+
+{%- liquid
+  assign gs_sheet_id = id | default: 'gs-sheet'
+  assign gs_sheet_size = size | default: 'default'
+  assign gs_sheet_align = align | default: 'start'
+  assign gs_sheet_close = close_label | default: 'Close'
+  assign gs_sheet_title = title | default: ''
+-%}
+<gs-sheet
+  class="gs-sheet{% if class != blank %} {{ class }}{% endif %}"
+  id="{{ gs_sheet_id }}"
+  data-gs-sheet-id="{{ gs_sheet_id }}"
+  data-gs-sheet-width="{{ gs_sheet_size }}"
+  data-gs-sheet-align="{{ gs_sheet_align }}"
+  hidden
+>
+  <div class="gs-sheet__overlay" data-gs-sheet-overlay></div>
+  <div
+    class="gs-sheet__panel"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="{{ gs_sheet_id }}-title"
+    tabindex="-1"
+    data-gs-sheet-panel
+  >
+    <div class="gs-sheet__header{% if hide_header %} gs-sheet__header--hidden{% endif %}">
+      <h2 class="gs-sheet__title{% if hide_header %} gs-sr-only{% endif %}" id="{{ gs_sheet_id }}-title" data-gs-sheet-title>{{ gs_sheet_title }}</h2>
+      <button
+        type="button"
+        class="gs-sheet__close gs-btn gs-btn--icon"
+        data-gs-sheet-close
+        aria-label="{{ gs_sheet_close | escape }}"
+      >
+        {% render 'gs-icon', icon: 'close', size: 22 %}
+      </button>
+    </div>
+    <div class="gs-sheet__body{% if body_class != blank %} {{ body_class }}{% endif %}" data-gs-sheet-body>
+      {{ content }}
+    </div>
+    <div class="gs-sheet__safe-zone" aria-hidden="true"></div>
+  </div>
+</gs-sheet>

@@ -1,0 +1,199 @@
+--- _original/sections/pdp-cross-sell-tabs.liquid	2026-09-24 17:14:52.747804400 -0400
++++ sections/pdp-cross-sell-tabs.liquid	2026-09-24 17:14:52.552943800 -0400
+@@ -376,6 +376,18 @@
+                           {%- endif -%}
+ 
+                           {%- if section.settings.show_color_swatches and color_option != blank -%}
++                            {%- comment -%}
++                              Halara parity 2026-09-24: the +N counter used to overflow the card on mobile.
++                              Card is 156px; 5 x 24px dots + 4 gaps already fill it, so the counter span was
++                              pushed past the card edge and its text wrapped ("+2" / "0"). Mobile now renders
++                              one dot fewer and gets its own truthful counter.
++                            {%- endcomment -%}
++                            {%- assign swatch_limit_desktop = section.settings.swatch_limit -%}
++                            {%- assign swatch_limit_mobile = section.settings.swatch_limit_mobile | default: 4 -%}
++                            {%- if swatch_limit_mobile > swatch_limit_desktop -%}
++                              {%- assign swatch_limit_mobile = swatch_limit_desktop -%}
++                            {%- endif -%}
++                            {%- assign total_color_count = color_option.values.size -%}
+                             <div class="pdp-cross-sell-swatches" role="group" aria-label="Available colors for {{ cross_product.title | escape }}">
+                               {%- assign visible_swatch_count = 0 -%}
+                               {%- for color_value in color_option.values -%}
+@@ -489,7 +501,7 @@
+ 
+                                 <button
+                                   type="button"
+-                                  class="pdp-cross-sell-swatch{% if is_default_swatch %} is-active{% endif %}{% unless swatch_variant.available %} is-unavailable{% endunless %}"
++                                  class="pdp-cross-sell-swatch{% if is_default_swatch %} is-active{% endif %}{% unless swatch_variant.available %} is-unavailable{% endunless %}{% if total_color_count > swatch_limit_desktop and visible_swatch_count > swatch_limit_mobile %} pdp-cross-sell-swatch--m-hide{% endif %}"
+                                   style="{{ swatch_style }}"
+                                   title="{{ color_value | escape }}"
+                                   aria-label="Select {{ color_value | escape }} for {{ cross_product.title | escape }}"
+@@ -508,8 +520,8 @@
+                                 ></button>
+                               {%- endfor -%}
+ 
+-                              {%- if color_option.values.size > section.settings.swatch_limit -%}
+-                                <span class="pdp-cross-sell-more-colors">+{{ color_option.values.size | minus: section.settings.swatch_limit }}</span>
++                              {%- if total_color_count > swatch_limit_desktop -%}
++                                <span class="pdp-cross-sell-more-colors" aria-hidden="true"><span class="pdp-cross-sell-more-colors__d">+{{ total_color_count | minus: swatch_limit_desktop }}</span><span class="pdp-cross-sell-more-colors__m">+{{ total_color_count | minus: swatch_limit_mobile }}</span></span>
+                               {%- endif -%}
+                             </div>
+                           {%- endif -%}
+@@ -819,9 +831,23 @@
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatches {
+       display: flex;
+       align-items: center;
+-      gap: 6px;
++      gap: 7px;
+       margin-top: 8px;
+       min-height: calc(var(--pdp-cross-swatch-size) + 2px);
++      /* Halara parity: single line, clipped to the card, scrollable, no visible scrollbar. */
++      flex-wrap: nowrap;
++      white-space: nowrap;
++      min-width: 0;
++      max-width: 100%;
++      overflow-x: auto;
++      overflow-y: hidden;
++      scrollbar-width: none;
++      -ms-overflow-style: none;
++      -webkit-overflow-scrolling: touch;
++    }
++
++    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatches::-webkit-scrollbar {
++      display: none;
+     }
+ 
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch {
+@@ -829,7 +855,8 @@
+       height: var(--pdp-cross-swatch-size);
+       border-radius: 50%;
+       border: 1px solid #DADADA;
+-      box-shadow: inset 0 0 0 1px rgba(255,255,255,.55);
++      /* Halara: 24px hit area, 1px ring, white gap, 18px colour disc. */
++      box-shadow: inset 0 0 0 2px #fff;
+       flex: 0 0 auto;
+       padding: 0;
+       background-size: cover;
+@@ -844,11 +871,14 @@
+       border-color: var(--pdp-cross-swatch-hover);
+     }
+ 
++    /* The old rule drew a 1px outline 2px OUTSIDE the box. An outline takes no layout
++       space, so with a 4px gap the selected dot's ring visibly collided with its
++       neighbour. Halara keeps the ring in-flow on the border and shrinks the inner
++       disc to 16px instead. */
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch.is-active,
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch[aria-pressed="true"] {
+-      outline: 1px solid var(--pdp-cross-swatch-active);
+-      outline-offset: 2px;
+       border-color: var(--pdp-cross-swatch-active);
++      box-shadow: inset 0 0 0 3px #fff;
+     }
+ 
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch.is-unavailable {
+@@ -871,11 +901,31 @@
+       cursor: not-allowed;
+     }
+ 
++    /* Matches the pill in assets/hl-pdp-parity.css (body.hl-pdp-page #MainContent
++       .pdp-cross-sell-more-colors), which wins with !important on the PDP. Keeping the
++       two in sync means the counter looks the same on pages that do not carry that
++       body class. Never shrinks, never wraps. */
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors {
+-      font-size: 12px;
+-      color: var(--pdp-cross-text-color);
++      display: inline-flex;
++      align-items: center;
++      justify-content: center;
++      flex: 0 0 auto;
++      white-space: nowrap;
++      min-width: 24px;
++      height: 24px;
++      padding: 0 3px;
++      border: 1px solid #DADADA;
++      border-radius: 12px;
++      background: #f6f6f6;
++      font-size: 11px;
++      font-weight: 300;
+       line-height: 1;
+-      margin-left: 2px;
++      color: var(--pdp-cross-text-color);
++      margin-left: 0;
++    }
++
++    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors__m {
++      display: none;
+     }
+ 
+     .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-form {
+@@ -978,6 +1028,25 @@
+       }
+     {%- endunless -%}
+ 
++    /* 1023px, not 768px: assets/hl-pdp-parity.css forces .pdp-cross-sell-card-image to
++       156px all the way up to 1023px while this section keeps the 188px desktop card
++       until 768px. Keeping the swatch row on the image's breakpoint stops it from
++       overhanging the photo in the 769-1023px band. */
++    @media (max-width: 1023px) {
++      /* One dot fewer on the narrow card so the counter always has room. */
++      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch--m-hide {
++        display: none;
++      }
++
++      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors__d {
++        display: none;
++      }
++
++      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors__m {
++        display: inline;
++      }
++    }
++
+     @media (max-width: 768px) {
+       .pdp-cross-sell-tabs-section-{{ section.id }} {
+         margin-top: var(--pdp-cross-margin-top);
+@@ -1038,8 +1107,7 @@
+       }
+ 
+       .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-compare,
+-      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-promo,
+-      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors {
++      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-promo {
+         font-size: calc(var(--pdp-cross-promo-size) * .84);
+       }
+ 
+@@ -1049,7 +1117,7 @@
+       }
+ 
+       .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatches {
+-        gap: 4px;
++        gap: 7px;
+         margin-top: 5px;
+         min-height: calc(var(--pdp-cross-swatch-size-mobile) + 3px);
+       }
+@@ -1815,7 +1883,7 @@
+     {
+       "type": "range",
+       "id": "swatch_limit",
+-      "label": "Swatch limit",
++      "label": "Swatch limit (desktop)",
+       "min": 1,
+       "max": 10,
+       "step": 1,
+@@ -1823,6 +1891,16 @@
+     },
+     {
+       "type": "range",
++      "id": "swatch_limit_mobile",
++      "label": "Swatch limit (mobile)",
++      "info": "Mobile cards are narrower, so one dot fewer keeps the +N counter inside the card. Capped at the desktop limit.",
++      "min": 1,
++      "max": 10,
++      "step": 1,
++      "default": 4
++    },
++    {
++      "type": "range",
+       "id": "swatch_size_desktop",
+       "label": "Swatch size desktop",
+       "min": 10,

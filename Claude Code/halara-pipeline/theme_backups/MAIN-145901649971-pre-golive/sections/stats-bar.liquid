@@ -1,0 +1,408 @@
+{% comment %}
+  WHAT: Big number stat row (units sold, review count, rating, founded year,
+  anything countable). The animated core number is wrapped in a
+  <stat-counter> element whose text and data-count always hold the real final
+  value, so it is correct before JS runs and for anyone who never gets the
+  animation (reduced motion, no JS, crawlers).
+
+  USE WHEN: general brand-level credibility numbers need a standalone
+  highlight, any metric works, not only review data.
+  DO NOT USE WHEN: the numbers are specifically review-theme percentages tied
+  to what customers said, use review-highlights.liquid instead, it is framed
+  around review voice rather than brand stats.
+  KEY SETTINGS: Prefix and suffix must be typed as the literal word none to
+  mean no affix, an empty value falls back to the schema default instead of
+  blank and can silently print the wrong text.
+  REQUIRES: real, defensible numbers in every block, the preset ships four
+  with placeholder figures, replace them with numbers the client can back up.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+    {% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}
+  "
+>
+  <div class="stats-bar" data-reveal-group>
+    {% if section.settings.heading != blank %}
+      <h2 class="stats-bar__heading h2 text-center balance">{{ section.settings.heading }}</h2>
+    {% endif %}
+
+    <div
+      class="stats-bar__grid stats-bar__grid--divider-{{ section.settings.divider_style }} stats-bar__grid--{{ section.settings.number_size }}"
+      style="--stats-columns-desktop: {{ section.settings.columns }};"
+    >
+      {% for block in section.blocks %}
+        {% liquid
+          assign number = block.settings.number
+          assign number_rounded = number | round
+          assign number_display = number
+          if number == number_rounded
+            assign number_display = number_rounded
+          endif
+          assign prefix = block.settings.prefix
+          assign suffix = block.settings.suffix
+          assign label = block.settings.label
+          assign icon = block.settings.icon
+        %}
+        <div class="stats-bar__item" data-reveal {{ block.shopify_attributes }}>
+          {% if icon != blank and icon != 'none' %}
+            <span class="stats-bar__icon" aria-hidden="true">{% render 'icon', icon: icon, size: 28 %}</span>
+          {% endif %}
+
+          <span class="stats-bar__number">
+            {%- comment -%}
+              "none" is a sentinel, matching how the icon setting above works.
+              Shopify rejects a blank default on a text setting, and it resolves
+              an empty stored value back to the schema default, so there is no
+              way to express "no affix" through emptiness. An empty suffix used
+              to inherit a default of " Million+" and print "4.8 Million+" on a
+              rating. The sentinel is the only reliable way to mean nothing.
+            {%- endcomment -%}
+            {% if prefix != blank and prefix != 'none' %}<span class="stats-bar__number-affix">{{ prefix }}</span>{% endif %}
+            {% if section.settings.count_up %}
+              <stat-counter class="stats-bar__number-value" data-count="{{ number_display }}">{{ number_display }}</stat-counter>
+            {% else %}
+              <span class="stats-bar__number-value">{{ number_display }}</span>
+            {% endif %}
+            {% if suffix != blank and suffix != 'none' %}<span class="stats-bar__number-affix">{{ suffix }}</span>{% endif %}
+          </span>
+
+          {% if label != blank %}
+            <span class="stats-bar__label">{{ label }}</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .stats-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .stats-bar__heading {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+  }
+
+  .stats-bar__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--grid-gap);
+  }
+
+  @media screen and (min-width: 750px) {
+    .stats-bar__grid {
+      grid-template-columns: repeat(var(--stats-columns-desktop, 4), minmax(0, 1fr));
+    }
+  }
+
+  .stats-bar__grid--divider-line .stats-bar__item {
+    border-inline-start: 1px solid transparent;
+  }
+
+  .stats-bar__grid--divider-line .stats-bar__item:not(:first-child) {
+    border-inline-start-color: var(--color-border);
+  }
+
+  .stats-bar__grid--divider-dot .stats-bar__item {
+    position: relative;
+  }
+
+  .stats-bar__grid--divider-dot .stats-bar__item:not(:first-child)::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--grid-gap) / -2);
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background-color: var(--color-border);
+    transform: translate(-50%, -50%);
+  }
+
+  .stats-bar__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    text-align: center;
+  }
+
+  .stats-bar__icon {
+    color: var(--color-accent);
+  }
+
+  .stats-bar__number {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.05em;
+    font-family: var(--font-heading);
+    font-weight: var(--font-heading-weight);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-3xl);
+  }
+
+  .stats-bar__grid--lg .stats-bar__number {
+    font-size: var(--text-4xl);
+  }
+
+  .stats-bar__grid--xl .stats-bar__number {
+    font-size: var(--text-5xl);
+  }
+
+  .stats-bar__label {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('stat-counter')) {
+    class StatCounter extends HTMLElement {
+      connectedCallback() {
+        this.target = parseFloat(this.dataset.count);
+        if (Number.isNaN(this.target)) return;
+
+        this.decimals = (String(this.dataset.count).split('.')[1] || '').length;
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.animated = false;
+
+        if (this.reducedMotion || !('IntersectionObserver' in window)) return;
+
+        this.observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting && !this.animated) {
+                this.animated = true;
+                this.animate();
+                this.observer.unobserve(this);
+              }
+            });
+          },
+          { threshold: 0.4 }
+        );
+        this.observer.observe(this);
+      }
+
+      disconnectedCallback() {
+        if (this.observer) this.observer.disconnect();
+      }
+
+      format(value) {
+        return value.toFixed(this.decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      }
+
+      animate() {
+        const duration = 1400;
+        const start = performance.now();
+        const to = this.target;
+
+        const step = (now) => {
+          const elapsed = now - start;
+          const progress = Math.min(elapsed / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          this.textContent = this.format(to * eased);
+
+          if (progress < 1) {
+            window.requestAnimationFrame(step);
+          } else {
+            this.textContent = this.format(to);
+          }
+        };
+
+        window.requestAnimationFrame(step);
+      }
+    }
+    customElements.define('stat-counter', StatCounter);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Stats bar",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Trusted by thousands"
+    },
+    {
+      "type": "range",
+      "id": "columns",
+      "label": "Columns",
+      "min": 2,
+      "max": 6,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "select",
+      "id": "number_size",
+      "label": "Number size",
+      "options": [
+        { "value": "md", "label": "Medium" },
+        { "value": "lg", "label": "Large" },
+        { "value": "xl", "label": "Extra large" }
+      ],
+      "default": "lg"
+    },
+    {
+      "type": "checkbox",
+      "id": "count_up",
+      "label": "Animate numbers with a count-up effect",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "divider_style",
+      "label": "Divider style",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "line", "label": "Line" },
+        { "value": "dot", "label": "Dot" }
+      ],
+      "default": "none"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "stat",
+      "name": "Stat",
+      "settings": [
+        {
+          "type": "number",
+          "id": "number",
+          "label": "Number",
+          "default": 10
+        },
+        {
+          "type": "text",
+          "id": "prefix",
+          "label": "Prefix",
+          "info": "Shown before the number, for example a currency symbol. Type none for no prefix.",
+          "default": "none"
+        },
+        {
+          "type": "text",
+          "id": "suffix",
+          "label": "Suffix",
+          "info": "Shown after the number, for example %, /5, or k+. Type none for no suffix.",
+          "default": "none"
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Orders Shipped"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon (optional)",
+          "options": [
+            { "value": "none", "label": "None" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "award", "label": "Award" },
+            { "value": "users", "label": "Users" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "flame", "label": "Flame" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "clock", "label": "Clock" }
+          ],
+          "default": "none"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Stats bar",
+      "blocks": [
+        {
+          "type": "stat",
+          "settings": { "number": 10, "suffix": ",000+", "label": "Orders Shipped", "icon": "truck" }
+        },
+        {
+          "type": "stat",
+          "settings": { "number": 35, "suffix": ",000+", "label": "5-Star Reviews", "icon": "star" }
+        },
+        {
+          "type": "stat",
+          "settings": { "number": 92, "suffix": "%", "label": "Would Recommend to a Friend", "icon": "heart" }
+        },
+        {
+          "type": "stat",
+          "settings": { "number": 4.9, "suffix": "/5", "label": "Average Rating", "icon": "award" }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

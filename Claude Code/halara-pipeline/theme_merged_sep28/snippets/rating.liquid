@@ -1,0 +1,87 @@
+{% doc %}
+  Renders a star rating.
+
+  Reads from the `reviews.rating` product metafield, which Judge.me, Okendo,
+  Yotpo, Loox, Junip and Shopify's own review app all write to. That keeps the
+  stars server-rendered, which matters: client-side review widgets are invisible
+  to crawlers, and a server-rendered rating is what feeds the Product JSON-LD
+  in snippets/meta-tags.liquid.
+
+  Falls back to explicit rating/count params so a section can show a hand-entered
+  aggregate (for example an overall store rating in a hero).
+
+  @param {object} [product] - Read the rating from this product's metafields
+  @param {number} [rating] - Explicit rating, wins over the metafield
+  @param {number} [count] - Explicit review count
+  @param {boolean} [show_count] - Show the review count next to the stars
+  @param {boolean} [show_value] - Show the numeric rating next to the stars
+  @param {string} [class] - Extra class names
+
+  @example
+  {% render 'rating', product: product, show_count: true %}
+  {% render 'rating', rating: 4.8, count: 40000, show_count: true, show_value: true %}
+{% enddoc %}
+
+{%- liquid
+  if rating == blank and product
+    assign rating = product.metafields.reviews.rating.value.rating
+    assign scale_max = product.metafields.reviews.rating.value.scale_max | default: 5
+  endif
+  assign scale_max = scale_max | default: 5
+
+  if count == blank and product
+    assign count = product.metafields.reviews.rating_count.value
+  endif
+
+  if count == blank and settings.reviews_fallback_count != blank
+    assign count = settings.reviews_fallback_count
+  endif
+
+  # rating and count reach us as STRINGS whenever they come from a theme or block
+  # `text` setting, because Shopify rejects a JSON number stored in one. Liquid
+  # does not coerce in comparisons, and `"4.8" | times: 100.0` is 0, so the stars
+  # render empty and the count shortening silently stops working. Coerce into
+  # separate variables and keep the originals for display, otherwise a whole
+  # rating of 5 prints as "5.0".
+  assign rating_number = rating | times: 1.0
+  assign count_number = count | plus: 0
+-%}
+
+{%- if rating and settings.reviews_source != 'off' -%}
+  {%- assign fill = rating_number | times: 100.0 | divided_by: scale_max -%}
+
+  <div class="rating {{ class }}">
+    <span
+      class="rating__stars"
+      style="--star-fill: {{ fill }}%;"
+      role="img"
+      aria-label="{{ 'accessibility.star_reviews' | t: rating: rating, scale: scale_max }}"
+    ></span>
+
+    {%- if show_value -%}
+      <span class="rating__value">{{ rating }}</span>
+    {%- endif -%}
+
+    {%- if show_count and count != blank and count_number != 0 -%}
+      <span class="rating__count">
+        {%- comment -%}
+          Divide first, then translate. Chaining `| divided_by` onto the `t:`
+          call would divide the translated STRING, not the count.
+        {%- endcomment -%}
+        {%- if count_number > 999 -%}
+          {%- assign count_thousands = count_number | divided_by: 1000 -%}
+          {{ 'sections.reviews.count_short' | t: count: count_thousands }}
+        {%- else -%}
+          {{ 'sections.reviews.count' | t: count: count_number }}
+        {%- endif -%}
+      </span>
+    {%- endif -%}
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .rating__value {
+    font-weight: var(--font-weight-bold);
+    font-size: var(--text-sm);
+  }
+{% endstylesheet %}

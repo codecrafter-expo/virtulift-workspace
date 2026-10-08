@@ -1,0 +1,414 @@
+{% comment %}
+  WHAT: Numbered step row where the marker (number and/or icon), the
+  connector line, the heading and the body all share a single alignment
+  system. Horizontal on desktop, a left-aligned vertical timeline below
+  750px. The explicit "Vertical timeline" layout uses that same timeline
+  treatment at every width.
+
+  USE WHEN: explaining a process in 3-5 steps, how to use the product,
+  order-to-delivery, or a subscription cadence.
+  DO NOT USE WHEN: listing independent benefits with no inherent order, use
+  icon-benefits.liquid instead, the connector line and step numbers here
+  imply sequence.
+  KEY SETTINGS: Layout (horizontal/vertical) and show_connecting_line control
+  the visual thread between steps. Show_step_numbers can be paired with an
+  icon/image via the small corner badge.
+  REQUIRES: nothing structurally, the preset ships three real steps and is
+  presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign step_blocks = section.blocks | where: 'type', 'step'
+  assign step_count = step_blocks.size | default: 3
+  assign connected_class = ''
+  if section.settings.show_connecting_line
+    assign connected_class = 'how-it-works__steps--connected'
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="how-it-works">
+    {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="how-it-works__header" data-reveal>
+        {%- if section.settings.heading != blank -%}
+          <h2 class="how-it-works__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="how-it-works__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div
+      class="how-it-works__steps how-it-works__steps--{{ section.settings.layout }} {{ connected_class }}"
+      style="--steps: {{ step_count }};"
+      data-reveal-group
+    >
+      {%- for block in step_blocks -%}
+        {%- liquid
+          assign has_media = false
+          if block.settings.media_type == 'image' and block.settings.image != blank
+            assign has_media = true
+          elsif block.settings.media_type == 'icon'
+            assign has_media = true
+          endif
+        -%}
+        <div class="how-it-works__step" {{ block.shopify_attributes }}>
+          <div class="how-it-works__marker-row">
+            <span class="how-it-works__connector how-it-works__connector--start" aria-hidden="true"></span>
+
+            <div class="how-it-works__marker">
+              {%- if has_media -%}
+                {%- if block.settings.media_type == 'image' -%}
+                  {% render 'image', image: block.settings.image, ratio: 'square', width: 112, sizes: '56px', class: 'how-it-works__marker-image' %}
+                {%- else -%}
+                  {% render 'icon', icon: block.settings.icon, size: 24 %}
+                {%- endif -%}
+                {%- if section.settings.show_step_numbers -%}
+                  <span class="how-it-works__marker-badge" aria-hidden="true">{{ forloop.index }}</span>
+                {%- endif -%}
+              {%- elsif section.settings.show_step_numbers -%}
+                <span class="how-it-works__marker-number" aria-hidden="true">{{ forloop.index }}</span>
+              {%- endif -%}
+            </div>
+
+            <span class="how-it-works__connector how-it-works__connector--end" aria-hidden="true"></span>
+          </div>
+
+          <div class="how-it-works__step-body">
+            <span class="visually-hidden">Step {{ forloop.index }}: </span>
+            {%- if block.settings.heading != blank -%}
+              <h3 class="how-it-works__step-heading h5">{{ block.settings.heading }}</h3>
+            {%- endif -%}
+            {%- if block.settings.text != blank -%}
+              <p class="how-it-works__step-text muted">{{ block.settings.text }}</p>
+            {%- endif -%}
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+
+    {%- if section.settings.cta_text != blank -%}
+      <div class="how-it-works__cta" data-reveal>
+        <a href="{{ section.settings.cta_link | default: '#' }}" class="button">
+          {{ section.settings.cta_text }}
+        </a>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .how-it-works__header {
+    max-width: var(--narrow-width);
+    margin-block-end: var(--space-10);
+    text-align: center;
+    margin-inline: auto;
+  }
+
+  .how-it-works__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  /*
+   * Shared step primitives. This same structure renders the vertical
+   * timeline (default, and always for the "Vertical timeline" layout) and,
+   * from 750px up, is reflowed into the horizontal row below. Nothing here
+   * is layout specific: the marker, its connector and the copy all live in
+   * one alignment system instead of three independent ones.
+   */
+  .how-it-works__steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .how-it-works__step {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-5);
+    text-align: left;
+  }
+
+  .how-it-works__marker-row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: none;
+  }
+
+  .how-it-works__marker {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    color: var(--color-background);
+    overflow: visible;
+  }
+
+  .how-it-works__marker-number {
+    font-family: var(--font-accent);
+    font-weight: var(--font-weight-bold);
+    font-size: var(--text-lg);
+  }
+
+  .how-it-works__marker-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-pill);
+  }
+
+  /* Small corner badge used when a step has both an icon/image AND a number. */
+  .how-it-works__marker-badge {
+    position: absolute;
+    top: -0.4rem;
+    right: -0.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-background);
+    border: 2px solid var(--color-accent);
+    color: var(--color-accent);
+    font-family: var(--font-accent);
+    font-weight: var(--font-weight-bold);
+    font-size: 0.7rem;
+    line-height: 1;
+  }
+
+  /* The line that threads through every marker. Invisible unless the
+     "Show connecting line" setting is on, and always trimmed so it never
+     dangles above the first step or below the last. */
+  .how-it-works__connector {
+    flex: 1 1 0;
+    width: 2px;
+    background-color: transparent;
+  }
+
+  .how-it-works__steps--connected .how-it-works__connector {
+    background-color: var(--color-border);
+  }
+
+  .how-it-works__connector--start {
+    margin-block-start: calc(var(--space-8) / -2);
+  }
+
+  .how-it-works__connector--end {
+    margin-block-end: calc(var(--space-8) / -2);
+  }
+
+  .how-it-works__step:first-child .how-it-works__connector--start,
+  .how-it-works__step:last-child .how-it-works__connector--end {
+    visibility: hidden;
+  }
+
+  .how-it-works__step-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-2);
+    /* Sits next to a flex: none marker in a row (the vertical timeline layout,
+       which is also the mobile fallback for the horizontal layout). Without
+       this, a long merchant heading/body word can float the item at its
+       min-content width and wrap one word per line instead of shrinking to
+       the space actually available. Same fix as pdp-ingredients.liquid. */
+    min-width: 0;
+  }
+
+  .how-it-works__step-text {
+    font-size: var(--text-sm);
+  }
+
+  /* Horizontal layout, from 750px up: markers sit in a row, the connector
+     runs sideways through them, and the copy centers underneath. Below
+     750px this layout falls back to the shared vertical structure above. */
+  @media screen and (min-width: 750px) {
+    .how-it-works__steps--horizontal {
+      display: grid;
+      grid-template-columns: repeat(var(--steps, 3), minmax(0, 1fr));
+      align-items: start;
+      gap: var(--space-8);
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__step {
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: var(--space-4);
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__marker-row {
+      flex-direction: row;
+      width: 100%;
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__connector {
+      width: auto;
+      height: 2px;
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__connector--start {
+      margin-block-start: 0;
+      margin-inline-start: calc(var(--space-8) / -2);
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__connector--end {
+      margin-block-end: 0;
+      margin-inline-end: calc(var(--space-8) / -2);
+    }
+
+    .how-it-works__steps--horizontal .how-it-works__step-body {
+      align-items: center;
+    }
+  }
+
+  .how-it-works__cta {
+    margin-block-start: var(--space-10);
+    text-align: center;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "How it works",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "How it works"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Three simple steps between you and your new favorite thing."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "horizontal", "label": "Horizontal with connector" },
+        { "value": "vertical", "label": "Vertical timeline" }
+      ],
+      "default": "horizontal"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_connecting_line",
+      "label": "Show connecting line",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_step_numbers",
+      "label": "Show step numbers",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label",
+      "default": "Get Started"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "Button link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "step",
+      "name": "Step",
+      "settings": [
+        {
+          "type": "select",
+          "id": "media_type",
+          "label": "Media",
+          "options": [
+            { "value": "icon", "label": "Theme icon" },
+            { "value": "image", "label": "Image" },
+            { "value": "none", "label": "None" }
+          ],
+          "default": "icon"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Theme icon",
+          "options": [
+            { "value": "bag", "label": "Bag" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "mail", "label": "Mail" },
+            { "value": "clock", "label": "Clock" }
+          ],
+          "default": "bag"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Choose your plan"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Pick the size and frequency that fits your routine."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "How it works",
+      "blocks": [
+        { "type": "step", "settings": { "icon": "bag", "heading": "Choose your plan", "text": "Pick the size and frequency that fits your routine." } },
+        { "type": "step", "settings": { "icon": "truck", "heading": "We ship it fast", "text": "Your order leaves our warehouse within 24 hours." } },
+        { "type": "step", "settings": { "icon": "heart", "heading": "Enjoy the results", "text": "Feel the difference in as little as two weeks." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

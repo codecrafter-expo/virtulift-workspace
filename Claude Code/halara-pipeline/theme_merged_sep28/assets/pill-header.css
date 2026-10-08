@@ -1,0 +1,722 @@
+/* =========================================================================
+   pill-header.css — Grüns-style floating pill header for Celeste L'Amour
+   Scope: every rule is namespaced under .ph- / pill-header / pill-marquee.
+   Nothing here may leak into the existing theme's .header / .drawer styles.
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   1. TOKENS
+   Section settings write these inline on <pill-header style="--ph-...">.
+   Fallbacks below reuse the theme's own custom properties where they exist.
+   ---------------------------------------------------------------------- */
+pill-header {
+  /* surfaces */
+  --ph-surface: rgba(28, 18, 38, 0.25);
+  --ph-surface-hover: rgba(28, 18, 38, 0.38);
+  --ph-surface-border: rgba(255, 255, 255, 0.25);
+  --ph-blur: 8px;
+
+  /* foreground on the pills */
+  --ph-fg: #ffffff;
+
+  /* primary CTA */
+  --ph-cta-bg: #e0567a;
+  --ph-cta-bg-hover: #c9445f;
+  --ph-cta-fg: #ffffff;
+
+  /* cart badge dot */
+  --ph-badge: #e0567a;
+  --ph-badge-fg: #ffffff;
+
+  /* panel */
+  --ph-panel-bg: #ffffff;
+  --ph-panel-fg: var(--color-text, #1c1226);
+  --ph-panel-muted: #6f6480;
+  --ph-panel-border: var(--color-border, #e1daea);
+  --ph-panel-hover: #f4f1f8;
+  --ph-panel-radius: 16px;
+  --ph-panel-w: min(calc(100vw - 32px), 358px);
+  --ph-panel-shadow: 0 24px 48px -12px rgba(28, 18, 38, 0.28), 0 2px 8px rgba(28, 18, 38, 0.08);
+
+  /* account button inside the panel */
+  --ph-account-bg: var(--color-button, #5b3e86);
+  --ph-account-fg: #ffffff;
+
+  /* overlay */
+  --ph-overlay: rgba(0, 0, 0, 0.24);
+
+  /* geometry */
+  --ph-pill-h: 44px;
+  --ph-btn-h: 34px;
+  --ph-icon-size: 32px;
+  --ph-gap: 8px;
+  --ph-pad-x: 16px;
+  --ph-pad-y: 8px;
+  --ph-z: 300;
+
+  /* typography — inherit the theme's families by default */
+  --ph-font-heading: var(--font-heading-family, "Jost", sans-serif);
+  --ph-font-body: var(--font-body-family, "Karla", sans-serif);
+
+  /* motion */
+  --ph-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ph-dur: 200ms;
+
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: var(--ph-z);
+}
+
+/* -------------------------------------------------------------------------
+   2. STICKY SHELL
+
+   Sticky must live on an element whose PARENT spans the page, otherwise it
+   has nothing to stick within. Shopify renders each header-group section as
+   a direct child of <body>, so the section wrapper is the correct anchor —
+   `pill-header` is stuck too so the standalone preview behaves identically.
+   Nothing here may use transform/filter/will-change on an ancestor of the
+   overlay: those create a containing block and break `position: fixed`.
+   ---------------------------------------------------------------------- */
+.pill-header-section,
+.shopify-section.pill-header-section {
+  position: sticky;
+  top: 0;
+  z-index: var(--ph-z, 300);
+}
+
+.ph {
+  position: relative;
+  z-index: 2;
+  padding: var(--ph-pad-y) var(--ph-pad-x);
+  /* Transparent by design: the page background shows through the pills. */
+  background: transparent;
+  pointer-events: none; /* re-enabled on the pills themselves */
+  transition: transform var(--ph-dur) var(--ph-ease);
+}
+
+/* Overlay mode: header floats on top of the first section instead of
+   occupying its own row. Toggled by the section setting. */
+pill-header[data-overlay="true"] {
+  position: fixed;
+  inset: var(--ph-offset-top, 0px) 0 auto 0;
+}
+
+/* Hide-on-scroll-down / reveal-on-scroll-up */
+pill-header[data-hidden="true"] .ph {
+  transform: translateY(calc(-100% - 8px));
+}
+
+.ph__inner {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ph-gap);
+  max-width: var(--page-width, 1600px);
+  margin-inline: auto;
+  position: relative;
+  z-index: 2;
+}
+
+/* Shared glass-pill treatment */
+.ph__pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  height: var(--ph-pill-h);
+  min-width: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ph-surface-border);
+  background: var(--ph-surface);
+  color: var(--ph-fg);
+  -webkit-backdrop-filter: blur(var(--ph-blur));
+  backdrop-filter: blur(var(--ph-blur));
+  transition: background-color var(--ph-dur) var(--ph-ease),
+    opacity var(--ph-dur) var(--ph-ease), transform var(--ph-dur) var(--ph-ease);
+}
+
+/* -------------------------------------------------------------------------
+   3. LOGO PILL
+   ---------------------------------------------------------------------- */
+/* The logo yields first: on a 390px screen the actions pill is ~200px wide,
+   so a non-shrinking logo pushes the header past the viewport. */
+.ph__logo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 16px;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.ph__logo:hover { background: var(--ph-surface-hover); }
+
+.ph__logo img,
+.ph__logo svg {
+  display: block;
+  height: auto;
+  max-height: calc(var(--ph-pill-h) - 16px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.ph__logo-text {
+  font-family: var(--ph-font-heading);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: currentColor;
+}
+
+/* Condensed state: logo pill retracts once the user scrolls past the fold */
+pill-header[data-condensed="true"] .ph__logo {
+  opacity: 0;
+  transform: translateX(-12px) scale(0.94);
+  pointer-events: none;
+}
+
+/* -------------------------------------------------------------------------
+   4. ACTIONS PILL — Shop Now + cart + burger
+   ---------------------------------------------------------------------- */
+.ph__actions {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: var(--ph-gap);
+  padding: 4px 12px 4px 4px;
+}
+
+.ph__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ph-btn-h);
+  padding-inline: 16px;
+  border-radius: 999px;
+  background: var(--ph-cta-bg);
+  color: var(--ph-cta-fg);
+  font-family: var(--ph-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--ph-dur) var(--ph-ease);
+}
+
+.ph__cta:hover { background: var(--ph-cta-bg-hover); color: var(--ph-cta-fg); }
+
+.ph__icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ph-icon-size);
+  height: var(--ph-icon-size);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+  text-decoration: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background-color var(--ph-dur) var(--ph-ease);
+}
+
+.ph__icon-btn:hover { background: var(--ph-surface-hover); }
+.ph__icon-btn svg { display: block; width: 24px; height: 24px; }
+
+/* Focus rings: visible on every interactive element, on any background */
+.ph a:focus-visible,
+.ph button:focus-visible,
+.ph__panel a:focus-visible,
+.ph__panel button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Cart badge — a dot by default, a numeric bubble when show_count is on */
+.ph__badge {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--ph-badge);
+  color: var(--ph-badge-fg);
+  font-family: var(--ph-font-body);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ph__badge.is-visible { display: flex; }
+
+pill-header[data-badge-style="count"] .ph__badge {
+  top: -2px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  font-size: 10px;
+}
+
+pill-header[data-badge-style="dot"] .ph__badge-num {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Burger — two lines, animating to an X while the panel is open */
+.ph__burger-lines {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 12px;
+}
+
+.ph__burger-lines::before,
+.ph__burger-lines::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1.75px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform var(--ph-dur) var(--ph-ease), top var(--ph-dur) var(--ph-ease);
+}
+
+.ph__burger-lines::before { top: 2px; }
+.ph__burger-lines::after { top: 8px; }
+
+.ph__burger[aria-expanded="true"] .ph__burger-lines::before { top: 5px; transform: rotate(45deg); }
+.ph__burger[aria-expanded="true"] .ph__burger-lines::after { top: 5px; transform: rotate(-45deg); }
+
+/* -------------------------------------------------------------------------
+   5. OVERLAY
+   ---------------------------------------------------------------------- */
+/* Direct child of <pill-header>, never of .ph — see the note in §2. */
+.ph__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: var(--ph-overlay);
+  cursor: default;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--ph-dur) var(--ph-ease),
+    visibility 0s linear var(--ph-dur);
+}
+
+pill-header[data-panel-open="true"] .ph__overlay {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--ph-dur) var(--ph-ease), visibility 0s linear 0s;
+}
+
+/* -------------------------------------------------------------------------
+   6. NAV PANEL
+   ---------------------------------------------------------------------- */
+.ph__panel-wrap {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  width: var(--ph-panel-w);
+  padding-top: 8px;
+  pointer-events: none;
+}
+
+.ph__panel {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100dvh - var(--ph-pill-h) - 48px);
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--ph-panel-radius);
+  background: var(--ph-panel-bg);
+  color: var(--ph-panel-fg);
+  font-family: var(--ph-font-body);
+  box-shadow: var(--ph-panel-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px) scale(0.98);
+  transform-origin: top right;
+  /* visibility is delayed on close but instant on open — a hidden element
+     cannot receive focus, and the panel takes focus the moment it opens. */
+  transition: opacity var(--ph-dur) var(--ph-ease),
+    transform var(--ph-dur) var(--ph-ease), visibility 0s linear var(--ph-dur);
+}
+
+pill-header[data-panel-open="true"] .ph__panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  transition: opacity var(--ph-dur) var(--ph-ease),
+    transform var(--ph-dur) var(--ph-ease), visibility 0s linear 0s;
+}
+
+/* --- eyebrow + link rows --- */
+.ph__nav { display: flex; flex-direction: column; gap: 8px; }
+
+.ph__eyebrow {
+  margin: 0;
+  color: var(--ph-panel-muted);
+  font-family: var(--ph-font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.ph__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.ph__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 2px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--ph-dur) var(--ph-ease);
+}
+
+.ph__row:hover { background: var(--ph-panel-hover); color: inherit; }
+
+.ph__row-img {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--ph-panel-hover);
+}
+
+.ph__row-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding-inline: 8px;
+}
+
+.ph__row-title {
+  min-width: 0;
+  font-family: var(--ph-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ph__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--ph-cta-bg);
+  color: var(--ph-cta-fg);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* --- promo tile --- */
+.ph__promo { overflow: hidden; border-radius: 8px; }
+.ph__promo a { display: block; }
+.ph__promo img { display: block; width: 100%; height: auto; }
+
+/* --- accordions --- */
+.ph__accordions { display: flex; flex-direction: column; border-top: 1px solid var(--ph-panel-border); }
+.ph__acc { display: block; border-bottom: 1px solid var(--ph-panel-border); }
+
+.ph__acc-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--ph-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ph__acc-chev {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--ph-panel-muted);
+  transition: transform var(--ph-dur) var(--ph-ease);
+}
+
+.ph__acc[data-open="true"] .ph__acc-chev { transform: rotate(180deg); }
+
+.ph__acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ph-dur) var(--ph-ease);
+}
+
+.ph__acc[data-open="true"] .ph__acc-panel { grid-template-rows: 1fr; }
+.ph__acc-panel > div { overflow: hidden; min-height: 0; }
+
+.ph__sublist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 0 0 16px;
+  list-style: none;
+}
+
+.ph__sublist a {
+  color: var(--ph-panel-fg);
+  font-size: 13px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.ph__sublist a:hover { text-decoration: underline; }
+
+/* --- account button --- */
+.ph__account {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  background: var(--ph-account-bg);
+  color: var(--ph-account-fg);
+  font-family: var(--ph-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  transition: filter var(--ph-dur) var(--ph-ease);
+}
+
+.ph__account:hover { filter: brightness(1.1); color: var(--ph-account-fg); }
+
+/* --- footer links --- */
+.ph__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ph__foot a {
+  color: var(--ph-panel-fg);
+  font-size: 12px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.ph__foot a:hover { text-decoration: underline; }
+
+/* -------------------------------------------------------------------------
+   7. CART DRAWER — full-screen on mobile
+   Applies to the theme's existing <cart-drawer class="drawer cart-drawer">.
+   ---------------------------------------------------------------------- */
+@media (max-width: 749px) {
+  .cart-drawer.ph-cart-fullscreen[open],
+  .cart-drawer.ph-cart-fullscreen.is-open {
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* -------------------------------------------------------------------------
+   8. MARQUEE ANNOUNCEMENT BAR
+   ---------------------------------------------------------------------- */
+pill-marquee {
+  --pm-bg: #2d1b3d;
+  --pm-fg: #ffffff;
+  --pm-size: 12px;
+  --pm-weight: 600;
+  --pm-gap: 48px;
+  --pm-speed: 32s;
+
+  position: relative;
+  z-index: calc(var(--ph-z, 300) + 1);
+  display: block;
+  overflow: hidden;
+  padding-block: 8px;
+  background: var(--pm-bg);
+  color: var(--pm-fg);
+}
+
+.pm__viewport {
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+  /* Guarantees the ticker can never create a horizontal page scrollbar */
+  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+
+.pm__track {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--pm-gap);
+  padding-right: var(--pm-gap);
+  animation: pm-scroll var(--pm-speed) linear infinite;
+  will-change: transform;
+}
+
+pill-marquee[data-direction="right"] .pm__track { animation-direction: reverse; }
+pill-marquee:hover .pm__track { animation-play-state: paused; }
+pill-marquee[data-paused="true"] .pm__track { animation-play-state: paused; }
+
+.pm__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: inherit;
+  font-family: var(--ph-font-body, "Karla", sans-serif);
+  font-size: var(--pm-size);
+  font-weight: var(--pm-weight);
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pm__item a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Whole-bar link (section setting "link"): one <a> wraps the viewport and every
+   message is a <span>. Hover still pauses via pill-marquee:hover above. */
+.pm__link { display: block; color: inherit; text-decoration: none; }
+.pm__link:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+@keyframes pm-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Static fallback before JS clones the track, and when JS never runs */
+pill-marquee:not([data-ready="true"]) .pm__track { animation: none; }
+pill-marquee:not([data-ready="true"]) .pm__viewport { justify-content: center; }
+
+/* -------------------------------------------------------------------------
+   9. RESPONSIVE
+   ---------------------------------------------------------------------- */
+/* Very narrow phones: the actions pill is fixed-width, so give the logo more
+   room before the text fallback has to ellipsis. */
+@media (max-width: 420px) {
+  .ph__logo { padding-inline: 12px; }
+  .ph__logo-text { font-size: 15px; }
+}
+
+@media (min-width: 750px) {
+  pill-header { --ph-pad-x: 32px; --ph-pad-y: 12px; }
+}
+
+@media (min-width: 990px) {
+  pill-header { --ph-pad-x: 72px; }
+  .ph__panel { max-height: calc(100dvh - var(--ph-pill-h) - 64px); }
+}
+
+/* -------------------------------------------------------------------------
+   10. MOTION / CONTRAST PREFERENCES
+   ---------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ph,
+  .ph__pill,
+  .ph__panel,
+  .ph__overlay,
+  .ph__acc-panel,
+  .ph__acc-chev,
+  .ph__burger-lines::before,
+  .ph__burger-lines::after {
+    transition-duration: 1ms !important;
+  }
+  .pm__track { animation: none !important; }
+  .pm__viewport { justify-content: center; flex-wrap: wrap; }
+  pill-header[data-hidden="true"] .ph { transform: none; }
+}
+
+@media (prefers-contrast: more) {
+  .ph__pill { background: rgba(28, 18, 38, 0.92); border-color: #ffffff; }
+  .ph__panel { border: 1px solid var(--ph-panel-fg); }
+}
+
+/* -------------------------------------------------------------------------
+   11. SCROLL LOCK
+   `overflow: hidden` rather than `position: fixed` on <body>: a fixed body
+   collapses the scroll container and drags the sticky header off-screen.
+   The panel's own `overscroll-behavior: contain` stops scroll chaining.
+   ---------------------------------------------------------------------- */
+html.ph-locked,
+html.ph-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x;
+}
+
+/* Compensate for the vanished scrollbar so the layout doesn't jump. */
+html.ph-locked body { padding-right: var(--ph-sbw, 0px); }

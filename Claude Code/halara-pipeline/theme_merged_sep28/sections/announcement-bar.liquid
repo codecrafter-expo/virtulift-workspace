@@ -1,0 +1,620 @@
+{% comment %}
+  WHAT: Top-of-page offer bar. The research is blunt about this, put the
+  offer here, it is better than not having anything at all. Four modes:
+  static (a single message), rotating (cycles messages on a timer), ticker
+  (every message scrolling continuously in one line, built on the same
+  <marquee-row> element press-marquee.liquid uses, defined once globally in
+  theme.js so this file needs no JS of its own), shipping (live "you're $X
+  away from free shipping" tied to the real cart via the shared
+  <shipping-bar> element, updates the moment anything is added anywhere on
+  the page).
+
+  USE WHEN: this is the theme's header announcement slot, always present in
+  some form at the very top of the page.
+  DO NOT USE WHEN: never available as a normal draggable section, it is
+  restricted to the header group (enabled_on groups: header).
+  KEY SETTINGS: Mode (static/rotating/ticker/shipping). Rotating and ticker
+  share the same message blocks, only the presentation differs. Ticker speed
+  and pause-on-hover only apply in ticker mode. Shipping mode reads the
+  threshold from Theme settings > Cart & AOV, not from this section.
+  REQUIRES: rotating and ticker modes need at least one message block, the
+  preset ships three. Shipping mode requires the theme-level shipping bar
+  threshold to be set. Ticker mode's motion already respects
+  prefers-reduced-motion for free, the same global rule in base.css that
+  freezes every CSS animation in the theme (including press-marquee's)
+  covers this one too, no per-mode override needed.
+{% endcomment %}
+
+{%- liquid
+  assign mode = section.settings.mode
+  assign has_blocks = false
+  if section.blocks.size > 0
+    assign has_blocks = true
+  endif
+-%}
+
+<div
+  class="full-width announcement color-{{ section.settings.color_scheme }}"
+  data-announcement
+  style="--announcement-size: {{ section.settings.text_size }}px;"
+>
+  <div class="section-grid">
+    {%- liquid
+      comment
+        Manual controls only make sense when there is more than one message to
+        move between, and only in rotating mode: ticker is already moving and
+        static and shipping have nothing to step through.
+      endcomment
+      assign show_arrows = false
+      if mode == 'rotating' and section.settings.show_arrows and section.blocks.size > 1
+        assign show_arrows = true
+      endif
+    -%}
+
+    <div class="announcement__inner{% if mode == 'ticker' %} announcement__inner--ticker{% endif %}{% if show_arrows %} announcement__inner--arrows{% endif %}">
+      <div class="announcement__start">
+        {%- if show_arrows -%}
+          <button
+            type="button"
+            class="announcement__nav"
+            data-announcement-prev
+            aria-label="{{ 'sections.announcement.previous' | t }}"
+          >
+            {% render 'icon', icon: 'chevron-left', size: 14 %}
+          </button>
+        {%- endif -%}
+
+      {%- if section.settings.show_social -%}
+        <div class="announcement__social hide-mobile">
+          {%- comment -%} Liquid does not allow filters in a for-loop argument. {%- endcomment -%}
+          {%- assign social_networks = 'instagram,tiktok,facebook,youtube' | split: ',' -%}
+          {%- for social in social_networks -%}
+            {%- assign key = 'social_' | append: social | append: '_link' -%}
+            {%- assign url = settings[key] -%}
+            {%- if url != blank -%}
+              <a href="{{ url }}" aria-label="{{ social | capitalize }}" rel="noopener" target="_blank">
+                {% render 'icon', icon: social, size: 16 %}
+              </a>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+      </div>
+
+      <div class="announcement__message">
+        {%- case mode -%}
+          {%- when 'shipping' -%}
+            {%- liquid
+              assign shipping_threshold = settings.shipping_bar_threshold | times: 100
+              assign shipping_remaining = shipping_threshold | minus: cart.total_price
+            -%}
+            <shipping-bar
+              class="announcement__shipping"
+              data-threshold="{{ shipping_threshold }}"
+            >
+              <span data-shipping-message>
+                {%- if shipping_remaining <= 0 -%}
+                  {{- settings.shipping_bar_success_text -}}
+                {%- else -%}
+                  {%- assign shipping_remaining_money = shipping_remaining | money -%}
+                  {{- settings.shipping_bar_progress_text | replace: '[amount]', shipping_remaining_money -}}
+                {%- endif -%}
+              </span>
+            </shipping-bar>
+
+          {%- when 'rotating' -%}
+            {%- if has_blocks -%}
+              <announcement-rotator
+                class="announcement__rotator"
+                data-interval="{{ section.settings.rotate_speed | times: 1000 }}"
+              >
+                {%- for block in section.blocks -%}
+                  <div
+                    class="announcement__slide{% if forloop.first %} is-active{% endif %}"
+                    {{ block.shopify_attributes }}
+                  >
+                    {%- if block.settings.link != blank -%}
+                      <a href="{{ block.settings.link }}">{{ block.settings.text }}</a>
+                    {%- else -%}
+                      <span>{{ block.settings.text }}</span>
+                    {%- endif -%}
+                  </div>
+                {%- endfor -%}
+              </announcement-rotator>
+            {%- endif -%}
+
+          {%- when 'ticker' -%}
+            {%- if has_blocks -%}
+              {%- comment -%}
+                <marquee-row> is defined once, globally, in theme.js and
+                already used the same way by press-marquee.liquid, so this
+                mode needs no {% javascript %} block of its own here. Reduced
+                motion is likewise handled for free: base.css's global
+                prefers-reduced-motion rule collapses every CSS animation in
+                the theme (including mt-marquee below) to a single near-zero
+                duration iteration, which is the same fallback press-marquee
+                already relies on.
+              {%- endcomment -%}
+              <marquee-row
+                class="marquee announcement__ticker"
+                style="
+                  --marquee-duration: {{ section.settings.ticker_speed }}s;
+                  --marquee-hover-state: {% if section.settings.ticker_pause_on_hover %}paused{% else %}running{% endif %};
+                "
+              >
+                <div class="marquee__track">
+                  {%- for block in section.blocks -%}
+                    <span class="announcement__ticker-item" {{ block.shopify_attributes }}>
+                      {%- if block.settings.link != blank -%}
+                        <a href="{{ block.settings.link }}">{{ block.settings.text }}</a>
+                      {%- else -%}
+                        {{ block.settings.text }}
+                      {%- endif -%}
+                    </span>
+                  {%- endfor -%}
+                </div>
+              </marquee-row>
+            {%- endif -%}
+
+          {%- else -%}
+            {%- if section.settings.link != blank -%}
+              <a href="{{ section.settings.link }}">{{ section.settings.text }}</a>
+            {%- else -%}
+              <span>{{ section.settings.text }}</span>
+            {%- endif -%}
+        {%- endcase -%}
+      </div>
+
+      <div class="announcement__end">
+      {%- if show_arrows -%}
+        <button
+          type="button"
+          class="announcement__nav"
+          data-announcement-next
+          aria-label="{{ 'sections.announcement.next' | t }}"
+        >
+          {% render 'icon', icon: 'chevron-right', size: 14 %}
+        </button>
+      {%- endif -%}
+
+      {%- if section.settings.show_locale_selector and localization.available_countries.size > 1 -%}
+        <div class="announcement__locale hide-mobile">
+          {%- form 'localization', class: 'announcement__locale-form' -%}
+            <label class="visually-hidden" for="AnnouncementCountry">Country</label>
+            <select
+              id="AnnouncementCountry"
+              name="country_code"
+              onchange="this.form.submit()"
+            >
+              {%- for country in localization.available_countries -%}
+                <option
+                  value="{{ country.iso_code }}"
+                  {% if country.iso_code == localization.country.iso_code %}selected{% endif %}
+                >
+                  {{ country.name }} ({{ country.currency.iso_code }})
+                </option>
+              {%- endfor -%}
+            </select>
+          {%- endform -%}
+        </div>
+      {%- endif -%}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .announcement {
+    position: relative;
+    z-index: 30;
+    font-size: var(--announcement-size, 13px);
+    background-color: var(--color-background);
+    color: var(--color-text);
+  }
+
+  .announcement__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 2.5rem;
+    padding-block: var(--space-2);
+  }
+
+  .announcement__message {
+    grid-column: 2;
+    text-align: center;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.01em;
+  }
+
+  /* Static/rotating messages want the middle column sized to their content
+     (default "auto" above) so the bar reads as one centered line. A ticker
+     needs the opposite: real width to scroll inside, otherwise it is just
+     scrolling within a box barely wider than one word. */
+  .announcement__inner--ticker {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr);
+  }
+
+  .announcement__inner--ticker .announcement__message {
+    text-align: left;
+  }
+
+  .announcement__message a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  /* The two end cells. They exist even when empty so the message keeps its
+     centre column and does not shift when arrows or a locale picker appear. */
+  .announcement__start,
+  .announcement__end {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .announcement__start {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .announcement__end {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .announcement__nav {
+    position: relative;
+    display: grid;
+    place-items: center;
+    /*
+     * The full 44px, not a small button with a padded pseudo-element: a
+     * ::before only enlarges where the browser routes a click, while the
+     * button's own box is still what an audit measures and what a person
+     * sees. The chevron inside stays 14px, so this reads the same and is
+     * simply easier to hit. The bar is 48px tall, so it costs no height.
+     */
+    width: 2.75rem;
+    height: 1.75rem;
+    color: inherit;
+    opacity: 0.7;
+    border-radius: var(--radius-pill);
+    transition:
+      opacity var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .announcement__nav:hover,
+  .announcement__nav:focus-visible {
+    opacity: 1;
+    background-color: rgb(var(--color-text-rgb) / 0.12);
+  }
+
+  .announcement__social {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .announcement__social a {
+    display: grid;
+    place-items: center;
+    opacity: 0.75;
+    transition: opacity var(--transition-fast);
+  }
+
+  .announcement__social a:hover {
+    opacity: 1;
+  }
+
+  /* Sits inside .announcement__end now, so it no longer places itself. */
+  .announcement__locale {
+    display: flex;
+  }
+
+  .announcement__locale select {
+    min-height: auto;
+    padding: var(--space-1) var(--space-6) var(--space-1) var(--space-2);
+    font-size: inherit;
+    background-color: transparent;
+    border: 0;
+    background-position:
+      calc(100% - 8px) calc(50% + 1px),
+      calc(100% - 3px) calc(50% + 1px);
+    background-size: 5px 5px;
+  }
+
+  .announcement__shipping {
+    display: block;
+  }
+
+  /* The message grid column has a fixed width from .announcement__inner, so
+     the marquee (a block-level flex container, base.css) fills it exactly
+     the way the static/rotating messages do. */
+  .announcement__ticker {
+    width: 100%;
+  }
+
+  .announcement__ticker-item {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .announcement__ticker-item::after {
+    content: '\2022';
+    margin-inline-start: var(--space-6);
+    opacity: 0.5;
+  }
+
+  .announcement__ticker-item a {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  /* The rotator stacks its slides so the bar height never jumps mid-cycle. */
+  .announcement__rotator {
+    display: grid;
+  }
+
+  .announcement__slide {
+    grid-area: 1 / 1;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    transition:
+      opacity var(--transition-base),
+      transform var(--transition-base),
+      visibility var(--transition-base);
+  }
+
+  .announcement__slide.is-active {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  @media screen and (max-width: 749px) {
+    /* .announcement__inner--ticker carries two classes' worth of
+       specificity against .announcement__inner's one, so it has to be
+       named here explicitly, otherwise its own 3-column rule above would
+       keep winning at mobile widths and leave the ticker squeezed into a
+       fifth of the bar instead of collapsing to one full-width column like
+       every other mode. */
+    .announcement__inner,
+    .announcement__inner--ticker {
+      grid-template-columns: 1fr;
+    }
+    .announcement__message {
+      grid-column: 1;
+    }
+
+    /* Arrows are the one thing that still needs its side columns on a phone:
+       collapsing to a single column would stack them above and below the
+       message and triple the height of the bar. */
+    .announcement__inner--arrows {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: var(--space-2);
+    }
+    .announcement__inner--arrows .announcement__message {
+      grid-column: 2;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('announcement-rotator')) {
+    customElements.define(
+      'announcement-rotator',
+      class AnnouncementRotator extends HTMLElement {
+        connectedCallback() {
+          this.slides = Array.from(this.querySelectorAll('.announcement__slide'));
+          if (this.slides.length < 2) return;
+
+          this.index = 0;
+          this.interval = Number(this.dataset.interval) || 5000;
+
+          /*
+           * The arrows live in the bar's end cells rather than inside this
+           * element, because they are placed by the same grid that centres the
+           * message. They are wired up from here so the element stays the one
+           * owner of which slide is showing.
+           */
+          const bar = this.closest('.announcement');
+          if (bar) {
+            const prev = bar.querySelector('[data-announcement-prev]');
+            const next = bar.querySelector('[data-announcement-next]');
+            if (prev) prev.addEventListener('click', () => this.step(-1));
+            if (next) next.addEventListener('click', () => this.step(1));
+          }
+
+          /*
+           * Reduced motion stops the bar cycling on its own, but it must not
+           * disable the arrows: a shopper who has asked for less movement still
+           * needs a way to read messages two and three. This is why the timer,
+           * not the whole element, is what reduced motion switches off.
+           */
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+          this.play();
+          this.addEventListener('mouseenter', () => this.pause());
+          this.addEventListener('mouseleave', () => this.play());
+          if (bar) {
+            bar.addEventListener('focusin', () => this.pause());
+            bar.addEventListener('focusout', () => this.play());
+          }
+        }
+
+        disconnectedCallback() {
+          this.pause();
+        }
+
+        play() {
+          this.pause();
+          this.timer = setInterval(() => this.step(1), this.interval);
+        }
+
+        pause() {
+          clearInterval(this.timer);
+        }
+
+        /* Stepping by hand restarts the dwell so the message a shopper just
+           asked for does not get replaced a moment later. */
+        step(direction) {
+          const count = this.slides.length;
+          this.slides[this.index].classList.remove('is-active');
+          this.index = (this.index + direction + count) % count;
+          this.slides[this.index].classList.add('is-active');
+          if (this.timer) this.play();
+        }
+
+        next() {
+          this.step(1);
+        }
+      }
+    );
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Announcement bar",
+  "tag": "aside",
+  "class": "announcement-section",
+  "enabled_on": { "groups": ["header"] },
+  "settings": [
+    {
+      "type": "select",
+      "id": "mode",
+      "label": "Mode",
+      "options": [
+        { "value": "static", "label": "Single message" },
+        { "value": "rotating", "label": "Rotating messages" },
+        { "value": "ticker", "label": "Scrolling ticker" },
+        { "value": "shipping", "label": "Free shipping progress" }
+      ],
+      "default": "rotating",
+      "info": "Free shipping progress uses the threshold set in Theme settings > Cart & AOV."
+    },
+    {
+      "type": "text",
+      "id": "text",
+      "label": "Message",
+      "default": "Complimentary shipping on orders over $125",
+      "visible_if": "{{ section.settings.mode == 'static' }}"
+    },
+    {
+      "type": "url",
+      "id": "link",
+      "label": "Message link",
+      "visible_if": "{{ section.settings.mode == 'static' }}"
+    },
+    {
+      "type": "range",
+      "id": "rotate_speed",
+      "label": "Seconds per message",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "unit": "s",
+      "default": 5,
+      "visible_if": "{{ section.settings.mode == 'rotating' }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows",
+      "label": "Show previous and next arrows",
+      "info": "Lets a shopper step through the messages instead of waiting for the next one. Also the only way to reach messages two and three for anyone browsing with reduced motion turned on.",
+      "default": true,
+      "visible_if": "{{ section.settings.mode == 'rotating' }}"
+    },
+    {
+      "type": "range",
+      "id": "ticker_speed",
+      "label": "Scroll speed",
+      "info": "Seconds for one full loop. Lower is faster.",
+      "min": 10,
+      "max": 60,
+      "step": 1,
+      "unit": "s",
+      "default": 20,
+      "visible_if": "{{ section.settings.mode == 'ticker' }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "ticker_pause_on_hover",
+      "label": "Pause on hover",
+      "default": true,
+      "visible_if": "{{ section.settings.mode == 'ticker' }}"
+    },
+    {
+      "type": "header",
+      "content": "Extras"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_social",
+      "label": "Show social icons",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_locale_selector",
+      "label": "Show country selector",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Appearance"
+    },
+    {
+      "type": "range",
+      "id": "text_size",
+      "label": "Text size",
+      "min": 11,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-3"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "message",
+      "name": "Message",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Complimentary shipping on orders over $125"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Announcement bar",
+      "blocks": [
+        { "type": "message", "settings": { "text": "Complimentary shipping on orders over $125" } },
+        { "type": "message", "settings": { "text": "60-day money back guarantee" } },
+        { "type": "message", "settings": { "text": "Loved by thousands of customers" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

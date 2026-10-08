@@ -1,0 +1,91 @@
+{% doc %}
+  @prompt
+    Add a small custom JavaScript snippet that overrides the products listing icon link in the mobile sticky bar to redirect to /collections/best-sellers instead of the default collections/product page. The script should target the collection/products icon in the mobile sticky bar and change its href to /collections/best-sellers.
+{% enddoc %}
+{% assign ai_gen_id = block.id | replace: '_', '' | downcase %}
+
+{% style %}
+  .ai-mobile-redirect-{{ ai_gen_id }} {
+    display: block;
+    width: 100%;
+  }
+{% endstyle %}
+
+<div class="ai-mobile-redirect-{{ ai_gen_id }}" {{ block.shopify_attributes }}>
+  <script>
+    (function() {
+      class MobileStickyBarRedirect{{ ai_gen_id }} extends HTMLElement {
+        constructor() {
+          super();
+          this.targetUrl = '{{ block.settings.redirect_url }}';
+        }
+
+        connectedCallback() {
+          this.overrideMobileStickyBarLink();
+          
+          const observer = new MutationObserver(() => {
+            this.overrideMobileStickyBarLink();
+          });
+          
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true
+          });
+        }
+
+        overrideMobileStickyBarLink() {
+          const selectors = [
+            '.m-mobile-sticky-bar a[href*="/collections"]',
+            '.mobile-sticky-bar a[href*="/collections"]',
+            '.sticky-bar a[href*="/collections"]',
+            '[class*="mobile"] [class*="sticky"] a[href*="/collections"]',
+            'a[href*="/collections"][class*="mobile"]',
+            'a[href*="/collections"][class*="sticky"]'
+          ];
+
+          selectors.forEach(selector => {
+            const links = document.querySelectorAll(selector);
+            links.forEach(link => {
+              if (link.getAttribute('data-redirect-override') !== 'true') {
+                link.href = this.targetUrl;
+                link.setAttribute('data-redirect-override', 'true');
+              }
+            });
+          });
+        }
+      }
+
+      customElements.define('mobile-sticky-bar-redirect-{{ ai_gen_id }}', MobileStickyBarRedirect{{ ai_gen_id }});
+    })();
+  </script>
+</div>
+
+<mobile-sticky-bar-redirect-{{ ai_gen_id }}></mobile-sticky-bar-redirect-{{ ai_gen_id }}>
+
+{% schema %}
+{
+  "name": "Mobile bar redirect",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Redirect settings"
+    },
+    {
+      "type": "text",
+      "id": "redirect_url",
+      "label": "Redirect URL",
+      "default": "/collections/best-sellers",
+      "info": "The URL to redirect the mobile sticky bar products icon to"
+    },
+    {
+      "type": "paragraph",
+      "content": "This block overrides the products listing icon link in the mobile sticky bar to redirect to your specified URL instead of the default collections page."
+    }
+  ],
+  "presets": [
+    {
+      "name": "Mobile bar redirect"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,50 @@
+{%- comment -%}
+  True Classic product template - reviews (P5, study section 14).
+  Shows only published reviews: the rating summary from snippets/tc-rating-data.liquid (standard review metafields,
+  else Air Reviews' published star buckets) and any review-app widget added as an app block. Nothing hand-typed.
+  With no reviews and no app block the section stays hidden on the store (the theme editor shows a hint).
+  The hero rating links here (#reviews).
+{%- endcomment -%}
+{{ 'tc-pdp.css' | asset_url | stylesheet_tag }}
+
+{%- capture tc_rating -%}{% render 'tc-rating-data', product: product %}{%- endcapture -%}
+{%- liquid
+  assign tc_rating_parts = tc_rating | strip | split: '|'
+  assign rating = tc_rating_parts[0] | times: 1.0
+  assign rating_count = tc_rating_parts[1] | times: 1
+  assign rating_max = tc_rating_parts[2]
+  assign app_blocks = section.blocks.size
+-%}
+
+{%- if rating_count > 0 or app_blocks > 0 -%}
+  <section class="tc tc-reviews full-width" id="reviews" tabindex="-1" aria-labelledby="tc-reviews-{{ section.id }}" data-tc-reviews>
+    <h2 class="tc-reviews__title" id="tc-reviews-{{ section.id }}">{{ section.settings.heading }}</h2>
+    {%- if rating_count > 0 and section.settings.show_summary -%}
+      <div class="tc-reviews__summary">
+        <p class="tc-reviews__avg">{{ rating | round: 1 }}</p>
+        <span class="tc-stars" style="--tc-rating: {{ rating }}" aria-hidden="true">★★★★★</span>
+        <p class="tc-muted">{{ rating | round: 1 }} out of {{ rating_max }}, based on {{ rating_count }} review{% if rating_count != 1 %}s{% endif %}</p>
+      </div>
+    {%- endif -%}
+    {%- for block in section.blocks -%}
+      <div class="tc-reviews__app" {{ block.shopify_attributes }}>{% render block %}</div>
+    {%- endfor -%}
+  </section>
+{%- elsif request.design_mode -%}
+  <p class="tc tc-notice full-width">True Classic reviews: hidden on the store until this product has reviews or a review app block is added here.</p>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "True Classic reviews",
+  "tag": "div",
+  "class": "section-tc-reviews",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Customer reviews" },
+    { "type": "checkbox", "id": "show_summary", "label": "Show the rating summary", "info": "From the review app's reviews.rating and reviews.rating_count metafields.", "default": true }
+  ],
+  "blocks": [{ "type": "@app" }],
+  "presets": [{ "name": "True Classic reviews" }]
+}
+{% endschema %}

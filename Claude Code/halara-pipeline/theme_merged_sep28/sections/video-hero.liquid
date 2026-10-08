@@ -1,0 +1,558 @@
+{% comment %}
+  WHAT: Full-bleed video hero. Either a Shopify-hosted video or an external
+  YouTube/Vimeo URL plays behind a scrim with the same eyebrow/heading/
+  subheading/CTA content stack as hero.liquid, but this section is
+  video-only, no side-by-side image layout. A poster image shows before
+  playback starts (and again whenever the video is paused for the external
+  case, since pausing there works by removing the embed rather than by a
+  native pause()).
+
+  USE WHEN: opening a homepage or landing page with a video that IS the
+  point, product-in-use footage, a brand film loop, a founder clip.
+  DO NOT USE WHEN: the video is secondary to a side-by-side layout, or the
+  media is a plain image, use hero.liquid instead, its background_video
+  layout only supports Shopify-hosted video and has no external URL option.
+  KEY SETTINGS: Video source (Shopify-hosted vs external) switches which
+  video setting is used. "Use heading as the page's main heading" works the
+  same way hero.liquid's does, on by default since this is a hero-class
+  section, turn it off if another section already provides the page's H1.
+  REQUIRES: a poster image is recommended for every source (required in
+  practice for the external case, since a raw YouTube/Vimeo URL has no
+  Shopify-hosted thumbnail to fall back on). With no video and no poster set
+  at all, the section still renders as a plain scrim-and-color block with
+  the text content on top, the same graceful degrade hero.liquid uses when
+  its own image is left blank.
+
+  MOTION AND PAUSE: autoplay is muted, looped, and gated behind
+  prefers-reduced-motion exactly like hero.liquid's background video, a
+  <video-hero-media> element decides whether to actually start playback and
+  always renders a visible pause/play button outside the aria-hidden media
+  box, per WCAG 2.2.2. The external (YouTube/Vimeo) case cannot be paused
+  with a native pause() call without loading either platform's separate
+  player SDK, so "pause" there works by tearing the iframe out of the DOM
+  entirely (fully stops playback and network activity) and "play" rebuilds
+  it; the video restarts from the beginning rather than resuming mid-scene.
+  That is an accepted, deliberate tradeoff for a background/ambient hero
+  clip, not a narrative video a visitor is meant to scrub through, and it
+  avoids depending on a third-party JS SDK loading successfully (which an
+  ad blocker can prevent) just to honour a pause click.
+{% endcomment %}
+
+{%- liquid
+  assign source = section.settings.video_source
+  assign has_media = false
+  if source == 'shopify' and section.settings.video != blank
+    assign has_media = true
+  endif
+  if source == 'external' and section.settings.video_url != blank
+    assign has_media = true
+  endif
+
+  assign heading_tag = 'h2'
+  if section.settings.is_page_heading
+    assign heading_tag = 'h1'
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }} video-hero video-hero--align-{{ section.settings.content_alignment }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+    --video-hero-min-h-mobile: {{ section.settings.min_height_mobile }}px;
+    --video-hero-min-h-desktop: {{ section.settings.min_height_desktop }}px;
+    --video-hero-overlay: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};
+  "
+>
+  <video-hero-media class="video-hero__media-wrap" data-autoplay="{{ section.settings.autoplay }}" data-provider="{% if source == 'external' %}{{ section.settings.video_url.type }}{% endif %}" data-video-id="{% if source == 'external' %}{{ section.settings.video_url.id }}{% endif %}">
+    <div class="video-hero__media" aria-hidden="true">
+      {%- if source == 'shopify' and section.settings.video != blank -%}
+        {{
+          section.settings.video
+          | video_tag:
+            autoplay: false,
+            loop: true,
+            muted: true,
+            controls: false,
+            class: 'video-hero__video',
+            image_size: '1920x'
+        }}
+      {%- elsif source == 'external' and section.settings.video_url != blank -%}
+        {% render 'image', image: section.settings.poster_image, ratio: 'adapt', width: 1920, sizes: '100vw', eager: true, class: 'video-hero__poster' %}
+        <div class="video-hero__iframe-slot" data-video-hero-iframe-slot></div>
+      {%- elsif section.settings.poster_image != blank -%}
+        {% render 'image', image: section.settings.poster_image, ratio: 'adapt', width: 1920, sizes: '100vw', eager: true, class: 'video-hero__poster' %}
+      {%- endif -%}
+      <div class="video-hero__scrim"></div>
+    </div>
+
+    {%- if has_media -%}
+      <button
+        type="button"
+        class="video-hero__toggle icon-button"
+        data-video-hero-toggle
+        aria-pressed="false"
+        aria-label="Pause background video"
+      >
+        {% render 'icon', icon: 'pause', size: 18, class: 'video-hero__toggle-icon video-hero__toggle-icon--pause' %}
+        {% render 'icon', icon: 'play', size: 18, class: 'video-hero__toggle-icon video-hero__toggle-icon--play' %}
+      </button>
+    {%- endif -%}
+  </video-hero-media>
+
+  <div class="video-hero__inner">
+    <div class="video-hero__content color-{{ section.settings.text_color_scheme }}" data-reveal-group>
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="video-hero__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <{{ heading_tag }} class="video-hero__heading">{{ section.settings.heading }}</{{ heading_tag }}>
+      {%- endif -%}
+
+      {%- if section.settings.subheading != blank -%}
+        <p class="video-hero__subheading">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.primary_cta_text != blank or section.settings.secondary_cta_text != blank -%}
+        <div class="video-hero__actions cluster">
+          {%- if section.settings.primary_cta_text != blank -%}
+            <a href="{{ section.settings.primary_cta_link | default: '#' }}" class="button button--large">
+              {{ section.settings.primary_cta_text }}
+            </a>
+          {%- endif -%}
+          {%- if section.settings.secondary_cta_text != blank -%}
+            <a href="{{ section.settings.secondary_cta_link | default: '#' }}" class="button button--link">
+              {{ section.settings.secondary_cta_text }}
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .video-hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    min-height: var(--video-hero-min-h-mobile, 480px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .video-hero {
+      min-height: var(--video-hero-min-h-desktop, 600px);
+    }
+  }
+
+  .video-hero__media-wrap {
+    display: contents;
+  }
+
+  .video-hero__media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .video-hero__video,
+  .video-hero__poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .video-hero__poster .media,
+  .video-hero__poster.media {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+
+  .video-hero__iframe-slot {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+  }
+
+  .video-hero__media-wrap.is-playing .video-hero__iframe-slot {
+    opacity: 1;
+  }
+
+  .video-hero__iframe-slot iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Sized generously past the visible box and centred so a 16:9 iframe
+       still covers a taller/narrower hero instead of letterboxing. */
+    min-width: 177.78vh;
+    min-height: 56.25vw;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border: 0;
+  }
+
+  .video-hero__scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--color-shadow-rgb) / var(--video-hero-overlay, 0.35));
+  }
+
+  .video-hero__toggle {
+    position: absolute;
+    z-index: 2;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    background-color: rgb(0 0 0 / 0.4);
+    color: #fff;
+  }
+
+  .video-hero__toggle:hover {
+    background-color: rgb(0 0 0 / 0.55);
+  }
+
+  .video-hero__toggle-icon--play {
+    display: none;
+  }
+
+  .video-hero__media-wrap.is-playing .video-hero__toggle-icon--pause {
+    display: block;
+  }
+
+  .video-hero__media-wrap.is-playing .video-hero__toggle-icon--play {
+    display: none;
+  }
+
+  .video-hero__media-wrap:not(.is-playing) .video-hero__toggle-icon--pause {
+    display: none;
+  }
+
+  .video-hero__media-wrap:not(.is-playing) .video-hero__toggle-icon--play {
+    display: block;
+  }
+
+  .video-hero__inner {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+  }
+
+  .video-hero__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 560px;
+  }
+
+  .video-hero--align-center .video-hero__content {
+    margin-inline: auto;
+    align-items: center;
+    text-align: center;
+  }
+
+  .video-hero__heading {
+    font-size: var(--text-4xl);
+    text-wrap: balance;
+  }
+
+  @media screen and (min-width: 990px) {
+    .video-hero__heading {
+      font-size: var(--text-5xl);
+    }
+  }
+
+  .video-hero__subheading {
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  .video-hero__actions {
+    margin-block-start: var(--space-2);
+    gap: var(--space-5);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('video-hero-media')) {
+    class VideoHeroMedia extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.toggle = this.querySelector('[data-video-hero-toggle]');
+        this.nativeVideo = this.querySelector('.video-hero__video');
+        this.iframeSlot = this.querySelector('[data-video-hero-iframe-slot]');
+        this.provider = this.dataset.provider;
+        this.videoId = this.dataset.videoId;
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.autoplayEnabled = this.dataset.autoplay === 'true' && !reducedMotion;
+
+        if (this.nativeVideo) {
+          if (this.autoplayEnabled) {
+            const playPromise = this.nativeVideo.play();
+            if (playPromise && playPromise.catch) playPromise.catch(() => {});
+            this.setPlaying(true);
+          } else {
+            this.setPlaying(false);
+          }
+        } else if (this.iframeSlot && this.autoplayEnabled) {
+          this.loadIframe();
+        }
+
+        if (this.toggle) {
+          this.toggle.addEventListener('click', () => this.togglePlayback(), { signal });
+        }
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      togglePlayback() {
+        if (this.nativeVideo) {
+          if (this.nativeVideo.paused) {
+            const playPromise = this.nativeVideo.play();
+            if (playPromise && playPromise.catch) playPromise.catch(() => {});
+            this.setPlaying(true);
+          } else {
+            this.nativeVideo.pause();
+            this.setPlaying(false);
+          }
+          return;
+        }
+
+        if (this.iframeSlot) {
+          if (this.classList.contains('is-playing')) {
+            this.unloadIframe();
+          } else {
+            this.loadIframe();
+          }
+        }
+      }
+
+      buildIframeSrc() {
+        if (this.provider === 'vimeo') {
+          return (
+            'https://player.vimeo.com/video/' +
+            this.videoId +
+            '?autoplay=1&muted=1&loop=1&controls=0&title=0&byline=0&portrait=0&background=0'
+          );
+        }
+        // Default to YouTube. playlist=<id> is required for loop=1 to
+        // actually loop a single video rather than just stopping at the end.
+        return (
+          'https://www.youtube.com/embed/' +
+          this.videoId +
+          '?autoplay=1&mute=1&loop=1&playlist=' +
+          this.videoId +
+          '&controls=0&playsinline=1&rel=0&modestbranding=1'
+        );
+      }
+
+      loadIframe() {
+        if (!this.videoId) return;
+        if (!this.iframeEl) {
+          this.iframeEl = document.createElement('iframe');
+          this.iframeEl.className = 'video-hero__iframe';
+          this.iframeEl.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+          this.iframeEl.setAttribute('title', 'Background video');
+          this.iframeEl.setAttribute('tabindex', '-1');
+          this.iframeEl.setAttribute('aria-hidden', 'true');
+          this.iframeSlot.appendChild(this.iframeEl);
+        }
+        this.iframeEl.src = this.buildIframeSrc();
+        this.setPlaying(true);
+      }
+
+      unloadIframe() {
+        // Removing src is the only reliable cross-provider "pause" available
+        // without loading a separate player SDK: it fully stops playback and
+        // network activity. Re-loading always restarts from 0:00, see the
+        // MOTION AND PAUSE note in this file's top comment for why that is
+        // an accepted tradeoff here.
+        if (this.iframeEl) this.iframeEl.src = '';
+        this.setPlaying(false);
+      }
+
+      setPlaying(playing) {
+        this.classList.toggle('is-playing', playing);
+        if (this.toggle) {
+          this.toggle.setAttribute('aria-pressed', String(!playing));
+          this.toggle.setAttribute('aria-label', playing ? 'Pause background video' : 'Play background video');
+        }
+      }
+    }
+    customElements.define('video-hero-media', VideoHeroMedia);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Video hero",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "video_source",
+      "label": "Video source",
+      "options": [
+        { "value": "shopify", "label": "Shopify-hosted video" },
+        { "value": "external", "label": "YouTube or Vimeo URL" }
+      ],
+      "default": "shopify"
+    },
+    {
+      "type": "video",
+      "id": "video",
+      "label": "Video",
+      "info": "Used when Video source is Shopify-hosted.",
+      "visible_if": "{{ section.settings.video_source == 'shopify' }}"
+    },
+    {
+      "type": "video_url",
+      "id": "video_url",
+      "label": "YouTube or Vimeo URL",
+      "accept": ["youtube", "vimeo"],
+      "info": "Used when Video source is YouTube or Vimeo.",
+      "visible_if": "{{ section.settings.video_source == 'external' }}"
+    },
+    {
+      "type": "image_picker",
+      "id": "poster_image",
+      "label": "Poster image",
+      "info": "Shown before playback starts. Required in practice for a YouTube/Vimeo URL, which has no Shopify-hosted thumbnail of its own."
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Autoplay",
+      "info": "Muted and looped. Automatically turned off for visitors who have reduced motion enabled, and always ships with a visible pause/play button regardless of this setting.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Watch"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Keep this to one line.",
+      "default": "See it in action"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use heading as the page's main heading (H1)",
+      "info": "On by default since this is a hero-class section, normally the first thing on the page. Turn off when another section already provides the page's H1.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "A closer look at how it works, straight from the people who use it every day."
+    },
+    {
+      "type": "text",
+      "id": "primary_cta_text",
+      "label": "Primary button label",
+      "default": "Shop Now"
+    },
+    {
+      "type": "url",
+      "id": "primary_cta_link",
+      "label": "Primary button link"
+    },
+    {
+      "type": "text",
+      "id": "secondary_cta_text",
+      "label": "Secondary link label",
+      "default": "Learn more"
+    },
+    {
+      "type": "url",
+      "id": "secondary_cta_link",
+      "label": "Secondary link"
+    },
+    {
+      "type": "select",
+      "id": "content_alignment",
+      "label": "Content alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "color_scheme",
+      "id": "text_color_scheme",
+      "label": "Text color scheme",
+      "info": "Controls the color of the headline, body copy and buttons so they stay legible over the video.",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Background overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 35
+    },
+    {
+      "type": "range",
+      "id": "min_height_mobile",
+      "label": "Minimum height (mobile)",
+      "min": 320,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "default": 480
+    },
+    {
+      "type": "range",
+      "id": "min_height_desktop",
+      "label": "Minimum height (desktop)",
+      "min": 400,
+      "max": 960,
+      "step": 10,
+      "unit": "px",
+      "default": 600
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "presets": [
+    {
+      "name": "Video hero"
+    }
+  ]
+}
+{% endschema %}

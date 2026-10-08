@@ -1,0 +1,145 @@
+{% doc %}
+  Renders a price with optional compare-at price and savings.
+
+  Pass either a product (uses the selected or first available variant) or a
+  specific variant. Savings can be shown as a percentage or a dollar amount,
+  which is a real merchandising choice: some brands convert better on
+  "Save $78", others on "28% off".
+
+  @param {object} [product] - Product to price
+  @param {object} [variant] - Variant to price, wins over product
+  @param {boolean} [show_savings] - Show the saving next to the price
+  @param {string} [savings_format] - 'percent' or 'amount'. Defaults to theme setting.
+  @param {boolean} [show_unit_price] - Show the unit price where one exists
+  @param {string} [size] - 'small', 'medium' (default) or 'large'
+  @param {string} [class] - Extra class names
+
+  @example
+  {% render 'price', product: product, show_savings: true %}
+  {% render 'price', variant: variant, size: 'large' %}
+{% enddoc %}
+
+{%- liquid
+  if variant
+    assign target = variant
+    assign price = variant.price
+    assign compare_at = variant.compare_at_price
+    assign show_from = false
+  else
+    assign target = product.selected_or_first_available_variant
+    assign price = product.price
+    assign compare_at = target.compare_at_price
+    assign show_from = false
+    if product.price_varies
+      assign show_from = true
+      assign price = product.price_min
+    endif
+  endif
+
+  assign on_sale = false
+  if compare_at and compare_at > price
+    assign on_sale = true
+  endif
+
+  assign format = savings_format | default: settings.card_savings_format
+  assign size_class = size | default: 'medium' | prepend: 'price--'
+-%}
+
+{%- comment -%}
+  data-price-* hooks let theme.js rewrite these in place when the shopper
+  changes variant. Without them the PDP showed a stale "from" price forever.
+{%- endcomment -%}
+<div
+  class="price {{ size_class }} {% if on_sale %}price--on-sale{% endif %} {{ class }}"
+  data-price-root
+>
+  {%- if show_from -%}
+    <span class="price__from muted" data-price-from>
+      {%- assign from_label = 'products.product.price.from' | t: price: '' -%}
+      {{ from_label | strip }}
+    </span>
+  {%- endif -%}
+
+  <span class="price__current" data-price-current>
+    <span class="visually-hidden">
+      {%- if on_sale -%}
+        {{ 'products.product.price.sale' | t }}
+      {%- else -%}
+        {{ 'products.product.price.regular' | t }}
+      {%- endif -%}
+    </span>
+    {{ price | money }}
+  </span>
+
+  {%- liquid
+    assign saved = 0
+    assign percent = 0
+    if on_sale
+      assign saved = compare_at | minus: price
+      assign percent = saved | times: 100.0 | divided_by: compare_at | round
+    endif
+    # Format first: `| t:` then `| money` would hand money a rendered string.
+    assign saved_money = saved | money
+  -%}
+
+  <s class="price__compare" data-price-compare {% unless on_sale %}hidden{% endunless %}>
+    <span class="visually-hidden">{{ 'products.product.price.regular' | t }}</span>
+    {{ compare_at | money }}
+  </s>
+
+  {%- if show_savings -%}
+    {%- liquid
+      # theme.js rewrites this node whenever the shopper changes variant. Give
+      # it the translated strings as templates, with `[]` standing in for the
+      # amount, so the rewrite stays in the storefront's language instead of
+      # reverting to English.
+      assign template_amount = 'products.product.price.you_save' | t: amount: '[]'
+      assign template_percent = 'products.product.sale_badge' | t: amount: '[]'
+    -%}
+    <span
+      class="price__savings"
+      data-price-savings
+      data-format="{{ format }}"
+      data-template-amount="{{ template_amount | escape }}"
+      data-template-percent="{{ template_percent | escape }}"
+      {% unless on_sale %}hidden{% endunless %}
+    >
+      {%- if format == 'amount' -%}
+        {{ 'products.product.price.you_save' | t: amount: saved_money }}
+      {%- else -%}
+        {%- assign percent_label = percent | append: '%' -%}
+        {{ 'products.product.sale_badge' | t: amount: percent_label }}
+      {%- endif -%}
+    </span>
+  {%- endif -%}
+</div>
+
+{%- if show_unit_price and target.unit_price_measurement -%}
+  <div class="unit-price">
+    {{ target.unit_price | money }}
+    {{ 'accessibility.unit_price_separator' | t }}
+    {%- if target.unit_price_measurement.reference_value != 1 %}
+      {{ target.unit_price_measurement.reference_value }}
+    {%- endif %}
+    {{ target.unit_price_measurement.reference_unit }}
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .price--small {
+    font-size: var(--text-sm);
+  }
+
+  .price--large {
+    font-size: var(--text-xl);
+  }
+
+  .price--large .price__current {
+    font-family: var(--font-heading);
+    letter-spacing: var(--heading-tracking);
+  }
+
+  .price__from {
+    font-size: 0.8em;
+  }
+{% endstylesheet %}

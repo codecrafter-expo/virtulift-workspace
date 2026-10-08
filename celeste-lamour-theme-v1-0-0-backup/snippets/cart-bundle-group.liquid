@@ -1,0 +1,337 @@
+{% doc %}
+  Cross-seat contract: CONTRACTS.md #1 (Bo -> Marisol).
+
+  Renders the ENTIRE `cart.items` line list for one cart surface, grouping
+  any consecutive run of lines that share a `_celeste_bundle` hidden line-item
+  property (written by sections/bundle-builder.liquid as `<section.id>-<epoch>`)
+  under one group header, while every other line renders exactly as it does
+  today. Grouping logic lives entirely in this file, per the contract, so
+  Marisol never hand-builds groups herself.
+
+  DROP-IN USE: replace the existing `{%- for line in cart.items -%} ...
+  {%- endfor -%}` block inside `<ul class="cart-drawer__items">` /
+  `<ul class="cart-page__list">` with a single call to this snippet. It
+  renders the same `<cart-item>` markup, same classes, same
+  quantity-input/remove wiring your CSS and theme.js already target, one
+  `<cart-item>` per cart line, in the SAME cart order, with the SAME
+  `data-line="{{ forloop.index }}"` 1-based position `/cart/change.js`
+  expects, so no other file needs to change for lines to keep working.
+
+  Grouped lines additionally nest inside one
+  `<li class="cart-bundle-group"><p class="cart-bundle-group__header">...</p>
+  <ul class="cart-bundle-group__lines">...</ul></li>` wrapper (valid
+  ul > li > ul > li nesting). The header text is the visible `Bundle`
+  property of the group's first line, else a translated generic fallback.
+
+  Grouping assumes same-bundle lines are contiguous in `cart.items`, which
+  holds in practice: Shopify assigns newly added lines from one
+  `/cart/add.js` call sequential positions, and quantity changes/removals
+  never reorder surviving lines. A lone remaining member of a bundle still
+  renders with its header (predictable > clever per CONTRACTS.md #1) -- the
+  header only disappears once the group has zero lines left, which happens
+  on its own since there is nothing left to iterate.
+
+  IMPLEMENTATION NOTE: group boundaries are computed in a first pass (into
+  `run_length_list`/`run_id_list`, one entry per contiguous run) so the
+  render pass below can open and close each `<li><ul>` wrapper within ONE
+  outer-loop iteration via Liquid's `offset:`/`limit:` slicing, rather than
+  straddling a wrapper's open and close tags across separate iterations of
+  one `{% for %}` (which is syntactically valid Liquid but reads as an
+  unclosed element to a static HTML-aware parser).
+
+  Per-line qty stepper and remove button are always rendered by THIS file
+  now (grouped or not) -- do not also render them from the host section, or
+  every bundle line will carry two sets of controls.
+
+  Each `<cart-item>` also carries `data-unit-price="{{ line.final_price }}"`
+  (raw cents, the same ground truth `snippets/price.liquid` uses) so a
+  consumer can drive an optimistic quantity-change preview without parsing
+  rendered money strings. Purely additive; nothing in this file reads it.
+
+  @param {object} cart - The `cart` global.
+  @param {string} context - 'drawer' or 'page'. Selects which host section's
+    existing class names, image size and quantity-input id/name convention
+    to reproduce, so cart-drawer.liquid and main-cart.liquid each get
+    pixel-identical output to what they render today. Defaults to 'drawer'.
+
+  @example
+  {% render 'cart-bundle-group', cart: cart, context: 'drawer' %}
+  {% render 'cart-bundle-group', cart: cart, context: 'page' %}
+{% enddoc %}
+
+{%- liquid
+  assign ctx = context | default: 'drawer'
+  assign is_page = false
+  if ctx == 'page'
+    assign is_page = true
+  endif
+
+  assign img_width = 240
+  assign img_sizes = '80px'
+  assign item_class = 'cart-drawer__item'
+  assign media_class = 'cart-drawer__item-media'
+  assign info_class = 'cart-drawer__item-info'
+  assign title_class = 'cart-drawer__item-title'
+  assign plan_class = 'cart-drawer__item-plan'
+  assign controls_class = 'cart-drawer__item-controls'
+  assign remove_class = 'cart-drawer__remove'
+  assign price_class = 'cart-drawer__item-price'
+  assign qty_id_prefix = 'CartDrawerQty-'
+
+  if is_page
+    assign img_width = 300
+    assign img_sizes = '110px'
+    assign item_class = 'cart-page__item'
+    assign media_class = 'cart-page__item-media'
+    assign info_class = 'cart-page__item-info'
+    assign title_class = 'cart-page__item-title'
+    assign plan_class = 'cart-page__item-plan'
+    assign controls_class = 'cart-page__item-actions'
+    assign remove_class = 'cart-page__remove'
+    assign price_class = 'cart-page__item-price'
+    assign qty_id_prefix = 'CartQty-'
+  endif
+-%}
+
+{%- if cart.items.size > 0 -%}
+  {%- comment -%}
+    Pass 1: walk the cart once with no HTML output, recording each
+    contiguous run of same-`_celeste_bundle` lines as a length + id pair.
+    An ungrouped line is its own run of length 1 with id 'NONE'. This lets
+    pass 2 below open/close each group wrapper inside a single iteration.
+  {%- endcomment -%}
+  {%- liquid
+    assign run_lengths = ''
+    assign run_ids = ''
+    assign prev_bundle_id = '__CART_BUNDLE_GROUP_INIT__'
+    assign current_run_length = 0
+
+    for line in cart.items
+      assign bundle_id = ''
+      for property in line.properties
+        if property.first == '_celeste_bundle'
+          assign bundle_id = property.last
+        endif
+      endfor
+
+      if bundle_id == prev_bundle_id
+        assign current_run_length = current_run_length | plus: 1
+      else
+        if current_run_length > 0
+          assign safe_id = prev_bundle_id
+          if safe_id == blank
+            assign safe_id = 'NONE'
+          endif
+          assign run_lengths = run_lengths | append: current_run_length | append: ','
+          assign run_ids = run_ids | append: safe_id | append: '|'
+        endif
+        assign current_run_length = 1
+        assign prev_bundle_id = bundle_id
+      endif
+    endfor
+
+    if current_run_length > 0
+      assign safe_id = prev_bundle_id
+      if safe_id == blank
+        assign safe_id = 'NONE'
+      endif
+      assign run_lengths = run_lengths | append: current_run_length | append: ','
+      assign run_ids = run_ids | append: safe_id | append: '|'
+    endif
+
+    assign run_length_list = run_lengths | split: ','
+    assign run_id_list = run_ids | split: '|'
+    assign offset_cursor = 0
+  -%}
+
+  {%- comment -%} Pass 2: emit markup, one outer iteration per run. {%- endcomment -%}
+  {%- for run_length_str in run_length_list -%}
+    {%- liquid
+      assign run_length = run_length_str | plus: 0
+      assign run_bundle_id = run_id_list[forloop.index0]
+      assign is_group = true
+      if run_bundle_id == 'NONE' or run_bundle_id == blank
+        assign is_group = false
+      endif
+    -%}
+
+    {%- if is_group -%}
+      {%- liquid
+        assign first_line = cart.items[offset_cursor]
+        assign visible_bundle_label = ''
+        for property in first_line.properties
+          if property.first == 'Bundle' and property.last != blank
+            assign visible_bundle_label = property.last
+          endif
+        endfor
+      -%}
+      <li class="cart-bundle-group" data-bundle-group="{{ run_bundle_id | escape }}">
+        <p class="cart-bundle-group__header">
+          {% render 'icon', icon: 'gift', size: 14 %}
+          {%- if visible_bundle_label != blank -%}
+            {{ visible_bundle_label }}
+          {%- else -%}
+            {{ 'sections.cart.bundle_group_label' | t }}
+          {%- endif -%}
+        </p>
+        <ul class="cart-bundle-group__lines">
+    {%- endif -%}
+
+    {%- for line in cart.items offset: offset_cursor limit: run_length -%}
+      {%- assign global_line_number = offset_cursor | plus: forloop.index -%}
+      <cart-item class="{{ item_class }}{% if is_group %} {{ item_class }}--grouped{% endif %}" data-line="{{ global_line_number }}" data-unit-price="{{ line.final_price }}">
+        <a href="{{ line.url }}" class="{{ media_class }}" tabindex="-1" aria-hidden="true">
+          {% render 'image',
+            image: line.image,
+            ratio: 'square',
+            width: img_width,
+            sizes: img_sizes,
+            placeholder: 'product-1'
+          %}
+        </a>
+
+        <div class="{{ info_class }}">
+          <a class="{{ title_class }}" href="{{ line.url }}">{{ line.product.title }}</a>
+
+          {%- unless line.product.has_only_default_variant -%}
+            <p class="{% if is_page %}text-sm muted{% else %}cart-drawer__item-variant muted text-sm{% endif %}">{{ line.variant.title }}</p>
+          {%- endunless -%}
+
+          {%- if line.selling_plan_allocation -%}
+            <p class="{{ plan_class }} text-sm">
+              {% render 'icon', icon: 'refresh', size: 13 %}
+              {{ line.selling_plan_allocation.selling_plan.name }}
+            </p>
+          {%- endif -%}
+
+          {%- if is_page -%}
+            {%- for property in line.properties -%}
+              {%- assign property_prefix = property.first | slice: 0 -%}
+              {%- unless property_prefix == '_' or property.last == blank -%}
+                <p class="text-sm muted">{{ property.first }}: {{ property.last }}</p>
+              {%- endunless -%}
+            {%- endfor -%}
+
+            {%- for discount in line.line_level_discount_allocations -%}
+              <p class="cart-page__item-discount text-sm">
+                {% render 'icon', icon: 'sparkle', size: 12 %}
+                {{ discount.discount_application.title }} (&minus;{{ discount.amount | money }})
+              </p>
+            {%- endfor -%}
+          {%- else -%}
+            {%- comment -%} Hide private properties, which start with an underscore. {%- endcomment -%}
+            {%- assign has_visible_properties = false -%}
+            {%- for property in line.properties -%}
+              {%- assign property_prefix = property.first | slice: 0 -%}
+              {%- unless property_prefix == '_' or property.last == blank -%}
+                {%- assign has_visible_properties = true -%}
+              {%- endunless -%}
+            {%- endfor -%}
+            {%- if has_visible_properties -%}
+              <ul class="cart-drawer__item-properties text-sm muted">
+                {%- for property in line.properties -%}
+                  {%- assign property_prefix = property.first | slice: 0 -%}
+                  {%- unless property_prefix == '_' or property.last == blank -%}
+                    <li>{{ property.first }}: {{ property.last }}</li>
+                  {%- endunless -%}
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+
+            {%- if line.line_level_discount_allocations.size > 0 -%}
+              <ul class="cart-drawer__item-discounts text-sm">
+                {%- for discount in line.line_level_discount_allocations -%}
+                  <li>
+                    {% render 'icon', icon: 'sparkle', size: 12 %}
+                    {{ discount.discount_application.title }}
+                    (&minus;{{ discount.amount | money }})
+                  </li>
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+          {%- endif -%}
+
+          <div class="{{ controls_class }}">
+            {%- assign qty_id = qty_id_prefix | append: line.key -%}
+            {%- if is_page -%}
+              {%- assign qty_name = 'updates[' | append: line.key | append: ']' -%}
+              {% render 'quantity-input', id: qty_id, value: line.quantity, min: 0, name: qty_name %}
+            {%- else -%}
+              {% render 'quantity-input', id: qty_id, value: line.quantity, min: 0, class: 'cart-drawer__quantity' %}
+            {%- endif -%}
+
+            <button
+              type="button"
+              class="{{ remove_class }}"
+              data-cart-remove
+              aria-label="{{ 'sections.cart.remove' | t }}: {{ line.product.title | escape }}"
+            >
+              {{ 'sections.cart.remove' | t }}
+            </button>
+          </div>
+        </div>
+
+        <div class="{{ price_class }}">
+          {%- if line.original_line_price != line.final_line_price -%}
+            <s class="price__compare text-sm">{{ line.original_line_price | money }}</s>
+            <span class="price__current">{{ line.final_line_price | money }}</span>
+          {%- else -%}
+            <span class="price__current">{{ line.final_line_price | money }}</span>
+          {%- endif -%}
+          {%- if is_page and line.quantity > 1 -%}
+            {%- assign unit_money = line.final_price | money -%}
+            <span class="text-xs muted">{{- 'products.product.volume.each' | t: amount: unit_money -}}</span>
+          {%- endif -%}
+        </div>
+      </cart-item>
+    {%- endfor -%}
+
+    {%- if is_group -%}
+        </ul>
+      </li>
+    {%- endif -%}
+
+    {%- assign offset_cursor = offset_cursor | plus: run_length -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{% stylesheet %}
+  /*
+   * Only the group wrapper is new chrome -- every <cart-item> inside it
+   * keeps its host section's original class names on purpose, so
+   * cart-drawer.liquid's and main-cart.liquid's own stylesheet blocks
+   * (already on the page, since the drawer renders globally in the footer
+   * group) keep styling them with zero duplication here. Token-only per
+   * CONTRACTS.md #3, no literal hex/px beyond layout math.
+   */
+  .cart-bundle-group {
+    padding: var(--space-3);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .cart-bundle-group__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+  }
+
+  .cart-bundle-group__header svg {
+    flex-shrink: 0;
+    color: var(--color-accent);
+  }
+
+  .cart-bundle-group__lines {
+    display: grid;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+{% endstylesheet %}

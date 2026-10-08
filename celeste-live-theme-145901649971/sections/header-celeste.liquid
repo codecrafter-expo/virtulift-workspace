@@ -1,0 +1,373 @@
+{%- comment -%}
+  WHAT: Site header rebuilt to the structure and proportions of the Louis
+  Vuitton header (us.louisvuitton.com), with Celeste branding: the CL mark on
+  mobile, the CELESTE L'AMOUR wordmark on desktop, Jost as the substitute face.
+  Spec and measurements: _header-kit/HEADER_SPEC.md, reference/lv-measurements.json.
+
+  REUSES, does not duplicate: the theme's <cart-drawer> (opened by any
+  [data-cart-toggle] click), its CartBadge ([data-cart-count]), its Drawers
+  mechanics via <drawer-toggle> + .drawer (focus trap, Escape, scroll lock,
+  aria-expanded, focus return to the trigger) and its <predictive-search>
+  element with sections/predictive-search.liquid. The skip link is the one the
+  layout already renders before this group. theme.js measures --header-height
+  from [data-header], which the <header> carries only on pages where it is
+  sticky (see the note above the tag).
+
+  USE WHEN: the "header" entry in sections/header-group.json.
+  DO NOT USE WHEN: anywhere else, restricted to the header group.
+{%- endcomment -%}
+
+{{ 'celeste-header.css' | asset_url | stylesheet_tag }}
+{{ 'jost-latin-500-normal.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+<script src="{{ 'celeste-header.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign wordmark = section.settings.wordmark_text | default: shop.name
+  assign sticky = section.settings.sticky_mode | default: 'scroll-up'
+  assign sticky_scope = section.settings.sticky_scope | default: 'home'
+  assign sticky_pill = section.settings.sticky_search_pill
+  comment
+    sticky_here: is the header sticky on THIS page. The owner's call is
+    home page only (mobile and desktop); every other template gets a plain
+    in-flow header that scrolls away. sticky_scope "all" restores the old
+    everywhere behaviour from the editor.
+  endcomment
+  assign sticky_here = false
+  if sticky != 'none'
+    if sticky_scope == 'all' or template.name == 'index'
+      assign sticky_here = true
+    endif
+  endif
+  assign transparent = false
+  if section.settings.transparent_over_hero and template.name == 'index'
+    assign transparent = true
+  endif
+  assign count_label_one = 'celeste.header.cart_count.one' | t: count: '[]'
+  assign count_label_other = 'celeste.header.cart_count.other' | t: count: '[]'
+-%}
+
+{%- comment -%}
+  full-width: the theme lays every .shopify-section out as a
+  margin | content | margin grid and drops children into the centre
+  column, which inset this header by the page margin on top of its own
+  inset (the mobile pill measured 100vw - 72px instead of 100vw - 32px).
+  full-width is the theme's own hook for a child that spans all three.
+  NB: the comment lives OUTSIDE the tag. Inside it, the whitespace-
+  stripping {%- -%} markers fused "<header" and "class=" into an
+  invalid <headerclass=...> tag with no class attribute at all.
+
+  data-header is rendered ONLY when the header is sticky on this page.
+  theme.js Layout.measure() sets --header-height from [data-header] and
+  falls back to 0px when nothing carries it. That is the correct value on
+  a page whose header scrolls away: nothing has to reserve room for it.
+  (The PDP's pinned gallery uses top: calc(var(--header-height) +
+  var(--space-6)) and was left with an 88px gap when the header was not
+  sticky but still measured.) data-sticky-scope / data-sticky-pill feed
+  celeste-header.js.
+{%- endcomment -%}
+
+<header
+  class="full-width cl-header{% if transparent %} cl-header--transparent{% endif %}{% if section.settings.hide_count_when_zero %} cl-header--hide-zero{% endif %}"
+  role="banner"
+  data-cl-header
+  {% if sticky_here %}data-header{% endif %}
+  data-sticky="{{ sticky }}"
+  data-sticky-scope="{{ sticky_scope }}"
+  data-sticky-pill="{{ sticky_pill }}"
+  data-template="{{ template.name }}"
+  style="--cl-header-h: {{ section.settings.header_height | default: 88 }}px;"
+>
+  <div class="cl-header__row">
+
+    {%- comment -%} LEFT: Menu, Search {%- endcomment -%}
+    <div class="cl-header__cluster cl-header__cluster--left">
+      <drawer-toggle class="cl-toggle" data-target="#CelesteMenuDrawer">
+        <button
+          type="button"
+          class="cl-btn cl-btn--labelled"
+          aria-expanded="false"
+          aria-controls="CelesteMenuDrawer"
+          aria-label="{{ 'celeste.header.menu' | t }}"
+        >
+          {% render 'celeste-icons', icon: 'burger' %}
+          <span class="cl-btn__label" aria-hidden="true">{{ 'celeste.header.menu' | t }}</span>
+        </button>
+      </drawer-toggle>
+
+      <drawer-toggle class="cl-toggle{% if template.name == 'index' %} cl-hide-mobile{% endif %}" data-target="#CelesteSearchDrawer">
+        <button
+          type="button"
+          class="cl-btn cl-btn--labelled"
+          aria-expanded="false"
+          aria-controls="CelesteSearchDrawer"
+          aria-label="{{ 'celeste.header.search' | t }}"
+        >
+          {% render 'celeste-icons', icon: 'search' %}
+          <span class="cl-btn__label" aria-hidden="true">{{ 'celeste.header.search' | t }}</span>
+        </button>
+      </drawer-toggle>
+    </div>
+
+    {%- comment -%} BRAND: mark on mobile, wordmark on desktop {%- endcomment -%}
+    <div class="cl-header__brand">
+      <a class="cl-brand" href="{{ routes.root_url }}" aria-label="{{ shop.name | escape }} — {{ 'celeste.header.home' | t }}">
+        <span class="cl-brand__mark" aria-hidden="true">{% render 'celeste-mark', size: 28 %}</span>
+        <span class="cl-brand__wordmark" data-cl-wordmark>{{ wordmark }}</span>
+      </a>
+    </div>
+
+    {%- comment -%} RIGHT: Contact, (wishlist), account, bag {%- endcomment -%}
+    <div class="cl-header__cluster cl-header__cluster--right">
+      {%- if section.settings.contact_label != blank and section.settings.contact_url != blank -%}
+        <a class="cl-btn cl-btn--text" href="{{ section.settings.contact_url }}">
+          {{ section.settings.contact_label }}
+        </a>
+      {%- endif -%}
+
+      {%- comment -%}
+        Wishlist renders only when a URL is configured. This store has no
+        wishlist app or route (checked 2026-09-06), so the setting is left
+        empty and no heart is shown: a heart that goes nowhere is worse than
+        no heart.
+      {%- endcomment -%}
+      {%- if section.settings.wishlist_url != blank -%}
+        <a class="cl-btn cl-btn--icon cl-hide-mobile" href="{{ section.settings.wishlist_url }}"
+           aria-label="{{ 'celeste.header.wishlist' | t }}">
+          {% render 'celeste-icons', icon: 'heart' %}
+        </a>
+      {%- endif -%}
+
+      {%- if shop.customer_accounts_enabled -%}
+        <a class="cl-btn cl-btn--icon" href="{{ routes.account_url }}"
+           aria-label="{{ 'celeste.header.account' | t }}">
+          {% render 'celeste-icons', icon: 'account' %}
+        </a>
+      {%- endif -%}
+
+      {%- comment -%}
+        data-cart-toggle is what theme.js listens for: with the cart set to
+        "drawer" it opens <cart-drawer> and cancels the navigation; with JS off
+        the link still goes to the cart page. data-cart-count is what its
+        CartBadge updates, toggling .is-empty at zero.
+      {%- endcomment -%}
+      <a
+        class="cl-btn cl-btn--icon cl-btn--bag"
+        href="{{ routes.cart_url }}"
+        data-cart-toggle
+        data-cl-bag
+        data-label-one="{{ count_label_one | escape }}"
+        data-label-other="{{ count_label_other | escape }}"
+        aria-label="{{ 'celeste.header.cart_count' | t: count: cart.item_count }}"
+      >
+        {% render 'celeste-icons', icon: 'bag' %}
+        <span class="cl-bag__count{% if cart.item_count == 0 %} is-empty{% endif %}" data-cart-count aria-hidden="true">{{ cart.item_count }}</span>
+      </a>
+    </div>
+  </div>
+
+  {%- comment -%}
+    MOBILE SEARCH PILL: LV's signature. Persistent, below the icon row, and
+    the pill IS the input: the theme's <predictive-search> element renders
+    results directly beneath it as the shopper types.
+  {%- endcomment -%}
+  {%- comment -%}
+    The pill is a home-page element only (the owner's call, and it matches
+    LV, whose pill sits above the homepage hero). Every other template gets
+    the 56px icon row alone; the magnifier in the row still opens search.
+  {%- endcomment -%}
+  {%- if template.name == 'index' -%}
+  <div class="cl-header__searchbar cl-show-mobile">
+    <predictive-search class="cl-search cl-pill-search" data-resources="product,collection" data-limit="6">
+      <form class="cl-pill" action="{{ routes.search_url }}" method="get" role="search">
+        <label class="visually-hidden" for="CelesteSearchMobile">{{ 'celeste.header.search' | t }}</label>
+        <input
+          id="CelesteSearchMobile"
+          class="cl-pill__input"
+          type="search"
+          name="q"
+          autocomplete="off"
+          placeholder="{{ section.settings.search_placeholder | escape }}"
+        >
+        <input type="hidden" name="options[prefix]" value="last">
+        <button type="submit" class="cl-pill__submit" aria-label="{{ 'celeste.header.search_submit' | t }}">
+          {% render 'celeste-icons', icon: 'search' %}
+        </button>
+      </form>
+      <div class="cl-search__results" data-search-results aria-live="polite"></div>
+    </predictive-search>
+  </div>
+  {%- endif -%}
+</header>
+
+{%- comment -%}
+  MENU DRAWER: the theme's .drawer (left variant) so focus trap, Escape, scroll
+  lock and focus return come from theme.js. Panel is LV's 384px.
+{%- endcomment -%}
+{%- liquid
+  # Gymshark-template pages (template suffix gs-*) use their own menu: the "Gymshark pages: menu" setting,
+  # else the menu with handle gymshark-leggings. Every other page uses the drawer menu.
+  assign cl_menu = section.settings.menu
+  assign cl_gs_page = false
+  assign cl_sfx = template.suffix | default: ''
+  assign cl_sfx_start = cl_sfx | slice: 0, 3
+  if cl_sfx_start == 'gs-'
+    assign cl_gs_page = true
+    assign cl_gs_menu = section.settings.gs_menu
+    if cl_gs_menu == blank or cl_gs_menu.links.size == 0
+      assign cl_gs_menu = linklists['gymshark-leggings']
+    endif
+    if cl_gs_menu.links.size > 0
+      assign cl_menu = cl_gs_menu
+    endif
+  endif
+-%}
+{%- if cl_gs_page -%}
+  {%- comment -%} Gymshark-template pages: reference-style menu (snippets/gs-menu-drawer), same #CelesteMenuDrawer id {%- endcomment -%}
+  {%- render 'gs-menu-drawer', menu: cl_menu, s: section.settings -%}
+{%- else -%}
+<div class="drawer drawer--left cl-menu-drawer" id="CelesteMenuDrawer" aria-hidden="true">
+  <div class="drawer__overlay" data-drawer-close></div>
+  <div class="drawer__panel" role="dialog" aria-modal="true" aria-label="{{ 'celeste.header.main_navigation' | t }}">
+    <div class="cl-drawer__head">
+      <button type="button" class="cl-btn cl-btn--labelled" data-drawer-close aria-label="{{ 'celeste.header.close' | t }}">
+        {% render 'celeste-icons', icon: 'close' %}
+        <span class="cl-btn__label" aria-hidden="true">{{ 'celeste.header.close' | t }}</span>
+      </button>
+    </div>
+    <nav aria-label="{{ 'celeste.header.main_navigation' | t }}">
+      <ul class="cl-drawer__list">
+        {%- for link in cl_menu.links -%}
+          <li class="cl-drawer__item">
+            {%- if link.links.size > 0 -%}
+              <details class="cl-drawer__group">
+                <summary class="cl-drawer__link">
+                  <span>{{ link.title }}</span>
+                  {% render 'celeste-icons', icon: 'chevron' %}
+                </summary>
+                <ul class="cl-drawer__sublist">
+                  <li><a class="cl-drawer__sublink" href="{%- render 'gs-nav-url', link: link, map: section.settings.gs_menu_map, view: section.settings.gs_collection_view -%}">{% if cl_gs_page %}{{ section.settings.gs_all_prefix | append: ' ' | append: link.title | strip }}{% else %}{{ link.title }}{% endif %}</a></li>
+                  {%- for child in link.links -%}
+                    <li><a class="cl-drawer__sublink" href="{%- render 'gs-nav-url', link: child, map: section.settings.gs_menu_map, view: section.settings.gs_collection_view -%}">{{ child.title }}</a></li>
+                  {%- endfor -%}
+                </ul>
+              </details>
+            {%- else -%}
+              <a class="cl-drawer__link" href="{%- render 'gs-nav-url', link: link, map: section.settings.gs_menu_map, view: section.settings.gs_collection_view -%}">{{ link.title }}</a>
+            {%- endif -%}
+          </li>
+        {%- endfor -%}
+      </ul>
+    </nav>
+  </div>
+</div>
+{%- endif -%}
+
+{%- comment -%}
+  DESKTOP SEARCH: a full-width panel below the header (LV pattern), again on
+  the theme's .drawer mechanics (top variant), with the theme's
+  <predictive-search> inside it.
+{%- endcomment -%}
+<div class="drawer cl-search-drawer" id="CelesteSearchDrawer" aria-hidden="true">
+  <div class="drawer__overlay" data-drawer-close></div>
+  <div class="drawer__panel" role="dialog" aria-modal="true" aria-label="{{ 'celeste.header.search' | t }}">
+    <predictive-search class="cl-search cl-search--panel" data-resources="product,collection,article" data-limit="6">
+      <form class="cl-search-drawer__form" action="{{ routes.search_url }}" method="get" role="search">
+        {% render 'celeste-icons', icon: 'search' %}
+        <label class="visually-hidden" for="CelesteSearchDesktop">{{ 'celeste.header.search' | t }}</label>
+        <input
+          id="CelesteSearchDesktop"
+          class="cl-search-drawer__input"
+          type="search"
+          name="q"
+          autocomplete="off"
+          placeholder="{{ section.settings.search_placeholder | escape }}"
+        >
+        <input type="hidden" name="options[prefix]" value="last">
+        <button type="button" class="cl-btn cl-btn--icon" data-drawer-close aria-label="{{ 'celeste.header.close' | t }}">
+          {% render 'celeste-icons', icon: 'close' %}
+        </button>
+      </form>
+      <div class="cl-search__results" data-search-results aria-live="polite"></div>
+    </predictive-search>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Header — Celeste",
+  "tag": "div",
+  "class": "cl-header-section",
+  "enabled_on": { "groups": ["header"] },
+  "settings": [
+    { "type": "header", "content": "Brand" },
+    {
+      "type": "text",
+      "id": "wordmark_text",
+      "label": "Desktop wordmark",
+      "default": "CELESTE L’AMOUR",
+      "info": "Shown from 768px up. Below that the CL mark shows instead. Use a typographic apostrophe ’ (U+2019)."
+    },
+    {
+      "type": "range",
+      "id": "header_height",
+      "label": "Desktop header height",
+      "min": 64, "max": 112, "step": 4, "unit": "px", "default": 88
+    },
+
+    { "type": "header", "content": "Navigation" },
+    { "type": "link_list", "id": "menu", "label": "Drawer menu", "default": "main-menu" },
+    {
+      "type": "textarea",
+      "id": "gs_menu_map",
+      "label": "Gymshark pages: menu collection overrides",
+      "default": "best-sellers: gymshark-demo-leggings-womens?sort_by=best-selling",
+      "info": "On Gymshark-template pages, collection links open Gymshark collections instead of the Halara ones. One 'menu collection handle: target' per line. Without an override a link uses gymshark-demo-{handle}(-womens) when it exists, else the same collection in the Gymshark collection template."
+    },
+    { "type": "text", "id": "gs_collection_view", "label": "Gymshark pages: collection template suffix", "default": "gs-plp-shop" },
+    { "type": "link_list", "id": "gs_menu", "label": "Gymshark pages: menu", "info": "Shown instead of the drawer menu on Gymshark-template pages. Empty = the menu with handle gymshark-leggings." },
+    { "type": "text", "id": "gs_menu_tab", "label": "Gymshark pages: menu tab label", "default": "Women" },
+    { "type": "text", "id": "gs_menu_search_placeholder", "label": "Gymshark pages: menu search placeholder", "default": "What are you looking for?" },
+    { "type": "text", "id": "gs_menu_tiles", "label": "Gymshark pages: menu image tiles", "default": "gymshark-demo-seamless-leggings,gymshark-demo-high-waisted-leggings,gymshark-demo-flared-leggings", "info": "Collection handles, comma-separated. Each tile shows the collection image (or its first product's image) and title." },
+    { "type": "text", "id": "gs_all_prefix", "label": "Gymshark pages: label before a group's own link", "default": "All", "info": "e.g. 'All' turns the first link in the Leggings group into 'All Leggings'." },
+    { "type": "text", "id": "contact_label", "label": "Contact link label", "default": "Contact" },
+    { "type": "url", "id": "contact_url", "label": "Contact link URL", "info": "The link only renders when both label and URL are set." },
+    { "type": "url", "id": "wishlist_url", "label": "Wishlist URL", "info": "Leave empty to hide the wishlist icon entirely. This store has no wishlist route." },
+
+    { "type": "header", "content": "Search" },
+    { "type": "text", "id": "search_placeholder", "label": "Search placeholder", "default": "Search for Sculpt Leggings", "info": "Shown in the mobile pill and the desktop panel." },
+
+    { "type": "header", "content": "Behaviour" },
+    {
+      "type": "select",
+      "id": "sticky_mode",
+      "label": "Sticky behaviour",
+      "default": "scroll-up",
+      "options": [
+        { "value": "none", "label": "Not sticky (matches LV)" },
+        { "value": "always", "label": "Always sticky" },
+        { "value": "scroll-up", "label": "Show on scroll up" }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "sticky_scope",
+      "label": "Sticky header on",
+      "default": "home",
+      "options": [
+        { "value": "home", "label": "Home page only" },
+        { "value": "all", "label": "All pages" }
+      ],
+      "info": "On every other page the header is a normal block that scrolls away with the page."
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_search_pill",
+      "label": "Keep the mobile search bar sticky too (home page)",
+      "default": false,
+      "info": "Off: on a phone only the icon row stays pinned and the search bar scrolls away with the page."
+    },
+    { "type": "checkbox", "id": "transparent_over_hero", "label": "Transparent over homepage hero", "default": true, "info": "Home page only. The header sits over the first section with inverted text and a legibility scrim, then turns solid once scrolled." },
+    { "type": "checkbox", "id": "hide_count_when_zero", "label": "Hide cart count when empty", "default": true }
+  ]
+}
+{% endschema %}

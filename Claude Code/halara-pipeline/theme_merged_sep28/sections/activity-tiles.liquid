@@ -1,0 +1,649 @@
+{% comment %}
+  WHAT: Large editorial image tiles, each carrying one word and nothing
+  else, that route the customer by how they move (Flow / Train / Restore /
+  Everyday) rather than by garment type. The Alo Yoga "shop by practice"
+  moment, restraint matters more than features here.
+
+  USE WHEN: introducing the store's activity categories directly under the
+  hero and value-props bar, before any product grid appears.
+  DO NOT USE WHEN: showing individual products, use featured-collection.liquid
+  instead, or listing every store collection with counts, use
+  collections.liquid instead. Neither of those carries the single-word,
+  full-bleed editorial treatment this section is built for.
+  KEY SETTINGS: Layout (grid/editorial/scroller) changes the whole
+  composition. Editorial gives the block marked "Feature this tile" the
+  large spanning slot. Scroller snaps horizontally on mobile and grids on
+  desktop. Overlay opacity controls how dark the bottom scrim reads over
+  the photograph.
+  REQUIRES: nothing structurally, an unconfigured tile falls back to the
+  theme's neutral placeholder artwork, the preset ships four real tiles
+  with brand-voice copy and is presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign tile_blocks = section.blocks | where: 'type', 'tile'
+
+  assign feature_id = ''
+  for block in tile_blocks
+    if block.settings.feature and feature_id == ''
+      assign feature_id = block.id
+    endif
+  endfor
+  if feature_id == '' and tile_blocks.size > 0
+    assign feature_id = tile_blocks.first.id
+  endif
+
+  assign cols = section.settings.columns_desktop
+  assign tile_vw = 100 | divided_by: cols
+
+  case section.settings.layout
+    when 'scroller'
+      assign mobile_vw = '78vw'
+    when 'editorial'
+      assign mobile_vw = '100vw'
+    else
+      assign mobile_vw = '50vw'
+  endcase
+  assign tile_sizes = '(min-width: 750px) ' | append: tile_vw | append: 'vw, ' | append: mobile_vw
+
+  comment
+    Editorial gives the featured tile a 2x2 block, so the remaining tiles only
+    end the last row flush for a few tile counts. Four tiles in four tracks
+    left one cell empty, which reads as a missing tile rather than a layout.
+    Work out how many cells would be left over and hand them to the last
+    ordinary tile, so the block always ends square whatever the merchant has
+    configured. Nothing is added or dropped, the tiles are only re-fitted.
+  endcomment
+  assign other_tiles = tile_blocks.size | minus: 1
+  assign top_free = cols | minus: 2
+  assign fill_span = 1
+  assign stretch_others = false
+  assign feature_full = false
+  if other_tiles == 0
+    assign feature_full = true
+  elsif other_tiles <= top_free
+    comment
+      Every tile fits beside the feature on the first row, so the second row of
+      the feature block is empty: run the others down both rows instead.
+    endcomment
+    assign stretch_others = true
+    assign fill_span = top_free | minus: other_tiles | plus: 1
+  else
+    assign editorial_cells = other_tiles | plus: 4
+    assign editorial_rows = editorial_cells | plus: cols | minus: 1 | divided_by: cols
+    assign fill_span = editorial_rows | times: cols | minus: editorial_cells | plus: 1
+  endif
+
+  assign fill_id = ''
+  for block in tile_blocks
+    unless block.id == feature_id
+      assign fill_id = block.id
+    endunless
+  endfor
+-%}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <div class="activity-tiles activity-tiles--{{ section.settings.layout }} activity-tiles--{{ section.settings.label_position }}">
+    {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="activity-tiles__header" data-reveal>
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="activity-tiles__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="activity-tiles__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="activity-tiles__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div
+      class="activity-tiles__grid{% if stretch_others %} activity-tiles__grid--stretch{% endif %} {% if section.settings.layout == 'scroller' %}scroller{% endif %}"
+      style="--cols-desktop: {{ cols }}; --fill-span: {{ fill_span }}; --overlay-alpha: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};"
+      data-reveal-group
+    >
+      {%- for block in tile_blocks -%}
+        {%- liquid
+          assign tile_image = block.settings.image
+          assign tile_link = block.settings.link
+          if tile_link == blank and block.settings.collection != blank
+            assign tile_link = block.settings.collection.url
+          endif
+          if tile_image == blank and block.settings.collection != blank
+            assign tile_image = block.settings.collection.featured_image
+          endif
+          assign is_feature = false
+          if section.settings.layout == 'editorial' and block.id == feature_id
+            assign is_feature = true
+          endif
+          assign accessible_name = block.settings.label | default: block.settings.sublabel | default: 'Shop this practice'
+
+          comment
+            The tile that takes the leftover cells covers more than one track,
+            so it has to ask for a wider source than the one-track default or
+            it renders soft.
+          endcomment
+          assign block_sizes = tile_sizes
+          if section.settings.layout == 'editorial' and block.id == fill_id and fill_span > 1
+            assign fill_vw = tile_vw | times: fill_span
+            assign block_sizes = '(min-width: 750px) ' | append: fill_vw | append: 'vw, ' | append: mobile_vw
+          endif
+        -%}
+        <a
+          href="{{ tile_link | default: '#' }}"
+          class="activity-tiles__item{% if is_feature %} activity-tiles__item--feature{% if feature_full %} activity-tiles__item--feature-full{% endif %}{% endif %}{% if block.id == fill_id %} activity-tiles__item--fill{% endif %}"
+          aria-label="{{ accessible_name }}"
+          {{ block.shopify_attributes }}
+        >
+          {%- if block.settings.image_mobile != blank -%}
+            {% render 'image', image: tile_image, ratio: section.settings.image_ratio, width: 1400, sizes: block_sizes, eager: forloop.first, class: 'activity-tiles__image activity-tiles__image--desktop', alt: block.settings.label, placeholder: 'lifestyle-1' %}
+            {% render 'image', image: block.settings.image_mobile, ratio: section.settings.image_ratio, width: 900, sizes: block_sizes, eager: forloop.first, class: 'activity-tiles__image activity-tiles__image--mobile', alt: block.settings.label %}
+          {%- else -%}
+            {% render 'image', image: tile_image, ratio: section.settings.image_ratio, width: 1400, sizes: block_sizes, eager: forloop.first, class: 'activity-tiles__image', alt: block.settings.label, placeholder: 'lifestyle-1' %}
+          {%- endif -%}
+
+          <span class="activity-tiles__content">
+            {%- if block.settings.label != blank -%}
+              <span class="activity-tiles__label">{{ block.settings.label }}</span>
+            {%- endif -%}
+            {%- if block.settings.sublabel != blank -%}
+              <span class="activity-tiles__sublabel">{{ block.settings.sublabel }}</span>
+            {%- endif -%}
+            {%- if section.settings.show_arrow -%}
+              <span class="activity-tiles__arrow">
+                {% render 'icon', icon: 'arrow-right', size: 16 %}
+              </span>
+            {%- endif -%}
+          </span>
+        </a>
+      {%- endfor -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .activity-tiles__header {
+    max-width: var(--narrow-width);
+    margin-block-end: var(--space-8);
+  }
+
+  .activity-tiles__grid {
+    display: grid;
+    gap: var(--grid-gap);
+  }
+
+  /* Layout: grid, two up on mobile, N up on desktop. */
+  .activity-tiles--grid .activity-tiles__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .activity-tiles--grid .activity-tiles__grid {
+      grid-template-columns: repeat(var(--cols-desktop, 4), minmax(0, 1fr));
+    }
+  }
+
+  /* Layout: editorial, stacked on mobile, the featured tile spans two
+     columns and two rows on desktop so the rest fill in beside it. */
+  .activity-tiles--editorial .activity-tiles__grid {
+    grid-template-columns: 1fr;
+  }
+
+  @media screen and (min-width: 750px) {
+    .activity-tiles--editorial .activity-tiles__grid {
+      grid-template-columns: repeat(var(--cols-desktop, 4), minmax(0, 1fr));
+      grid-auto-rows: minmax(240px, 34vw);
+    }
+
+    .activity-tiles--editorial .activity-tiles__item--feature {
+      grid-column: span 2;
+      grid-row: span 2;
+      order: -1;
+    }
+
+    .activity-tiles--editorial .activity-tiles__item {
+      height: 100%;
+    }
+
+    /* The 2x2 feature only leaves the last row flush for some tile counts. The
+       leftover cells are counted in Liquid and handed to the last ordinary
+       tile (--fill-span), or, when the tiles all fit on the feature's first
+       row, the others run down both of its rows instead. Either way the block
+       ends square instead of showing an empty cell. */
+    .activity-tiles--editorial .activity-tiles__item--fill {
+      grid-column: span var(--fill-span, 1);
+    }
+
+    .activity-tiles--editorial .activity-tiles__grid--stretch .activity-tiles__item:not(.activity-tiles__item--feature) {
+      grid-row: span 2;
+    }
+
+    .activity-tiles--editorial .activity-tiles__item--feature-full {
+      grid-column: 1 / -1;
+    }
+
+    .activity-tiles--editorial .activity-tiles__image.media {
+      height: 100%;
+      aspect-ratio: auto;
+    }
+  }
+
+  /* Layout: scroller, a horizontal snap rail on mobile (the shared
+     .scroller utility), a plain grid on desktop. */
+  .activity-tiles--scroller .activity-tiles__grid.scroller {
+    --scroller-item-width: 78%;
+  }
+
+  @media screen and (min-width: 750px) {
+    .activity-tiles--scroller .activity-tiles__grid.scroller {
+      display: grid;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(var(--cols-desktop, 4), minmax(0, 1fr));
+      overflow-x: visible;
+      scroll-snap-type: none;
+    }
+  }
+
+  .activity-tiles__item {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-media);
+    text-decoration: none;
+    /* Makes the tile a size container so the label can be measured against the
+       tile it sits in rather than the viewport: four-up at 768px a tile is only
+       ~160px wide, far narrower than the viewport implies. */
+    container-type: inline-size;
+  }
+
+  .activity-tiles__item::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    /* Soft bottom-up scrim over the photograph, not a flat tint, so the
+       label stays legible without greying the image. rgb(0 0 0 / alpha)
+       is the one place a raw colour is allowed: it sits over a photo, not
+       a themed surface. */
+    background: linear-gradient(
+      to top,
+      rgb(0 0 0 / var(--overlay-alpha)) 0%,
+      rgb(0 0 0 / calc(var(--overlay-alpha) * 0.4)) 40%,
+      rgb(0 0 0 / 0) 72%
+    );
+    pointer-events: none;
+  }
+
+  .activity-tiles--centered .activity-tiles__item::after {
+    background: linear-gradient(
+      rgb(0 0 0 / calc(var(--overlay-alpha) * 0.55)) 0%,
+      rgb(0 0 0 / calc(var(--overlay-alpha) * 0.25)) 45%,
+      rgb(0 0 0 / var(--overlay-alpha)) 100%
+    );
+  }
+
+  .activity-tiles--below_image .activity-tiles__item::after {
+    content: none;
+  }
+
+  .activity-tiles__image--mobile {
+    display: block;
+  }
+
+  .activity-tiles__image--desktop {
+    display: none;
+  }
+
+  @media screen and (min-width: 750px) {
+    .activity-tiles__image--mobile {
+      display: none;
+    }
+
+    .activity-tiles__image--desktop {
+      display: block;
+    }
+  }
+
+  .activity-tiles__content {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-5);
+    color: var(--color-accent-label);
+    /* How much tile width the padding takes away from the label. */
+    --label-inset: calc(var(--space-5) * 2);
+  }
+
+  /* Legibility floor for words sitting on a photograph. The scrim above tints
+     the whole image to the merchant's taste; this one sits behind the words
+     only, so a pale photo (or the unconfigured placeholder, which measured
+     2.31:1) cannot drop the sublabel below the 4.5:1 body-text minimum. It is
+     painted inside the content's own stacking context, above the image scrim
+     and below the text. */
+  .activity-tiles--bottom_left .activity-tiles__content::before,
+  .activity-tiles--centered .activity-tiles__content::before {
+    content: '';
+    position: absolute;
+    inset: -72px 0 0 0;
+    z-index: -1;
+    background: linear-gradient(
+      to top,
+      rgb(0 0 0 / 0.7) 0%,
+      rgb(0 0 0 / 0.62) 62%,
+      rgb(0 0 0 / 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .activity-tiles--centered .activity-tiles__content::before {
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      rgb(0 0 0 / 0.66) 0%,
+      rgb(0 0 0 / 0.62) 50%,
+      rgb(0 0 0 / 0.44) 100%
+    );
+  }
+
+  .activity-tiles--centered .activity-tiles__content {
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .activity-tiles--below_image .activity-tiles__content {
+    position: static;
+    padding: var(--space-3) 0 0;
+    color: var(--color-text);
+    --label-inset: 0px;
+  }
+
+  .activity-tiles__label {
+    font-family: var(--font-heading);
+    font-weight: 300;
+    font-size: var(--text-2xl);
+    line-height: 1.1;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    /* A single uppercase word has no wrap opportunity, so the flex item was
+       floored at its min-content width and pushed straight through the tile's
+       overflow: hidden — EVERYDAY rendered as EVERYDA at 768px. min-width: 0
+       lets the box match the tile, and the cap below keeps an eight-letter
+       word inside it at whatever width the tile actually is. The plain
+       font-size above stays as the fallback where cqw is unsupported. */
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: min(var(--text-2xl), calc((100cqw - var(--label-inset, 0px)) / 5.2));
+  }
+
+  .activity-tiles__item--feature .activity-tiles__label {
+    font-size: var(--text-4xl);
+    font-size: min(var(--text-4xl), calc((100cqw - var(--label-inset, 0px)) / 5.2));
+  }
+
+  .activity-tiles__sublabel {
+    font-size: var(--text-sm);
+    /* Softened, not faded out: at 0.85 the white was diluted by whatever sat
+       behind it, which cost contrast the scrim had just bought back. */
+    opacity: 0.92;
+  }
+
+  .activity-tiles__arrow {
+    display: inline-flex;
+    margin-block-start: var(--space-2);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .activity-tiles__item .media > img {
+      transition: transform 700ms var(--ease-out);
+    }
+
+    .activity-tiles__item:hover .media > img {
+      transform: scale(1.04);
+    }
+
+    .activity-tiles__label {
+      transition: transform 700ms var(--ease-out);
+    }
+
+    .activity-tiles__item:hover .activity-tiles__label {
+      transform: translateY(-2px);
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Activity tiles",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Shop by practice"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Find your practice"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Four ways to move, and one place to get dressed for all of them."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "grid", "label": "Grid" },
+        { "value": "editorial", "label": "Editorial, one large tile" },
+        { "value": "scroller", "label": "Horizontal scroller on mobile" }
+      ],
+      "default": "grid"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns on desktop",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "options": [
+        { "value": "portrait", "label": "Portrait (4:5)" },
+        { "value": "tall", "label": "Tall (3:4)" },
+        { "value": "square", "label": "Square (1:1)" },
+        { "value": "landscape", "label": "Landscape (4:3)" }
+      ],
+      "default": "portrait"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Scrim strength",
+      "info": "How dark the bottom-up gradient over each photo reads at its darkest point.",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 45
+    },
+    {
+      "type": "select",
+      "id": "label_position",
+      "label": "Label position",
+      "options": [
+        { "value": "bottom_left", "label": "Bottom left, over the image" },
+        { "value": "centered", "label": "Centered, over the image" },
+        { "value": "below_image", "label": "Below the image" }
+      ],
+      "default": "bottom_left"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrow",
+      "label": "Show arrow",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 96
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "tile",
+      "name": "Tile",
+      "limit": 8,
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_mobile",
+          "label": "Mobile image",
+          "info": "Optional. Shown only below 750px, falls back to Image above when left empty."
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "info": "One word reads best.",
+          "default": "Practice"
+        },
+        {
+          "type": "text",
+          "id": "sublabel",
+          "label": "Sublabel",
+          "info": "Optional, a short second line.",
+          "default": "A considered edit for how you move."
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection",
+          "info": "Used as the link when Link above is empty, and as a fallback image when Image above is empty."
+        },
+        {
+          "type": "checkbox",
+          "id": "feature",
+          "label": "Feature this tile",
+          "info": "In the Editorial layout, the featured tile gets the large spanning slot. Mark only one tile.",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Activity tiles",
+      "blocks": [
+        {
+          "type": "tile",
+          "settings": {
+            "label": "Flow",
+            "sublabel": "Vinyasa and slow flow, cut for full range of motion.",
+            "feature": true
+          }
+        },
+        {
+          "type": "tile",
+          "settings": {
+            "label": "Train",
+            "sublabel": "Four-way stretch, built for sweat and interval work."
+          }
+        },
+        {
+          "type": "tile",
+          "settings": {
+            "label": "Restore",
+            "sublabel": "Soft layers for the after: yin, breathwork, rest."
+          }
+        },
+        {
+          "type": "tile",
+          "settings": {
+            "label": "Everyday",
+            "sublabel": "Off the mat by nine, still yours by noon."
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

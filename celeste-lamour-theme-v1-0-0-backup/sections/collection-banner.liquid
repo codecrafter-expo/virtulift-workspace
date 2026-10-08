@@ -1,0 +1,247 @@
+{% comment %}
+  WHAT: Collection hero, title, description, optional background image and a
+  breadcrumb. Pairs with sections/main-collection.liquid on
+  templates/collection.json.
+
+  USE WHEN: every collection page, it is the standard header above the
+  product grid and pulls collection.title/description/image automatically, no
+  manual copy entry needed per collection.
+  DO NOT USE WHEN: not on a collection template, it reads entirely from the
+  collection object and has nothing useful to render anywhere else.
+  KEY SETTINGS: Show image toggles the background photo (falls back to plain
+  text on a solid background when off, or when the collection has no image).
+  Text alignment and overlay opacity control legibility over the photo.
+  REQUIRES: a collection context. Description and image are optional and
+  controlled by their own toggles.
+{% endcomment %}
+
+{%- liquid
+  assign show_image = section.settings.show_image
+  assign has_image = false
+  if show_image and collection.image
+    assign has_image = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div
+    class="collection-banner collection-banner--{{ section.settings.text_alignment }} {% if has_image %}collection-banner--has-image{% endif %}"
+    style="--banner-height: {{ section.settings.image_height }}px;"
+    data-reveal-group
+  >
+    {%- if has_image -%}
+      <div class="collection-banner__media">
+        {% render 'image', image: collection.image, ratio: 'adapt', width: 1800, sizes: '100vw', eager: true, class: 'collection-banner__image' %}
+        <div class="collection-banner__overlay" style="--overlay-opacity: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100.0 }};"></div>
+      </div>
+    {%- endif -%}
+
+    <div class="collection-banner__content">
+      <nav class="collection-banner__breadcrumb text-sm" aria-label="Breadcrumb">
+        <a href="{{ routes.root_url }}">{{ 'general.breadcrumbs.home' | t }}</a>
+        <span aria-hidden="true">/</span>
+        <span class="collection-banner__breadcrumb-current" aria-current="page">{{ collection.title }}</span>
+      </nav>
+
+      <h1 class="collection-banner__title h1 balance">{{ collection.title }}</h1>
+
+      {%- if section.settings.show_description and collection.description != blank -%}
+        <div class="collection-banner__description rte">{{ collection.description }}</div>
+      {%- endif -%}
+
+      {%- if section.settings.show_product_count -%}
+        <p class="collection-banner__count label">
+          {{ 'sections.collection.products_count' | t: count: collection.products_count }}
+        </p>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .collection-banner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .collection-banner__media {
+    position: relative;
+    height: var(--banner-height, 320px);
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .collection-banner__media .media {
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .collection-banner__media img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .collection-banner__overlay {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(0 0 0 / var(--overlay-opacity, 0.3));
+  }
+
+  .collection-banner__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .collection-banner--has-image .collection-banner__content {
+    position: absolute;
+    inset: 0;
+    justify-content: center;
+    padding: var(--space-8);
+    color: #fff;
+  }
+
+  .collection-banner--has-image .collection-banner__media {
+    position: relative;
+  }
+
+  .collection-banner--has-image.collection-banner {
+    position: relative;
+  }
+
+  .collection-banner--has-image .collection-banner__breadcrumb a,
+  .collection-banner--has-image .collection-banner__breadcrumb span,
+  .collection-banner--has-image .collection-banner__count {
+    color: rgb(255 255 255 / 0.85);
+  }
+
+  .collection-banner--has-image .collection-banner__description {
+    color: rgb(255 255 255 / 0.9);
+  }
+
+  .collection-banner__breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+  }
+
+  /* A long collection title (a real risk on other client stores reusing this
+     template) can otherwise float this nowrap flex row past the viewport
+     instead of shrinking, since flex items floor at min-content by default. */
+  .collection-banner__breadcrumb-current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .collection-banner__breadcrumb a {
+    text-decoration: none;
+  }
+
+  .collection-banner__breadcrumb a:hover {
+    text-decoration: underline;
+  }
+
+  .collection-banner__count {
+    color: var(--color-text-muted);
+  }
+
+  .collection-banner--center {
+    text-align: center;
+  }
+
+  .collection-banner--center .collection-banner__content {
+    align-items: center;
+  }
+
+  .collection-banner--center .collection-banner__breadcrumb {
+    justify-content: center;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Collection banner",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "show_image",
+      "label": "Show collection image",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "image_height",
+      "label": "Image height",
+      "min": 200,
+      "max": 640,
+      "step": 20,
+      "unit": "px",
+      "default": 360
+    },
+    {
+      "type": "select",
+      "id": "text_alignment",
+      "label": "Text alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_description",
+      "label": "Show description",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_product_count",
+      "label": "Show product count",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Image overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 30
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    }
+  ],
+  "presets": [
+    {
+      "name": "Collection banner"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,1247 @@
+{% comment %}
+  WHAT: Global site header/nav. Built compact on purpose (a tall,
+  multi-row menu pushes the value proposition below the fold), single
+  row, tight default padding. Sits below the announcement bar inside the
+  header section group. Supports a dropdown or a full-width mega menu per
+  top-level link, driven by Shopify's native nested link lists, with an
+  optional per-item feature card (image or promo text) attached via a
+  merchant-added block.
+
+  USE WHEN: always present, this is the site header, the "header" entry
+  in header-group.json (order: announcement-bar, then header).
+  DO NOT USE WHEN: never duplicated, never placed as a normal body
+  section, restricted to the header group ("enabled_on": {"groups":
+  ["header"]}).
+  KEY SETTINGS: menu_style (dropdown vs mega). In mega mode, a top-level
+  link only gets the full-width panel treatment once it has more than one
+  child link, a single-child item still renders the compact dropdown so a
+  thin menu never becomes an oversized empty panel, this is the
+  "degrades to the dropdown when unconfigured" behaviour. Add a "Mega
+  menu panel" block per top-level item to attach an optional image or
+  promo-text feature card, match it to a menu item by typing that item's
+  exact label into the block's Menu item label field. No matching block,
+  or "Feature card" left on None, and that item's panel just shows its
+  native submenu links with no card, the plain, unconfigured mega look.
+  sticky (blurred sticky bar on scroll, falls back to solid without
+  backdrop-filter support or with reduced-transparency preferences);
+  padding_block (header height, keep it tight, 4 to 32px).
+  REQUIRES: the logo is the theme's global brand_logo setting, not a
+  section setting, falls back to a demo wordmark or plain shop name text
+  if unset. Menu defaults to the "main-menu" link list. Search icon and
+  drawer only render when the global search_predictive_enabled setting is
+  on, embedding predictive-search.liquid via the <predictive-search>
+  custom element. Every top-level item with children gets a separate
+  disclosure button (not the link itself) so the label always navigates
+  and the caret always toggles the panel, this is also what carries a
+  real, JS-synced aria-expanded instead of a value that never changes.
+{% endcomment %}
+
+{%- liquid
+  assign sticky = section.settings.sticky
+  assign logo = settings.brand_logo
+  assign mega_blocks = section.blocks | where: 'type', 'mega_menu'
+-%}
+
+<header
+  class="full-width header color-{{ section.settings.color_scheme }}{% if sticky %} header--sticky{% endif %}"
+  data-header
+  style="
+    --header-padding: {{ section.settings.padding_block }}px;
+    --logo-width: {{ settings.brand_logo_width }}px;
+    --logo-width-mobile: {{ settings.brand_logo_width | times: 0.8 | round }}px;
+  "
+>
+  <div class="section-grid">
+    <div class="header__inner">
+      {%- comment -%} Left: mobile menu toggle + desktop nav {%- endcomment -%}
+      <div class="header__left">
+        <drawer-toggle
+          class="header__burger"
+          data-target="#MenuDrawer"
+        >
+          <button type="button" class="icon-button" aria-label="{{ 'accessibility.menu' | t }}" aria-expanded="false">
+            {% render 'icon', icon: 'menu', size: 22 %}
+          </button>
+        </drawer-toggle>
+
+        {%- comment -%}
+          Search sits beside the menu button while the compact header is showing,
+          which is where a shopper on a phone reaches for it, and moves over to
+          the icon group on the right once the full navigation appears. The two
+          buttons are never in the document at the same time: each is display:none
+          outside its own band, so only one is ever in the accessibility tree.
+        {%- endcomment -%}
+        {%- if settings.search_predictive_enabled -%}
+          <drawer-toggle class="header__search header__search--compact" data-target="#SearchDrawer">
+            <button type="button" class="icon-button" aria-label="{{ 'accessibility.search' | t }}">
+              {% render 'icon', icon: 'search', size: 20 %}
+            </button>
+          </drawer-toggle>
+        {%- endif -%}
+
+        <header-nav class="header__nav">
+          <nav aria-label="{{ 'sections.header.menu' | t }}">
+            <ul class="header__nav-list">
+              {%- for link in section.settings.menu.links -%}
+                {%- liquid
+                  assign has_children = false
+                  if link.links.size > 0
+                    assign has_children = true
+                  endif
+
+                  assign is_mega = false
+                  if has_children and section.settings.menu_style == 'mega' and link.links.size > 1
+                    assign is_mega = true
+                  endif
+
+                  assign mega_block = null
+                  assign link_label = link.title | strip | downcase
+                  for mega_candidate in mega_blocks
+                    assign candidate_label = mega_candidate.settings.menu_label | strip | downcase
+                    if candidate_label != blank and candidate_label == link_label
+                      assign mega_block = mega_candidate
+                    endif
+                  endfor
+
+                  assign show_feature = false
+                  if is_mega and mega_block and mega_block.settings.feature_type != 'none'
+                    assign show_feature = true
+                  endif
+
+                  assign show_native_links = true
+                  if is_mega and mega_block and mega_block.settings.show_menu_links == false and show_feature
+                    assign show_native_links = false
+                  endif
+
+                  assign submenu_id = 'HeaderSubmenu-' | append: forloop.index | append: '-' | append: section.id
+                -%}
+
+                <li class="header__nav-item{% if has_children %} has-children{% endif %}{% if is_mega %} is-mega{% endif %}">
+                  <a
+                    class="header__nav-link{% if link.active or link.child_active %} is-active{% endif %}"
+                    href="{{ link.url }}"
+                  >
+                    {{ link.title }}
+                  </a>
+
+                  {%- if has_children -%}
+                    <button
+                      type="button"
+                      class="header__nav-caret-btn"
+                      aria-haspopup="true"
+                      aria-expanded="false"
+                      aria-controls="{{ submenu_id }}"
+                      aria-label="{{ link.title | escape }} submenu"
+                      data-mega-toggle
+                    >
+                      {% render 'icon', icon: 'chevron-down', size: 13, class: 'header__nav-caret' %}
+                    </button>
+
+                    <div class="header__submenu{% if is_mega %} header__submenu--mega{% endif %}" id="{{ submenu_id }}" {{ mega_block.shopify_attributes }}>
+                      <div class="header__submenu-inner">
+                        {%- if is_mega -%}
+                          <div class="header__mega-grid">
+                            {%- if show_native_links -%}
+                              {%- for child in link.links -%}
+                                <div class="header__mega-column">
+                                  <a class="header__mega-title" href="{{ child.url }}">{{ child.title }}</a>
+                                  {%- if child.links.size > 0 -%}
+                                    <ul>
+                                      {%- for grandchild in child.links -%}
+                                        <li>
+                                          <a href="{{ grandchild.url }}">{{ grandchild.title }}</a>
+                                        </li>
+                                      {%- endfor -%}
+                                    </ul>
+                                  {%- endif -%}
+                                </div>
+                              {%- endfor -%}
+                            {%- endif -%}
+
+                            {%- if show_feature -%}
+                              <div class="header__mega-feature-col">
+                                {%- if mega_block.settings.feature_type == 'image' and mega_block.settings.feature_image != blank -%}
+                                  {%- comment -%}
+                                    Only a real <a> when a link is set, otherwise this
+                                    would render href="" and reload the current page
+                                    on click for no reason.
+                                  {%- endcomment -%}
+                                  {%- assign mega_feature_tag = 'div' -%}
+                                  {%- if mega_block.settings.feature_link != blank -%}
+                                    {%- assign mega_feature_tag = 'a' -%}
+                                  {%- endif -%}
+                                  <{{ mega_feature_tag }}
+                                    class="header__mega-feature"
+                                    {%- if mega_feature_tag == 'a' %} href="{{ mega_block.settings.feature_link }}"{% endif %}
+                                  >
+                                    {% render 'image',
+                                      image: mega_block.settings.feature_image,
+                                      ratio: 'landscape',
+                                      width: 600,
+                                      sizes: '320px'
+                                    %}
+                                    {%- if mega_block.settings.feature_caption != blank -%}
+                                      <span class="header__mega-caption">
+                                        {{ mega_block.settings.feature_caption }}
+                                        {% render 'icon', icon: 'arrow-right', size: 14 %}
+                                      </span>
+                                    {%- endif -%}
+                                  </{{ mega_feature_tag }}>
+                                {%- elsif mega_block.settings.feature_type == 'promo' -%}
+                                  <div class="header__mega-promo">
+                                    {%- if mega_block.settings.promo_heading != blank -%}
+                                      <p class="header__mega-promo-heading">{{ mega_block.settings.promo_heading }}</p>
+                                    {%- endif -%}
+                                    {%- if mega_block.settings.promo_text != blank -%}
+                                      <p class="header__mega-promo-text">{{ mega_block.settings.promo_text }}</p>
+                                    {%- endif -%}
+                                    {%- if mega_block.settings.promo_cta_text != blank -%}
+                                      <a href="{{ mega_block.settings.promo_cta_link | default: '#' }}" class="button button--small">
+                                        {{ mega_block.settings.promo_cta_text }}
+                                      </a>
+                                    {%- endif -%}
+                                  </div>
+                                {%- endif -%}
+                              </div>
+                            {%- endif -%}
+                          </div>
+                        {%- else -%}
+                          <ul class="header__dropdown">
+                            {%- for child in link.links -%}
+                              <li><a href="{{ child.url }}">{{ child.title }}</a></li>
+                            {%- endfor -%}
+                          </ul>
+                        {%- endif -%}
+                      </div>
+                    </div>
+                  {%- endif -%}
+                </li>
+              {%- endfor -%}
+            </ul>
+          </nav>
+        </header-nav>
+      </div>
+
+      {%- comment -%} Center: logo {%- endcomment -%}
+      <div class="header__logo-wrap">
+        {%- comment -%}
+          The logo is never an h1, not even on the home page.
+          Every template in this theme renders its own page heading: the hero
+          on the index and page templates, the collection title in the banner,
+          the article title, the cart and account titles. Wrapping the logo in
+          an h1 on the index therefore produced two h1 elements on every home
+          page, which is a real heading structure fault for screen reader users
+          rather than a stylistic preference.
+        {%- endcomment -%}
+        <div class="header__logo">
+        <a href="{{ routes.root_url }}" class="header__logo-link">
+          {%- if logo != blank -%}
+            {{
+              logo
+              | image_url: width: 600
+              | image_tag:
+                class: 'header__logo-image',
+                widths: '160, 220, 300, 400, 600',
+                sizes: '(min-width: 750px) var(--logo-width), var(--logo-width-mobile)',
+                loading: 'eager',
+                fetchpriority: 'high',
+                alt: shop.name
+            }}
+          {%- elsif settings.brand_logo_asset != blank and settings.brand_logo_asset != 'none' -%}
+            {%- comment -%}
+              A logo shipped inside the theme's own assets folder rather than
+              uploaded through the admin. The Logo setting above is an
+              image_picker, which stores a Shopify file reference, so a theme
+              delivered as a zip has no way to fill it in. This branch lets a
+              prepared theme arrive already wearing the client's mark. The
+              admin uploaded logo still wins when both are present.
+            {%- endcomment -%}
+            <img
+              src="{{ settings.brand_logo_asset | asset_url }}"
+              alt="{{ shop.name }}"
+              class="header__logo-image"
+              loading="eager"
+              fetchpriority="high"
+              width="200"
+              height="60"
+            >
+          {%- else -%}
+            {%- comment -%}
+              The store's own name, set as type. This used to render an inlined
+              SVG wordmark, which was fine for the store this theme was built
+              on and wrong for every other one: it spelled out one specific
+              brand in vector paths, so a client who had not yet uploaded a
+              logo saw somebody else's mark at the top of their shop. A theme
+              sold as a white label cannot carry a hardcoded wordmark.
+            {%- endcomment -%}
+            <span class="header__logo-text">{{ shop.name }}</span>
+          {%- endif -%}
+        </a>
+
+        </div>
+      </div>
+
+      {%- comment -%} Right: search, account, cart {%- endcomment -%}
+      <div class="header__actions">
+        {%- if settings.search_predictive_enabled -%}
+          <drawer-toggle class="header__search header__search--full" data-target="#SearchDrawer">
+            <button type="button" class="icon-button" aria-label="{{ 'accessibility.search' | t }}">
+              {% render 'icon', icon: 'search', size: 20 %}
+            </button>
+          </drawer-toggle>
+        {%- endif -%}
+
+        {%- comment -%}
+          The account link used to be desktop only. On a phone that left the
+          right-hand group holding a single icon against a menu button and a
+          search button on the left, which reads as an unfinished header, and it
+          also meant a signed-in shopper had no way to reach their orders without
+          opening the menu drawer first.
+        {%- endcomment -%}
+        {%- if shop.customer_accounts_enabled -%}
+          <a
+            class="icon-button header__account"
+            href="{{ routes.account_url }}"
+            aria-label="{{ 'customer.account.title' | t }}"
+          >
+            {% render 'icon', icon: 'account', size: 20 %}
+          </a>
+        {%- endif -%}
+
+        <a
+          class="icon-button header__cart"
+          href="{{ routes.cart_url }}"
+          data-cart-toggle
+          aria-label="{{ 'accessibility.cart' | t }}"
+        >
+          {% render 'icon', icon: 'bag', size: 20 %}
+          <span
+            class="header__cart-count{% if cart.item_count == 0 %} is-empty{% endif %}"
+            data-cart-count
+          >
+            {{ cart.item_count }}
+          </span>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+{%- comment -%} Mobile menu drawer {%- endcomment -%}
+<div class="drawer drawer--left" id="MenuDrawer" aria-hidden="true">
+  <div class="drawer__overlay" data-drawer-close></div>
+  <div class="drawer__panel" role="dialog" aria-modal="true" aria-label="{{ 'sections.header.menu' | t }}">
+    <div class="drawer__header">
+      <span class="label">{{ 'sections.header.menu' | t }}</span>
+      <button type="button" class="icon-button" data-drawer-close aria-label="{{ 'accessibility.close' | t }}">
+        {% render 'icon', icon: 'close', size: 20 %}
+      </button>
+    </div>
+
+    <nav class="drawer__body">
+      <ul class="menu-drawer__list">
+        {%- for link in section.settings.menu.links -%}
+          <li>
+            {%- if link.links.size > 0 -%}
+              <details class="accordion menu-drawer__accordion">
+                <summary class="accordion__summary">
+                  <span class="menu-drawer__title">{{ link.title }}</span>
+                  <span class="accordion__icon"></span>
+                </summary>
+                <ul class="menu-drawer__sublist accordion__content">
+                  <li><a href="{{ link.url }}">All {{ link.title | downcase }}</a></li>
+                  {%- for child in link.links -%}
+                    <li><a href="{{ child.url }}">{{ child.title }}</a></li>
+                  {%- endfor -%}
+                </ul>
+              </details>
+            {%- else -%}
+              <a class="menu-drawer__link" href="{{ link.url }}">{{ link.title }}</a>
+            {%- endif -%}
+          </li>
+        {%- endfor -%}
+      </ul>
+    </nav>
+
+    <div class="drawer__footer">
+      {%- if shop.customer_accounts_enabled -%}
+        <a class="button button--secondary button--full" href="{{ routes.account_url }}">
+          {% render 'icon', icon: 'account', size: 18 %}
+          {{ 'customer.account.title' | t }}
+        </a>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{%- comment -%} Search drawer {%- endcomment -%}
+{%- if settings.search_predictive_enabled -%}
+  <div class="drawer drawer--top" id="SearchDrawer" aria-hidden="true">
+    <div class="drawer__overlay" data-drawer-close></div>
+    <div class="drawer__panel drawer__panel--top" role="dialog" aria-modal="true" aria-label="{{ 'sections.search.title' | t }}">
+      <div class="drawer__header">
+        <predictive-search
+          class="search"
+          data-resources="product{% if settings.search_show_collections %},collection{% endif %}{% if settings.search_show_articles %},article{% endif %}{% if settings.search_show_pages %},page{% endif %}"
+          data-limit="6"
+        >
+          <form action="{{ routes.search_url }}" method="get" role="search" class="search__form">
+            <label class="visually-hidden" for="SearchInput">{{ 'sections.search.title' | t }}</label>
+            {% render 'icon', icon: 'search', size: 18, class: 'search__icon' %}
+            <input
+              id="SearchInput"
+              type="search"
+              name="q"
+              placeholder="{{ 'sections.search.placeholder' | t }}"
+              autocomplete="off"
+              class="search__input"
+            >
+            <input type="hidden" name="options[prefix]" value="last">
+          </form>
+          <div class="search__results" data-search-results></div>
+        </predictive-search>
+
+        <button type="button" class="icon-button" data-drawer-close aria-label="{{ 'accessibility.close' | t }}">
+          {% render 'icon', icon: 'close', size: 20 %}
+        </button>
+      </div>
+    </div>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .header {
+    position: relative;
+    z-index: 20;
+    background-color: var(--color-background);
+    color: var(--color-text);
+    border-block-end: 1px solid rgb(var(--color-border-rgb) / 0.6);
+  }
+
+  .header--sticky {
+    position: sticky;
+    top: 0;
+  }
+
+  /*
+   * The rule above is necessary but not sufficient. A sticky element can only
+   * travel inside its own containing block, and <header> is wrapped by the
+   * Shopify section div (.header-section), whose height is exactly the header's
+   * height. Zero travel means the header simply rode the wrapper off the top of
+   * the screen: measured at scrollY 900 its rect was at y = -852. So the
+   * stickiness has to be applied one level up, on the wrapper, whose containing
+   * block is the page. Scoped with :has() so it only ever applies when the
+   * merchant's "Stick to top on scroll" setting is on; a browser without :has()
+   * falls back to today's behaviour rather than to a header pinned against the
+   * merchant's wishes.
+   *
+   * Only the header pins. The announcement bar is a separate section above it
+   * and is left to scroll away: it carries rotating promotional copy rather
+   * than navigation, and permanently spending another 48px of a phone viewport
+   * on it contradicts this header's whole "keep the value prop above the fold"
+   * premise.
+   *
+   * z-index 60, not 20. position:sticky makes this wrapper a stacking context,
+   * which traps everything inside it, including the two .drawer overlays that
+   * live in this file, at the wrapper's own level. At 20 the announcement bar
+   * (z-index 30) and the PDP sticky buy bar (z-index 40) painted on top of the
+   * open search drawer, measured: elementFromPoint over the open search panel
+   * returned the announcement bar's text span. 60 matches base.css's own
+   * .drawer z-index, so every overlay in here keeps exactly the global stacking
+   * it had before, and the cart drawer (also 60, but later in the document,
+   * in the footer group) still layers above the header as it did.
+   */
+  .header-section:has(.header--sticky) {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+  }
+
+  /*
+   * A sticky bar is chrome floating over the page, so it should read as a
+   * translucent material with content moving underneath rather than an opaque
+   * strip that permanently eats the top of the viewport. Only the sticky
+   * variant gets this: a static header is not overlapping anything, so the
+   * blur would cost paint for no gain.
+   *
+   * Guarded on @supports because a browser without backdrop-filter would
+   * otherwise render a half transparent bar with the page showing through
+   * unblurred, which is worse than the opaque original.
+   */
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .header--sticky {
+      background-color: rgb(var(--color-background-rgb) / 0.72);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
+      border-block-end-color: rgb(var(--color-border-rgb) / 0.35);
+    }
+
+    /*
+     * Translucency is a preference, not a given. Both of these ask for a
+     * legible surface over a pretty one, so the material collapses back to
+     * solid and the divider comes back to full strength.
+     */
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      .header--sticky {
+        background-color: var(--color-background);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        border-block-end-color: rgb(var(--color-border-rgb) / 0.6);
+      }
+    }
+  }
+
+  /*
+   * Three bands, because a centred logo and a seven item menu cannot share a
+   * row at every width and the old single layout resolved that by letting them
+   * overlap. Measured on this store's own menu: the links come to 526px, so a
+   * symmetric grid (which forces the icon side to reserve the same 526px as the
+   * menu side) needs about 1300px of viewport before the logo clears the last
+   * link. Below that the layout changes rather than breaks.
+   *
+   *   under 990px   compact: menu and search left, logo centred, account and bag
+   *                 right. This is the phone and tablet header.
+   *   990 - 1299px  full menu, but the columns are content sized and spread
+   *                 apart, so the logo sits between the menu and the icons
+   *                 instead of forcing an overlap. Every link stays reachable
+   *                 on a laptop.
+   *   1300px and up symmetric columns, logo exactly centred in the viewport.
+   */
+  .header__inner {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+    align-items: center;
+    gap: var(--space-4);
+    /* Deliberately tight: a tall header pushes the value prop below the fold. */
+    padding-block: var(--header-padding, 12px);
+  }
+
+  .header__left,
+  .header__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    /* A grid item's automatic minimum size is its content. Without this the
+       menu could not be contained by its column and simply drew itself on top
+       of the logo, which is exactly what it was doing at 1440px. */
+    min-width: 0;
+  }
+
+  .header__actions {
+    justify-content: flex-end;
+  }
+
+  .header__logo-wrap {
+    justify-self: center;
+    min-width: 0;
+  }
+
+  /* The full menu only exists in the two wider bands. */
+  .header__nav {
+    display: none;
+  }
+
+  @media screen and (min-width: 990px) {
+    .header__nav {
+      display: block;
+      min-width: 0;
+    }
+
+    .header__burger,
+    .header__search--compact {
+      display: none;
+    }
+  }
+
+  @media screen and (max-width: 989px) {
+    .header__search--full {
+      display: none;
+    }
+  }
+
+  /* Symmetric columns cost the icon side as much room as the menu side, so this
+     band can only start once the viewport carries the menu twice over plus the
+     full size logo: 2 x 526 + 199 + margins, which lands just under 1400px. */
+  @media screen and (min-width: 1400px) {
+    .header__inner {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+  }
+
+  .header__logo {
+    margin: 0;
+    font-size: var(--text-lg);
+    line-height: 1;
+  }
+
+  .header__logo-link {
+    /* Flex rather than block so the wordmark, which is only ~17px of text,
+       sits inside a 44px target. The header row is taller than that already,
+       so this costs no header height. */
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    text-decoration: none;
+  }
+
+  .header__logo-image {
+    width: var(--logo-width-mobile);
+    height: auto;
+  }
+
+  .header__logo-text {
+    font-family: var(--font-heading);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--heading-tracking);
+    text-transform: var(--heading-case);
+  }
+
+  /* Inline wordmark. Width follows the merchant's logo width setting so the
+     demo logo and an uploaded logo occupy the same space. */
+  .header__logo-svg {
+    display: block;
+    width: var(--logo-width-mobile);
+    height: auto;
+    color: var(--color-text);
+  }
+
+  @media (min-width: 750px) {
+    .header__logo-svg {
+      width: var(--logo-width);
+    }
+  }
+
+  /* ---------- Desktop nav ---------- */
+
+  .header__nav-list {
+    display: flex;
+    align-items: center;
+    /* Tight on purpose. Seven links have to clear the logo before 1300px, and
+       every pixel of gap here costs six pixels across the row. */
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+
+  .header__nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .header__nav-link {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-2) 10px;
+    font-family: var(--font-accent);
+    font-size: 13px;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+    border-radius: var(--radius-button);
+    transition: background-color var(--transition-fast);
+  }
+
+  /* Once the row is genuinely wide the links can breathe again. 1600px, not
+     1440px: the roomier padding puts the menu back up to 587px, and a symmetric
+     grid has to fit that twice plus the full size logo before the last link
+     clears it. Restoring it at 1440 reintroduced the overlap this rewrite was
+     fixing, on the single most common desktop width. */
+  @media screen and (min-width: 1600px) {
+    .header__nav-link {
+      padding-inline: var(--space-3);
+      font-size: var(--text-sm);
+    }
+  }
+
+  .header__nav-link:hover,
+  .header__nav-link.is-active {
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+  }
+
+  /* Separate disclosure control, not nested inside the <a>, so the label
+     always navigates on click/tap and the caret always just opens the panel.
+     Nesting a button inside an anchor is invalid HTML and was also what made
+     the old caret impossible to operate as its own control. */
+  .header__nav-caret-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-2);
+    margin-inline-start: -4px;
+    border-radius: var(--radius-button);
+    color: inherit;
+    transition: background-color var(--transition-fast);
+  }
+
+  .header__nav-caret-btn:hover {
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+  }
+
+  .header__nav-caret {
+    transition: transform var(--transition-fast);
+  }
+
+  .header__nav-item:hover .header__nav-caret,
+  .header__nav-item.is-open .header__nav-caret,
+  .header__nav-caret-btn[aria-expanded='true'] .header__nav-caret {
+    transform: rotate(180deg);
+  }
+
+  .header__submenu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 25;
+    padding-block-start: var(--space-2);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition:
+      opacity var(--transition-base),
+      transform var(--transition-base),
+      visibility var(--transition-base);
+  }
+
+  /*
+   * Three independent ways to open the same panel: a mouse hovering the item,
+   * a keyboard user tabbing into it (:focus-within covers the link, the
+   * caret button, and every link inside the panel once open), and the
+   * <header-nav> element explicitly opening it (touch tap on the caret, or a
+   * screen reader user activating the disclosure button). All three just
+   * toggle the same visual state, aria-expanded on the caret button is kept
+   * in sync with all three by the script below rather than only the last one.
+   */
+  .header__nav-item:hover > .header__submenu,
+  .header__nav-item:focus-within > .header__submenu,
+  .header__nav-item.is-open > .header__submenu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .header__submenu-inner {
+    min-width: 13rem;
+    padding: var(--space-3);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .header__dropdown a {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+    text-decoration: none;
+    border-radius: calc(var(--radius-card) * 0.5);
+    transition: background-color var(--transition-fast);
+  }
+
+  .header__dropdown a:hover {
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+  }
+
+  /* Mega menu spans the viewport rather than hanging off its trigger. */
+  .header__submenu--mega {
+    position: fixed;
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+
+  .header__submenu--mega .header__submenu-inner {
+    display: block;
+    width: min(var(--page-width), calc(100% - var(--page-margin-desktop) * 2));
+    margin-inline: auto;
+    padding: var(--space-8);
+  }
+
+  .header__mega-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-8);
+  }
+
+  .header__mega-title {
+    display: block;
+    margin-block-end: var(--space-3);
+    font-family: var(--font-accent);
+    font-size: var(--label-size);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
+    text-decoration: none;
+  }
+
+  .header__mega-column ul {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .header__mega-column a {
+    font-size: var(--text-sm);
+    text-decoration: none;
+    color: var(--color-text-muted);
+    transition: color var(--transition-fast);
+  }
+
+  .header__mega-column a:hover {
+    color: var(--color-text);
+  }
+
+  .header__mega-feature-col {
+    min-width: 12rem;
+  }
+
+  .header__mega-feature {
+    display: block;
+    text-decoration: none;
+  }
+
+  .header__mega-caption {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .header__mega-promo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    background-color: rgb(var(--color-text-rgb) / 0.04);
+    border-radius: var(--radius-card);
+  }
+
+  .header__mega-promo-heading {
+    font-family: var(--font-accent);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .header__mega-promo-text {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  /* ---------- Cart badge ---------- */
+
+  .header__cart {
+    position: relative;
+  }
+
+  .header__cart-count {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding-inline: 3px;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-background);
+    background-color: var(--color-accent);
+    border-radius: var(--radius-pill);
+  }
+
+  .header__cart-count.is-empty {
+    display: none;
+  }
+
+  /* ---------- Drawers ---------- */
+
+  .drawer--top .drawer__panel--top {
+    width: 100%;
+    max-height: 90svh;
+    margin: 0;
+    /* .drawer is a grid container and align-items defaults to stretch, so this
+       panel was filling the whole row: 720px of sheet at 320x800 with content
+       ending at y 77. start makes the height content-driven, so the sheet is
+       just the search field, then grows as results arrive and stops at the
+       90svh cap above (the .search__results 60svh scroller still does the
+       scrolling from there). */
+    align-self: start;
+    transform: translateY(-100%);
+  }
+
+  .drawer--top.is-open .drawer__panel--top {
+    transform: translateY(0);
+  }
+
+  .drawer--top .drawer__header {
+    align-items: flex-start;
+    border: 0;
+  }
+
+  .menu-drawer__list > li + li {
+    margin-block-start: var(--space-1);
+  }
+
+  .menu-drawer__link,
+  .menu-drawer__accordion .accordion__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: var(--space-4);
+    font-family: var(--font-accent);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .menu-drawer__accordion {
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  /* The title used to be a raw text node next to accordion__icon
+     (flex-shrink:0) inside a flex row, which cannot be targeted by CSS.
+     Wrapping it in a real element lets it shrink below its longest word
+     instead of wrapping one word per line for a long nav label. */
+  .menu-drawer__title {
+    min-width: 0;
+  }
+
+  .menu-drawer__accordion:first-of-type {
+    border-block-start: none;
+  }
+
+  .menu-drawer__sublist {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-end: var(--space-4);
+    padding-inline-start: var(--space-3);
+  }
+
+  .menu-drawer__sublist a {
+    font-size: var(--text-md);
+    text-decoration: none;
+    color: var(--color-text-muted);
+  }
+
+  /* ---------- Search ---------- */
+
+  .search {
+    position: relative;
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+  }
+
+  .search__form {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search__icon {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  /* .search__input on its own is 0-1-0, the same weight as base.css's
+     input[type='search'] { padding: var(--space-3) var(--space-4) }, and the
+     aggregated section CSS loads first, so base.css won the tie and the field
+     kept a 16px start padding. The magnifier sits at x 36-54, so the
+     placeholder and everything typed after it started underneath the icon.
+     Qualifying with the .search wrapper takes this to 0-2-0 and lets the 48px
+     gutter the icon needs actually apply. Vertical padding is deliberately
+     still base.css's. */
+  .search .search__input {
+    padding-inline-start: var(--space-12);
+    font-size: var(--text-lg);
+  }
+
+  .search__results {
+    max-height: 60svh;
+    overflow-y: auto;
+    margin-block-start: var(--space-4);
+  }
+
+  .search:not(.is-open) .search__results {
+    display: none;
+  }
+
+  @media screen and (min-width: 750px) {
+    .header__logo-image {
+      width: var(--logo-width);
+    }
+    .header__logo {
+      font-size: var(--text-xl);
+    }
+  }
+
+  /* In the middle band the logo shares the row with the whole menu, so it takes
+     the smaller size back rather than crowding the links. */
+  @media screen and (min-width: 990px) and (max-width: 1399px) {
+    .header__logo {
+      font-size: var(--text-lg);
+    }
+    .header__logo-image {
+      width: var(--logo-width-mobile);
+    }
+  }
+
+  /* The wordmark is a single unit; letting it wrap mid-name inside a narrow
+     centre column looked like a broken build rather than a logo. */
+  .header__logo-text {
+    display: block;
+    white-space: nowrap;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('header-nav')) {
+    /*
+     * Accessible disclosure pattern for the desktop nav: every top-level item
+     * with children gets a dedicated caret <button> (aria-haspopup,
+     * aria-expanded, aria-controls), separate from the <a> label so the
+     * label keeps navigating normally with or without JS. This element keeps
+     * aria-expanded truthful across every way a panel can open: mouse hover,
+     * keyboard focus landing anywhere inside the item, or an explicit click/
+     * tap on the caret, instead of the old static aria-expanded="false" that
+     * never changed no matter what a screen reader user actually saw.
+     */
+    class HeaderNav extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.items = Array.from(this.querySelectorAll('.header__nav-item.has-children'));
+
+        this.items.forEach((item) => {
+          const toggle = item.querySelector('[data-mega-toggle]');
+          if (!toggle) return;
+
+          toggle.addEventListener(
+            'click',
+            () => {
+              const isOpen = item.classList.contains('is-open');
+              this.closeAll();
+              if (!isOpen) this.open(item, toggle);
+            },
+            { signal }
+          );
+
+          item.addEventListener(
+            'pointerenter',
+            (event) => {
+              if (event.pointerType && event.pointerType !== 'mouse') return;
+              this.open(item, toggle);
+            },
+            { signal }
+          );
+
+          item.addEventListener(
+            'pointerleave',
+            (event) => {
+              if (event.pointerType && event.pointerType !== 'mouse') return;
+              this.close(item, toggle);
+            },
+            { signal }
+          );
+
+          item.addEventListener(
+            'focusin',
+            () => this.open(item, toggle),
+            { signal }
+          );
+
+          item.addEventListener(
+            'focusout',
+            (event) => {
+              if (item.contains(event.relatedTarget)) return;
+              this.close(item, toggle);
+            },
+            { signal }
+          );
+
+          item.addEventListener(
+            'keydown',
+            (event) => {
+              if (event.key !== 'Escape') return;
+              if (!item.classList.contains('is-open')) return;
+              event.preventDefault();
+              this.close(item, toggle);
+              toggle.focus();
+            },
+            { signal }
+          );
+        });
+
+        document.addEventListener(
+          'click',
+          (event) => {
+            if (this.contains(event.target)) return;
+            this.closeAll();
+          },
+          { signal }
+        );
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      open(item, toggle) {
+        item.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+      }
+
+      close(item, toggle) {
+        item.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+
+      closeAll() {
+        this.items.forEach((item) => {
+          const toggle = item.querySelector('[data-mega-toggle]');
+          if (toggle) this.close(item, toggle);
+        });
+      }
+    }
+    customElements.define('header-nav', HeaderNav);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Header",
+  "tag": "div",
+  "class": "header-section",
+  "enabled_on": { "groups": ["header"] },
+  "settings": [
+    {
+      "type": "link_list",
+      "id": "menu",
+      "label": "Menu",
+      "default": "main-menu"
+    },
+    {
+      "type": "select",
+      "id": "menu_style",
+      "label": "Submenu style",
+      "options": [
+        { "value": "dropdown", "label": "Dropdown" },
+        { "value": "mega", "label": "Mega menu" }
+      ],
+      "default": "dropdown",
+      "info": "Mega menu only applies to a top-level item once it has more than one submenu link, a single-link item always shows the compact dropdown."
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky",
+      "label": "Stick to top on scroll",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Header height",
+      "info": "Keep this tight. A tall header pushes your value proposition below the fold on mobile.",
+      "min": 4,
+      "max": 32,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Appearance"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "mega_menu",
+      "name": "Mega menu panel",
+      "settings": [
+        {
+          "type": "text",
+          "id": "menu_label",
+          "label": "Menu item label",
+          "info": "Must exactly match a top-level label in your menu above, for example \"Shop\" (not case sensitive). Only used when Submenu style above is set to Mega menu."
+        },
+        {
+          "type": "checkbox",
+          "id": "show_menu_links",
+          "label": "Show this item's existing submenu links",
+          "default": true
+        },
+        {
+          "type": "select",
+          "id": "feature_type",
+          "label": "Feature card",
+          "options": [
+            { "value": "none", "label": "None" },
+            { "value": "image", "label": "Image" },
+            { "value": "promo", "label": "Promo text" }
+          ],
+          "default": "none"
+        },
+        {
+          "type": "image_picker",
+          "id": "feature_image",
+          "label": "Image",
+          "visible_if": "{{ block.settings.feature_type == 'image' }}"
+        },
+        {
+          "type": "text",
+          "id": "feature_caption",
+          "label": "Caption",
+          "default": "Shop the bestsellers",
+          "visible_if": "{{ block.settings.feature_type == 'image' }}"
+        },
+        {
+          "type": "url",
+          "id": "feature_link",
+          "label": "Link",
+          "visible_if": "{{ block.settings.feature_type == 'image' }}"
+        },
+        {
+          "type": "text",
+          "id": "promo_heading",
+          "label": "Promo heading",
+          "default": "New in",
+          "visible_if": "{{ block.settings.feature_type == 'promo' }}"
+        },
+        {
+          "type": "text",
+          "id": "promo_text",
+          "label": "Promo text",
+          "default": "Check out what just landed.",
+          "visible_if": "{{ block.settings.feature_type == 'promo' }}"
+        },
+        {
+          "type": "text",
+          "id": "promo_cta_text",
+          "label": "Button label",
+          "default": "Shop now",
+          "visible_if": "{{ block.settings.feature_type == 'promo' }}"
+        },
+        {
+          "type": "url",
+          "id": "promo_cta_link",
+          "label": "Button link",
+          "visible_if": "{{ block.settings.feature_type == 'promo' }}"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

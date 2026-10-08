@@ -1,0 +1,109 @@
+{%- comment -%}
+  snippets/pdp-swatches.liquid — Vuori PDP colour swatches (build spec 3.6 + 4.3).
+
+  WHAT: "Color: <value>" label (26px) and one real <input type="radio"> per
+  colour, 36px circles on a 44px pitch that wrap (never scroll). The fill is
+  the garment itself: (1) that colour's variant image, (2) product media whose
+  alt text is the colour (alt or "<title> - <Colour>"), (3) the hex from
+  snippets/swatch-colors.liquid. Static render; assets/pdp-vuori.js (Phase 7)
+  listens to the radios.
+
+  PARAMS:
+    product          (required)
+    section_id       (required) - namespaces ids and the radio name
+    colour_option    (required) - the product_option object for the colour option
+    colour_index     (required) - 0-based index of that option in variant.options
+    selected_colour  (required) - the colour to render checked
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign colour_position = colour_index | plus: 1
+
+  # colour -> first variant image for that colour (one pass over the variants)
+  assign variant_image_map = ''
+  for v in product.variants
+    if v.featured_media
+      assign vc = v.options[colour_index]
+      assign vkey = '|' | append: vc | append: '>'
+      unless variant_image_map contains vkey
+        assign vimg = v.featured_media.preview_image | image_url: width: 72
+        assign variant_image_map = variant_image_map | append: vkey | append: vimg | append: '|'
+      endunless
+    endif
+  endfor
+
+  # colour -> first media whose alt names that colour (one pass over the media)
+  assign alt_image_map = ''
+  for m in product.media
+    if m.media_type == 'image' and m.alt != blank
+      assign alt_colour = m.alt | split: ' - ' | last | strip
+      assign akey = '|' | append: alt_colour | append: '>'
+      unless alt_image_map contains akey
+        assign aimg = m.preview_image | image_url: width: 72
+        assign alt_image_map = alt_image_map | append: akey | append: aimg | append: '|'
+      endunless
+    endif
+  endfor
+
+  capture swatch_color_map
+    render 'swatch-colors'
+  endcapture
+-%}
+
+<div class="pdp-swatches" data-pdp-swatches data-option-position="{{ colour_position }}" role="radiogroup" aria-labelledby="PdpColourLabel-{{ section_id }}">
+  <p class="pdp-swatches__label" id="PdpColourLabel-{{ section_id }}">
+    <span class="pdp-label">{{ colour_option.name }}:</span>
+    <span class="pdp-swatches__value" data-pdp-colour-label>{{ selected_colour }}</span>
+  </p>
+  <div class="pdp-swatch-row">
+    {%- for value in colour_option.values -%}
+      {%- liquid
+        assign colour_name = value.name
+        assign key = '|' | append: colour_name | append: '>'
+        assign sw_img = ''
+        assign sw_source = 'hex'
+        if variant_image_map contains key
+          assign parts = variant_image_map | split: key
+          assign sw_img = parts[1] | split: '|' | first
+          assign sw_source = 'variant'
+        elsif alt_image_map contains key
+          assign parts = alt_image_map | split: key
+          assign sw_img = parts[1] | split: '|' | first
+          assign sw_source = 'alt'
+        endif
+
+        assign sw_hex = ''
+        if value.swatch.color
+          assign sw_hex = value.swatch.color
+        else
+          assign sw_key = colour_name | downcase | strip | replace: '  ', ' '
+          assign sw_sep = '|' | append: sw_key | append: '>'
+          assign sw_parts = swatch_color_map | split: sw_sep
+          if sw_parts.size > 1
+            assign sw_hex = sw_parts[1] | split: '|' | first | strip
+          endif
+        endif
+
+        assign input_id = section_id | append: '-pdpc-' | append: forloop.index
+      -%}
+      <input
+        type="radio"
+        class="pdp-swatch"
+        id="{{ input_id }}"
+        name="pdp-color-{{ section_id }}"
+        value="{{ colour_name | escape }}"
+        aria-label="{{ colour_name | escape }}"
+        title="{{ colour_name | escape }}"
+        data-option-position="{{ colour_position }}"
+        data-swatch-source="{{ sw_source }}"
+        {% if sw_img != '' %}
+          style="background-image: url({{ sw_img }});{% if sw_hex != '' %} background-color: {{ sw_hex }};{% endif %}"
+        {% elsif sw_hex != '' %}
+          style="background-color: {{ sw_hex }};"
+        {% endif %}
+        {% if colour_name == selected_colour %}checked{% endif %}
+      >
+    {%- endfor -%}
+  </div>
+</div>

@@ -1,0 +1,88 @@
+{%- comment -%}
+  snippets/bsc-family-tiles.liquid
+
+  Halara's option picker is a MERGED grid: some tiles are real variants of this product, and
+  some are OTHER PRODUCTS wearing the same tile styling with a small corner arrow. Clicking one
+  navigates. The families are:
+
+    Length   - Capri, Pedal Pusher, 3/5/7/9 inches   -> custom.pdp_length_links
+    Warmth   - Standard, Light/Medium/Extra/Ultra Warm -> custom.pdp_warmth_links
+    PlusSize - 1X / 2X / 3X / 4X                      -> custom.pdp_plus_size_links
+
+  Each metafield is a JSON list of {label, handle, sold_out, exists}. `handle` already points at
+  the sibling's handle IN THIS STORE (written by bsc_meta.py), so nothing is resolved at runtime.
+  A row whose `exists` is false is skipped rather than rendered as a dead tile.
+
+  Params:
+    product (required)
+    only    (optional) - 'plus' renders just the plus-size row, anything else renders
+             Length + Warmth. The size block asks for 'plus'; the axis block takes the rest.
+{%- endcomment -%}
+
+{%- liquid
+  assign p = product
+  assign want_plus = false
+  if only == 'plus'
+    assign want_plus = true
+  endif
+-%}
+
+{%- if want_plus -%}
+  {%- assign rows = p.metafields.custom.pdp_plus_size_links.value -%}
+  {%- if rows != blank and rows.size > 0 -%}
+    <div class="bsc-family bsc-family--plus" data-bsc-family="plus">
+      {%- for row in rows -%}
+        {%- if row.exists -%}
+          <a class="pdp-size-btn bsc-family__tile{% if row.sold_out %} is-soldout{% endif %}"
+             href="{{ routes.root_url | append: 'products/' | append: row.handle }}"
+             data-bsc-family-link="plus"
+             aria-label="{{ row.label }} — opens the plus size version">
+            <span>{{ row.label }}</span>
+            <span class="bsc-family__arrow" aria-hidden="true"></span>
+          </a>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+{%- else -%}
+  {%- assign bsc_fams = 'length,warmth' | split: ',' -%}
+  {%- for fam in bsc_fams -%}
+    {%- liquid
+      if fam == 'length'
+        assign rows = p.metafields.custom.pdp_length_links.value
+      else
+        assign rows = p.metafields.custom.pdp_warmth_links.value
+      endif
+    -%}
+    {%- if rows != blank and rows.size > 0 -%}
+      <div class="bsc-family bsc-family--{{ fam }}" data-bsc-family="{{ fam }}">
+        {%- for row in rows -%}
+          {%- if row.exists -%}
+            <a class="pdp-size-btn bsc-family__tile{% if row.sold_out %} is-soldout{% endif %}"
+               href="{{ routes.root_url | append: 'products/' | append: row.handle }}"
+               data-bsc-family-link="{{ fam }}"
+               aria-label="{{ row.label }} — opens a different style">
+              <span>{{ row.label }}</span>
+              <span class="bsc-family__arrow" aria-hidden="true"></span>
+            </a>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{%- unless bsc_family_css -%}
+  {%- assign bsc_family_css = true -%}
+  <style>
+    /* Sibling tiles sit in the same grid as the real option tiles so the picker reads as one
+       control, but carry Halara's corner arrow to say "this navigates". */
+    .bsc-family{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .bsc-family__tile{position:relative;display:inline-flex;align-items:center;justify-content:center;
+      text-decoration:none;color:inherit}
+    .bsc-family__tile .bsc-family__arrow{position:absolute;right:0;bottom:0;width:0;height:0;
+      border-left:7px solid transparent;border-bottom:7px solid currentColor;opacity:.55}
+    .bsc-family__tile:hover .bsc-family__arrow{opacity:1}
+    .bsc-family__tile.is-soldout{opacity:.45}
+  </style>
+{%- endunless -%}

@@ -1,0 +1,251 @@
+{% comment %}
+  Celeste L'Amour — mobile email signup popup (Alo-style)
+  ------------------------------------------------------------------
+  INSTALL (human-gated — do not auto-push):
+    1. Shopify Admin → Online Store → Edit code
+    2. Snippets → Add a new snippet → "celeste-signup-popup"
+       → paste this file's contents
+    3. In layout/theme.liquid, add just before </body>:
+         {% render 'celeste-signup-popup' %}
+    4. Preview on a theme preview link BEFORE publishing.
+
+  BEHAVIOR:
+    - Shows once per visitor after 4.5s (mobile full-screen, desktop centered card)
+    - Dismissed  → suppressed 30 days   (localStorage clmPopupDismissed)
+    - Subscribed → suppressed 180 days  (localStorage clmPopupSubscribed)
+    - Skipped in the theme editor (Shopify.designMode) and with ?no_popup=1
+    - Submits to Klaviyo client API → list R7g5UR ("Email List"),
+      style preference saved as profile property "Style Preference"
+
+  QA: test with ?no_popup=1 removed and localStorage cleared:
+      localStorage.removeItem('clmPopupDismissed');
+      localStorage.removeItem('clmPopupSubscribed');
+{% endcomment %}
+
+<style>
+  #clm-popup-root { position: fixed; inset: 0; z-index: 2147483000; display: none; }
+  #clm-popup-root.is-open { display: block; }
+  .clm-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
+
+  .clm-popup {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    font-family: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+    background:
+      linear-gradient(180deg, rgba(0,0,0,0) 26%, rgba(0,0,0,.34) 52%, rgba(0,0,0,.66) 100%),
+      url('https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste-popup-tennis-pink.jpg?v=1787509008') center top / cover no-repeat #e8b7ad;
+    overflow-y: auto;
+  }
+  @media (min-width: 768px) {
+    .clm-popup {
+      inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 420px; height: min(760px, 94vh);
+      box-shadow: 0 24px 64px rgba(0,0,0,.35);
+    }
+  }
+
+  .clm-close {
+    position: absolute; top: 10px; right: 10px; z-index: 2;
+    width: 44px; height: 44px; border: 0; background: transparent;
+    color: #fff; font-size: 26px; line-height: 44px; cursor: pointer; padding: 0;
+    text-shadow: 0 1px 6px rgba(0,0,0,.35);
+  }
+
+  .clm-body { padding: 24px 22px 14px; }
+  .clm-heading {
+    color: #fff; font-size: 27px; font-weight: 700; margin: 0;
+    letter-spacing: .02em; text-transform: uppercase; line-height: 1.15;
+  }
+  .clm-sub { margin: 8px 0 0; color: rgba(255,255,255,.94); font-size: 13.5px; line-height: 1.5; }
+
+  .clm-field { margin-top: 16px; }
+  .clm-email {
+    width: 100%; height: 48px; border: 0; border-radius: 2px; box-sizing: border-box;
+    background: #fff; padding: 0 14px; font-family: inherit; font-size: 14px; color: #1c1c1c;
+  }
+  .clm-email::placeholder { color: #767676; }
+  .clm-email:focus { outline: 2px solid #1c1c1c; outline-offset: -2px; }
+
+  .clm-q { margin: 16px 0 0; color: #fff; font-size: 14px; font-weight: 500; }
+  .clm-radios { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .clm-radio { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .clm-radio input { position: absolute; opacity: 0; }
+  .clm-dot {
+    width: 18px; height: 18px; border-radius: 50%; flex: 0 0 18px;
+    border: 2px solid #fff; background: transparent; position: relative; box-sizing: border-box;
+  }
+  .clm-radio input:checked + .clm-dot::after {
+    content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff;
+  }
+  .clm-radio input:focus-visible + .clm-dot { outline: 2px solid #fff; outline-offset: 2px; }
+  .clm-radio span:last-child { color: #fff; font-size: 14px; }
+
+  .clm-cta {
+    margin-top: 18px; width: 100%; height: 50px; border: 0; border-radius: 2px;
+    background: #000; color: #fff; cursor: pointer; font-family: inherit;
+    font-size: 13px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase;
+  }
+  .clm-cta:disabled { opacity: .6; cursor: default; }
+
+  .clm-error { display: none; margin: 10px 0 0; color: #ffd7d7; font-size: 12.5px; }
+
+  .clm-legal { margin: 14px 0 0; color: rgba(255,255,255,.85); font-size: 9px; line-height: 1.55; }
+  .clm-legal a { color: inherit; text-decoration: underline; }
+
+  .clm-success { display: none; }
+  .clm-popup.is-success .clm-form-state { display: none; }
+  .clm-popup.is-success .clm-success { display: block; }
+  .clm-success-sub { margin: 8px 0 0; color: rgba(255,255,255,.94); font-size: 14px; line-height: 1.5; }
+</style>
+
+<div id="clm-popup-root" aria-hidden="true">
+  <div class="clm-backdrop"></div>
+  <div class="clm-popup" role="dialog" aria-modal="true" aria-label="Sign up for Celeste L'Amour emails">
+    <button class="clm-close" type="button" aria-label="Close">&#10005;</button>
+
+    <div class="clm-body">
+      <div class="clm-form-state">
+        <h2 class="clm-heading">Stay in the Know</h2>
+        <p class="clm-sub">Sign up for emails for early access to new drops, plus
+          15%&nbsp;off your next order. *Full-Price Items, Online&nbsp;Only</p>
+
+        <form id="clm-form" novalidate>
+          <div class="clm-field">
+            <input class="clm-email" id="clm-email" type="email" autocomplete="email"
+                   placeholder="Email Address" aria-label="Email Address" required>
+          </div>
+
+          <p class="clm-q">Which styles are you shopping for?</p>
+          <div class="clm-radios" role="radiogroup" aria-label="Which styles are you shopping for?">
+            <label class="clm-radio"><input type="radio" name="clm-style" value="Leggings" checked><span class="clm-dot"></span><span>Leggings</span></label>
+            <label class="clm-radio"><input type="radio" name="clm-style" value="Dresses &amp; Sets"><span class="clm-dot"></span><span>Dresses &amp; Sets</span></label>
+            <label class="clm-radio"><input type="radio" name="clm-style" value="Everything"><span class="clm-dot"></span><span>Everything</span></label>
+          </div>
+
+          <button class="clm-cta" id="clm-cta" type="submit">Continue</button>
+          <p class="clm-error" id="clm-error">Something went wrong &mdash; please try again.</p>
+        </form>
+
+        <p class="clm-legal">By submitting your email address, you agree to receive marketing
+          emails from Celeste L&rsquo;Amour. We may share info with service providers per our
+          Privacy Policy. You can unsubscribe at any time. By submitting your email address,
+          you also agree to our
+          <a href="/policies/terms-of-service">Terms</a> &amp;
+          <a href="/policies/privacy-policy">Privacy&nbsp;Policy</a>.</p>
+      </div>
+
+      <div class="clm-success">
+        <h2 class="clm-heading">You&rsquo;re In</h2>
+        <p class="clm-success-sub">Check your inbox &mdash; your 15% off code is on its way.
+          Welcome to Celeste&nbsp;L&rsquo;Amour.</p>
+        <button class="clm-cta clm-success-close" type="button">Continue Shopping</button>
+        <p class="clm-legal">&nbsp;</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var COMPANY_ID = 'RwqmDP';                 // Klaviyo public API key (public by design)
+  var LIST_ID    = 'R7g5UR';                 // "Email List"
+  var SHOW_DELAY_MS       = 4500;
+  var DISMISS_SUPPRESS_D  = 30;
+  var SUBSCRIBE_SUPPRESS_D = 180;
+
+  var root = document.getElementById('clm-popup-root');
+  if (!root) return;
+
+  function suppressed(key) {
+    try {
+      var until = parseInt(localStorage.getItem(key) || '0', 10);
+      return until && Date.now() < until;
+    } catch (e) { return false; }
+  }
+  function suppress(key, days) {
+    try { localStorage.setItem(key, String(Date.now() + days * 864e5)); } catch (e) {}
+  }
+
+  var inEditor = typeof Shopify !== 'undefined' && Shopify.designMode;
+  var optedOut = /(\?|&)no_popup=1/.test(location.search);
+  if (inEditor || optedOut || suppressed('clmPopupDismissed') || suppressed('clmPopupSubscribed')) return;
+
+  function openPopup() {
+    root.classList.add('is-open');
+    root.setAttribute('aria-hidden', 'false');
+    document.documentElement.style.overflow = 'hidden';
+  }
+  function closePopup(reason) {
+    root.classList.remove('is-open');
+    root.setAttribute('aria-hidden', 'true');
+    document.documentElement.style.overflow = '';
+    if (reason === 'subscribed') suppress('clmPopupSubscribed', SUBSCRIBE_SUPPRESS_D);
+    else suppress('clmPopupDismissed', DISMISS_SUPPRESS_D);
+  }
+
+  root.querySelector('.clm-close').addEventListener('click', function () { closePopup('dismissed'); });
+  root.querySelector('.clm-backdrop').addEventListener('click', function () { closePopup('dismissed'); });
+  root.querySelector('.clm-success-close').addEventListener('click', function () { closePopup('subscribed'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && root.classList.contains('is-open')) closePopup('dismissed');
+  });
+
+  setTimeout(openPopup, SHOW_DELAY_MS);
+
+  document.getElementById('clm-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var emailEl = document.getElementById('clm-email');
+    var email = emailEl.value.trim();
+    var errEl = document.getElementById('clm-error');
+    errEl.style.display = 'none';
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errEl.textContent = 'Please enter a valid email address.';
+      errEl.style.display = 'block';
+      emailEl.focus();
+      return;
+    }
+
+    var style = root.querySelector('input[name="clm-style"]:checked').value;
+    var payload = {
+      data: {
+        type: 'subscription',
+        attributes: {
+          custom_source: 'Mobile Signup Popup',
+          profile: {
+            data: {
+              type: 'profile',
+              attributes: {
+                email: email,
+                properties: { 'Style Preference': style, 'Signup Source': 'mobile_popup' },
+                subscriptions: { email: { marketing: { consent: 'SUBSCRIBED' } } }
+              }
+            }
+          }
+        },
+        relationships: { list: { data: { type: 'list', id: LIST_ID } } }
+      }
+    };
+
+    var btn = document.getElementById('clm-cta');
+    btn.disabled = true;
+
+    fetch('https://a.klaviyo.com/client/subscriptions/?company_id=' + COMPANY_ID, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'revision': '2024-10-15' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (res.ok || res.status === 202) {
+        root.querySelector('.clm-popup').classList.add('is-success');
+        suppress('clmPopupSubscribed', SUBSCRIBE_SUPPRESS_D);
+      } else {
+        errEl.textContent = 'Something went wrong — please try again.';
+        errEl.style.display = 'block';
+      }
+    }).catch(function () {
+      errEl.textContent = 'Network error — please try again.';
+      errEl.style.display = 'block';
+    }).then(function () { btn.disabled = false; });
+  });
+})();
+</script>

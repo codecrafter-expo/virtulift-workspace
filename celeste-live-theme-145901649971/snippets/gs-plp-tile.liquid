@@ -1,0 +1,43 @@
+{% comment %}
+  gs-plp-tile.liquid
+  Purpose : Shopping tile for sections/gs-plp.liquid. Large style = portrait image card (title, text, tag) in a
+            carousel; compact style = 78 px thumbnail row (tabbed layout).
+  Params  : block (tile block), large (boolean)
+{% endcomment %}
+{%- liquid
+  assign bs = block.settings
+  assign tile_img = bs.image
+  if tile_img == blank and bs.collection != blank
+    assign tile_img = bs.collection.featured_image
+  endif
+  assign tile_url = bs.link
+  if bs.demo_filter != blank
+    assign tile_url = '?' | append: bs.demo_filter
+  endif
+  if tile_url == blank and bs.collection != blank
+    assign tile_url = bs.collection.url
+  endif
+  if tile_url == blank
+    assign tile_url = '#'
+  endif
+  if large
+    assign tile_sizes = '(min-width: 1440px) 20vw, (min-width: 1024px) 25vw, (min-width: 768px) 60vw, 67vw'
+    assign tile_widths = '320,480,640,960'
+  else
+    assign tile_sizes = '(min-width: 1024px) 78px, 260px'
+    assign tile_widths = '160,260,520'
+  endif
+-%}
+<a class="gs-plp-tile{% if large %} gs-plp-tile--large{% endif %}" href="{{ tile_url }}" {{ block.shopify_attributes }}
+  {% if bs.demo_filter != blank %}data-gs-plp-demo-filter="{{ bs.demo_filter | escape }}"{% endif %}>
+  <span class="gs-plp-tile__media"{% if tile_img == blank and bs.demo_filter != blank %} data-gs-plp-demo-image="{{ bs.demo_filter | escape }}"{% endif %}>
+    {%- if tile_img != blank -%}
+      {{ tile_img | image_url: width: 960 | image_tag: loading: 'lazy', widths: tile_widths, sizes: tile_sizes, alt: '' }}
+    {%- endif -%}
+    {%- if large and bs.tag != blank -%}<span class="gs-plp-tile__tag">{{ bs.tag }}</span>{%- endif -%}
+  </span>
+  <span class="gs-plp-tile__body">
+    <span class="gs-plp-tile__title">{{ bs.title }}</span>
+    {%- if bs.text != blank -%}<span class="gs-plp-tile__text">{{ bs.text }}</span>{%- endif -%}
+  </span>
+</a>

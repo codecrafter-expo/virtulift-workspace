@@ -1,0 +1,55 @@
+# reviews-field-map.yaml
+# Maps REAL scraped Halara review fields -> the 28 columns of
+# config/celeste_reviews_import_template_with_formulas.csv (byte-exact headers).
+#
+# HARD RULE: only real review data is written. Columns with no real source are
+# left BLANK (never invented). A few columns are structural identifiers (not
+# review content) and are safe to set. The template has NO live formula cells
+# (verified in both the .csv and .xlsx) -- "formula"/derived columns that we
+# cannot fill from real data are left blank for the theme/import to default.
+#
+# transform legend:
+#   direct        copy the real value as-is
+#   iso_date      "YYYY/MM/DD" -> "YYYY-MM-DD" (format only; same real date)
+#   base_size     "L(regular)" -> "L" (strip size-group parenthetical)
+#   fit_value     productFitType code/name -> true_to_size | runs_small | runs_large
+#   sequential    structural row id rvw_001.. (identifier, not review content)
+#   constant      fixed provenance label
+#   blank         no real source -> leave empty (do NOT invent)
+
+template: config/celeste_reviews_import_template_with_formulas.csv
+columns: 28
+
+map:
+  review_id:          { source: "(generated)",        transform: sequential, note: "rvw_NNN per product; identifier only" }
+  product_handle:     { source: "new_handle",          transform: direct,     note: "clone handle from generation-report/index so files line up" }
+  product_id:         { source: null,                  transform: blank,      note: "NO SOURCE: clones not yet created in Shopify; import matches by handle" }
+  reviewer_name:      { source: "review.author",       transform: direct,     note: "real, masked by Halara e.g. 'm***m'" }
+  rating:             { source: "review.rating",       transform: direct }
+  review_title:       { source: null,                  transform: blank,      note: "NO SOURCE: Halara API has no review title" }
+  review_body:        { source: "review.text",         transform: direct,     note: "REQUIRED real review text; rows without it are not emitted" }
+  review_date:        { source: "review.date",         transform: iso_date }
+  sort_date:          { source: "review.date",         transform: iso_date,   note: "same real date as review_date" }
+  verified_buyer:     { source: null,                  transform: blank,      note: "NO SOURCE: API exposes no explicit verified flag" }
+  incentivized:       { source: null,                  transform: blank,      note: "NO SOURCE" }
+  badge_text:         { source: null,                  transform: blank,      note: "NO SOURCE: would be an unverifiable claim" }
+  size_purchased:     { source: "review.size",         transform: base_size }
+  usual_size:         { source: "review.usual_size",   transform: base_size,  note: "real usuallyWearSize when present" }
+  reviewer_height:    { source: "review.height",       transform: direct,     note: "real when present" }
+  height_group:       { source: null,                  transform: blank,      note: "DERIVED column (theme bucket codes); no deterministic mapping from API -> left blank" }
+  reviewer_weight:    { source: "review.weight",       transform: direct,     note: "real when present" }
+  body_type:          { source: null,                  transform: blank,      note: "NO SOURCE: API has no body_type" }
+  fit_value:          { source: "review.fit_code/size_fit", transform: fit_value }
+  color_purchased:    { source: "review.color",        transform: direct }
+  keywords:           { source: null,                  transform: blank,      note: "DERIVED: synthesizing keywords would be fabrication -> left blank" }
+  image_1_url:        { source: "review.images[0]",    transform: direct }
+  image_2_url:        { source: "review.images[1]",    transform: direct }
+  image_3_url:        { source: "review.images[2]",    transform: direct }
+  video_url:          { source: null,                  transform: blank,      note: "NO SOURCE: API review data has no video" }
+  helpful_count:      { source: "review.helpful",      transform: direct }
+  not_helpful_count:  { source: null,                  transform: blank,      note: "NO SOURCE: API has no not-helpful count" }
+  source:             { source: "(constant)",          transform: constant,   value: "halara_migrated", note: "provenance label, not review content" }
+
+# Columns with NO real source (left blank, never invented):
+#   product_id, review_title, verified_buyer, incentivized, badge_text,
+#   height_group, body_type, keywords, video_url, not_helpful_count

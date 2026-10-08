@@ -1,0 +1,72 @@
+{%- comment -%}
+  snippets/pdp-title-block.liquid — Vuori PDP title block (build spec 3.4).
+
+  WHAT: three stacked rows in a 96px block: an OUTLINED badge (78x28 at
+  13px/20px, .75px inset ring, radius 2, margin-bottom 8), the H1 (20px/26px,
+  Jost 500, -.03em) on its own line, then price + rating on one 26px row:
+  price (snippets/price.liquid; sale price in --pdp-sale, compare-at muted
+  and struck at the same 15px), a 3x26 "|" divider at weight 300, five 12px
+  stars and the underlined review count linked to the reviews section.
+
+  Zero-review rule: when the rating source reports 0 reviews the row renders
+  the price alone - no divider, no empty stars.
+
+  PARAMS:
+    product, section_id  (required)
+    price_variant        variant whose price renders (the selected one, else the first available)
+    badge_source         'metafield' (custom.collection_promo_text) | 'custom' | 'none'
+    badge_text           text for the 'custom' source
+    rating_source        'judgeme' (judgeme.review_widget_data) | 'metafield' (custom.pdp_rating / pdp_review_count) | 'none'
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign badge = ''
+  case badge_source
+    when 'metafield'
+      assign badge = product.metafields.custom.collection_promo_text.value
+    when 'custom'
+      assign badge = badge_text
+  endcase
+
+  assign rating_value = 0
+  assign review_count = 0
+  case rating_source
+    when 'judgeme'
+      assign jm = product.metafields.judgeme.review_widget_data.value
+      if jm
+        assign review_count = jm.number_of_reviews | plus: 0
+        assign rating_value = jm.average_rating | times: 1.0
+      endif
+    when 'metafield'
+      assign review_count = product.metafields.custom.pdp_review_count.value | plus: 0
+      assign rating_value = product.metafields.custom.pdp_rating.value | times: 1.0
+  endcase
+  assign rating_display = rating_value | round: 1
+
+  assign reviews_anchor = section_id | replace: '__main', '__reviews' | prepend: '#shopify-section-'
+-%}
+
+{%- if badge != blank -%}
+  <span class="pdp-badge" data-pdp-badge>{{ badge }}</span>
+{%- endif -%}
+
+<h1 class="pdp-title" data-pdp-title>{{ product.title }}</h1>
+
+<div class="pdp-pricerow" data-pdp-pricerow>
+  <div class="pdp-price" data-pdp-price>
+    {%- comment -%}
+      The theme's PriceSync rewrites every [data-price-root] inside [data-product-root] on
+      variant:change. The Vuori render() owns this price (one owner), so the hook is renamed.
+    {%- endcomment -%}
+    {%- capture price_html -%}{%- render 'price', variant: price_variant, size: 'small' -%}{%- endcapture -%}
+    {{ price_html | replace: 'data-price-root', 'data-pdp-price-root' }}
+  </div>
+  {%- if review_count > 0 -%}
+    <span class="pdp-pricerow__divider" aria-hidden="true">|</span>
+    <a class="pdp-rating" href="{{ reviews_anchor }}" data-pdp-rating>
+      {%- render 'rating', rating: rating_display, class: 'pdp-rating__stars' -%}
+      <span class="pdp-rating__count pdp-sm">{{ review_count }}</span>
+    </a>
+  {%- endif -%}
+</div>

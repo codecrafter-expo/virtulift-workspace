@@ -1,0 +1,438 @@
+{%- comment -%}
+  sections/gs-collection-card.liquid
+  Purpose : Full-width collection media card for the GS-style PDP template: image or
+            video (separate desktop and mobile pickers), heading, text and a link, with
+            a Play/Pause control for video. The whole card is clickable through a
+            stretched link; the video controls are siblings of the link (valid HTML).
+            Falls back to the product's range collection (custom.range_collection:
+            image, title, url) when no media is picked. Renders nothing without media
+            or without a heading.
+  Owner   : BELOWFOLD
+  Emits   : none
+  Consumes: none
+  Data    : section settings; fallback product.metafields.custom.range_collection
+  JS/CSS  : assets/gs-belowfold.js (<gs-autoplay-video>), assets/gs-belowfold.css
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign sid = section.id
+
+  assign desktop_video = s.desktop_video
+  assign mobile_video = s.mobile_video
+  assign desktop_image = s.desktop_image
+  assign mobile_image = s.mobile_image
+
+  assign heading = s.heading
+  assign text = s.text
+  assign link = s.link
+
+  # Fallback: the product's range collection (image + title + url)
+  assign range_collection = product.metafields.custom.range_collection.value
+  if desktop_video == blank and mobile_video == blank and desktop_image == blank and mobile_image == blank
+    if range_collection != blank and range_collection.image != blank
+      assign desktop_image = range_collection.image
+    endif
+  endif
+  if heading == blank and range_collection != blank
+    assign heading = range_collection.title
+  endif
+  if link == blank and range_collection != blank
+    assign link = range_collection.url
+  endif
+  if text == blank and range_collection != blank and range_collection.description != blank
+    assign text = range_collection.description | strip_html | truncate: 160
+  endif
+
+  # Fallback 2: gymshark.content_blocks type webContent (title, copy, link, desktopVideo / mobileVideo URLs)
+  assign desktop_video_url = ''
+  assign mobile_video_url = ''
+  if desktop_video == blank and mobile_video == blank and desktop_image == blank and mobile_image == blank
+    for cb in product.metafields.gymshark.content_blocks.value
+      if cb.type == 'webContent'
+        for m in cb.media
+          if m.slot == 'desktopVideo' and m.url != blank
+            assign desktop_video_url = m.url
+          elsif m.slot == 'mobileVideo' and m.url != blank
+            assign mobile_video_url = m.url
+          endif
+        endfor
+        if heading == blank
+          assign heading = cb.title
+        endif
+        if text == blank
+          assign text = cb.copy
+        endif
+        if link == blank
+          assign link = cb.link
+        endif
+        break
+      endif
+    endfor
+  endif
+  if desktop_video_url == blank
+    assign desktop_video_url = mobile_video_url
+  endif
+  if mobile_video_url == blank
+    assign mobile_video_url = desktop_video_url
+  endif
+
+  # Journey audit 2026-09-19: the imported Gymshark content block links to gymshark.com collection paths that
+  # don't exist in this store (/collections/everyday/womens etc. returned 404 on 73 product pages). Send the card
+  # to this store's Gymshark leggings collection, filtered to the same range where one exists.
+  if link contains '/collections/'
+    assign _cc_handle = link | split: '/collections/' | last | split: '/' | first | split: '?' | first
+    if collections[_cc_handle].id == blank
+      case _cc_handle
+        when 'everyday'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=everyday%20seamless'
+        when 'vital-seamless', 'vital'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=vital'
+        when 'lift-seamless'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=lift%20seamless'
+        when 'whitney'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=whitney%20simmons'
+        when 'functional-fitness'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=relay'
+        when 'adapt'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=adapt%20animal'
+        when 'trending'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=gymshark%20x%20bratz'
+        when 'running'
+          assign link = '/collections/gymshark-demo-leggings-womens?range=running'
+        else
+          assign link = '/collections/gymshark-demo-leggings-womens'
+      endcase
+    endif
+  endif
+
+  assign has_media = false
+  if desktop_video != blank or mobile_video != blank or desktop_image != blank or mobile_image != blank or desktop_video_url != blank
+    assign has_media = true
+  endif
+
+  # Either breakpoint fills both slots when the other is blank
+  if desktop_video == blank and desktop_image == blank
+    assign desktop_video = mobile_video
+    assign desktop_image = mobile_image
+  endif
+  if mobile_video == blank and mobile_image == blank
+    assign mobile_video = desktop_video
+    assign mobile_image = desktop_image
+  endif
+  assign same_media = false
+  if desktop_video == mobile_video and desktop_image == mobile_image and desktop_video_url == mobile_video_url
+    assign same_media = true
+  endif
+-%}
+
+{%- if has_media and heading != blank -%}
+  {{ 'gs-belowfold.css' | asset_url | stylesheet_tag }}
+  <script type="module" src="{{ 'gs-belowfold.js' | asset_url }}" defer></script>
+
+  {%- capture desktop_media -%}
+    {%- if desktop_video != blank -%}
+      <gs-autoplay-video class="gs-bf-video gs-bf-ccard__video" data-gs-autoplay="{{ s.autoplay }}">
+        <video
+          class="gs-bf-video__el"
+          data-gs-video
+          muted
+          playsinline
+          loop
+          preload="none"
+          {% if desktop_image != blank -%}
+            poster="{{ desktop_image | image_url: width: 1600 }}"
+          {%- elsif desktop_video.preview_image != blank -%}
+            poster="{{ desktop_video.preview_image | image_url: width: 1600 }}"
+          {%- endif %}
+          aria-label="{{ desktop_video.alt | default: heading | escape }}"
+        >
+          {%- for source in desktop_video.sources -%}
+            {%- if source.format == 'mp4' -%}
+              <source src="{{ source.url }}" type="{{ source.mime_type }}">
+            {%- endif -%}
+          {%- endfor -%}
+        </video>
+        <button
+          type="button"
+          class="gs-bf-video__toggle"
+          data-gs-video-toggle
+          aria-label="{{ s.play_label | escape }}"
+          data-gs-label-play="{{ s.play_label | escape }}"
+          data-gs-label-pause="{{ s.pause_label | escape }}"
+        >
+          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+        </button>
+      </gs-autoplay-video>
+    {%- elsif desktop_video_url != blank -%}
+      <gs-autoplay-video class="gs-bf-video gs-bf-ccard__video" data-gs-autoplay="{{ s.autoplay }}">
+        {%- # theme-check-disable RemoteAsset -%}
+        <video class="gs-bf-video__el" data-gs-video muted playsinline loop preload="none" src="{{ desktop_video_url }}" aria-label="{{ heading | escape }}"></video>
+        {%- # theme-check-enable RemoteAsset -%}
+        <button
+          type="button"
+          class="gs-bf-video__toggle"
+          data-gs-video-toggle
+          aria-label="{{ s.play_label | escape }}"
+          data-gs-label-play="{{ s.play_label | escape }}"
+          data-gs-label-pause="{{ s.pause_label | escape }}"
+        >
+          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+        </button>
+      </gs-autoplay-video>
+    {%- elsif desktop_image != blank -%}
+      {{
+        desktop_image
+        | image_url: width: 2000
+        | image_tag:
+          widths: '720, 1080, 1440, 1600, 2000',
+          sizes: '(min-width: 1440px) 1360px, 100vw',
+          loading: 'lazy',
+          class: 'gs-bf-ccard__image'
+      }}
+    {%- endif -%}
+  {%- endcapture -%}
+
+  {%- capture mobile_media -%}
+    {%- if mobile_video != blank -%}
+      <gs-autoplay-video class="gs-bf-video gs-bf-ccard__video" data-gs-autoplay="{{ s.autoplay }}">
+        <video
+          class="gs-bf-video__el"
+          data-gs-video
+          muted
+          playsinline
+          loop
+          preload="none"
+          {% if mobile_image != blank -%}
+            poster="{{ mobile_image | image_url: width: 900 }}"
+          {%- elsif mobile_video.preview_image != blank -%}
+            poster="{{ mobile_video.preview_image | image_url: width: 900 }}"
+          {%- endif %}
+          aria-label="{{ mobile_video.alt | default: heading | escape }}"
+        >
+          {%- for source in mobile_video.sources -%}
+            {%- if source.format == 'mp4' -%}
+              <source src="{{ source.url }}" type="{{ source.mime_type }}">
+            {%- endif -%}
+          {%- endfor -%}
+        </video>
+        <button
+          type="button"
+          class="gs-bf-video__toggle"
+          data-gs-video-toggle
+          aria-label="{{ s.play_label | escape }}"
+          data-gs-label-play="{{ s.play_label | escape }}"
+          data-gs-label-pause="{{ s.pause_label | escape }}"
+        >
+          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+        </button>
+      </gs-autoplay-video>
+    {%- elsif mobile_video_url != blank -%}
+      <gs-autoplay-video class="gs-bf-video gs-bf-ccard__video" data-gs-autoplay="{{ s.autoplay }}">
+        {%- # theme-check-disable RemoteAsset -%}
+        <video class="gs-bf-video__el" data-gs-video muted playsinline loop preload="none" src="{{ mobile_video_url }}" aria-label="{{ heading | escape }}"></video>
+        {%- # theme-check-enable RemoteAsset -%}
+        <button
+          type="button"
+          class="gs-bf-video__toggle"
+          data-gs-video-toggle
+          aria-label="{{ s.play_label | escape }}"
+          data-gs-label-play="{{ s.play_label | escape }}"
+          data-gs-label-pause="{{ s.pause_label | escape }}"
+        >
+          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+        </button>
+      </gs-autoplay-video>
+    {%- elsif mobile_image != blank -%}
+      {{
+        mobile_image
+        | image_url: width: 1200
+        | image_tag:
+          widths: '480, 720, 900, 1200',
+          sizes: '100vw',
+          loading: 'lazy',
+          class: 'gs-bf-ccard__image'
+      }}
+    {%- endif -%}
+  {%- endcapture -%}
+
+  <div
+    class="gs-bf-section gs-bf-ccard full-width"
+    style="--gs-bf-gap: {{ s.padding_block | default: 48 }}px;"
+    data-gs-section="{{ sid }}"
+    data-gs-section-type="gs-collection-card"
+  >
+    <div class="gs-container">
+      <article
+        class="gs-bf-ccard__card"
+        aria-labelledby="gs-ccard-title-{{ sid }}"
+        style="--gs-bf-ccard-bg: {{ s.background_colour }}; --gs-bf-ccard-fg: {{ s.text_colour }}; --gs-bf-ratio-mobile: {{ s.mobile_ratio }}; --gs-bf-ratio-desktop: {{ s.desktop_ratio }};"
+      >
+        <div class="gs-bf-ccard__media">
+          {%- if same_media -%}
+            <div class="gs-bf-ccard__media-item">{{ desktop_media }}</div>
+          {%- else -%}
+            <div class="gs-bf-ccard__media-item gs-bf-ccard__media-item--mobile">{{ mobile_media }}</div>
+            <div class="gs-bf-ccard__media-item gs-bf-ccard__media-item--desktop">{{ desktop_media }}</div>
+          {%- endif -%}
+        </div>
+        <div class="gs-bf-ccard__content">
+          <div class="gs-bf-ccard__text">
+            <h2 class="gs-bf-ccard__title" id="gs-ccard-title-{{ sid }}">
+              {%- if link != blank -%}
+                <a class="gs-bf-ccard__link" href="{{ link }}" aria-describedby="gs-ccard-copy-{{ sid }}">{{ heading }}</a>
+              {%- else -%}
+                {{ heading }}
+              {%- endif -%}
+            </h2>
+            {%- if text != blank -%}
+              <p class="gs-bf-ccard__copy" id="gs-ccard-copy-{{ sid }}">{{ text }}</p>
+            {%- endif -%}
+          </div>
+          {%- if link != blank -%}
+            <span class="gs-bf-ccard__icon" aria-hidden="true">{% render 'gs-icon', icon: 'chevron-right' %}</span>
+          {%- endif -%}
+        </div>
+      </article>
+    </div>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS Collection card",
+  "tag": "div",
+  "class": "gs-bf-shopify-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Pick an image or video for desktop and mobile. When nothing is picked the card falls back to the product's range collection (custom.range_collection) image, title and link. The card is hidden without media."
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Space above (mobile; doubled on desktop)",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading"
+    },
+    {
+      "type": "textarea",
+      "id": "text",
+      "label": "Text"
+    },
+    {
+      "type": "url",
+      "id": "link",
+      "label": "Link"
+    },
+    {
+      "type": "header",
+      "content": "Desktop media"
+    },
+    {
+      "type": "image_picker",
+      "id": "desktop_image",
+      "label": "Image (or video poster)"
+    },
+    {
+      "type": "video",
+      "id": "desktop_video",
+      "label": "Video"
+    },
+    {
+      "type": "select",
+      "id": "desktop_ratio",
+      "label": "Aspect ratio",
+      "default": "16 / 9",
+      "options": [
+        { "value": "16 / 9", "label": "16:9" },
+        { "value": "21 / 9", "label": "21:9" },
+        { "value": "4 / 5", "label": "4:5" }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Mobile media"
+    },
+    {
+      "type": "image_picker",
+      "id": "mobile_image",
+      "label": "Image (or video poster)"
+    },
+    {
+      "type": "video",
+      "id": "mobile_video",
+      "label": "Video"
+    },
+    {
+      "type": "select",
+      "id": "mobile_ratio",
+      "label": "Aspect ratio",
+      "default": "4 / 5",
+      "options": [
+        { "value": "4 / 5", "label": "4:5" },
+        { "value": "1 / 1", "label": "1:1" },
+        { "value": "16 / 9", "label": "16:9" }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Video"
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Autoplay (muted) when in view",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "play_label",
+      "label": "Play button label",
+      "default": "Play"
+    },
+    {
+      "type": "text",
+      "id": "pause_label",
+      "label": "Pause button label",
+      "default": "Pause"
+    },
+    {
+      "type": "header",
+      "content": "Colours"
+    },
+    {
+      "type": "color",
+      "id": "background_colour",
+      "label": "Text bar background",
+      "default": "#111111"
+    },
+    {
+      "type": "color",
+      "id": "text_colour",
+      "label": "Text colour",
+      "default": "#ffffff"
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS Collection card"
+    }
+  ]
+}
+{% endschema %}

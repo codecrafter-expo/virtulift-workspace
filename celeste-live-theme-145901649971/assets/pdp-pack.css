@@ -1,0 +1,342 @@
+/* ==========================================================================
+   pdp-pack.css — True Classic style option cards + pack builder
+   Markup: snippets/pdp-pack.liquid   Behaviour: assets/pdp-pack.js
+
+   Mobile-first, no horizontal scroll anywhere: the tier row, the preset tiles
+   and the slot grid all re-column rather than sliding sideways.
+
+   SIZED BY CONTAINER, NOT VIEWPORT. On a phone this whole stack is the full
+   page width; on desktop the Vuori section drops it into a ~270px buy column
+   beside the gallery. A viewport media query cannot tell those apart, so it
+   would give the desktop column four 55px preset tiles. .pk__body is therefore
+   an inline-size container and the grids respond to IT. One shared 300px
+   breakpoint: below it the buy column is too narrow for four of anything.
+   (container-type also makes .pk__body a containing block for absolutely
+   positioned descendants; the two badges here are positioned against
+   .pk__tier / .pk__preset, which are position:relative themselves, so nothing
+   moves.)
+
+   Everything is namespaced .pk-* / .pk__* so it cannot reach the theme's own
+   .pdp-* rules — except where it deliberately reuses .pdp-chip / .pdp-swatch
+   inside the slot editor, so the size chips and colour dots in the sheet are
+   visibly the same controls as the ones in the cards above.
+
+   PROGRESSIVE ENHANCEMENT: <pdp-pack> is display:none until the script sets
+   [data-ready]. Until then — and forever, with JS off — the stock Vuori swatch
+   row, size picker and Add to Bag are what the shopper sees and uses. The
+   script only reveals the cards once it has moved the real controls into them.
+   ========================================================================== */
+
+pdp-pack { display: none; }
+pdp-pack[data-ready] { display: block; margin-block: 16px 0; }
+
+.pk {
+  --pk-ink: #1A1A1A;
+  --pk-ink-soft: #6B6B6B;
+  --pk-line: #E3E3E3;
+  --pk-line-strong: #1A1A1A;
+  --pk-surface: #F5F4F6;
+  --pk-surface-2: #FFFFFF;
+  --pk-plum: #2D1B3D;
+  --pk-rose: #E0567A;
+  --pk-good: #1F7A4D;
+  --pk-radius: 12px;
+
+  color: var(--pk-ink);
+}
+.pk *, .pk *::before, .pk *::after { box-sizing: border-box; }
+
+/* --------------------------------------------------------------- the cards */
+.pk__cards { display: grid; gap: 8px; }
+
+.pk__card {
+  background: var(--pk-surface);
+  border-radius: var(--pk-radius);
+  overflow: hidden;
+}
+.pk__card > summary::-webkit-details-marker { display: none; }
+.pk__summary {
+  list-style: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 56px; padding: 10px 16px;
+  cursor: pointer;
+}
+.pk__summary:focus-visible { outline: 2px solid var(--pk-rose); outline-offset: -2px; }
+.pk__summary-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pk__summary-copy { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.pk__label {
+  font-size: 11px; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--pk-ink-soft); white-space: nowrap;
+}
+.pk__value {
+  font-size: 15px; font-weight: 600; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pk__act {
+  flex: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
+  color: var(--pk-ink);
+}
+.pk__media {
+  flex: none; width: 46px; height: 56px; border-radius: 6px; overflow: hidden;
+  background: var(--pk-surface-2);
+}
+.pk__media img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; display: block; }
+
+.pk__body { padding: 0 16px 18px; container-type: inline-size; }
+/* the moved-in Vuori pickers keep their own rhythm; strip their top margin */
+.pk__body > .pdp-size,
+.pk__body .pdp-swatches { margin-top: 0; }
+
+.pk__sub {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 10px; font-size: 13px; color: var(--pk-ink-soft);
+}
+.pk__sub strong { color: var(--pk-ink); font-weight: 600; }
+.pk__more {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font: inherit; color: var(--pk-ink);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------------------- tier row --
+   Wrapping instead of scrolling is the point: a shopper has to see every price
+   break at once to compare them. */
+.pk__tiers {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  margin-bottom: 16px;
+}
+.pk__tier {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-height: 62px; padding: 10px 4px;
+  background: var(--pk-surface-2);
+  border: 1px solid var(--pk-line); border-radius: 10px;
+  cursor: pointer; text-align: center;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.pk__tier:hover { border-color: #B9B9B9; }
+.pk__tier:has(input:checked) {
+  border-color: var(--pk-line-strong);
+  box-shadow: inset 0 0 0 1px var(--pk-line-strong);
+}
+.pk__tier:has(input:focus-visible) { outline: 2px solid var(--pk-rose); outline-offset: 2px; }
+.pk__tier-name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.pk__tier-note { font-size: 10px; color: var(--pk-ink-soft); line-height: 1.2; }
+.pk__tier-note--save { color: var(--pk-rose); font-weight: 600; }
+.pk__tier-badge {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  padding: 2px 6px; border-radius: 999px; white-space: nowrap;
+  background: var(--pk-good); color: #fff;
+  font-size: 8px; letter-spacing: .05em; text-transform: uppercase; font-weight: 700;
+}
+.pk__tier--best { margin-top: 8px; }
+
+/* -------------------------------------------------------- preset tiles -- */
+.pk__presets {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  margin-bottom: 18px;
+}
+.pk__preset {
+  position: relative;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--pk-line); border-radius: 10px; overflow: hidden;
+  background: var(--pk-surface-2);
+}
+.pk__preset.is-active { border-color: var(--pk-line-strong); box-shadow: inset 0 0 0 1px var(--pk-line-strong); }
+.pk__preset-select {
+  display: block; width: 100%; aspect-ratio: 1 / 1;
+  border: 0; background: var(--pk-surface); padding: 6px; cursor: pointer;
+}
+.pk__preset-select:focus-visible { outline: 2px solid var(--pk-rose); outline-offset: -2px; }
+.pk__preset-media { display: grid; place-items: center; width: 100%; height: 100%; }
+.pk__preset-media img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+.pk__preset-media--custom { color: var(--pk-ink-soft); }
+.pk__preset-media--custom svg { width: 22px; height: 22px; }
+.pk__preset-act {
+  display: block; width: 100%; padding: 6px 2px;
+  border: 0; border-top: 1px solid var(--pk-line); background: var(--pk-surface-2);
+  font: inherit; font-size: 10px; line-height: 1.2; text-align: center; cursor: pointer;
+  color: var(--pk-ink);
+}
+.pk__preset-act--static { cursor: default; font-weight: 600; }
+.pk__preset-badge {
+  position: absolute; top: 3px; left: 3px; z-index: 1;
+  padding: 2px 5px; border-radius: 999px;
+  background: var(--pk-plum); color: #fff;
+  font-size: 7px; letter-spacing: .04em; text-transform: uppercase; font-weight: 700;
+}
+
+/* four across as soon as there is room: presets + Custom Pack land on one row,
+   and the four price breaks sit side by side, exactly as True Classic has them */
+@container (min-width: 300px) {
+  .pk__tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pk__presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* The colour cluster drawn in place of pack photography. Flat hex, not the
+   variant photo: at 17px a full-length model shot is unreadable mush, while the
+   hex reads instantly as "this pack is black, green, brown". */
+.pk__chips { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; align-content: center; padding: 4px; }
+.pk__chip {
+  width: 17px; height: 17px; border-radius: 50%;
+  background-color: var(--pk-surface-2);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.16);
+}
+
+/* ------------------------------------------------------------ your bundle */
+.pk__bundle-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 0 0 8px; font-size: 13px; font-weight: 600;
+}
+.pk__bundle-sep { color: var(--pk-line); margin: 0 4px; }
+.pk__bundle-cta { font-style: normal; font-weight: 400; color: var(--pk-ink-soft); }
+.pk__bundle-count { color: var(--pk-ink-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+.pk__hide-mobile { display: none; }
+.pk__show-mobile { display: inline; }
+
+.pk__slots {
+  display: grid;
+  grid-template-columns: repeat(var(--pk-cols, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+@container (max-width: 299px) {
+  .pk__slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.pk__slot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 8px 4px; min-height: 108px;
+  border: 1px solid var(--pk-line); border-radius: 10px;
+  background: var(--pk-surface-2); cursor: pointer;
+  font: inherit; color: inherit; text-align: center;
+}
+.pk__slot:focus-visible { outline: 2px solid var(--pk-rose); outline-offset: 2px; }
+.pk__slot--empty { border-style: dashed; background: transparent; }
+.pk__slot-plus { font-size: 22px; line-height: 1; color: var(--pk-ink-soft); }
+.pk__slot-media {
+  width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; margin-bottom: 4px;
+  background: var(--pk-surface); background-size: cover; background-position: center 22%;
+}
+.pk__slot-name {
+  font-size: 10px; line-height: 1.2; font-weight: 600;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pk__slot-size { font-size: 10px; color: var(--pk-ink-soft); }
+.pk__slot-size--todo { color: var(--pk-rose); font-weight: 600; }
+
+/* ---------------------------------------------------------------- buy box */
+.pk__buy { margin-top: 16px; }
+.pk__buy[hidden] { display: none !important; }
+/* the section's own buy block, hidden while a pack is selected */
+.pdp-v__buy[hidden] { display: none !important; }
+
+.pk__price {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.pk__price-was { color: var(--pk-ink-soft); font-size: 14px; }
+.pk__price-was[hidden] { display: none; }
+.pk__price-now { font-size: 20px; font-weight: 700; }
+.pk__price-unit { margin-left: auto; color: var(--pk-rose); font-size: 14px; font-weight: 600; }
+.pk__save { margin: 8px 0 0; font-size: 12px; color: var(--pk-good); font-weight: 600; }
+.pk__save[hidden] { display: none; }
+
+/* The button is never disabled: an unfinished pack still has to be clickable
+   so the tap can say WHAT is missing and jump the shopper straight to it (the
+   same pattern the Vuori section uses for "Select Size"). */
+.pk__atc { width: 100%; }
+.pk__atc[data-pk-state="blocked"] { opacity: .55; }
+
+/* ======================================================================
+   Slot editor. Bottom sheet on a phone, centred modal from 750px.
+   Native <dialog>: focus trap and Escape come from the browser.
+   ====================================================================== */
+.pk-sheet {
+  border: 0; padding: 0; margin: 0;
+  max-width: none; max-height: none; width: 100%; height: 100%;
+  background: transparent; color: var(--pk-ink, #1A1A1A);
+  overflow: hidden;
+}
+.pk-sheet::backdrop { background: rgba(20, 14, 26, .55); }
+.pk-sheet:not([open]) { display: none; }
+
+.pk-sheet__panel {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column;
+  max-height: 92svh; overflow-y: auto; overscroll-behavior: contain;
+  background: #fff;
+  border-radius: 16px 16px 0 0;
+  padding: 0 0 16px;
+  animation: pk-rise .24s ease;
+}
+@keyframes pk-rise { from { transform: translateY(12px); opacity: .6; } to { transform: none; opacity: 1; } }
+
+.pk-sheet__close {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  display: grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(255,255,255,.92); color: var(--pk-ink);
+  box-shadow: 0 1px 4px rgba(0,0,0,.18);
+}
+.pk-sheet__close svg { width: 16px; height: 16px; }
+.pk-sheet__close:focus-visible { outline: 2px solid var(--pk-rose); outline-offset: 2px; }
+
+.pk-sheet__media { background: var(--pk-surface, #F5F4F6); }
+.pk-sheet__media img {
+  display: block; width: 100%; height: auto; max-height: 30svh;
+  object-fit: cover; object-position: center 18%;
+  border-radius: 16px 16px 0 0;
+}
+
+.pk-sheet__body { padding: 14px 16px 0; }
+.pk-sheet__eyebrow {
+  margin: 0 0 10px; font-size: 11px; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--pk-ink-soft, #6B6B6B);
+}
+.pk-sheet__row {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px; font-size: 14px;
+}
+.pk-sheet__guide { margin-left: auto; }
+.pk-sheet__sizes { margin-bottom: 16px; }
+.pk-sheet__colours { margin-bottom: 18px; }
+.pk-sheet__confirm { width: 100%; }
+.pk-sheet__confirm[data-pk-state="blocked"] { opacity: .55; }
+
+/* Flat colour in the slot editor. The theme's own swatch row prefers the
+   colour's variant PHOTO, which for this product is a full-length model shot —
+   fine at 36px in a labelled row you scroll past, unreadable in a picker where
+   the colour IS the decision. The hex sits on the same inline style, so killing
+   only the image leaves the right colour behind. !important is what beats an
+   inline style; there is no other way to drop a background-image set inline. */
+.pk-sheet__colours input.pdp-swatch {
+  background-image: none !important;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.14);
+}
+
+/* sold-out signalling inside the sheet, matching the section's own chips */
+.pk-sheet [data-unavailable="true"] { opacity: .38; text-decoration: line-through; }
+.pk-sheet input.pdp-swatch[aria-disabled="true"] { opacity: .3; }
+
+/* ======================================================================
+   750px and up — viewport, not container: this is about the SHEET, which is
+   fixed to the viewport, not about the buy column.
+   ====================================================================== */
+@media (min-width: 750px) {
+  .pk__hide-mobile { display: inline; }
+  .pk__show-mobile { display: none; }
+
+  .pk-sheet { display: grid; place-items: center; }
+  .pk-sheet:not([open]) { display: none; }
+  .pk-sheet__panel {
+    position: relative; inset: auto; margin: auto;
+    width: min(560px, 92vw); max-height: 88svh;
+    border-radius: 16px; padding-bottom: 20px;
+  }
+  .pk-sheet__media img { max-height: 260px; border-radius: 16px 16px 0 0; }
+  .pk-sheet__body { padding: 18px 22px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-sheet__panel { animation: none; }
+  .pk__tier, .pk__preset { transition: none; }
+}

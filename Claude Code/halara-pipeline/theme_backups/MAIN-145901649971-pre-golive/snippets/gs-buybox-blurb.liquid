@@ -1,0 +1,49 @@
+{%- comment -%}
+  gs-buybox-blurb.liquid
+  Purpose: "designed for" blurb clamped to N lines (block setting, default 2) with a "Learn more" link that
+           scrolls to #gs-product-tabs. Text from block setting `text`, else product.metafields.custom.designed_for_blurb.
+           Without JS the link is a plain in-page anchor; with JS gs-buybox.js emits gs:tabs:select {id:'designed-for'}
+           (when select_tab is on) and scrolls with the header offset.
+  Owner:   BUYBOX
+  Events:  gs:tabs:select {id:'designed-for'} (emitted by gs-buybox.js on activation)
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  comment
+    Source precedence: gymshark.content_blocks (type designedFor, field copy) > custom.designed_for_blurb > block setting.
+  endcomment
+  assign blurb = ''
+  for cb in product.metafields.gymshark.content_blocks.value
+    if cb.type == 'designedFor' and cb.copy != blank
+      assign blurb = cb.copy | strip
+      break
+    endif
+  endfor
+  if blurb == blank
+    assign blurb = product.metafields.custom.designed_for_blurb.value | strip
+  endif
+  if blurb == blank
+    assign blurb = block.settings.text | strip
+  endif
+  assign clamp_lines = block.settings.clamp_lines | default: 2
+  assign learn_more = block.settings.learn_more_label | default: 'Learn more'
+  assign learn_more_a11y = block.settings.learn_more_a11y | strip
+-%}
+
+{%- if blurb != blank -%}
+  <div class="gs-block gs-block--blurb gs-blurb" style="--gs-clamp: {{ clamp_lines }};" data-gs-blurb {{ block.shopify_attributes }}>
+    <p class="gs-blurb__text">{{ blurb | escape | newline_to_br }}</p>
+    <a
+      class="gs-blurb__link"
+      href="#gs-product-tabs"
+      data-gs-learn-more
+      data-gs-target="#gs-product-tabs"
+      data-gs-tab="designed-for"
+      data-gs-select-tab="{{ block.settings.select_tab }}"
+    >
+      <span>{{ learn_more | escape }}</span>
+      {%- if learn_more_a11y != blank -%}<span class="gs-sr-only"> {{ learn_more_a11y | escape }}</span>{%- endif -%}
+    </a>
+  </div>
+{%- endif -%}

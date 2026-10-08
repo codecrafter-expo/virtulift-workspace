@@ -1,0 +1,837 @@
+{% doc %}
+  @prompt
+    On mobile devices only, create a block that displays key product information ABOVE the product image gallery. The order on mobile should be: 1. Brand name ("Celeste L'Amour"), 2. Product title, 3. Star rating with review count, 4. Price with compare-at price (strikethrough), 5. Promo badge (e.g. "Buy 2, Get 1 Free" pill), 6. Full-width hero image with horizontal scrollable thumbnail strip below and dot pagination. On desktop, keep existing side-by-side layout unchanged. Match the Halara mobile PDP style.
+{% enddoc %}
+{% assign ai_gen_id = block.id | replace: '_', '' | downcase %}
+
+{% style %}
+  .ai-mobile-pdp-info-{{ ai_gen_id }} {
+    display: block;
+    width: 100%;
+  }
+
+  @media screen and (min-width: 750px) {
+    .ai-mobile-pdp-info-{{ ai_gen_id }} {
+      display: none;
+    }
+  }
+
+  .ai-mobile-pdp-info__brand-{{ ai_gen_id }} {
+    font-size: {{ block.settings.brand_font_size }}px;
+    font-weight: {{ block.settings.brand_font_weight }};
+    color: {{ block.settings.brand_color }};
+    text-transform: {{ block.settings.brand_text_transform }};
+    letter-spacing: {{ block.settings.brand_letter_spacing }}px;
+    margin-bottom: {{ block.settings.brand_margin_bottom }}px;
+  }
+
+  .ai-mobile-pdp-info__title-{{ ai_gen_id }} {
+    font-size: {{ block.settings.title_font_size }}px;
+    font-weight: {{ block.settings.title_font_weight }};
+    color: {{ block.settings.title_color }};
+    line-height: 1.3;
+    margin-bottom: {{ block.settings.title_margin_bottom }}px;
+  }
+
+  .ai-mobile-pdp-info__rating-{{ ai_gen_id }} {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: {{ block.settings.rating_margin_bottom }}px;
+  }
+
+  .ai-mobile-pdp-info__stars-{{ ai_gen_id }} {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .ai-mobile-pdp-info__star-{{ ai_gen_id }} {
+    width: {{ block.settings.star_size }}px;
+    height: {{ block.settings.star_size }}px;
+    fill: {{ block.settings.star_color }};
+  }
+
+  .ai-mobile-pdp-info__star-{{ ai_gen_id }}--empty {
+    fill: {{ block.settings.star_empty_color }};
+  }
+
+  .ai-mobile-pdp-info__review-count-{{ ai_gen_id }} {
+    font-size: {{ block.settings.review_count_font_size }}px;
+    color: {{ block.settings.review_count_color }};
+  }
+
+  .ai-mobile-pdp-info__price-wrapper-{{ ai_gen_id }} {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: {{ block.settings.price_margin_bottom }}px;
+  }
+
+  .ai-mobile-pdp-info__price-{{ ai_gen_id }} {
+    font-size: {{ block.settings.price_font_size }}px;
+    font-weight: {{ block.settings.price_font_weight }};
+    color: {{ block.settings.price_color }};
+  }
+
+  .ai-mobile-pdp-info__compare-price-{{ ai_gen_id }} {
+    font-size: {{ block.settings.compare_price_font_size }}px;
+    color: {{ block.settings.compare_price_color }};
+    text-decoration: line-through;
+  }
+
+  .ai-mobile-pdp-info__promo-badge-{{ ai_gen_id }} {
+    display: inline-block;
+    padding: {{ block.settings.badge_padding_vertical }}px {{ block.settings.badge_padding_horizontal }}px;
+    background-color: {{ block.settings.badge_bg_color }};
+    color: {{ block.settings.badge_text_color }};
+    font-size: {{ block.settings.badge_font_size }}px;
+    font-weight: {{ block.settings.badge_font_weight }};
+    border-radius: {{ block.settings.badge_border_radius }}px;
+    margin-bottom: {{ block.settings.badge_margin_bottom }}px;
+  }
+
+  .ai-mobile-pdp-info__image-gallery-{{ ai_gen_id }} {
+    width: 100%;
+    margin-bottom: 16px;
+  }
+
+  .ai-mobile-pdp-info__hero-image-{{ ai_gen_id }} {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: {{ block.settings.image_border_radius }}px;
+    margin-bottom: 12px;
+  }
+
+  .ai-mobile-pdp-info__hero-placeholder-{{ ai_gen_id }} {
+    width: 100%;
+    aspect-ratio: {{ block.settings.image_aspect_ratio }};
+    background-color: #f5f5f5;
+    border-radius: {{ block.settings.image_border_radius }}px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ai-mobile-pdp-info__hero-placeholder-{{ ai_gen_id }} svg {
+    width: 100%;
+    height: 100%;
+    max-width: 200px;
+    max-height: 200px;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-wrapper-{{ ai_gen_id }} {
+    position: relative;
+    width: 100%;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-strip-{{ ai_gen_id }} {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 8px;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-strip-{{ ai_gen_id }}::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-{{ ai_gen_id }} {
+    flex: 0 0 {{ block.settings.thumbnail_size }}px;
+    width: {{ block.settings.thumbnail_size }}px;
+    height: {{ block.settings.thumbnail_size }}px;
+    border-radius: {{ block.settings.thumbnail_border_radius }}px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.2s ease;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-{{ ai_gen_id }}.active {
+    border-color: {{ block.settings.thumbnail_active_border_color }};
+  }
+
+  .ai-mobile-pdp-info__thumbnail-{{ ai_gen_id }} img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-placeholder-{{ ai_gen_id }} {
+    width: 100%;
+    height: 100%;
+    background-color: #f5f5f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ai-mobile-pdp-info__thumbnail-placeholder-{{ ai_gen_id }} svg {
+    width: 60%;
+    height: 60%;
+  }
+
+  .ai-mobile-pdp-info__dots-{{ ai_gen_id }} {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  .ai-mobile-pdp-info__dot-{{ ai_gen_id }} {
+    width: {{ block.settings.dot_size }}px;
+    height: {{ block.settings.dot_size }}px;
+    border-radius: 50%;
+    background-color: {{ block.settings.dot_inactive_color }};
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  .ai-mobile-pdp-info__dot-{{ ai_gen_id }}.active {
+    background-color: {{ block.settings.dot_active_color }};
+  }
+{% endstyle %}
+
+<mobile-pdp-info-{{ ai_gen_id }} class="ai-mobile-pdp-info-{{ ai_gen_id }}" {{ block.shopify_attributes }}>
+  {% if block.settings.show_brand %}
+    <div class="ai-mobile-pdp-info__brand-{{ ai_gen_id }}">
+      {{ block.settings.brand_name }}
+    </div>
+  {% endif %}
+
+  {% if block.settings.show_title %}
+    <h1 class="ai-mobile-pdp-info__title-{{ ai_gen_id }}">
+      {{ product.title }}
+    </h1>
+  {% endif %}
+
+  {% if block.settings.show_rating %}
+    <div class="ai-mobile-pdp-info__rating-{{ ai_gen_id }}">
+      <div class="ai-mobile-pdp-info__stars-{{ ai_gen_id }}">
+        {% for i in (1..5) %}
+          {% if i <= block.settings.rating_value %}
+            <svg class="ai-mobile-pdp-info__star-{{ ai_gen_id }}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+            </svg>
+          {% else %}
+            <svg class="ai-mobile-pdp-info__star-{{ ai_gen_id }} ai-mobile-pdp-info__star-{{ ai_gen_id }}--empty" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+            </svg>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <span class="ai-mobile-pdp-info__review-count-{{ ai_gen_id }}">
+        ({{ block.settings.review_count }})
+      </span>
+    </div>
+  {% endif %}
+
+  {% if block.settings.show_price %}
+    <div class="ai-mobile-pdp-info__price-wrapper-{{ ai_gen_id }}">
+      <span class="ai-mobile-pdp-info__price-{{ ai_gen_id }}">
+        {{ product.price | money }}
+      </span>
+      {% if product.compare_at_price > product.price %}
+        <span class="ai-mobile-pdp-info__compare-price-{{ ai_gen_id }}">
+          {{ product.compare_at_price | money }}
+        </span>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if block.settings.show_promo_badge and block.settings.promo_badge_text != blank %}
+    <div class="ai-mobile-pdp-info__promo-badge-{{ ai_gen_id }}">
+      {{ block.settings.promo_badge_text }}
+    </div>
+  {% endif %}
+
+  {% if block.settings.show_image_gallery %}
+    <div class="ai-mobile-pdp-info__image-gallery-{{ ai_gen_id }}">
+      {% if product.featured_image %}
+        <img
+          src="{{ product.featured_image | image_url: width: 800 }}"
+          alt="{{ product.featured_image.alt | escape }}"
+          class="ai-mobile-pdp-info__hero-image-{{ ai_gen_id }}"
+          data-hero-image
+          width="{{ product.featured_image.width }}"
+          height="{{ product.featured_image.height }}"
+          loading="lazy"
+        >
+      {% else %}
+        <div class="ai-mobile-pdp-info__hero-placeholder-{{ ai_gen_id }}">
+          {{ 'product-1' | placeholder_svg_tag }}
+        </div>
+      {% endif %}
+
+      {% if product.media.size > 1 %}
+        <div class="ai-mobile-pdp-info__thumbnail-wrapper-{{ ai_gen_id }}">
+          <div class="ai-mobile-pdp-info__thumbnail-strip-{{ ai_gen_id }}">
+            {% for media in product.media limit: block.settings.max_thumbnails %}
+              <div class="ai-mobile-pdp-info__thumbnail-{{ ai_gen_id }} {% if forloop.first %}active{% endif %}" data-thumbnail data-index="{{ forloop.index0 }}">
+                {% if media.media_type == 'image' %}
+                  <img
+                    src="{{ media | image_url: width: 200 }}"
+                    alt="{{ media.alt | escape }}"
+                    width="200"
+                    height="200"
+                    loading="lazy"
+                  >
+                {% else %}
+                  <div class="ai-mobile-pdp-info__thumbnail-placeholder-{{ ai_gen_id }}">
+                    {{ 'product-1' | placeholder_svg_tag }}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+
+          {% if block.settings.show_dots %}
+            <div class="ai-mobile-pdp-info__dots-{{ ai_gen_id }}">
+              {% for media in product.media limit: block.settings.max_thumbnails %}
+                <div class="ai-mobile-pdp-info__dot-{{ ai_gen_id }} {% if forloop.first %}active{% endif %}" data-dot data-index="{{ forloop.index0 }}"></div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+</mobile-pdp-info-{{ ai_gen_id }}>
+
+<script>
+  (function() {
+    class MobilePdpInfo{{ ai_gen_id }} extends HTMLElement {
+      constructor() {
+        super();
+      }
+
+      connectedCallback() {
+        this.heroImage = this.querySelector('[data-hero-image]');
+        this.thumbnails = this.querySelectorAll('[data-thumbnail]');
+        this.dots = this.querySelectorAll('[data-dot]');
+        
+        if (this.thumbnails.length > 0) {
+          this.setupThumbnailListeners();
+        }
+      }
+
+      setupThumbnailListeners() {
+        this.thumbnails.forEach((thumbnail) => {
+          thumbnail.addEventListener('click', () => {
+            const index = parseInt(thumbnail.dataset.index);
+            this.updateHeroImage(index);
+            this.updateActiveStates(index);
+          });
+        });
+
+        this.dots.forEach((dot) => {
+          dot.addEventListener('click', () => {
+            const index = parseInt(dot.dataset.index);
+            this.updateHeroImage(index);
+            this.updateActiveStates(index);
+          });
+        });
+      }
+
+      updateHeroImage(index) {
+        if (!this.heroImage) return;
+
+        const thumbnail = this.thumbnails[index];
+        const img = thumbnail.querySelector('img');
+        
+        if (img) {
+          const newSrc = img.src.replace('width=200', 'width=800');
+          this.heroImage.src = newSrc;
+          this.heroImage.alt = img.alt;
+        }
+      }
+
+      updateActiveStates(index) {
+        this.thumbnails.forEach((thumb, i) => {
+          if (i === index) {
+            thumb.classList.add('active');
+          } else {
+            thumb.classList.remove('active');
+          }
+        });
+
+        this.dots.forEach((dot, i) => {
+          if (i === index) {
+            dot.classList.add('active');
+          } else {
+            dot.classList.remove('active');
+          }
+        });
+      }
+    }
+
+    customElements.define('mobile-pdp-info-{{ ai_gen_id }}', MobilePdpInfo{{ ai_gen_id }});
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Mobile product info",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Brand"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_brand",
+      "label": "Show brand",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "brand_name",
+      "label": "Brand name",
+      "default": "Celeste L'Amour"
+    },
+    {
+      "type": "range",
+      "id": "brand_font_size",
+      "label": "Font size",
+      "min": 10,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "select",
+      "id": "brand_font_weight",
+      "label": "Font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "500", "label": "Medium" },
+        { "value": "600", "label": "Semi-bold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "500"
+    },
+    {
+      "type": "select",
+      "id": "brand_text_transform",
+      "label": "Text transform",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "uppercase", "label": "Uppercase" },
+        { "value": "capitalize", "label": "Capitalize" }
+      ],
+      "default": "uppercase"
+    },
+    {
+      "type": "range",
+      "id": "brand_letter_spacing",
+      "label": "Letter spacing",
+      "min": 0,
+      "max": 3,
+      "step": 0.5,
+      "unit": "px",
+      "default": 1
+    },
+    {
+      "type": "color",
+      "id": "brand_color",
+      "label": "Color",
+      "default": "#666666"
+    },
+    {
+      "type": "range",
+      "id": "brand_margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 20,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "header",
+      "content": "Product title"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_title",
+      "label": "Show title",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "title_font_size",
+      "label": "Font size",
+      "min": 16,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "select",
+      "id": "title_font_weight",
+      "label": "Font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "500", "label": "Medium" },
+        { "value": "600", "label": "Semi-bold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "600"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "Color",
+      "default": "#222222"
+    },
+    {
+      "type": "range",
+      "id": "title_margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 20,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Star rating"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_rating",
+      "label": "Show rating",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "rating_value",
+      "label": "Rating value",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "default": 5
+    },
+    {
+      "type": "range",
+      "id": "star_size",
+      "label": "Star size",
+      "min": 12,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "color",
+      "id": "star_color",
+      "label": "Star color",
+      "default": "#FFD700"
+    },
+    {
+      "type": "color",
+      "id": "star_empty_color",
+      "label": "Empty star color",
+      "default": "#E0E0E0"
+    },
+    {
+      "type": "text",
+      "id": "review_count",
+      "label": "Review count",
+      "default": "1,234"
+    },
+    {
+      "type": "range",
+      "id": "review_count_font_size",
+      "label": "Review count font size",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "color",
+      "id": "review_count_color",
+      "label": "Review count color",
+      "default": "#666666"
+    },
+    {
+      "type": "range",
+      "id": "rating_margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 20,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Price"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_price",
+      "label": "Show price",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "price_font_size",
+      "label": "Font size",
+      "min": 16,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 22
+    },
+    {
+      "type": "select",
+      "id": "price_font_weight",
+      "label": "Font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "500", "label": "Medium" },
+        { "value": "600", "label": "Semi-bold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "700"
+    },
+    {
+      "type": "color",
+      "id": "price_color",
+      "label": "Color",
+      "default": "#222222"
+    },
+    {
+      "type": "range",
+      "id": "compare_price_font_size",
+      "label": "Compare price font size",
+      "min": 12,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "color",
+      "id": "compare_price_color",
+      "label": "Compare price color",
+      "default": "#999999"
+    },
+    {
+      "type": "range",
+      "id": "price_margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 20,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "header",
+      "content": "Promo badge"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_promo_badge",
+      "label": "Show promo badge",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "promo_badge_text",
+      "label": "Badge text",
+      "default": "Buy 2, Get 1 Free"
+    },
+    {
+      "type": "range",
+      "id": "badge_font_size",
+      "label": "Font size",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "select",
+      "id": "badge_font_weight",
+      "label": "Font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "500", "label": "Medium" },
+        { "value": "600", "label": "Semi-bold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "600"
+    },
+    {
+      "type": "color",
+      "id": "badge_bg_color",
+      "label": "Background color",
+      "default": "#E84E4E"
+    },
+    {
+      "type": "color",
+      "id": "badge_text_color",
+      "label": "Text color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "badge_padding_vertical",
+      "label": "Padding vertical",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "range",
+      "id": "badge_padding_horizontal",
+      "label": "Padding horizontal",
+      "min": 6,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "badge_border_radius",
+      "label": "Border radius",
+      "min": 0,
+      "max": 30,
+      "step": 2,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "badge_margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "header",
+      "content": "Image gallery"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_image_gallery",
+      "label": "Show image gallery",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "image_aspect_ratio",
+      "label": "Hero image aspect ratio",
+      "options": [
+        { "value": "1 / 1", "label": "1:1 Square" },
+        { "value": "3 / 4", "label": "3:4 Portrait" },
+        { "value": "4 / 5", "label": "4:5 Portrait" },
+        { "value": "16 / 9", "label": "16:9 Landscape" }
+      ],
+      "default": "3 / 4"
+    },
+    {
+      "type": "range",
+      "id": "image_border_radius",
+      "label": "Image border radius",
+      "min": 0,
+      "max": 20,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "thumbnail_size",
+      "label": "Thumbnail size",
+      "min": 50,
+      "max": 100,
+      "step": 5,
+      "unit": "px",
+      "default": 70
+    },
+    {
+      "type": "range",
+      "id": "thumbnail_border_radius",
+      "label": "Thumbnail border radius",
+      "min": 0,
+      "max": 12,
+      "step": 2,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "color",
+      "id": "thumbnail_active_border_color",
+      "label": "Active thumbnail border",
+      "default": "#222222"
+    },
+    {
+      "type": "range",
+      "id": "max_thumbnails",
+      "label": "Max thumbnails",
+      "min": 3,
+      "max": 10,
+      "step": 1,
+      "default": 6
+    },
+    {
+      "type": "header",
+      "content": "Dot pagination"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_dots",
+      "label": "Show dots",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "dot_size",
+      "label": "Dot size",
+      "min": 4,
+      "max": 12,
+      "step": 1,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "color",
+      "id": "dot_active_color",
+      "label": "Active dot color",
+      "default": "#222222"
+    },
+    {
+      "type": "color",
+      "id": "dot_inactive_color",
+      "label": "Inactive dot color",
+      "default": "#CCCCCC"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Mobile product info"
+    }
+  ]
+}
+{% endschema %}

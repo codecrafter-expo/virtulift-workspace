@@ -1,0 +1,170 @@
+{%- comment -%}
+  clx-pack-tcgallery: True Classic's gallery LOOK on the pack page (owner 2026-10-06, plan decision 6). Rendered by
+  snippets/clx-pack.liquid when pk_features contains 'tcgallery'. It only changes how the visible photos are shown -
+  which photos are visible, and in what order, stays with the theme (Singles) and clx-pack-gallery (packs).
+
+  Measured on TC's live pages (audit/data/gallery/tc_media.json -> ui, 2026-10-06):
+  desktop (>= 1024)  two 608 px columns; gallery = a vertical thumbnail rail 69 x 87 (radius 5, gap 12, active = 2 px
+                     black inset ring) + 12 px + ONE main photo 4:5 (radius 5, #DBDBDB); arrows 20 x 60 (white .6, 1 px
+                     #DBDBDB border, radius 6, 11 x 20 chevron, 8 px in, vertically centred, looping); hover zoom x3
+                     following the pointer (.1 s), crosshair cursor from 1200 px; no click lightbox.
+  phone (< 1024)     full-bleed slides; the FIRST TWO photos share one slide (2 x half width), the gallery is half as
+                     tall there and grows to full height on the next slide (TC's autoHeight); a 4 px progress bar along
+                     the bottom edge (track #DBDBDB, fill #000, (slide + 1) / slides); no thumbnails, no arrows, a tap
+                     opens nothing.
+{%- endcomment -%}
+<style>
+  @media (min-width: 1024px) {
+    body.hl-pdp-page #MainContent .pp-section-{{ pg_sid }} .pdp-product-shell.pdp-product-shell {
+      grid-template-columns: minmax(0, 608px) minmax(0, 608px) !important; justify-content: center !important; column-gap: 48px !important; }
+    body.hl-pdp-page #MainContent .pp-section-{{ pg_sid }} .pdp-media-panel.clx-tcg { display: flex !important; align-items: flex-start; gap: 12px; }
+    .clx-tcg-rail { display: flex; flex-direction: column; gap: 12px; flex: 0 0 69px; width: 69px; overflow-y: auto; scrollbar-width: none; }
+    .clx-tcg-rail::-webkit-scrollbar { display: none; }
+    .clx-tcg-thumb { position: relative; display: block; flex: 0 0 auto; width: 69px; height: 87px; margin: 0; padding: 0; border: 0; border-radius: 5px;
+      overflow: hidden; background: #dbdbdb; cursor: pointer; }
+    .clx-tcg-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .clx-tcg-thumb[aria-current="true"]::after { content: ''; position: absolute; inset: 0; border: 2px solid #000; border-radius: 5px; }
+    .clx-tcg-stage { position: relative; flex: 1 1 auto; min-width: 0; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }}.pdp-image-grid { display: block !important; position: relative; aspect-ratio: 4 / 5;
+      overflow: hidden; border-radius: 5px; background: #dbdbdb; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }} .pdp-media-item { display: none !important; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }} .pdp-media-item.clx-tcg-cur { display: block !important; position: absolute !important;
+      inset: 0; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; }
+    #pdp-media-grid-{{ pg_sid }} .clx-tcg-cur img { transition: transform .1s ease-out; }
+    #pdp-media-grid-{{ pg_sid }}.clx-tcg-zoom .clx-tcg-cur img { transform: scale(3); transform-origin: var(--clx-zx, 50%) var(--clx-zy, 50%); }
+    #pdp-media-grid-{{ pg_sid }}.clx-tcg-zoom .bsc-model-note { opacity: 0; }
+    .clx-tcg-arrow { position: absolute; top: 50%; z-index: 3; display: grid; place-items: center; width: 20px; height: 60px; margin: -30px 0 0; padding: 0;
+      border: 1px solid #dbdbdb; border-radius: 6px; background: rgba(255, 255, 255, .6); color: #000; cursor: pointer; }
+    .clx-tcg-arrow--prev { left: 8px; } .clx-tcg-arrow--next { right: 8px; }
+    .clx-tcg-arrow svg { display: block; width: 11px; height: 20px; }
+    .clx-tcg-bar { display: none; }
+  }
+  @media (min-width: 1200px) { #pdp-media-grid-{{ pg_sid }} .clx-tcg-cur { cursor: crosshair; } }
+  @media (max-width: 1023px) {
+    /* full-bleed: the panel carries the theme's w-full (width 100%), so negative margins alone would only shift it */
+    body.hl-pdp-page #MainContent .pp-section-{{ pg_sid }} .pdp-media-panel.clx-tcg { margin: 0 -16px !important; width: calc(100% + 32px) !important; max-width: none !important; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-mobile-media-thumbs-{{ pg_sid }}.pdp-mobile-media-thumbs { display: none !important; }
+    .clx-tcg-rail, .clx-tcg-arrow { display: none !important; }
+    .clx-tcg-stage { position: relative; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }}.pdp-image-grid.clx-gallery-fallback { transition: height .3s ease; overflow-y: hidden !important; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }}.clx-gallery-fallback .pdp-media-item.is-visible.clx-tcg-half {
+      flex: 0 0 50% !important; width: 50% !important; aspect-ratio: 4 / 5 !important; height: auto !important; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }}.clx-gallery-fallback .pdp-media-item.is-visible.clx-tcg-half + .clx-tcg-half { scroll-snap-align: none !important; }
+    /* TC's paired first slide carries no captions: the model-fit note would cover half a half-width photo */
+    #pdp-media-grid-{{ pg_sid }} .clx-tcg-half .bsc-model-note { display: none !important; }
+    body.hl-pdp-page #MainContent .shopdev #pdp-media-grid-{{ pg_sid }}.clx-gallery-fallback .pdp-media-item.is-visible { aspect-ratio: 4 / 5 !important; }
+    .clx-tcg-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; height: 4px; background: #dbdbdb; pointer-events: none; }
+    .clx-tcg-bar > i { display: block; height: 100%; width: 0; background: #000; transition: width .3s ease; }
+  }
+</style>
+<script>
+(function () {
+  var SID = {{ pg_sid | json }};
+  var DESK = window.matchMedia ? matchMedia('(min-width: 1024px)') : { matches: true };
+  var grid, panel, stage, rail, prev, next, bar, cur = 0, list = [], sig = '', raf = 0, mo;
+  var CHEV = function (d) { return '<svg viewBox="0 0 11 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="' + (d < 0 ? 'M10 1 1 10l9 9' : 'M1 1l9 9-9 9') + '"/></svg>'; };
+  var vis = function () { return Array.prototype.filter.call(grid.children, function (el) { return el.classList.contains('pdp-media-item') && el.classList.contains('is-visible'); }); };
+  var src = function (el, w) {
+    var im = el.querySelector('img'); if (!im) return '';
+    var s = im.currentSrc || im.src || ''; if (!s) return '';
+    s = s.replace(/([?&])width=\d+&?/, '$1').replace(/[?&]$/, '');
+    return s + (s.indexOf('?') > -1 ? '&' : '?') + 'width=' + w;
+  };
+
+  var show = function (i) {
+    if (!list.length) return;
+    cur = (i + list.length) % list.length;
+    list.forEach(function (el, k) { el.classList.toggle('clx-tcg-cur', k === cur); });
+    Array.prototype.forEach.call(rail.children, function (t, k) { t.setAttribute('aria-current', k === cur ? 'true' : 'false'); });
+    var t = rail.children[cur]; if (t && t.scrollIntoView && DESK.matches) { var r = rail.getBoundingClientRect(), tr = t.getBoundingClientRect(); if (tr.top < r.top || tr.bottom > r.bottom) rail.scrollTop += tr.top - r.top - 12; }
+    grid.classList.remove('clx-tcg-zoom');
+  };
+  /* phone: the first two photos share the first slide; the strip is half as tall there (TC's autoHeight) */
+  var phone = function () {
+    list.forEach(function (el, k) { el.classList.toggle('clx-tcg-half', k < 2 && list.length > 2); });
+    progress();
+  };
+  var pages = function () { return list.length > 2 ? list.length - 1 : list.length; };
+  var page = function () {
+    if (!list.length) return 0;
+    var w = grid.clientWidth || 1, x = grid.scrollLeft;
+    if (list.length > 2) { return x < w * 0.5 ? 0 : Math.min(pages() - 1, Math.round((x - w) / w) + 1); }
+    return Math.min(pages() - 1, Math.round(x / w));
+  };
+  var progress = function () {
+    if (DESK.matches || !list.length) return;
+    var p = page(), n = pages();
+    bar.firstChild.style.width = ((p + 1) / n * 100) + '%';
+    var first = list[0], full = grid.clientWidth * 1.25;
+    var h = p === 0 && list.length > 2 && first ? first.getBoundingClientRect().height || full / 2 : full;
+    grid.style.setProperty('height', Math.round(h) + 'px', 'important');
+  };
+
+  var build = function () {
+    raf = 0;
+    var v = vis(), s = v.map(function (el) { return el.getAttribute('data-media-id'); }).join(',');
+    var mode = DESK.matches ? 'd' : 'm';
+    if (s + '|' + mode === sig) { if (!DESK.matches) progress(); return; }
+    var changed = s !== sig.split('|')[0];
+    sig = s + '|' + mode; list = v;
+    if (mo) mo.takeRecords();
+    rail.innerHTML = list.map(function (el, k) {
+      var im = el.querySelector('img');
+      return '<button type="button" class="clx-tcg-thumb" data-k="' + k + '" aria-label="View image ' + (k + 1) + ' of ' + list.length + '"><img src="' + src(el, 140) + '" alt="" loading="lazy"></button>';
+    }).join('');
+    if (DESK.matches) {
+      grid.style.removeProperty('height');
+      rail.style.maxHeight = (grid.offsetHeight || 660) + 'px';   /* TC: the rail is as tall as the photo, ~5.5 thumbnails, then scrolls */
+      list.forEach(function (el) { el.classList.remove('clx-tcg-half'); });
+      show(changed ? 0 : Math.min(cur, list.length - 1));
+    } else {
+      list.forEach(function (el) { el.classList.remove('clx-tcg-cur'); });
+      phone();
+    }
+    if (mo) mo.takeRecords();
+  };
+  var later = function () { if (!raf) raf = requestAnimationFrame(build); };
+
+  var init = function () {
+    grid = document.getElementById('pdp-media-grid-' + SID);
+    if (!grid) return;
+    panel = grid.closest('.pdp-media-panel') || grid.parentNode;
+    panel.classList.add('clx-tcg');
+    stage = document.createElement('div'); stage.className = 'clx-tcg-stage';
+    grid.parentNode.insertBefore(stage, grid); stage.appendChild(grid);
+    rail = document.createElement('div'); rail.className = 'clx-tcg-rail'; rail.setAttribute('aria-label', 'Product images');
+    panel.insertBefore(rail, stage);
+    prev = document.createElement('button'); prev.type = 'button'; prev.className = 'clx-tcg-arrow clx-tcg-arrow--prev'; prev.setAttribute('aria-label', 'Previous image'); prev.innerHTML = CHEV(-1);
+    next = document.createElement('button'); next.type = 'button'; next.className = 'clx-tcg-arrow clx-tcg-arrow--next'; next.setAttribute('aria-label', 'Next image'); next.innerHTML = CHEV(1);
+    bar = document.createElement('div'); bar.className = 'clx-tcg-bar'; bar.innerHTML = '<i></i>';
+    stage.appendChild(prev); stage.appendChild(next); stage.appendChild(bar);
+    prev.addEventListener('click', function () { show(cur - 1); });
+    next.addEventListener('click', function () { show(cur + 1); });
+    rail.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('.clx-tcg-thumb'); if (t) show(+t.getAttribute('data-k')); });
+    /* TC has no click lightbox (desktop zooms on hover, a phone tap opens nothing): the theme's zoom overlay stays shut here */
+    grid.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pdp-media-item')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    /* hover zoom x3, the origin following the pointer */
+    grid.addEventListener('mousemove', function (e) {
+      if (!DESK.matches) return;
+      var r = grid.getBoundingClientRect();
+      grid.style.setProperty('--clx-zx', ((e.clientX - r.left) / r.width * 100) + '%');
+      grid.style.setProperty('--clx-zy', ((e.clientY - r.top) / r.height * 100) + '%');
+      grid.classList.add('clx-tcg-zoom');
+    });
+    grid.addEventListener('mouseleave', function () { grid.classList.remove('clx-tcg-zoom'); });
+    grid.addEventListener('scroll', function () { if (!DESK.matches) progress(); }, { passive: true });
+    document.addEventListener('keydown', function (e) {
+      if (!DESK.matches || !stage.matches(':hover')) return;
+      if (e.key === 'ArrowLeft') show(cur - 1); else if (e.key === 'ArrowRight') show(cur + 1);
+    });
+    mo = new MutationObserver(later);
+    mo.observe(grid, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
+    var rt = 0;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { sig = ''; build(); }, 120); });
+    build();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.ClxPackTcGallery = window.ClxPackTcGallery || {};
+  window.ClxPackTcGallery[SID] = { show: function (i) { show(i); }, state: function () { return { cur: cur, n: list.length, page: page(), pages: pages() }; } };
+}());
+</script>

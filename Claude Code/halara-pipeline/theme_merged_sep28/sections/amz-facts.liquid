@@ -1,0 +1,355 @@
+{%- comment -%}
+  amz-facts
+
+  Generic successor to amz-variant-facts. Same job - render the SELECTED variant's Amazon copy and
+  specs and re-render on variant change - but it makes no assumption about which metafield names a
+  given import used, because those differ per listing:
+
+    bullets        amz.bullet_sets[amz.bullet_set]      (pointer model), else amz.bullets
+    highlights     amz.highlight_sets[amz.highlight_set] (pointer model), else amz.highlights
+    social proof   amz.recent_sales, else amz.social_proof
+    unit price     amz.unit_price, else amz.unit_price_derived
+    pack size      amz.pack_size on the VARIANT - never a product constant. The Iseasoo listing
+                   mixes 4-packs (40 children), 3-packs (13), and 1-counts (2).
+
+  Item details are ordered by the product-level amz.detail_order so every variant renders the same
+  rows in the same order, and the fields that are constant across all children live once in
+  amz.detail_constants and are merged in rather than repeated on 57 variants.
+
+  It also swaps the theme's star row, because on this listing the rating and review count track the
+  SIZE axis - Amazon merged three ASIN families here (S-M 3,863 / L-XL 7,345 / XX-Large 8), so no
+  single figure is correct for the whole product. Set swap_rating false to leave the row alone.
+{%- endcomment -%}
+
+{%- liquid
+  assign v = product.selected_or_first_available_variant
+  assign bsets = product.metafields.amz.bullet_sets.value
+  assign hsets = product.metafields.amz.highlight_sets.value
+  assign order = product.metafields.amz.detail_order.value
+  assign consts = product.metafields.amz.detail_constants.value
+
+  assign has_data = false
+  if v.metafields.amz.item_details or v.metafields.amz.bullet_set or v.metafields.amz.bullets
+    assign has_data = true
+  endif
+
+  assign cur_bullets = v.metafields.amz.bullets.value
+  if bsets and v.metafields.amz.bullet_set
+    assign cur_bullets = bsets[v.metafields.amz.bullet_set.value]
+  endif
+
+  assign cur_highlights = v.metafields.amz.highlights.value
+  if hsets and v.metafields.amz.highlight_set
+    assign cur_highlights = hsets[v.metafields.amz.highlight_set.value]
+  endif
+
+  assign cur_asin = v.metafields.amz.asin.value | default: v.sku
+  assign cur_social = v.metafields.amz.recent_sales.value | default: v.metafields.amz.social_proof.value
+  assign cur_unit = v.metafields.amz.unit_price.value | default: v.metafields.amz.unit_price_derived.value
+  assign cur_pack = v.metafields.amz.pack_size.value
+
+  comment
+    number_decimal metafields come back normalised, so 6.60 arrives as "6.6" and would print
+    "$6.6 per bra". Pad the decimals back to two. JS does the same at render time.
+  endcomment
+  assign cur_unit_fmt = ''
+  if cur_unit
+    assign _p = cur_unit | append: '' | split: '.'
+    assign _dec = '00'
+    if _p[1]
+      assign _dec = _p[1] | append: '00' | slice: 0, 2
+    endif
+    assign cur_unit_fmt = _p[0] | append: '.' | append: _dec
+  endif
+-%}
+
+{%- if has_data -%}
+  <section class="amzf" data-amzf id="amzf-{{ section.id }}"
+           data-initial="{{ v.id }}"
+           data-swap-rating="{% if section.settings.swap_rating %}1{% else %}0{% endif %}">
+    <div class="amzf__inner">
+
+      <div class="amzf__bar">
+        <span class="amzf__chip amzf__chip--asin" data-amzf-asin>{{ cur_asin }}</span>
+        <span class="amzf__chip" data-amzf-pack>
+          {%- if cur_pack -%}{{ cur_pack }} {{ section.settings.unit_noun }}{% if cur_pack != 1 %}s{% endif %}{%- endif -%}
+        </span>
+        <span class="amzf__chip" data-amzf-unit>
+          {%- if cur_unit -%}${{ cur_unit_fmt }} {{ section.settings.per_unit_label }}{%- endif -%}
+        </span>
+        <span class="amzf__chip amzf__chip--social" data-amzf-social>{{ cur_social }}</span>
+        <span class="amzf__chip amzf__chip--stock" data-amzf-stock>{{ v.metafields.amz.availability.value }}</span>
+      </div>
+
+      <div class="amzf__grid">
+        <div class="amzf__col">
+          <h2 class="amzf__h">{{ section.settings.bullets_heading }}</h2>
+          <ul class="amzf__bullets" data-amzf-bullets>
+            {%- for b in cur_bullets -%}<li>{{ b }}</li>{%- endfor -%}
+          </ul>
+        </div>
+
+        <div class="amzf__col">
+          {%- if cur_highlights -%}
+            <h2 class="amzf__h">{{ section.settings.highlights_heading }}</h2>
+            <dl class="amzf__dl" data-amzf-highlights>
+              {%- for f in cur_highlights -%}
+                <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+              {%- endfor -%}
+            </dl>
+          {%- endif -%}
+
+          <h2 class="amzf__h">{{ section.settings.details_heading }}</h2>
+          <dl class="amzf__dl amzf__dl--dense" data-amzf-details>
+            {%- assign d = v.metafields.amz.item_details.value -%}
+            {%- if order -%}
+              {%- for k in order -%}
+                {%- assign val = d[k] | default: consts[k] -%}
+                {%- if val -%}
+                  <div class="amzf__row"><dt>{{ k }}</dt><dd>{{ val }}</dd></div>
+                {%- endif -%}
+              {%- endfor -%}
+            {%- else -%}
+              {%- for f in d -%}
+                <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+              {%- endfor -%}
+            {%- endif -%}
+          </dl>
+
+          {%- if product.metafields.amz.pack_size_note -%}
+            <p class="amzf__note">{{ product.metafields.amz.pack_size_note.value }}</p>
+          {%- endif -%}
+        </div>
+      </div>
+    </div>
+
+    {%- comment -%} variant id -> that child's record, pointers already resolved {%- endcomment -%}
+    <script type="application/json" data-amzf-data>
+      {
+        {%- for pv in product.variants -%}
+          {%- liquid
+            assign pvb = pv.metafields.amz.bullets.value
+            if bsets and pv.metafields.amz.bullet_set
+              assign pvb = bsets[pv.metafields.amz.bullet_set.value]
+            endif
+            assign pvh = pv.metafields.amz.highlights.value
+            if hsets and pv.metafields.amz.highlight_set
+              assign pvh = hsets[pv.metafields.amz.highlight_set.value]
+            endif
+            assign pva = pv.metafields.amz.asin.value | default: pv.sku
+            assign pvs = pv.metafields.amz.recent_sales.value | default: pv.metafields.amz.social_proof.value
+            assign pvu = pv.metafields.amz.unit_price.value | default: pv.metafields.amz.unit_price_derived.value
+          -%}
+          "{{ pv.id }}": {
+            "asin": {{ pva | json }},
+            "opts": {{ pv.options | json }},
+            "pack": {{ pv.metafields.amz.pack_size.value | json }},
+            "unit": {{ pvu | json }},
+            "social": {{ pvs | json }},
+            "stock": {{ pv.metafields.amz.availability.value | json }},
+            "rating": {{ pv.metafields.amz.rating.value | json }},
+            "reviews": {{ pv.metafields.amz.review_count.value | json }},
+            "bullets": {{ pvb | json }},
+            "highlights": {{ pvh | json }},
+            "details": {{ pv.metafields.amz.item_details.value | json }}
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      }
+    </script>
+    <script type="application/json" data-amzf-order>{{ order | json }}</script>
+    <script type="application/json" data-amzf-consts>{{ consts | json }}</script>
+  </section>
+
+  <style>
+    .amzf { padding: 2rem 0; border-top: 1px solid rgba(0,0,0,.08); }
+    .amzf__inner { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .amzf__bar { display: flex; flex-wrap: wrap; gap: .5rem .6rem; align-items: center; margin-bottom: 1.1rem; font-size: .74rem; }
+    .amzf__chip { padding: .18rem .5rem; border-radius: 999px; background: rgba(0,0,0,.06); }
+    .amzf__chip:empty { display: none; }
+    .amzf__chip--asin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
+    .amzf__chip--social { background: rgba(28,148,86,.13); color: #0f7a44; }
+    .amzf__chip--stock { background: rgba(198,124,0,.13); color: #8a5a00; }
+    .amzf__grid { display: grid; gap: 2rem; grid-template-columns: 1fr; }
+    @media (min-width: 900px) { .amzf__grid { grid-template-columns: 1fr 1fr; } }
+    .amzf__h { font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; opacity: .55; margin: 1.4rem 0 .7rem; font-weight: 600; }
+    .amzf__col > .amzf__h:first-child { margin-top: 0; }
+    .amzf__bullets { margin: 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.6; }
+    .amzf__bullets li { margin-bottom: .55rem; }
+    .amzf__dl { margin: 0; }
+    .amzf__row { display: flex; gap: 1rem; justify-content: space-between; padding: .4rem 0; border-bottom: 1px solid rgba(0,0,0,.06); font-size: .82rem; }
+    .amzf__row dt { opacity: .6; flex: 0 0 auto; max-width: 52%; }
+    .amzf__row dd { margin: 0; text-align: right; font-weight: 500; max-width: 60%; }
+    .amzf__dl--dense .amzf__row { padding: .3rem 0; font-size: .78rem; }
+    .amzf__note { margin: 1rem 0 0; font-size: .72rem; line-height: 1.5; opacity: .55; }
+    .amzf--swap { opacity: .45; transition: opacity .12s ease; }
+    @media (prefers-color-scheme: dark) {
+      .amzf { border-top-color: rgba(255,255,255,.12); }
+      .amzf__row { border-bottom-color: rgba(255,255,255,.08); }
+      .amzf__chip { background: rgba(255,255,255,.1); }
+    }
+  </style>
+
+  <script>
+    (function () {
+      var root = document.getElementById('amzf-{{ section.id }}');
+      if (!root || root.dataset.amzfBound) return;
+      root.dataset.amzfBound = '1';
+
+      function parse(sel) {
+        var n = root.querySelector(sel);
+        if (!n) return null;
+        try { return JSON.parse(n.textContent); } catch (e) { return null; }
+      }
+      var data = parse('[data-amzf-data]');
+      if (!data) return;
+      var order = parse('[data-amzf-order]') || null;
+      var consts = parse('[data-amzf-consts]') || {};
+
+      var els = {
+        asin: root.querySelector('[data-amzf-asin]'),
+        pack: root.querySelector('[data-amzf-pack]'),
+        unit: root.querySelector('[data-amzf-unit]'),
+        social: root.querySelector('[data-amzf-social]'),
+        stock: root.querySelector('[data-amzf-stock]'),
+        bullets: root.querySelector('[data-amzf-bullets]'),
+        highlights: root.querySelector('[data-amzf-highlights]'),
+        details: root.querySelector('[data-amzf-details]')
+      };
+      var unitNoun = {{ section.settings.unit_noun | json }};
+      var perUnit = {{ section.settings.per_unit_label | json }};
+      var swapRating = root.dataset.swapRating === '1';
+
+      // number_decimal metafields come back normalised ("6.60" -> "6.6"), so money is formatted
+      // here rather than trusted as stored.
+      function money(v) {
+        var n = parseFloat(v);
+        return isNaN(n) ? String(v) : n.toFixed(2);
+      }
+
+      function rowEl(k, val) {
+        var dt = document.createElement('dt'); dt.textContent = k;
+        var dd = document.createElement('dd'); dd.textContent = val;
+        var w = document.createElement('div'); w.className = 'amzf__row';
+        w.appendChild(dt); w.appendChild(dd);
+        return w;
+      }
+      function pairRows(pairs) {
+        var f = document.createDocumentFragment();
+        (pairs || []).forEach(function (p) { f.appendChild(rowEl(p[0], p[1])); });
+        return f;
+      }
+      // Ordered merge of the variant's own details over the product-level constants, so every
+      // variant renders the same rows in the same order instead of whatever Amazon happened to list.
+      function detailRows(d) {
+        var f = document.createDocumentFragment();
+        d = d || {};
+        if (order && order.length) {
+          order.forEach(function (k) {
+            var val = (d[k] !== undefined && d[k] !== null && d[k] !== '') ? d[k] : consts[k];
+            if (val) f.appendChild(rowEl(k, val));
+          });
+        } else {
+          Object.keys(d).forEach(function (k) { if (d[k]) f.appendChild(rowEl(k, d[k])); });
+        }
+        return f;
+      }
+
+      // The theme prints its star row from product-level metafields, which would be wrong for 29 of
+      // the 57 children here. Rewrite the visible numbers only - never the markup or the styling.
+      function paintRating(d) {
+        if (!swapRating || d.rating == null) return;
+        var row = document.querySelector('.tc-rating');
+        if (!row) return;
+        var txt = row.textContent || '';
+        var n = d.reviews == null ? null : Number(d.reviews).toLocaleString();
+        row.querySelectorAll('*').forEach(function (el) {
+          if (el.children.length) return;
+          var t = (el.textContent || '').trim();
+          if (/^\d+(\.\d+)?$/.test(t)) { el.textContent = d.rating; }
+          else if (n && /^\(?[\d,]+\)?$/.test(t)) {
+            el.textContent = t.indexOf('(') === 0 ? '(' + n + ')' : n;
+          }
+        });
+        row.setAttribute('data-amz-rating', d.rating);
+        row.setAttribute('data-amz-reviews', d.reviews == null ? '' : d.reviews);
+      }
+
+      function render(id) {
+        var d = data[String(id)];
+        if (!d) return;
+        els.asin.textContent = d.asin || '';
+        els.pack.textContent = d.pack ? (d.pack + ' ' + unitNoun + (Number(d.pack) === 1 ? '' : 's')) : '';
+        els.unit.textContent = d.unit ? ('$' + money(d.unit) + ' ' + perUnit) : '';
+        els.social.textContent = d.social || '';
+        els.stock.textContent = d.stock || '';
+        els.bullets.innerHTML = '';
+        (d.bullets || []).forEach(function (b) {
+          var li = document.createElement('li'); li.textContent = b; els.bullets.appendChild(li);
+        });
+        if (els.highlights) { els.highlights.innerHTML = ''; els.highlights.appendChild(pairRows(d.highlights)); }
+        els.details.innerHTML = ''; els.details.appendChild(detailRows(d.details));
+        paintRating(d);
+        root.classList.remove('amzf--swap');
+      }
+
+      // Resolving the selected variant, most specific source first. The True Classic buy box prints
+      // NO /cart/add form and no ?variant= on first load - it keeps state in its own radio groups
+      // (tc-colour-*, tc-size-*) - so those are read too, and the Liquid-rendered id is the floor.
+      var INITIAL = root.dataset.initial || null;
+      function radioVal(kind) {
+        var r = document.querySelector('input[type=radio][name^="tc-' + kind + '-"]:checked');
+        return r ? r.value : null;
+      }
+      function idForOpts(colour, size) {
+        var found = null;
+        Object.keys(data).forEach(function (id) {
+          var o = data[id].opts || [];
+          if (found) return;
+          if (colour && o.indexOf(colour) === -1) return;
+          if (size && o.indexOf(size) === -1) return;
+          found = id;
+        });
+        return found;
+      }
+      function currentId() {
+        var i = document.querySelector('form[action*="/cart/add"] [name="id"]');
+        if (i && i.value) return i.value;
+        var u = new URLSearchParams(location.search).get('variant');
+        if (u && data[u]) return u;
+        var byRadio = idForOpts(radioVal('colour'), radioVal('size'));
+        if (byRadio) return byRadio;
+        return INITIAL;
+      }
+
+      var last = currentId();
+      if (last) render(last);
+      function check() {
+        var now = currentId();
+        if (now && now !== last) { last = now; root.classList.add('amzf--swap'); render(now); }
+      }
+      ['variant:change', 'variantChange', 'product:variant-change'].forEach(function (ev) {
+        document.addEventListener(ev, function () { setTimeout(check, 0); });
+      });
+      window.addEventListener('popstate', function () { setTimeout(check, 0); });
+      document.addEventListener('change', function () { setTimeout(check, 0); }, true);
+      setInterval(check, 400);
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon facts",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "bullets_heading", "label": "Bullets heading", "default": "About this item" },
+    { "type": "text", "id": "highlights_heading", "label": "Highlights heading", "default": "Top highlights" },
+    { "type": "text", "id": "details_heading", "label": "Details heading", "default": "Item details" },
+    { "type": "text", "id": "unit_noun", "label": "Unit noun", "default": "pair", "info": "Singular. Pluralised automatically." },
+    { "type": "text", "id": "per_unit_label", "label": "Per-unit suffix", "default": "per pair" },
+    { "type": "checkbox", "id": "swap_rating", "label": "Swap the star row per variant", "default": true,
+      "info": "Use when the listing's rating and review count differ per variant, as on merged Amazon listings." }
+  ],
+  "presets": [{ "name": "Amazon facts" }]
+}
+{% endschema %}

@@ -1,0 +1,1260 @@
+{%- comment -%}
+  sections/hl-bag.liquid: Halara-style full-page bag (templates/cart.halara.json → /cart?view=halara).
+  Spec: reference/plan/20-halara-bag.md. Audit and fixes: reference/audit/bag-diff.md.
+  Everything is rendered from `cart` here. assets/hl-bag.js runs the cart mutations and then re-renders this section
+  (Section Rendering API, falling back to the full page).
+  Header: snippets/hl-header.liquid (shared Halara header, "Bag" title).
+  Layout: mobile = one column + fixed checkout bar. Desktop (≥990px) = lines on the left, sticky summary card on the
+  right (price list always open), "More To Love" full width below.
+  Offer group: lines whose product is in `offer_collection` or in one of the `offer_extra_handles` collections. The tier
+  discounts are native automatic discounts (Buy 2 −10% / Buy 3+ −20% as of 2026-09-21, verify/create_bag_discounts.py).
+  Prices come from the discount allocations Shopify applied, so the bag and checkout always agree.
+  Journey audit 2026-09-21 (round 7, Halara parity): the tip is one of three fixed Halara strings, chosen from the
+  "Multi-buy offer ladder" setting and the count of eligible items; the right-hand link keeps its text only while a
+  better rate is still available. A discount code never shows in the bag: assets/hl-bag.js parks it in the cart
+  attribute _hl_code, removes it from the cart (cartDiscountCodesUpdate) and re-renders; the checkout step applies it
+  again on load.
+{%- endcomment -%}
+
+{{ 'hl-bag.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'hl-bag.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign s = section.settings
+  assign threshold = s.free_shipping_threshold | times: 100
+  assign offer_handle = s.offer_collection.handle
+  assign protection = s.protection_product
+  assign protection_variant = protection.selected_or_first_available_variant
+  assign protection_qty = 0
+  comment
+    Round 12 - the free-gift tier. gift_product empty switches the whole feature off: every branch below is guarded
+    by "gift != blank", so clearing the setting makes the bag behave exactly as it did before this round.
+    gift_variant_id names the awarded variant; if it is empty or stale we fall back to the first available one.
+  endcomment
+  assign gift = s.gift_product
+  assign gift_variant = gift.selected_or_first_available_variant
+  assign gift_variant_id = s.gift_variant_id | default: '' | strip
+  if gift != blank and gift_variant_id != ''
+    for gv in gift.variants
+      assign gv_id = gv.id | append: ''
+      if gv_id == gift_variant_id
+        assign gift_variant = gv
+      endif
+    endfor
+  endif
+  assign gift_threshold = s.gift_threshold | default: 0 | times: 100
+  assign gift_qty = 0
+  assign gift_lines = 0
+  assign gift_keys = ''
+  assign gift_keep_id = 0
+  assign gift_keep_qty = 0
+  assign gift_zero = ''
+  assign gift_extra = ''
+  assign gift_retail = 0
+  assign nonship_qty = 0
+  assign nonship_price = 0
+  assign nonship_zero = ''
+  assign protection_price = 0
+  assign visible_count = 0
+  assign tier_titles = s.tier_titles | split: '|'
+  assign offer_handles = s.offer_extra_handles | default: '' | split: ','
+  assign promo_titles = '|'
+  assign code_list = '|'
+
+  assign offer_qty = 0
+  assign offer_keys = ''
+  assign other_keys = ''
+  assign unavailable_keys = ''
+  assign retail_total = 0
+  assign original_total = 0
+  comment
+    Round 8 (decision 2): a discount code never affects the bag, and not merely until the strip lands. Every amount
+    Shopify has taken off for a CODE is added back here, so the first paint, every Section-Rendering re-render and
+    every figure below are the list-price + automatic-tier bag, whatever the cart really holds. assets/hl-bag.js
+    still parks the code in _hl_code and removes it; this makes that race invisible instead of masked.
+  endcomment
+  assign code_adj = 0
+  assign tier_applied = false
+  for item in cart.items
+    if protection != blank and item.product_id == protection.id
+      assign protection_qty = protection_qty | plus: item.quantity
+      assign protection_line = item.final_line_price
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          assign protection_line = protection_line | plus: alloc.amount
+          assign code_adj = code_adj | plus: alloc.amount
+        endif
+      endfor
+      assign protection_price = protection_price | plus: protection_line
+      continue
+    elsif item.requires_shipping == false
+      comment
+        Round 12 (C1-3 / C2-9): a line that needs no shipping is not merchandise. Keeping it out of retail_total,
+        original_total, compare_discount, saved_total and goods_total is the same treatment the protection line
+        had - but the REASON is measured, not asserted: Shopify puts a requires_shipping:false line in no delivery
+        group, and the $75 "Complimentary Standard Shipping" rate is conditioned on the delivery group's subtotal,
+        so counting it towards the free-shipping bar was a claim the rate would not honour. It keeps its own "+"
+        row so the sheet still adds up, and cart_set below SWEEPS it - the retired $4.90 add-on leaves existing
+        carts rather than becoming a charge the shopper can see but no longer cancel.
+      endcomment
+      assign nonship_line = item.final_line_price
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          assign nonship_line = nonship_line | plus: alloc.amount
+          assign code_adj = code_adj | plus: alloc.amount
+        endif
+      endfor
+      assign nonship_qty = nonship_qty | plus: item.quantity
+      assign nonship_price = nonship_price | plus: nonship_line
+      assign nonship_zero = nonship_zero | append: item.variant_id | append: ':0,'
+      continue
+    endif
+    assign is_gift_line = false
+    if gift != blank and item.product_id == gift.id
+      assign is_gift_line = true
+    elsif item.original_price == 0 and item.product.handle contains 'celeste-free-gift-'
+      comment
+        Round 13 (audit): a free-gift line that is NOT the currently configured gift product used to fall straight
+        through to the paid path, where its compare-at joined Retail Price and its $0 joined the payable total - so
+        "Saved" was inflated by the whole compare-at for an item nobody paid for. It reaches here whenever a second
+        tier's listing exists, or when the gift product setting is changed while a cart still holds the old one.
+        Matching the FAMILY by handle, the same prefix layout/theme.liquid's sweep uses, keeps any such line out of
+        the paid maths; cart_set then normalises it away like any other stray gift line.
+      endcomment
+      assign is_gift_line = true
+    endif
+    if is_gift_line
+      comment
+        Round 12: matched on PRODUCT id, so every size is still the gift. The gift short-circuits here, so it never
+        reaches the collection walk, offer_qty, offer_keys, other_keys or the allocation loop: it can neither join
+        the offer group nor move a multi-buy tier. gift_keep_* / gift_extra / gift_zero feed cart_set, which
+        normalises ANY number of gift lines at ANY quantity back to one line at one.
+      endcomment
+      assign gift_qty = gift_qty | plus: item.quantity
+      assign gift_lines = gift_lines | plus: 1
+      assign gift_keys = gift_keys | append: item.key | append: ','
+      if gift_keep_id == 0
+        assign gift_keep_id = item.variant_id
+        assign gift_keep_qty = item.quantity
+      else
+        assign gift_extra = gift_extra | append: item.variant_id | append: ':0,'
+      endif
+      assign gift_zero = gift_zero | append: item.variant_id | append: ':0,'
+      if item.variant.compare_at_price > item.original_price
+        assign gift_retail_line = item.variant.compare_at_price | times: item.quantity
+        assign gift_retail = gift_retail | plus: gift_retail_line
+      endif
+      continue
+    endif
+    assign visible_count = visible_count | plus: item.quantity
+    if item.variant.compare_at_price > item.original_price
+      assign retail_line = item.variant.compare_at_price | times: item.quantity
+    else
+      assign retail_line = item.original_line_price
+    endif
+    assign retail_total = retail_total | plus: retail_line
+    assign original_total = original_total | plus: item.original_line_price
+    assign in_offer = false
+    for c in item.product.collections
+      if offer_handle != blank and c.handle == offer_handle
+        assign in_offer = true
+      endif
+      for extra in offer_handles
+        assign extra_handle = extra | strip
+        if extra_handle != '' and c.handle == extra_handle
+          assign in_offer = true
+        endif
+      endfor
+      if in_offer
+        break
+      endif
+    endfor
+    if item.variant.available == false
+      assign unavailable_keys = unavailable_keys | append: item.key | append: ','
+    elsif in_offer
+      assign offer_qty = offer_qty | plus: item.quantity
+      assign offer_keys = offer_keys | append: item.key | append: ','
+    else
+      assign other_keys = other_keys | append: item.key | append: ','
+    endif
+    for alloc in item.line_level_discount_allocations
+      assign a_title = alloc.discount_application.title
+      assign wrapped = '|' | append: a_title | append: '|'
+      if alloc.discount_application.type == 'discount_code'
+        assign code_adj = code_adj | plus: alloc.amount
+        unless code_list contains wrapped
+          assign code_list = code_list | append: a_title | append: '|'
+        endunless
+        continue
+      endif
+      if tier_titles contains a_title
+        assign tier_applied = true
+      endif
+      unless promo_titles contains wrapped
+        assign promo_titles = promo_titles | append: a_title | append: '|'
+      endunless
+    endfor
+  endfor
+  assign compare_discount = retail_total | minus: original_total
+  comment
+    Round 12: the gift joins Retail Price and the bag count AFTER compare_discount is fixed, so "Discount :" stays
+    the was-price saving on goods the shopper actually paid for, and the gift is netted out by its own row instead.
+    The sheet reads top to bottom: Retail (incl. gift) - Discount - promos - Free Gift (+ add-on row) = the footer
+    amount; and Saved = Retail - goods_total.
+  endcomment
+  assign visible_count = visible_count | plus: gift_qty
+  assign retail_total = retail_total | plus: gift_retail
+
+  comment
+    Journey audit 2026-09-21 (round 7, Halara parity): a discount code never affects the bag. Any code Shopify has
+    APPLIED to this cart is listed in code_join; assets/hl-bag.js stashes it (and any refused code /cart.js reports)
+    in the cart attribute _hl_code, removes it from the cart (cartDiscountCodesUpdate) and re-renders, and the
+    checkout step applies it again on load. Liquid only sees applied codes (an order code in
+    cart_level_discount_applications, a product code in the line allocations); a refused one costs nothing here.
+  endcomment
+  for app in cart.cart_level_discount_applications
+    if app.type == 'discount_code'
+      assign code_adj = code_adj | plus: app.total_allocated_amount
+      assign wrapped = '|' | append: app.title | append: '|'
+      unless code_list contains wrapped
+        assign code_list = code_list | append: app.title | append: '|'
+      endunless
+    endif
+  endfor
+  comment
+    Round 9 (decision 2, from the verifier's root-cause case): an ORDER-level discount code lands in
+    cart.cart_level_discount_applications, NOT in the line allocations, so code_adj is only complete after the loop
+    above. The payable figures are therefore worked out HERE, below it. Round 8 computed them before the loop, so
+    the server-rendered first paint still carried the code and only the is-booting mask hid it - the race decision 2
+    forbids, and it was measured on screen ($38.21 at 1 item, $76.42 at 2 with WELCOME15 on the cart).
+  endcomment
+  comment
+    Round 10 (decision 2, second half; from the codes verifier's server-side read). Adding a code back is not
+    enough. When a code BEATS an automatic multi-buy tier Shopify does not stack them - it drops the tier and keeps
+    the code - so cart.total_price + code_adj is the LIST-price bag, not the list + tier bag the shopper is
+    entitled to. Measured on staging: 2 items with WELCOME15 rendered $89.90 and no "Buy 2, Save 10%" row, where
+    the correct figure is $80.92. Liquid cannot see a tier Shopify never applied, so it is worked out from the
+    ladder setting - and only when all three of these hold:
+      code_adj > 0         a code really is on this cart, and really is suppressing something
+      tier_applied false   Shopify has applied no tier of its own (a real one is never double-counted)
+      cur_pct > 0          the ladder earns a rate at this many eligible items
+    The rate comes off each eligible unit the way Shopify takes it off (floored per unit, which is also how Halara
+    prints a per-unit figure), so the figure shown is the one assets/hl-bag.js converges on when the strip lands.
+    A cart with no code is untouched: there, tier_applied alone still decides the tip and no price is invented.
+  endcomment
+  assign cur_pct = 0
+  assign next_qty = 0
+  assign next_pct = 0
+  assign ladder = s.bag_tiers | default: '2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%' | split: '|'
+  for t in ladder
+    assign tparts = t | split: ':'
+    assign tq = tparts[0] | times: 1
+    assign tp = tparts[1] | times: 1
+    if tq <= offer_qty
+      if tp > cur_pct
+        assign cur_pct = tp
+      endif
+    elsif tp > cur_pct and next_qty == 0
+      assign next_qty = tq
+      assign next_pct = tp
+    endif
+  endfor
+  assign more_available = false
+  if next_qty > 0
+    assign more_available = true
+  endif
+  assign synth_pct = 0
+  assign tier_synth = 0
+  assign tier_synth_title = ''
+  if code_adj > 0 and tier_applied == false and cur_pct > 0 and offer_keys != ''
+    assign synth_pct = cur_pct
+    for t in ladder
+      assign tparts = t | split: ':'
+      assign tq = tparts[0] | times: 1
+      assign tp = tparts[1] | times: 1
+      if tq <= offer_qty and tp == cur_pct
+        assign tier_synth_title = tparts[2] | strip
+      endif
+    endfor
+    assign synth_keys = offer_keys | split: ','
+    for item in cart.items
+      if synth_keys contains item.key
+        assign unit_cut = item.original_price | times: synth_pct | divided_by: 100
+        assign line_cut = unit_cut | times: item.quantity
+        assign tier_synth = tier_synth | plus: line_cut
+      endif
+    endfor
+    if tier_synth > 0
+      assign tier_applied = true
+    else
+      assign synth_pct = 0
+    endif
+  endif
+  assign payable_total = cart.total_price | plus: code_adj
+  assign payable_total = payable_total | minus: tier_synth
+  assign goods_total = payable_total | minus: protection_price | minus: nonship_price
+  assign saved_total = retail_total | minus: goods_total
+  assign remaining = threshold | minus: goods_total
+  comment
+    Round 12: the gift bar runs on the SAME post-discount, code-free, ships-only number as the free-shipping bar
+    above it. The gift is $0.00 and is excluded from goods_total, so it can move neither bar - which is what makes
+    an award/remove loop impossible by construction, rather than by an attempt counter.
+  endcomment
+  assign gift_remaining = gift_threshold | minus: goods_total
+  assign gift_earned = false
+  if gift != blank and gift_variant and gift_threshold > 0 and gift_remaining <= 0
+    assign gift_earned = true
+  endif
+  assign code_join = code_list | remove_first: '|' | split: '|' | join: ','
+
+  comment
+    Price details, one red row per automatic offer Shopify applied, under Shopify's own title (codes never show in
+    the bag). Line allocations first, then cart-level automatics not already counted. Zero rows are not rendered.
+  endcomment
+  assign promo_done = '|'
+  capture promo_rows
+    for item in cart.items
+      if protection != blank and item.product_id == protection.id
+        continue
+      endif
+      if gift != blank and item.product_id == gift.id
+        continue
+      endif
+      for alloc in item.line_level_discount_allocations
+        if alloc.discount_application.type == 'discount_code'
+          continue
+        endif
+        assign name = alloc.discount_application.title | default: s.totals_discounts | default: 'Discounts'
+        assign wrapped = '|' | append: name | append: '|'
+        if promo_done contains wrapped
+          continue
+        endif
+        assign promo_done = promo_done | append: name | append: '|'
+        assign promo_amt = 0
+        for it2 in cart.items
+          if protection != blank and it2.product_id == protection.id
+            continue
+          endif
+          if gift != blank and it2.product_id == gift.id
+            continue
+          endif
+          for al2 in it2.line_level_discount_allocations
+            if al2.discount_application.title == name
+              assign promo_amt = promo_amt | plus: al2.amount
+            endif
+          endfor
+        endfor
+        if promo_amt > 0
+          assign name_esc = name | escape
+          echo '<div><dt>' | append: name_esc | append: ' :</dt><dd class="hl-price-red" data-hl-bag-promo="' | append: name_esc | append: '">- '
+          echo promo_amt | money_without_trailing_zeros
+          echo '</dd></div>'
+        endif
+      endfor
+    endfor
+    for app in cart.cart_level_discount_applications
+      if app.type == 'discount_code'
+        continue
+      endif
+      assign name = app.title | default: s.totals_discounts | default: 'Discounts'
+      assign wrapped = '|' | append: name | append: '|'
+      if promo_done contains wrapped
+        continue
+      endif
+      if app.total_allocated_amount > 0
+        assign name_esc = name | escape
+        echo '<div><dt>' | append: name_esc | append: ' :</dt><dd class="hl-price-red" data-hl-bag-promo="' | append: name_esc | append: '">- '
+        echo app.total_allocated_amount | money_without_trailing_zeros
+        echo '</dd></div>'
+      endif
+    endfor
+    comment
+      Round 10: the tier a discount code suppressed, under the ladder's own name for it, so the price details add
+      up to the figure in the footer. It disappears again the moment assets/hl-bag.js takes the code off and
+      Shopify applies the real one in its place.
+    endcomment
+    if tier_synth > 0
+      assign name = tier_synth_title | default: s.totals_discounts | default: 'Discounts'
+      assign name_esc = name | escape
+      echo '<div><dt>' | append: name_esc | append: ' :</dt><dd class="hl-price-red" data-hl-bag-promo="' | append: name_esc | append: '">- '
+      echo tier_synth | money_without_trailing_zeros
+      echo '</dd></div>'
+    endif
+  endcapture
+
+  comment
+    Halara nudge, computed from the ladder (ascending) and the count of eligible items: below the first step "Buy
+    More, Save More!"; on a step with a better rate above it "Buy [n], Get [pct]% off!"; on the top rate "You've
+    enjoyed [pct]% off!". The right-hand link keeps its text only while a better rate exists. A saving is only
+    claimed when Shopify has actually applied a tier (tier_applied), so the tip never promises what the cart is
+    not getting.
+  endcomment
+  comment
+    Round 10: the ladder (cur_pct / next_qty / next_pct / more_available) is parsed higher up now, because the
+    payable total needs it to put back a tier a discount code suppressed. Only the wording is decided here.
+  endcomment
+  capture offer_tip
+    if cur_pct == 0 or tier_applied == false
+      echo s.tip_start | default: 'Buy More, Save More!'
+    elsif more_available
+      echo s.tip_more | default: 'Buy [n], Get [pct]% off!' | replace: '[n]', next_qty | replace: '[pct]', next_pct
+    else
+      echo s.tip_top | default: "You've enjoyed [pct]% off!" | replace: '[pct]', cur_pct
+    endif
+  endcapture
+  assign offer_tip = offer_tip | strip
+
+  comment
+    Journey audit 2026-09-19 (round 2): shipping protection is opt-in (user decision; neither Gymshark nor Halara pre-adds it).
+    The shopper ticks the toggle to add it. The section setting "Add shipping protection automatically" restores
+    the old pre-add.
+  endcomment
+  comment
+    Round 12 - cart_set / cart_add: the DESIRED END STATE of the cart as one string, computed by the server and
+    applied once by assets/hl-bag.js. Empty whenever the cart is already right, so re-applying is a no-op: there is
+    no attempt counter, no gift-ops cap, no _hl_gift_declined attribute and no line KEY to go stale (keys change on
+    every mutation; variant ids do not).
+      non-shipping line(s) present          -> zero them          (the retired add-on leaves existing carts)
+      earned, no gift line, variant free    -> add the awarded variant at 1   (cart_add carries the id)
+      earned, exactly one gift line at 1    -> ""                  (nothing to do)
+      earned, one gift line at qty != 1     -> set that line to 1
+      earned, several gift lines            -> keep the first at 1, zero the rest
+      not earned, gift line(s) present      -> zero them
+    An award needs paid_count > 0: the gift is never the only thing in the bag. paid_count is visible_count without
+    the gift, so a bag holding ONLY the gift reports empty (C2-13) and the empty state is reachable.
+  endcomment
+  assign paid_count = visible_count | minus: gift_qty
+  assign cart_set = ''
+  assign cart_add = ''
+  if nonship_zero != ''
+    assign cart_set = nonship_zero
+  elsif gift_earned and gift_qty == 0 and gift_variant.available and paid_count > 0
+    assign cart_set = gift_variant.id | append: ':1,'
+    assign cart_add = gift_variant.id
+  elsif gift_earned and gift_lines > 1
+    assign cart_set = gift_keep_id | append: ':1,' | append: gift_extra
+  elsif gift_earned and gift_lines == 1 and gift_keep_qty != 1
+    assign cart_set = gift_keep_id | append: ':1,'
+  elsif gift_earned == false and gift_qty > 0
+    assign cart_set = gift_zero
+  endif
+  assign cart_set = cart_set | remove_last: ','
+  assign boot_protect = false
+  if s.protection_default_on and protection != blank and protection_variant and protection_qty == 0 and visible_count > 0 and cart.attributes._gs_protection_declined != '1'
+    assign boot_protect = true
+  endif
+  comment
+    Round 8/10: the figures underneath are already code-free - code_adj adds back what a code took off, tier_synth
+    puts back a tier the code suppressed - so this is only a loader. It covers the shipping-protection auto-add and
+    the moment assets/hl-bag.js takes the code off the cart, and is released after 5 s by CSS and 8 s by JS; a
+    strip throttled past that now shows the list + automatic-tier bag, not a discounted one and not a list-only one.
+  endcomment
+  assign boot_loading = boot_protect
+  if cart_set != ''
+    assign boot_loading = true
+  endif
+  if code_join != blank
+    assign boot_loading = true
+  endif
+
+  assign pay_order = 'visa,master,american_express,discover,diners_club,paypal,google_pay,apple_pay,shopify_pay,amazon,venmo,klarna,afterpay,affirm'
+  assign pay_order_list = pay_order | split: ','
+-%}
+
+{%- capture chevron -%}<svg class="hl-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3.3 1 5.4 5-5.4 5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>{%- endcapture -%}
+
+{%- capture pay_items -%}
+  {%- for key in pay_order_list -%}
+    {%- if shop.enabled_payment_types contains key -%}<li>{{ key | payment_type_svg_tag: class: 'hl-pay__icon' }}</li>{%- endif -%}
+  {%- endfor -%}
+  {%- for type in shop.enabled_payment_types -%}
+    {%- unless pay_order_list contains type -%}<li>{{ type | payment_type_svg_tag: class: 'hl-pay__icon' }}</li>{%- endunless -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- render 'hl-header', title: s.title, page: 'bag' -%}
+
+<hl-bag class="hl-bag{% if boot_loading %} is-loading is-booting{% endif %}{% if cart_set != '' %} is-gift-pending{% endif %}{% if paid_count == 0 %} is-empty{% endif %}" data-section-id="{{ section.id }}" data-hl-bag-root data-protection-auto="{% if boot_protect %}{{ protection_variant.id }}{% endif %}" data-hl-cart-set="{{ cart_set | escape }}" data-hl-cart-add="{{ cart_add }}" data-hl-gift-product="{% if gift != blank %}{{ gift.id }}{% endif %}" data-hl-code="{{ code_join | escape }}"
+  style="--hl-primary: {{ s.primary_color }}; --hl-primary-text: #FFFFFF; --hl-accent: #244317;">
+
+  <div class="hl-layout">
+    <div class="hl-body" data-hl-body>
+      {%- comment -%} Trust rotator: each message opens the Customer Support sheet {%- endcomment -%}
+      {%- assign trust_blocks = section.blocks | where: 'type', 'trust' -%}
+      {%- if trust_blocks.size > 0 -%}
+        <div class="hl-trust" aria-label="{{ s.support_title | escape }}">
+          <div class="hl-trust__track">
+            {%- for block in trust_blocks -%}
+              <button type="button" class="hl-trust__item" data-hl-support-open {{ block.shopify_attributes }}>
+                {%- render 'hl-bag-icon', name: block.settings.icon, size: 19 -%}
+                <span>{{ block.settings.title }}</span>
+                <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="m5 2.5 5.4 5L5 12.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              </button>
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      {%- comment -%} Free-shipping row {%- endcomment -%}
+      <a class="hl-tip-row" href="{{ s.tip_row_url | default: routes.all_products_collection_url }}">
+        <svg class="hl-tip-row__icon" width="17" height="17" viewBox="0 0 17 17" aria-hidden="true"><path fill="#B63132" d="M1.4 3.2h9.1c.4 0 .7.3.7.7v1.4h2.3c.2 0 .4.1.5.3l1.9 2.6c.1.1.1.3.1.4v3.6c0 .4-.3.7-.7.7h-.9a2.1 2.1 0 0 1-4.1 0H6.3a2.1 2.1 0 0 1-4.1 0h-.8a.7.7 0 0 1-.7-.7V3.9c0-.4.3-.7.7-.7Zm.6 1.3v7.3h.5a2.1 2.1 0 0 1 3.6 0h3.8V4.5H2Zm9.2 2.1v5.2h.1a2.1 2.1 0 0 1 3.5 0h.1V9h-2.4a.7.7 0 0 1-.7-.7V6.6h-.6Zm1.9.1v1.1h1.4l-.8-1.1h-.6ZM4.3 11.6a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Zm8.7 0a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/></svg>
+        <span class="hl-tip-row__text">
+          {%- if visible_count > 0 and remaining <= 0 -%}
+            {{ s.shipping_met_text }}
+          {%- else -%}
+            {%- assign remaining_money = remaining | money_without_trailing_zeros -%}
+            {%- assign remaining_html = '<b class="hl-ship-amt">' | append: remaining_money | append: '</b>' -%}
+            {{ s.shipping_away_text | replace: '[amount]', remaining_html }}
+          {%- endif -%}
+        </span>
+        {{ chevron }}
+      </a>
+
+      {%- comment -%}
+        Round 12 - the free-gift countdown, in the same .hl-tip-row card as the free-shipping row above it, so it
+        inherits the white card, the #B63132 .hl-ship-amt treatment and the is-booting mask with no new CSS, and
+        ".hl-tip-row + .hl-groups > .hl-group:first-child" still matches. It counts down on goods_total: the
+        post-discount, code-free, ships-only subtotal, which is the number the threshold is really tested against,
+        so the row can never promise something the award rule would refuse. Gone on an empty bag. At the earned
+        state the wording is empty by default, because the Free Gift group below IS the confirmation; "Gift met
+        text" fills it with no code change.
+      {%- endcomment -%}
+      {%- if gift != blank and gift_variant and gift_threshold > 0 and paid_count > 0 -%}
+        {%- assign gift_row_text = s.gift_away_text | default: 'You are [amount] away from getting a free Tank' -%}
+        {%- if gift_earned -%}{%- assign gift_row_text = s.gift_met_text -%}{%- endif -%}
+        {%- if gift_row_text != blank -%}
+          <a class="hl-tip-row" href="{{ s.gift_row_url | default: gift.url }}" data-hl-gift-row>
+            <svg class="hl-tip-row__icon" width="17" height="17" viewBox="0 0 17 17" aria-hidden="true"><path fill="#B63132" d="M8.5 5.1H7.2a1.6 1.6 0 1 1 1.3-2.5 1.6 1.6 0 1 1 1.3 2.5H8.5Zm-1.3-2a.6.6 0 1 0 0 1.2h.6l-.2-.6a.6.6 0 0 0-.4-.6Zm2.6 0a.6.6 0 0 0-.4.6l-.2.6h.6a.6.6 0 1 0 0-1.2ZM1.6 5.9h13.8c.3 0 .6.3.6.6v2.4c0 .3-.3.6-.6.6h-.4v5.1c0 .3-.3.6-.6.6H2.6a.6.6 0 0 1-.6-.6V9.5h-.4a.6.6 0 0 1-.6-.6V6.5c0-.3.3-.6.6-.6Zm.6 1.2v1.2h5.7V7.1H2.2Zm7.1 0v1.2h5.7V7.1H9.3Zm-6.1 2.4v4.5h4.7V9.5H3.2Zm6.1 0v4.5h4.7V9.5H9.3Z"/></svg>
+            <span class="hl-tip-row__text">
+              {%- assign gift_money = gift_remaining | money_without_trailing_zeros -%}
+              {%- assign gift_html = '<b class="hl-ship-amt">' | append: gift_money | append: '</b>' -%}
+              {{ gift_row_text | replace: '[amount]', gift_html }}
+            </span>
+            {{ chevron }}
+          </a>
+        {%- endif -%}
+      {%- endif -%}
+
+      {%- if paid_count == 0 -%}
+        {%- comment -%} Empty state {%- endcomment -%}
+        <div class="hl-empty">
+          <svg class="hl-empty__art" width="100" height="80" viewBox="0 0 100 80" aria-hidden="true">
+            <path d="M14 30 26 12h40l12 18v24H14z" fill="#E6E6E6"/>
+            <path d="M14 30h18l6 8h16l6-8h18v26H14z" fill="#D9D9D9"/>
+            <path d="M26 12h40l-6 9H32z" fill="#EFEFEF"/>
+            <circle cx="72" cy="56" r="12" fill="#F7F8FA" stroke="#CFCFCF" stroke-width="3.5"/>
+            <path d="m81 65 9 9" stroke="#CFCFCF" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+          <p class="hl-empty__title">{{ s.empty_title }}</p>
+          <p class="hl-empty__text">{{ s.empty_text }}</p>
+          <a class="hl-empty__btn" href="{{ s.empty_url | default: routes.all_products_collection_url }}">{{ s.empty_button }}</a>
+        </div>
+      {%- else -%}
+        <form action="{{ routes.cart_url }}" method="post" id="hl-bag-form-{{ section.id }}" class="hl-groups" novalidate>
+          {%- comment -%}
+            Round 12 - the Free Gift group, ABOVE the offer group (Halara H6). The head carries no link and no
+            chevron: there is nothing to browse, the gift is one fixed variant. Lines render with gift: true, which
+            makes both steppers inert and drops the trash (snippets/hl-bag-line.liquid). That is deliberate: an
+            auto-added line's removal would be undone by the very next render unless a decline attribute were
+            invented to fight the sweep, and the shopper is never stuck - the gift leaves by itself the moment the
+            payable subtotal drops under the threshold.
+          {%- endcomment -%}
+          {%- if gift_keys != '' -%}
+            <section class="hl-group hl-group--gift" aria-labelledby="hl-group-gift-{{ section.id }}">
+              <div class="hl-group__head">
+                <h2 class="hl-group__title" id="hl-group-gift-{{ section.id }}">
+                  <svg class="hl-group__icon" width="15" height="15" viewBox="0 0 17 17" aria-hidden="true"><path fill="currentColor" d="M8.5 5.1H7.2a1.6 1.6 0 1 1 1.3-2.5 1.6 1.6 0 1 1 1.3 2.5H8.5Zm-1.3-2a.6.6 0 1 0 0 1.2h.6l-.2-.6a.6.6 0 0 0-.4-.6Zm2.6 0a.6.6 0 0 0-.4.6l-.2.6h.6a.6.6 0 1 0 0-1.2ZM1.6 5.9h13.8c.3 0 .6.3.6.6v2.4c0 .3-.3.6-.6.6h-.4v5.1c0 .3-.3.6-.6.6H2.6a.6.6 0 0 1-.6-.6V9.5h-.4a.6.6 0 0 1-.6-.6V6.5c0-.3.3-.6.6-.6Zm.6 1.2v1.2h5.7V7.1H2.2Zm7.1 0v1.2h5.7V7.1H9.3Zm-6.1 2.4v4.5h4.7V9.5H3.2Zm6.1 0v4.5h4.7V9.5H9.3Z"/></svg>
+                  {{ s.gift_group_title | default: 'Free Gift' }}
+                </h2>
+              </div>
+              <p class="hl-group__tip hl-group__tip--gift" id="hl-group-gift-{{ section.id }}-tip">{{ s.gift_group_tip | default: 'You have been awarded a free gift!' }}</p>
+              {%- assign gift_key_list = gift_keys | split: ',' -%}
+              {%- assign gift_tip_id = 'hl-group-gift-' | append: section.id | append: '-tip' -%}
+              {%- for item in cart.items -%}
+                {%- if gift_key_list contains item.key -%}{%- render 'hl-bag-line', item: item, s: s, in_offer: false, gift: true, tip_id: gift_tip_id, index: forloop.index -%}{%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+          {%- if offer_keys != '' -%}
+            <section class="hl-group" aria-labelledby="hl-group-offer-{{ section.id }}">
+              <div class="hl-group__head">
+                <h2 class="hl-group__title" id="hl-group-offer-{{ section.id }}">{{ s.offer_title }}</h2>
+                {%- comment -%} Round 7 (Halara): "Save Now!" only while a better rate is still available; at the top tier the text goes and the chevron stays. {%- endcomment -%}
+                <a class="hl-group__link{% unless more_available %} hl-group__link--icon{% endunless %}" href="{{ s.offer_url | default: s.offer_collection.url }}"{% unless more_available %} aria-label="{{ s.offer_link_aria | default: 'See the offer' | escape }}"{% endunless %} data-hl-offer-link>{% if more_available and s.offer_button != blank %}{{ s.offer_button }}{% endif %}<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="m8.3 5.5 5.4 5.5-5.4 5.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a>
+              </div>
+              {%- if offer_tip != blank -%}<p class="hl-group__tip">{{ offer_tip }}</p>{%- endif -%}
+              {%- assign keys = offer_keys | split: ',' -%}
+              {%- for item in cart.items -%}
+                {%- if keys contains item.key -%}{%- render 'hl-bag-line', item: item, s: s, in_offer: true, index: forloop.index, tier_pct: synth_pct -%}{%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+
+          {%- if other_keys != '' -%}
+            <section class="hl-group{% if s.other_title == blank %} hl-group--plain{% endif %}"{% if s.other_title != blank %} aria-labelledby="hl-group-other-{{ section.id }}"{% endif %}>
+              {%- if s.other_title != blank -%}<div class="hl-group__head"><h2 class="hl-group__title" id="hl-group-other-{{ section.id }}">{{ s.other_title }}</h2></div>{%- endif -%}
+              {%- assign keys = other_keys | split: ',' -%}
+              {%- for item in cart.items -%}
+                {%- if keys contains item.key -%}{%- render 'hl-bag-line', item: item, s: s, in_offer: false, index: forloop.index -%}{%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+
+          {%- if unavailable_keys != '' -%}
+            <section class="hl-group hl-group--unavailable" aria-labelledby="hl-group-na-{{ section.id }}">
+              <div class="hl-group__head"><h2 class="hl-group__title" id="hl-group-na-{{ section.id }}">{{ s.unavailable_title | default: 'Unavailable' }}</h2></div>
+              {%- assign keys = unavailable_keys | split: ',' -%}
+              {%- for item in cart.items -%}
+                {%- if keys contains item.key -%}{%- render 'hl-bag-line', item: item, s: s, in_offer: false, unavailable: true, index: forloop.index -%}{%- endif -%}
+              {%- endfor -%}
+            </section>
+          {%- endif -%}
+          {%- comment -%} Round 7: no express checkout in the bag (Halara has none); the Secure Payment card follows the form. {%- endcomment -%}
+        </form>
+      {%- endif -%}
+
+      {%- comment -%} Secure payment (mobile; the desktop copy lives in the summary card) {%- endcomment -%}
+      <section class="hl-pay hl-pay--body" aria-label="{{ s.payment_title | escape }}">
+        <h2 class="hl-pay__title">{{ s.payment_title }}</h2>
+        <ul class="hl-pay__list" role="list">{{ pay_items }}</ul>
+      </section>
+    </div>
+
+    {%- if visible_count > 0 -%}
+      {%- comment -%} Checkout bar (mobile, fixed) / summary card (desktop, sticky) + price details {%- endcomment -%}
+      <div class="hl-foot" data-hl-foot>
+        <div class="hl-details" id="hl-details-{{ section.id }}" data-hl-details hidden>
+          <div class="hl-details__head">
+            <h2>{{ s.details_title | default: 'Price Details' }}</h2>
+            <button type="button" class="hl-sheet__close" data-hl-details-toggle aria-label="{{ s.close_label | default: 'Close' | escape }}">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m1 1 10 10M11 1 1 11" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+          </div>
+          <dl class="hl-details__list">
+            {%- comment -%}
+              Round 7 (Halara): Retail Price (struck) = compare-at-or-list x qty; Discount = the was-price saving;
+              one red row per automatic offer under Shopify's own title; protection when added. Zero rows hidden,
+              whole dollars drop the cents, negatives "-$5". Same words as the checkout step.
+            {%- endcomment -%}
+            <div><dt>{{ s.totals_subtotal | default: 'Retail Price' }} :</dt><dd data-hl-bag-subtotal><s>{{ retail_total | money_without_trailing_zeros }}</s></dd></div>
+            {%- if compare_discount > 0 -%}<div><dt>{{ s.totals_item_savings | default: 'Discount' }} :</dt><dd class="hl-price-red" data-hl-bag-item-savings>- {{ compare_discount | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {{ promo_rows }}
+            {%- comment -%}
+              Round 12: Halara's AWARD sheet is FOUR rows - Retail Price / Discount / Promotion / Free Gift. Three
+              rows is the no-gift case only; no verifier may assert three unconditionally. The "+" row below it is
+              the retired non-shipping add-on, kept only so a cart that still holds one adds up while it is swept.
+            {%- endcomment -%}
+            {%- if gift_retail > 0 -%}<div data-hl-row="gift"><dt>{{ s.gift_row_title | default: 'Free Gift' }} :</dt><dd class="hl-price-red" data-hl-bag-gift>- {{ gift_retail | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {%- if nonship_price > 0 -%}<div data-hl-row="nonship"><dt>{{ s.protection_title | default: 'Add-on' }} :</dt><dd data-hl-bag-nonship>+ {{ nonship_price | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+            {%- if protection_qty > 0 -%}<div><dt>{{ s.protection_title }} :</dt><dd data-hl-bag-protection>+ {{ protection_price | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+          </dl>
+          {%- comment -%} Round 7 (decision 8): shipping protection stays opt-in but lives INSIDE the price details, so the mobile footer strip is note + Subtotal + amount/Saved + CHECKOUT, as Halara's. On desktop the card is always open. {%- endcomment -%}
+          {%- if protection != blank and protection_variant -%}
+            {%- assign protection_amount = protection_variant.price -%}
+            {%- if protection_qty > 0 -%}{%- assign protection_amount = protection_price -%}{%- endif -%}
+            <label class="hl-protect">
+              <input type="checkbox" class="hl-protect__input" data-hl-protection data-variant="{{ protection_variant.id }}"{% if protection_qty > 0 or boot_protect %} checked{% endif %}{% unless protection_variant.available %} disabled{% endunless %}>
+              <span class="hl-protect__switch" aria-hidden="true"></span>
+              <span class="hl-protect__text"><b>{{ s.protection_title }} {{ protection_amount | money_without_trailing_zeros }}</b></span>
+            </label>
+          {%- endif -%}
+        </div>
+        <p class="hl-foot__note">{{ s.coupon_note }}</p>
+        <div class="hl-foot__row">
+          <button type="button" class="hl-foot__subtotal" data-hl-details-toggle aria-expanded="false" aria-controls="hl-details-{{ section.id }}">
+            <span>{{ s.totals_total | default: 'Subtotal' }}<span class="hl-foot__colon"> :</span></span>
+            <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="m6 13.7 5-5.4 5 5.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+          <div class="hl-foot__total">
+            <span class="hl-foot__amount" data-hl-bag-amount>{{ payable_total | money_without_trailing_zeros }}</span>
+            {%- if saved_total > 0 -%}<span class="hl-foot__saved"><span>{{ s.saved_label | default: 'Saved' }} :</span> <span data-hl-bag-saved>{{ saved_total | money_without_trailing_zeros }}</span></span>{%- endif -%}
+          </div>
+          {%- comment -%} With the Halara-style address step switched on, CHECKOUT opens that step; it hands the details to Shopify's secure checkout. {%- endcomment -%}
+          {%- if s.checkout_step_url != blank -%}
+            <a class="hl-foot__checkout" href="{{ s.checkout_step_url }}">{{ s.checkout_label }} ({{ visible_count }})</a>
+          {%- else -%}
+            {%- assign hl_code = cart.attributes._hl_code | split: ',' | first | strip -%}
+            {%- if hl_code != blank -%}
+              <a class="hl-foot__checkout" data-hl-code-checkout href="{{ routes.root_url }}discount/{{ hl_code | url_encode }}?redirect=%2Fcheckout">{{ s.checkout_label }} ({{ visible_count }})</a>
+            {%- else -%}
+              <button type="submit" form="hl-bag-form-{{ section.id }}" name="checkout" value="1" class="hl-foot__checkout">{{ s.checkout_label }} ({{ visible_count }})</button>
+            {%- endif -%}
+          {%- endif -%}
+        </div>
+        <section class="hl-pay hl-pay--summary" aria-label="{{ s.payment_title | escape }}">
+          <h2 class="hl-pay__title">{{ s.payment_title }}</h2>
+          <ul class="hl-pay__list" role="list">{{ pay_items }}</ul>
+        </section>
+      </div>
+      <div class="hl-mask" data-hl-mask hidden></div>
+    {%- endif -%}
+  </div>
+
+  {%- comment -%} More To Love {%- endcomment -%}
+  {%- if s.recs_collection != blank -%}
+    <section class="hl-recs" aria-labelledby="hl-recs-title-{{ section.id }}">
+      <h2 class="hl-recs__title" id="hl-recs-title-{{ section.id }}">{{ s.recs_title }}</h2>
+      <div class="hl-recs__wrap">
+        <button type="button" class="hl-recs__nav hl-recs__nav--prev" data-hl-recs-nav="-1" aria-label="{{ s.recs_prev_label | default: 'Previous products' | escape }}"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+        <div class="hl-recs__track" data-hl-recs-track>
+          {%- assign shown = 0 -%}
+          {%- for product in s.recs_collection.products -%}
+            {%- if shown >= s.recs_limit -%}{%- break -%}{%- endif -%}
+            {%- assign in_cart = false -%}
+            {%- for item in cart.items -%}{%- if item.product_id == product.id -%}{%- assign in_cart = true -%}{%- endif -%}{%- endfor -%}
+            {%- if in_cart or product.available == false -%}{%- continue -%}{%- endif -%}
+            {%- assign shown = shown | plus: 1 -%}
+            <a class="hl-rec" href="{{ product.url }}">
+              <span class="hl-rec__media">
+                {%- if product.featured_image -%}
+                  {{ product.featured_image | image_url: width: 640 | image_tag: loading: 'lazy', widths: '274,420,640', sizes: '(min-width: 990px) 320px, 137px', alt: product.featured_image.alt | default: product.title, class: 'hl-rec__img' }}
+                {%- endif -%}
+                {%- if product.compare_at_price > product.price and s.recs_sale_badge -%}<span class="hl-rec__sale">{{ s.recs_sale_text | default: 'SALE' }}</span>{%- endif -%}
+              </span>
+              <span class="hl-rec__info">
+                <span class="hl-rec__price">
+                  <b>{{ product.price | money_without_trailing_zeros }}</b>
+                  {%- if product.compare_at_price > product.price -%}<s>{{ product.compare_at_price | money_without_trailing_zeros }}</s>{%- endif -%}
+                </span>
+                {%- assign rec_in_offer = false -%}
+                {%- if offer_handle != blank -%}{%- for c in product.collections -%}{%- if c.handle == offer_handle -%}{%- assign rec_in_offer = true -%}{%- break -%}{%- endif -%}{%- endfor -%}{%- endif -%}
+                {%- if rec_in_offer and s.recs_label != blank -%}<span class="hl-rec__label">{{ s.recs_label }}</span>{%- endif -%}
+                <span class="hl-rec__title">{{ product.metafields.custom.pdp_title_override.value | default: product.title }}</span>
+                {%- assign color_opt = nil -%}
+                {%- for opt in product.options_with_values -%}
+                  {%- assign on = opt.name | downcase -%}
+                  {%- if on == 'color' or on == 'colour' -%}{%- assign color_opt = opt -%}{%- endif -%}
+                {%- endfor -%}
+                {%- if color_opt -%}
+                  <span class="hl-rec__swatches">
+                    {%- for v in color_opt.values limit: 5 -%}
+                      {%- capture sw_hex -%}{%- render 'hl-swatch-hex', product: product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}
+                      <span class="hl-rec__sw{% if forloop.first %} is-on{% endif %}" title="{{ v.name | escape }}">
+                        <span class="hl-rec__dot" style="{% if v.swatch.image %}background-image:url({{ v.swatch.image | image_url: width: 40 }}){% else %}background-color:{{ sw_hex | strip }}{% endif %}"></span>
+                      </span>
+                    {%- endfor -%}
+                    {%- if color_opt.values.size > 4 -%}
+                      <span class="hl-rec__more hl-rec__more--m">+{{ color_opt.values.size | minus: 4 }}</span>
+                    {%- endif -%}
+                    {%- if color_opt.values.size > 5 -%}
+                      <span class="hl-rec__more hl-rec__more--d">+{{ color_opt.values.size | minus: 5 }}</span>
+                    {%- endif -%}
+                    <span class="hl-rec__fade" aria-hidden="true"></span>
+                  </span>
+                {%- endif -%}
+              </span>
+            </a>
+          {%- endfor -%}
+        </div>
+        <button type="button" class="hl-recs__nav hl-recs__nav--next" data-hl-recs-nav="1" aria-label="{{ s.recs_next_label | default: 'Next products' | escape }}"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="m2 2 8 8-8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+    </section>
+  {%- endif -%}
+
+  {%- comment -%} Change-variant sheet (mobile) / modal (desktop), filled by JS from the line's product JSON {%- endcomment -%}
+  <div class="hl-sheet" data-hl-variant-sheet hidden role="dialog" aria-modal="true" aria-label="{{ s.sheet_title_label | default: 'Change options' | escape }}">
+    <div class="hl-sheet__mask" data-hl-sheet-close></div>
+    <div class="hl-sheet__panel" data-hl-sheet-panel></div>
+  </div>
+
+  {%- comment -%} Delete confirm {%- endcomment -%}
+  <div class="hl-confirm" data-hl-confirm hidden role="alertdialog" aria-modal="true" aria-labelledby="hl-confirm-text-{{ section.id }}">
+    <div class="hl-confirm__box">
+      <p id="hl-confirm-text-{{ section.id }}">{{ s.delete_confirm_text }}</p>
+      <div class="hl-confirm__btns">
+        <button type="button" data-hl-confirm-cancel>{{ s.confirm_cancel | default: 'CANCEL' }}</button>
+        <button type="button" data-hl-confirm-ok>{{ s.confirm_delete | default: 'DELETE' }}</button>
+      </div>
+    </div>
+  </div>
+
+  {%- comment -%} Customer Support sheet (opened by the trust rotator) {%- endcomment -%}
+  {%- if trust_blocks.size > 0 -%}
+    <div class="hl-support" data-hl-support hidden role="dialog" aria-modal="true" aria-labelledby="hl-support-title-{{ section.id }}">
+      <div class="hl-support__mask" data-hl-support-close></div>
+      <div class="hl-support__box">
+        <button type="button" class="hl-support__close" data-hl-support-close aria-label="{{ s.close_label | default: 'Close' | escape }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m1 1 12 12M13 1 1 13" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <h2 class="hl-support__title" id="hl-support-title-{{ section.id }}">{{ s.support_title }}</h2>
+        {%- for block in trust_blocks -%}
+          <div class="hl-support__item">
+            {%- render 'hl-bag-icon', name: block.settings.icon, size: 22 -%}
+            <div>
+              <h3>{{ block.settings.title }}</h3>
+              {%- if block.settings.text != blank -%}<p>{{ block.settings.text }}</p>{%- endif -%}
+              {%- if block.settings.url != blank and block.settings.link_label != blank -%}<a href="{{ block.settings.url }}">{{ block.settings.link_label }}</a>{%- endif -%}
+            </div>
+          </div>
+        {%- endfor -%}
+      </div>
+    </div>
+  {%- endif -%}
+
+  <div class="hl-loader" aria-hidden="true"><span class="hl-loader__mark">{{ shop.name | upcase }}</span></div>
+  <div class="hl-toast" data-hl-toast role="status" aria-live="polite" hidden></div>
+
+  <script type="application/json" data-hl-bag-config>
+    {
+      "sectionId": {{ section.id | json }},
+      "cartUrl": {{ routes.cart_url | json }},
+      "view": "halara",
+      "apiVersion": {{ s.api_version | default: '2026-07' | json }},
+      "moneyFormat": {{ shop.money_format | json }},
+      "bagTiers": {{ s.bag_tiers | default: '2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%' | json }},
+      "fallbackBack": {{ s.empty_url | default: routes.root_url | json }},
+      "strings": {
+        "error": {{ s.error_text | default: 'Something went wrong. Please try again.' | json }},
+        "update": {{ s.update_label | default: 'UPDATE' | json }},
+        "details": {{ s.details_label | default: 'Details' | json }},
+        "soldOut": {{ s.sold_out_text | default: 'Sold out' | json }},
+        "maxQty": {{ s.max_qty_text | default: 'Only [amount] left in stock.' | json }},
+        "free": {{ s.free_text | default: 'Free' | json }},
+        "sizeSuffix": {{ s.size_suffix | default: ' (US)' | json }},
+        "bagUpdated": {{ s.announce_updated | default: 'Bag updated.' | json }}
+      }
+    }
+  </script>
+</hl-bag>
+
+<style>
+  {%- comment -%} The Halara header (hl-header) replaces the theme header group. The theme footer is hidden on the bag; the gs-cart-drawer part of the footer group stays. JustUno popups must not cover the bag (bag-diff item 63). {%- endcomment -%}
+  body:has(hl-bag) .shopify-section-group-footer-group:not(:has(gs-cart-drawer)) { display: none !important; }
+  body:has(hl-bag) { background: #F7F8FA !important; }
+  body:has(hl-bag) iframe[id^="_jst"],
+  body:has(hl-bag) [id^="_jst-"]:not(script):not(link):not(style) { display: none !important; }
+  #shopify-section-{{ section.id }} { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  #MainContent:has(hl-bag) { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #F7F8FA !important; }
+</style>
+
+{% schema %}
+{
+  "name": "Halara bag",
+  "tag": "section",
+  "class": "section-hl-bag",
+  "max_blocks": 4,
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title",
+      "default": "Bag"
+    },
+    {
+      "type": "text",
+      "id": "support_title",
+      "label": "Support sheet title",
+      "default": "Customer Support"
+    },
+    {
+      "type": "header",
+      "content": "Free shipping"
+    },
+    {
+      "type": "number",
+      "id": "free_shipping_threshold",
+      "label": "Free shipping threshold",
+      "default": 75,
+      "info": "Must match the free shipping rate in Settings > Shipping."
+    },
+    {
+      "type": "text",
+      "id": "shipping_away_text",
+      "label": "Below threshold",
+      "default": "Buy [amount] more to enjoy FREE STANDARD SHIPPING!"
+    },
+    {
+      "type": "text",
+      "id": "shipping_met_text",
+      "label": "Threshold reached",
+      "default": "Yay! You've earned free shipping!"
+    },
+    {
+      "type": "url",
+      "id": "tip_row_url",
+      "label": "Shipping row link"
+    },
+    {
+      "type": "header",
+      "content": "Offer group"
+    },
+    {
+      "type": "collection",
+      "id": "offer_collection",
+      "label": "Offer collection",
+      "info": "Lines from this collection are grouped under the offer. The discounts themselves are Shopify automatic discounts."
+    },
+    {
+      "type": "text",
+      "id": "offer_extra_handles",
+      "label": "Other offer collections",
+      "default": "bestsellers",
+      "info": "Other collection handles whose products earn the offer, comma separated; must match the automatic discounts' scope."
+    },
+    {
+      "type": "text",
+      "id": "offer_title",
+      "label": "Title",
+      "default": "Buy 2, 10% Off | Buy 3, 20% Off",
+      "info": "The offer's name on the group card. Keep it in step with the ladder below and with the product page's offer pill."
+    },
+    {
+      "type": "text",
+      "id": "offer_button",
+      "label": "Link label",
+      "default": "Save Now!"
+    },
+    {
+      "type": "url",
+      "id": "offer_url",
+      "label": "Link"
+    },
+    {
+      "type": "text",
+      "id": "tier_titles",
+      "label": "Tier discount titles",
+      "default": "Buy 2, Save 10%|Buy 3, Save 20%",
+      "info": "Titles of the automatic tier discounts, separated by |. Used to tell the tiers apart from other discounts."
+    },
+    {
+      "type": "text",
+      "id": "bag_tiers",
+      "label": "Multi-buy offer ladder",
+      "default": "2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%",
+      "info": "items needed : percent off : the offer's name in Shopify, steps separated by |. The tip below is computed from this - it never changes a price. Keep it in step with the automatic discounts and with the checkout step's copy of the same ladder."
+    },
+    {
+      "type": "text",
+      "id": "tip_start",
+      "label": "Tip: below the first step",
+      "default": "Buy More, Save More!",
+      "info": "Halara's wording. Shown under the offer title while the bag has fewer eligible items than the first step of the ladder (or no tier is applied)."
+    },
+    {
+      "type": "text",
+      "id": "tip_more",
+      "label": "Tip: a better rate is one step away",
+      "default": "Buy [n], Get [pct]% off!",
+      "info": "[n] and [pct] come from the next step of the ladder above."
+    },
+    {
+      "type": "text",
+      "id": "tip_top",
+      "label": "Tip: on the top rate",
+      "default": "You've enjoyed [pct]% off!",
+      "info": "[pct] is the rate applied. The Save Now! link loses its text here and keeps only its chevron, as on Halara."
+    },
+    {
+      "type": "text",
+      "id": "offer_link_aria",
+      "label": "Offer link - accessible name when only the chevron shows",
+      "default": "See the offer"
+    },
+    {
+      "type": "text",
+      "id": "totals_subtotal",
+      "label": "Price details - retail price row",
+      "default": "Retail Price",
+      "info": "The bag at the was-prices, struck through. Same word as the checkout step's row for the same figure."
+    },
+    {
+      "type": "text",
+      "id": "totals_item_savings",
+      "label": "Price details - was-price saving row",
+      "default": "Discount",
+      "info": "The was-price saving (compare-at minus the price charged). Same word as the checkout step."
+    },
+    {
+      "type": "text",
+      "id": "totals_discounts",
+      "label": "Price details - discount row fallback label",
+      "default": "Discounts",
+      "info": "Each automatic offer gets its own row under Shopify's own title; this is the fallback label for a discount without a title."
+    },
+    {
+      "type": "text",
+      "id": "totals_total",
+      "label": "Footer - payable amount",
+      "default": "Subtotal",
+      "info": "Halara's footer word for the amount the shopper pays. The caret next to it opens the price details."
+    },
+    { "type": "text", "id": "saved_label", "label": "Footer - saved line", "default": "Saved" },
+    { "type": "text", "id": "details_title", "label": "Price details title", "default": "Price Details" },
+    { "type": "text", "id": "unavailable_title", "label": "Unavailable group title", "default": "Unavailable" },
+    { "type": "text", "id": "free_text", "label": "Line - free", "default": "Free" },
+    { "type": "text", "id": "sold_out_text", "label": "Line - sold out", "default": "Sold out" },
+    { "type": "text", "id": "remove_label", "label": "Line - remove", "default": "Remove" },
+    { "type": "text", "id": "change_options_label", "label": "Line - change options (screen readers)", "default": "Change options for" },
+    { "type": "text", "id": "close_label", "label": "Close button (screen readers)", "default": "Close" },
+    { "type": "text", "id": "recs_prev_label", "label": "Recommendations - previous (screen readers)", "default": "Previous products" },
+    { "type": "text", "id": "recs_next_label", "label": "Recommendations - next (screen readers)", "default": "Next products" },
+    { "type": "text", "id": "recs_sale_text", "label": "Recommendations - sale badge", "default": "SALE",
+      "info": "Only rendered when the sale badge is switched on." },
+    { "type": "text", "id": "sheet_title_label", "label": "Change-options sheet (screen readers)", "default": "Change options" },
+    { "type": "text", "id": "price_now_label", "label": "Line price - the price charged (screen readers)", "default": "Price",
+      "info": "Spoken before the price charged. Without it a screen reader reads two unlabelled amounts in a row ($40.46 $54.95)." },
+    { "type": "text", "id": "price_was_label", "label": "Line price - the was-price (screen readers)", "default": "was",
+      "info": "Spoken before the struck price. A bare <s> is not announced by NVDA or JAWS." },
+    { "type": "text", "id": "announce_updated", "label": "Bag updated (screen readers)", "default": "Bag updated.",
+      "info": "Spoken with the new total after a quantity change, a removal or the shipping-protection toggle." },
+    { "type": "text", "id": "qty_down_label", "label": "Quantity - decrease (screen readers)", "default": "Decrease quantity" },
+    { "type": "text", "id": "qty_up_label", "label": "Quantity - increase (screen readers)", "default": "Increase quantity" },
+    { "type": "text", "id": "confirm_cancel", "label": "Delete confirm - cancel", "default": "CANCEL" },
+    { "type": "text", "id": "confirm_delete", "label": "Delete confirm - delete", "default": "DELETE" },
+    { "type": "text", "id": "error_text", "label": "Error toast", "default": "Something went wrong. Please try again." },
+    { "type": "text", "id": "update_label", "label": "Variant sheet - update button", "default": "UPDATE" },
+    { "type": "text", "id": "details_label", "label": "Variant sheet - details link", "default": "Details" },
+    { "type": "text", "id": "max_qty_text", "label": "Stock limit toast", "default": "Only [amount] left in stock." },
+    { "type": "text", "id": "size_suffix", "label": "Variant sheet - size suffix", "default": " (US)" },
+    {
+      "type": "text",
+      "id": "other_title",
+      "label": "Other items group title",
+      "info": "Leave empty for a plain group."
+    },
+    {
+      "type": "header",
+      "content": "Line items"
+    },
+    {
+      "type": "text",
+      "id": "low_stock_text",
+      "label": "Low stock",
+      "default": "Just a few left. Order soon."
+    },
+    {
+      "type": "text",
+      "id": "delete_confirm_text",
+      "label": "Delete confirmation",
+      "default": "Are you sure to delete this item"
+    },
+    {
+      "type": "header",
+      "content": "Empty bag"
+    },
+    {
+      "type": "text",
+      "id": "empty_title",
+      "label": "Title",
+      "default": "Your shopping cart is empty."
+    },
+    {
+      "type": "text",
+      "id": "empty_text",
+      "label": "Text",
+      "default": "Add your favorite items in it."
+    },
+    {
+      "type": "text",
+      "id": "empty_button",
+      "label": "Button",
+      "default": "Continue shopping"
+    },
+    {
+      "type": "url",
+      "id": "empty_url",
+      "label": "Button link"
+    },
+    {
+      "type": "header",
+      "content": "Payment + recommendations"
+    },
+    {
+      "type": "text",
+      "id": "payment_title",
+      "label": "Payment title",
+      "default": "Secure Payment"
+    },
+    {
+      "type": "text",
+      "id": "recs_title",
+      "label": "Recommendations title",
+      "default": "More To Love"
+    },
+    {
+      "type": "collection",
+      "id": "recs_collection",
+      "label": "Recommendations collection"
+    },
+    {
+      "type": "range",
+      "id": "recs_limit",
+      "label": "Products",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "text",
+      "id": "recs_label",
+      "label": "Card label",
+      "default": "Buy 2, 10% Off | Buy 3, 20% Off",
+      "info": "Sits on the recommendation cards. Keep it in step with the offer card and the ladder above."
+    },
+    {
+      "type": "checkbox",
+      "id": "recs_sale_badge",
+      "label": "Show SALE badge on reduced products",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Free gift"
+    },
+    {
+      "type": "product",
+      "id": "gift_product",
+      "label": "Free gift product",
+      "info": "Leave EMPTY to switch the whole free-gift tier off - no row, no group, no auto-add. The product must belong to no collection any discount is scoped to (today: leggings, bestsellers, tc-ladder-leggings-core), or it would pull a tier it is not paid for."
+    },
+    {
+      "type": "text",
+      "id": "gift_variant_id",
+      "label": "Free gift variant id",
+      "info": "The exact variant awarded (numeric id). Empty falls back to the first available variant."
+    },
+    {
+      "type": "number",
+      "id": "gift_threshold",
+      "label": "Free gift threshold",
+      "default": 149,
+      "info": "Tested against the POST-discount, code-free subtotal of the lines that ship - the same number as the free-shipping bar."
+    },
+    {
+      "type": "text",
+      "id": "gift_away_text",
+      "label": "Gift away text",
+      "default": "You are [amount] away from getting a free Tank",
+      "info": "[amount] is replaced with what is still missing."
+    },
+    {
+      "type": "text",
+      "id": "gift_met_text",
+      "label": "Gift met text",
+      "info": "Left EMPTY on purpose (Shopify rejects an empty default, so there is no default key): the Free Gift group below the row is the confirmation, so the row disappears once the gift is awarded. Fill this in to keep a message there instead."
+    },
+    {
+      "type": "url",
+      "id": "gift_row_url",
+      "label": "Gift row link",
+      "info": "Where the countdown row goes. Empty uses the gift product's own page, which states the terms."
+    },
+    {
+      "type": "text",
+      "id": "gift_group_title",
+      "label": "Gift group title",
+      "default": "Free Gift"
+    },
+    {
+      "type": "text",
+      "id": "gift_group_tip",
+      "label": "Gift group tip",
+      "default": "You have been awarded a free gift!"
+    },
+    {
+      "type": "text",
+      "id": "gift_row_title",
+      "label": "Gift price-details row label",
+      "default": "Free Gift"
+    },
+    {
+      "type": "header",
+      "content": "Footer"
+    },
+    {
+      "type": "product",
+      "id": "protection_product",
+      "label": "Shipping protection product",
+      "info": "Same product as the cart drawer. Shown as a toggle, not as a bag item."
+    },
+    {
+      "type": "text",
+      "id": "protection_title",
+      "label": "Shipping protection title",
+      "default": "Shipping protection"
+    },
+    {
+      "type": "checkbox",
+      "id": "protection_default_on",
+      "label": "Add shipping protection automatically",
+      "info": "Off: the toggle starts unticked and the shopper adds protection. On: it joins the first item unless the shopper switched it off.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "coupon_note",
+      "label": "Coupon note",
+      "default": "Apply Coupon code on the next step, Gift card at payment"
+    },
+    {
+      "type": "text",
+      "id": "checkout_label",
+      "label": "Checkout",
+      "default": "CHECKOUT"
+    },
+    {
+      "type": "url",
+      "id": "checkout_step_url",
+      "label": "Checkout step page",
+      "info": "Optional. Send CHECKOUT to the Halara-style address step (/cart?view=hl-checkout) instead of straight to Shopify checkout."
+    },
+    {
+      "type": "text",
+      "id": "api_version",
+      "label": "Storefront API version",
+      "default": "2026-07",
+      "info": "Tokenless Storefront API version used to remove a discount code from the bag; keep it the same as the checkout step's."
+    },
+    {
+      "type": "color",
+      "id": "primary_color",
+      "label": "Checkout button",
+      "default": "#14385C",
+      "info": "Deep navy: the most trusted colour for payment buttons."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "trust",
+      "name": "Trust message",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Message",
+          "default": "Customer Service"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "default": "headset",
+          "options": [
+            { "value": "headset", "label": "Headset" },
+            { "value": "shield", "label": "Shield" },
+            { "value": "package", "label": "Package" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "truck", "label": "Truck" }
+          ]
+        },
+        {
+          "type": "textarea",
+          "id": "text",
+          "label": "Details",
+          "info": "Shown in the Customer Support sheet."
+        },
+        {
+          "type": "url",
+          "id": "url",
+          "label": "Details link"
+        },
+        {
+          "type": "text",
+          "id": "link_label",
+          "label": "Link label",
+          "default": "Learn more"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

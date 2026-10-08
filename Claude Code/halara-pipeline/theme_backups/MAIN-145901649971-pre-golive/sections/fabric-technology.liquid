@@ -1,0 +1,580 @@
+{% comment %}
+  WHAT: The fabric-science moment. A large photograph paired with the named
+  fabric set large and light, its composition line beneath it, a bordered
+  list of named fabric properties (specs) and optional thin performance
+  bars. Editorial and quiet, built to justify a premium price point rather
+  than read like an ingredient panel.
+
+  USE WHEN: the fabric itself is a selling point worth its own dedicated
+  moment, on the homepage between the bestsellers and the brand story, or on
+  the PDP under the size and fit guide.
+  DO NOT USE WHEN: only a short trust claim is needed alongside shipping and
+  returns, use value-props-bar.liquid instead. Not for a single photo and
+  paragraph with no fabric specifics, use image-with-text.liquid.
+  KEY SETTINGS: Layout (split_left/split_right/stacked) sets the whole
+  composition. Show performance bars toggles the performance block type on
+  or off without needing to remove the blocks themselves.
+  REQUIRES: at least one spec block for the list to render, the preset ships
+  four spec blocks and three performance blocks with real fabric claims so
+  it is presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign spec_blocks = section.blocks | where: 'type', 'spec'
+  assign performance_blocks = section.blocks | where: 'type', 'performance'
+  assign show_bars = false
+  if section.settings.show_performance_bars and performance_blocks.size > 0
+    assign show_bars = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <div class="fabric-tech fabric-tech--{{ section.settings.layout }}">
+    <div class="fabric-tech__media" data-reveal="rise">
+      {%- if section.settings.image != blank -%}
+        {% render 'image', image: section.settings.image, class: 'fabric-tech__image hide-mobile', ratio: 'portrait', width: 1400, sizes: '(min-width: 750px) 50vw, 100vw' %}
+        {% render 'image', image: section.settings.image_mobile, default: section.settings.image, class: 'fabric-tech__image hide-desktop', ratio: 'landscape', width: 900, sizes: '100vw' %}
+      {%- else -%}
+        {% render 'image', image: section.settings.image, class: 'fabric-tech__image', ratio: 'portrait', width: 1400, sizes: '(min-width: 750px) 50vw, 100vw', placeholder: 'lifestyle-1' %}
+      {%- endif -%}
+    </div>
+
+    <div class="fabric-tech__content">
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="fabric-tech__eyebrow label" data-reveal="rise">{{ section.settings.eyebrow }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <h2 class="fabric-tech__heading h2" data-reveal="rise">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+
+      {%- if section.settings.subheading != blank -%}
+        <p class="fabric-tech__subheading muted" data-reveal="rise">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.fabric_name != blank or section.settings.fabric_composition != blank -%}
+        <div class="fabric-tech__fabric" data-reveal="rise">
+          {%- if section.settings.fabric_name != blank -%}
+            <p class="fabric-tech__fabric-name">{{ section.settings.fabric_name }}</p>
+          {%- endif -%}
+          {%- if section.settings.fabric_composition != blank -%}
+            <p class="fabric-tech__fabric-composition label">{{ section.settings.fabric_composition }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if spec_blocks.size > 0 -%}
+        <ul class="fabric-tech__specs" data-reveal-group>
+          {%- for block in spec_blocks -%}
+            <li class="fabric-tech__spec" {{ block.shopify_attributes }}>
+              <span class="fabric-tech__spec-icon">
+                {% render 'icon', icon: block.settings.icon, size: 20 %}
+              </span>
+              <span class="fabric-tech__spec-text">
+                {%- if block.settings.label != blank -%}
+                  <span class="fabric-tech__spec-label">{{ block.settings.label }}</span>
+                {%- endif -%}
+                {%- if block.settings.value != blank -%}
+                  <span class="fabric-tech__spec-value">{{ block.settings.value }}</span>
+                {%- endif -%}
+                {%- if block.settings.description != blank -%}
+                  <span class="fabric-tech__spec-description muted">{{ block.settings.description }}</span>
+                {%- endif -%}
+              </span>
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if show_bars -%}
+        <div class="fabric-tech__bars" data-reveal-group>
+          {%- for block in performance_blocks -%}
+            <div class="fabric-tech__bar" {{ block.shopify_attributes }}>
+              <div class="fabric-tech__bar-head">
+                {%- if block.settings.label != blank -%}
+                  <span class="fabric-tech__bar-label">{{ block.settings.label }}</span>
+                {%- endif -%}
+                {%- if block.settings.caption != blank -%}
+                  <span class="fabric-tech__bar-caption muted">{{ block.settings.caption }}</span>
+                {%- endif -%}
+              </div>
+              <div
+                class="fabric-tech__bar-track"
+                role="img"
+                aria-label="{{ block.settings.label }}: {{ block.settings.value }} out of 100"
+                style="--bar-value: {{ block.settings.value }}%;"
+              >
+                <span class="fabric-tech__bar-fill"></span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+
+      {%- if section.settings.footnote != blank -%}
+        <p class="fabric-tech__footnote muted" data-reveal="rise">{{ section.settings.footnote }}</p>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .fabric-tech {
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  @media screen and (min-width: 750px) {
+    .fabric-tech--split_left {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .fabric-tech--split_left .fabric-tech__media {
+      order: 0;
+    }
+
+    .fabric-tech--split_left .fabric-tech__content {
+      order: 1;
+    }
+
+    .fabric-tech--split_right {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .fabric-tech--split_right .fabric-tech__media {
+      order: 1;
+    }
+
+    .fabric-tech--split_right .fabric-tech__content {
+      order: 0;
+    }
+
+    .fabric-tech--stacked {
+      grid-template-columns: 1fr;
+    }
+
+    .fabric-tech--stacked .fabric-tech__content {
+      max-width: var(--narrow-width);
+    }
+  }
+
+  .fabric-tech__media {
+    width: 100%;
+  }
+
+  .fabric-tech__image {
+    width: 100%;
+    border-radius: var(--radius-media);
+  }
+
+  .fabric-tech__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .fabric-tech__eyebrow {
+    color: var(--color-accent);
+  }
+
+  .fabric-tech__subheading {
+    max-width: 42ch;
+  }
+
+  .fabric-tech__fabric {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-block: var(--space-5);
+    border-block: 1px solid var(--color-border);
+  }
+
+  .fabric-tech__fabric-name {
+    font-family: var(--font-heading);
+    font-weight: var(--font-heading-weight);
+    font-size: var(--text-3xl);
+    letter-spacing: var(--heading-tracking, normal);
+  }
+
+  .fabric-tech__fabric-composition {
+    color: var(--color-text-muted);
+  }
+
+  .fabric-tech__specs {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fabric-tech__spec {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .fabric-tech__specs .fabric-tech__spec:first-child {
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .fabric-tech__spec-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-accent);
+  }
+
+  .fabric-tech__spec-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .fabric-tech__spec-label {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .fabric-tech__spec-value {
+    color: var(--color-accent);
+  }
+
+  .fabric-tech__spec-description {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+  }
+
+  .fabric-tech__bars {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding-block-start: var(--space-2);
+  }
+
+  .fabric-tech__bar-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-block-end: var(--space-2);
+  }
+
+  .fabric-tech__bar-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .fabric-tech__bar-caption {
+    font-size: var(--text-xs);
+  }
+
+  .fabric-tech__bar-track {
+    position: relative;
+    height: 2px;
+    background-color: var(--color-border);
+  }
+
+  .fabric-tech__bar-fill {
+    display: block;
+    height: 100%;
+    width: var(--bar-value, 0%);
+    background-color: var(--color-accent);
+  }
+
+  .motion-on [data-reveal-group] .fabric-tech__bar-fill {
+    transition: width var(--motion-duration) var(--ease-out) var(--reveal-delay);
+  }
+
+  .motion-on [data-reveal-group] [data-reveal]:not(.is-revealed) .fabric-tech__bar-fill {
+    width: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fabric-tech__bar-fill {
+      width: var(--bar-value, 0%) !important;
+      transition: none !important;
+    }
+  }
+
+  .fabric-tech__footnote {
+    font-size: var(--text-xs);
+    padding-block-start: var(--space-2);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Fabric technology",
+  "tag": "section",
+  "max_blocks": 8,
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Fabric technology"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Engineered to move the way you do"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Every piece starts with the fabric. We test it long before we cut a single seam."
+    },
+    {
+      "type": "text",
+      "id": "fabric_name",
+      "label": "Fabric name",
+      "default": "Cloudform"
+    },
+    {
+      "type": "text",
+      "id": "fabric_composition",
+      "label": "Fabric composition",
+      "default": "78% recycled nylon, 22% elastane"
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Image"
+    },
+    {
+      "type": "image_picker",
+      "id": "image_mobile",
+      "label": "Mobile image",
+      "info": "Optional. Falls back to the image above."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "split_left", "label": "Split, image left" },
+        { "value": "split_right", "label": "Split, image right" },
+        { "value": "stacked", "label": "Stacked" }
+      ],
+      "default": "split_right"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_performance_bars",
+      "label": "Show performance bars",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "footnote",
+      "label": "Footnote",
+      "default": "Lab tested to 200 wears and washes without loss of compression."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 96
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "spec",
+      "name": "Spec",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "award", "label": "Award" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "flame", "label": "Flame" }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Stretch"
+        },
+        {
+          "type": "text",
+          "id": "value",
+          "label": "Value",
+          "default": "Four-way"
+        },
+        {
+          "type": "textarea",
+          "id": "description",
+          "label": "Description",
+          "info": "Optional."
+        }
+      ]
+    },
+    {
+      "type": "performance",
+      "name": "Performance bar",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Compression"
+        },
+        {
+          "type": "range",
+          "id": "value",
+          "label": "Value",
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "default": 80
+        },
+        {
+          "type": "text",
+          "id": "caption",
+          "label": "Caption",
+          "info": "Optional."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Fabric technology",
+      "blocks": [
+        {
+          "type": "spec",
+          "settings": {
+            "icon": "refresh",
+            "label": "Stretch",
+            "value": "Four-way",
+            "description": "Moves with you through every direction of a vinyasa, from deep lunges to overhead reaches."
+          }
+        },
+        {
+          "type": "spec",
+          "settings": {
+            "icon": "shield-check",
+            "label": "Opacity",
+            "value": "Squat tested",
+            "description": "Checked in a full squat under studio lighting before any fabric is approved for cutting."
+          }
+        },
+        {
+          "type": "spec",
+          "settings": {
+            "icon": "sparkle",
+            "label": "Hand feel",
+            "value": "Brushed soft",
+            "description": "A buttery, brushed finish on the inside face that softens with every wash instead of pilling."
+          }
+        },
+        {
+          "type": "spec",
+          "settings": {
+            "icon": "leaf",
+            "label": "Recycled content",
+            "value": "78% recycled nylon",
+            "description": "Regenerated from post-industrial nylon waste, blended with elastane for recovery."
+          }
+        },
+        {
+          "type": "performance",
+          "settings": { "label": "Compression", "value": 80, "caption": "Firm, second-skin hold" }
+        },
+        {
+          "type": "performance",
+          "settings": { "label": "Moisture wicking", "value": 85, "caption": "Dries fast between poses" }
+        },
+        {
+          "type": "performance",
+          "settings": { "label": "Recovery after stretch", "value": 90, "caption": "Holds its shape wash after wash" }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
+{% comment %}
+
+This file has been rewritten to preserve the original behavior.
+
+---
+Changes:
+- from: "{% render 'image', image: section.settings.image_mobile | default: section.settings.image,
+    class: 'fabric-tech__image hide-desktop', ratio: 'landscape', width: 900, sizes:
+    '100vw' %}"
+  to: "{% render 'image', image: section.settings.image_mobile, default: section.settings.image,
+    class: 'fabric-tech__image hide-desktop', ratio: 'landscape', width: 900, sizes:
+    '100vw' %}"
+  position: 2336..2517
+{% endcomment %}

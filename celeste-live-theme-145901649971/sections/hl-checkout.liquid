@@ -1,0 +1,739 @@
+{%- comment -%}
+  sections/hl-checkout.liquid: Halara-style pre-checkout flow (templates/cart.hl-checkout.json → /cart?view=hl-checkout).
+  Research: reference/audit/checkout-research.md §1.4-1.7, §3.4, §4, §5. Spike: reference/audit/checkout/spike-report.md.
+  Build notes: reference/audit/checkout-build.md.
+
+  Two client-side steps on one cart alternate template:
+    A "Add New Address"      — email + US shipping address, written to THIS cart with the tokenless Storefront API
+                               (cartBuyerIdentityUpdate + cartDeliveryAddressesAdd).
+    B "Order Confirmation"   — address, real shipping options (cartSelectedDeliveryOptionsUpdate), coupon
+                               (cartDiscountCodesUpdate), items, price details, payment logos.
+  history.pushState moves between them; Back returns to step A and from step A to the bag.
+
+  PAYMENT NEVER HAPPENS HERE. The last button says CONTINUE TO PAYMENT and sends the buyer to Shopify's own secure
+  checkout (cart.checkoutUrl, /checkout as the fallback), which is where cards, PayPal, Shop Pay, Apple Pay and Google
+  Pay live. There is no card field anywhere in this section, no order is created, and marketing consent stays in
+  Shopify checkout. Personal data is POSTed to the Storefront API only — never in a URL, never in localStorage, never
+  to a pixel.
+{%- endcomment -%}
+
+{{ 'hl-checkout.css' | asset_url | stylesheet_tag }}
+<style>
+  /* Parity item 1: while the step is gated, the email band is the only live thing on screen. */
+  .hl-co__step[data-hl-gated="1"] .hl-co-form > *:not(.hl-co-email) { opacity: .4; pointer-events: none; filter: grayscale(.25); }
+  .hl-co__step[data-hl-gated="1"] .hl-co__actions, .hl-co__step[data-hl-gated="1"] [data-hl-continue] { display: none; }
+  .hl-co-gate__btn { width: 100%; margin-top: 14px; }
+  .hl-co-gate__btn[hidden] { display: none; }
+</style>
+<script src="{{ 'hl-checkout.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign s = section.settings
+  assign protection = s.protection_product
+  assign visible_count = 0
+  assign protection_qty = 0
+  for item in cart.items
+    if protection != blank and item.product_id == protection.id
+      assign protection_qty = protection_qty | plus: item.quantity
+      continue
+    endif
+    assign visible_count = visible_count | plus: item.quantity
+  endfor
+  assign line_count = cart.item_count
+
+  assign pay_order = 'visa,master,american_express,discover,diners_club,paypal,google_pay,apple_pay,shopify_pay,amazon,venmo,klarna,afterpay,affirm'
+  assign pay_order_list = pay_order | split: ','
+
+  assign addr = customer.default_address
+
+  # Journey audit 2026-09-19 (round 5): the was-price the shopper saw. compare_total is what the bag would cost at the
+  # compare-at prices, counted only where compare-at is genuinely higher than the price charged; item_savings is the
+  # difference against what is actually charged. A line with no compare-at contributes its own price, so it adds
+  # nothing. compare_pairs hands the same per-variant was-prices to the JS, because /cart.js has none and the block
+  # has to stay right after a quantity change or a removal.
+  assign compare_total = 0
+  assign compare_pairs = ''
+  # Round 8: the shipping-protection line is not merchandise. It leaves Retail Price on BOTH screens and gets its
+  # own "+" row, exactly as in the bag's price details (sections/hl-bag.liquid), so one word means one amount.
+  assign co_protection_price = 0
+  assign co_protection_original = 0
+  # Round 12: the free gift stays INSIDE compare_total and compare_pairs (Retail Price and the JS recomputation
+  # must see its was-price, exactly as the bag does) and is taken back out of "Discount" by co_gift_retail below.
+  assign co_gift = s.gift_product
+  assign co_gift_retail = 0
+  for item in cart.items
+    if protection != blank and item.product_id == protection.id
+      assign co_protection_price = co_protection_price | plus: item.final_line_price
+      assign co_protection_original = co_protection_original | plus: item.original_line_price
+      continue
+    endif
+    if co_gift != blank and item.product_id == co_gift.id and item.variant.compare_at_price > item.original_price
+      assign co_gift_line = item.variant.compare_at_price | times: item.quantity
+      assign co_gift_retail = co_gift_retail | plus: co_gift_line
+    endif
+    assign line_was = item.original_line_price
+    if item.variant.compare_at_price > item.original_price
+      assign line_was = item.variant.compare_at_price | times: item.quantity
+      assign pair = item.variant.id | append: ':' | append: item.variant.compare_at_price
+      if compare_pairs == blank
+        assign compare_pairs = pair
+      else
+        assign compare_pairs = compare_pairs | append: ',' | append: pair
+      endif
+    endif
+    assign compare_total = compare_total | plus: line_was
+  endfor
+  assign co_goods_original = cart.original_total_price | minus: co_protection_original
+  # Round 12: without this, "Discount" means two different amounts on the bag and on this step, by exactly the
+  # gift's was-price. sections/hl-bag.liquid folds the gift into Retail AFTER compare_discount; this is the same
+  # rule written the other way round, because here Retail is built first.
+  assign item_savings = compare_total | minus: co_goods_original | minus: co_gift_retail
+  if item_savings < 0
+    assign item_savings = 0
+  endif
+
+  comment
+    Journey audit 2026-09-21 (round 7): one named row per discount Shopify has applied, under Shopify's own title,
+    so the block reads Retail Price - Discount - each named row + Shipping = Total and the named rows sum to
+    cart.total_discount. Line allocations first (automatic offers and product-level codes), then cart-level
+    applications not already counted (order-level codes). assets/hl-checkout.js rebuilds the same rows from
+    /cart.js after every cart change.
+  endcomment
+  assign co_done = '|'
+  capture co_discount_rows
+    for item in cart.items
+      for alloc in item.line_level_discount_allocations
+        assign t = alloc.discount_application.title | default: s.totals_discounts | default: 'Discounts'
+        assign wrapped = '|' | append: t | append: '|'
+        if co_done contains wrapped
+          continue
+        endif
+        assign co_done = co_done | append: t | append: '|'
+        assign amt = 0
+        for it2 in cart.items
+          for al2 in it2.line_level_discount_allocations
+            if al2.discount_application.title == t
+              assign amt = amt | plus: al2.amount
+            endif
+          endfor
+        endfor
+        if amt > 0
+          assign t_esc = t | escape
+          echo '<div data-hl-row="discount" data-hl-discount-title="' | append: t_esc | append: '"><dt>' | append: t_esc | append: ' :</dt><dd class="hl-co-red" data-hl-discount>- '
+          echo amt | money_without_trailing_zeros
+          echo '</dd></div>'
+        endif
+      endfor
+    endfor
+    for app in cart.cart_level_discount_applications
+      assign t = app.title | default: s.totals_discounts | default: 'Discounts'
+      assign wrapped = '|' | append: t | append: '|'
+      if co_done contains wrapped
+        continue
+      endif
+      if app.total_allocated_amount > 0
+        assign t_esc = t | escape
+        echo '<div data-hl-row="discount" data-hl-discount-title="' | append: t_esc | append: '"><dt>' | append: t_esc | append: ' :</dt><dd class="hl-co-red" data-hl-discount>- '
+        echo app.total_allocated_amount | money_without_trailing_zeros
+        echo '</dd></div>'
+      endif
+    endfor
+  endcapture
+-%}
+
+{%- capture pay_items -%}
+  {%- for key in pay_order_list -%}
+    {%- if shop.enabled_payment_types contains key -%}<li>{{ key | payment_type_svg_tag: class: 'hl-co-pay__icon' }}</li>{%- endif -%}
+  {%- endfor -%}
+  {%- for type in shop.enabled_payment_types -%}
+    {%- unless pay_order_list contains type -%}<li>{{ type | payment_type_svg_tag: class: 'hl-co-pay__icon' }}</li>{%- endunless -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- capture chev -%}<svg class="hl-co-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3.3 1 5.4 5-5.4 5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>{%- endcapture -%}
+
+<hl-checkout class="hl-co{% if visible_count == 0 and line_count == 0 %} is-empty{% endif %}"
+  data-hl-co
+  data-section-id="{{ section.id }}"
+  data-api-version="{{ s.api_version | default: '2026-07' }}"
+  data-phone-required="{% if s.phone_required %}1{% else %}0{% endif %}">
+
+  {%- comment -%} Own minimal header. Mobile: 42px bar, ‹ back + centred step title. Desktop: 60px bar, wordmark. {%- endcomment -%}
+  <header class="hl-co__hdr">
+    <button type="button" class="hl-co__back" data-hl-back aria-label="{{ 'Back' | escape }}">
+      <svg width="10" height="18" viewBox="0 0 10 18" aria-hidden="true"><path d="M9 1 1.5 9 9 17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="hl-co__back-text">{{ s.back_label | default: 'Back' }}</span>
+    </button>
+    <p class="hl-co__hdr-title" data-hl-hdr-title>{{ s.title_address }}</p>
+    <span class="hl-co__mark" aria-hidden="true">{{ shop.name | upcase }}</span>
+    <span class="hl-co__hdr-spacer"></span>
+  </header>
+
+  {%- if visible_count == 0 and line_count == 0 -%}
+    <div class="hl-co__wrap">
+      <div class="hl-co-empty">
+        <svg class="hl-co-empty__art" width="100" height="80" viewBox="0 0 100 80" aria-hidden="true">
+          <path d="M14 30 26 12h40l12 18v24H14z" fill="#E6E6E6"/>
+          <path d="M14 30h18l6 8h16l6-8h18v26H14z" fill="#D9D9D9"/>
+          <path d="M26 12h40l-6 9H32z" fill="#EFEFEF"/>
+        </svg>
+        <p class="hl-co-empty__title">{{ s.empty_title }}</p>
+        <p class="hl-co-empty__text">{{ s.empty_text }}</p>
+        <a class="hl-co-empty__btn" href="{{ s.empty_url | default: routes.all_products_collection_url }}">{{ s.empty_button }}</a>
+      </div>
+    </div>
+  {%- else -%}
+
+  <div class="hl-co__wrap">
+    {%- comment -%} ───────────────────────── STEP A: Add New Address ───────────────────────── {%- endcomment -%}
+    <section class="hl-co__step" data-hl-step="address" aria-labelledby="hl-co-a-head-{{ section.id }}">
+      <h1 class="hl-co__h1" id="hl-co-a-head-{{ section.id }}" tabindex="-1">{{ s.title_address }}</h1>
+
+      {%- comment -%}
+        Round 11 (2026-09-22) (completeness critic): a shopper who arrives here with a code handed over by the bag
+        used to see an address form and nothing else. The coupon card, "Your code [code] has been applied." and the
+        whole price block sit inside the confirm step below, which stays hidden until an address is saved, and the
+        bag shows no trace of the code by design - so there was no answer anywhere on screen to "where did my code
+        go?". This is the SAME message element and the SAME chip list as the coupon card, filled by the same code
+        in assets/hl-checkout.js from the same state, so it says exactly what the card says and its Remove runs the
+        same removeCode() path. One line, no new claim, no second wording, and no change to the form.
+      {%- endcomment -%}
+      <div class="hl-co__codeline" data-hl-code-line hidden>
+        <p class="hl-co-coupon__msg" data-hl-coupon-msg hidden></p>
+        <ul class="hl-co-coupon__applied" data-hl-coupon-applied role="list" hidden></ul>
+      </div>
+
+      <form class="hl-co-form" data-hl-form novalidate>
+        {%- comment -%} Email band. No checkbox and no implied marketing consent: that stays in Shopify checkout. {%- endcomment -%}
+        <div class="hl-co-email">
+          <p class="hl-co-email__help">{{ s.email_help }}</p>
+          <div class="hl-f" data-hl-field="email">
+            <div class="hl-f__row">
+              <input class="hl-f__input" id="hl-co-email-{{ section.id }}" data-hl-input="email" type="email" name="email"
+                autocomplete="email" inputmode="email" maxlength="100" placeholder=" " value="{{ customer.email | escape }}"
+                aria-describedby="hl-co-email-err-{{ section.id }}">
+              <label class="hl-f__label" for="hl-co-email-{{ section.id }}"><span class="hl-co-req" aria-hidden="true">*</span>{{ s.email_label | default: 'Email Address' }}</label>
+              <button type="button" class="hl-f__clear" data-hl-clear aria-label="{{ 'Clear' | escape }}" hidden>
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#CFCFCF"/><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <p class="hl-f__err" id="hl-co-email-err-{{ section.id }}" data-hl-err role="alert" hidden></p>
+          </div>
+          <p class="hl-co-email__legal">
+            {{ s.policy_note }}
+            <a href="{{ routes.root_url }}policies/terms-of-service">{{ s.terms_label | default: 'Terms of Service' }}</a>
+            {{ 'and' }}
+            <a href="{{ routes.root_url }}policies/privacy-policy">{{ s.privacy_label | default: 'Privacy Policy' }}</a>.
+          </p>
+          {%- comment -%}
+            Parity item 1 (2026-09-22). Halara's first checkout screen asks ONE thing: an email, already focused, over
+            a greyed-out address form. Ours showed all ten fields at once with nothing focused, so the first act after
+            deciding to buy was a wall rather than a keystroke - and because the email was only captured when the whole
+            form was finished, an abandoned checkout left no way to reach the shopper. This button gates the form on a
+            valid email. It is added by JS-free markup but only ACTIVATED by assets/hl-checkout.js, so a shopper with
+            no JavaScript still gets the whole form and can submit it. We do NOT copy Halara's pre-ticked terms box or
+            its implied marketing consent; that stays out.
+          {%- endcomment -%}
+          <button type="button" class="hl-co-btn hl-co-btn--go hl-co-gate__btn" data-hl-gate-continue hidden>
+            <span class="hl-co-btn__label">{{ s.continue_label }}</span>
+          </button>
+        </div>
+
+        {%- comment -%} Address card, in Halara's order (research §1.5). Underline rows, floating labels. {%- endcomment -%}
+        <div class="hl-co-card hl-co-card--form">
+          <div class="hl-f hl-f--static">
+            <div class="hl-f__row">
+              <span class="hl-f__label hl-f__label--up">{{ s.region_label | default: 'Region' }}</span>
+              <span class="hl-f__value hl-f__value--strong">{{ s.region_value | default: 'United States' }}</span>
+            </div>
+            <p class="hl-f__hint hl-f__hint--link">
+              {{ s.region_note }} <a href="{{ routes.root_url }}checkout" data-hl-intl>{{ s.region_link }}</a>
+            </p>
+          </div>
+
+          {%- capture first_name -%}{{ addr.first_name | default: customer.first_name }}{%- endcapture -%}
+          {%- capture last_name -%}{{ addr.last_name | default: customer.last_name }}{%- endcapture -%}
+
+          {%- render 'hl-checkout-field', id: 'firstName', sid: section.id, label: 'First Name', required: true,
+              autocomplete: 'shipping given-name', maxlength: 100, value: first_name -%}
+          {%- render 'hl-checkout-field', id: 'lastName', sid: section.id, label: 'Last Name', required: true,
+              autocomplete: 'shipping family-name', maxlength: 100, value: last_name -%}
+          {%- render 'hl-checkout-field', id: 'phone', sid: section.id, label: 'Phone Number', required: s.phone_required,
+              autocomplete: 'shipping tel-national', type: 'tel', inputmode: 'numeric', maxlength: 20,
+              hint: s.phone_hint, value: addr.phone -%}
+        </div>
+
+        <div class="hl-co-band" aria-hidden="true"></div>
+
+        <div class="hl-co-card hl-co-card--form">
+          {%- render 'hl-checkout-field', id: 'address1', sid: section.id, label: 'Address Line 1', required: true,
+              autocomplete: 'shipping address-line1', maxlength: 200, hint: s.address1_hint, value: addr.address1 -%}
+          {%- render 'hl-checkout-field', id: 'address2', sid: section.id, label: 'Address Line 2',
+              autocomplete: 'shipping address-line2', maxlength: 200, hint: s.address2_hint, value: addr.address2 -%}
+          {%- render 'hl-checkout-field', id: 'zip', sid: section.id, label: 'Post/Zip Code', required: true,
+              autocomplete: 'shipping postal-code', inputmode: 'numeric', maxlength: 10, hint: s.zip_hint, value: addr.zip -%}
+
+          {%- comment -%} State: read-only row that opens the A-Z bottom sheet (Halara pattern), plus a name→code map for the API. {%- endcomment -%}
+          <div class="hl-f hl-f--pick" data-hl-field="province">
+            <button type="button" class="hl-f__row hl-f__pick" data-hl-state-open
+              aria-haspopup="dialog" aria-describedby="hl-co-province-err-{{ section.id }}">
+              <span class="hl-f__label hl-f__label--up"><span class="hl-co-req" aria-hidden="true">*</span>{{ s.state_label | default: 'State/Province' }}</span>
+              <span class="hl-f__value" data-hl-state-value data-code="{{ addr.province_code }}">{{ addr.province }}</span>
+              <span class="hl-f__placeholder" data-hl-state-placeholder{% if addr.province != blank %} hidden{% endif %}>{{ s.state_placeholder | default: 'Please select ...' }}</span>
+              {{ chev }}
+            </button>
+            <p class="hl-f__err" id="hl-co-province-err-{{ section.id }}" data-hl-err role="alert" hidden></p>
+          </div>
+
+          {%- render 'hl-checkout-field', id: 'city', sid: section.id, label: 'City', required: true,
+              autocomplete: 'shipping address-level2', maxlength: 100, value: addr.city -%}
+        </div>
+
+        <p class="hl-co-form__error" data-hl-form-error role="alert" hidden></p>
+
+        <div class="hl-co-form__foot">
+          <button type="submit" class="hl-co-btn hl-co-btn--go" data-hl-continue>
+            <span class="hl-co-btn__label">{{ s.continue_label }}</span>
+            <span class="hl-co-btn__spin" aria-hidden="true"></span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    {%- comment -%} ───────────────────────── STEP B: Order Confirmation ───────────────────────── {%- endcomment -%}
+    <section class="hl-co__step" data-hl-step="confirm" aria-labelledby="hl-co-b-head-{{ section.id }}" hidden>
+      <h1 class="hl-co__h1" id="hl-co-b-head-{{ section.id }}" tabindex="-1">{{ s.title_confirm }}</h1>
+
+      {%- assign trust_blocks = section.blocks | where: 'type', 'trust' -%}
+      {%- if trust_blocks.size > 0 -%}
+        <div class="hl-co-trust" data-hl-trust aria-label="{{ s.trust_label | escape }}">
+          <div class="hl-co-trust__track" data-hl-trust-track>
+            {%- for block in trust_blocks -%}
+              <a class="hl-co-trust__item" href="{{ block.settings.url | default: routes.root_url }}" {{ block.shopify_attributes }}>
+                <span>{{ block.settings.title }}</span>
+                <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="m5 2.5 5.4 5L5 12.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              </a>
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      <div class="hl-co__cols">
+        <div class="hl-co__main">
+          {%- comment -%} Shipping address (filled by JS from what was typed in step A; never stored) {%- endcomment -%}
+          <button type="button" class="hl-co-card hl-co-card--addr" data-hl-edit-address>
+            <span class="hl-co-addr">
+              <span class="hl-co-addr__name"><b data-hl-addr-name></b><span data-hl-addr-phone></span></span>
+              <span class="hl-co-addr__lines" data-hl-addr-lines></span>
+            </span>
+            <span class="hl-co-card__edit">{{ s.edit_label | default: 'Edit' }}{{ chev }}</span>
+          </button>
+
+          {%- comment -%} Shipping method: real rates from the cart's deliveryGroups. Radios when the selection is
+            carried into Shopify checkout (proved in the spike); otherwise the same list, read-only. {%- endcomment -%}
+          <section class="hl-co-card hl-co-card--ship" aria-labelledby="hl-co-ship-h-{{ section.id }}">
+            <h2 class="hl-co-card__title" id="hl-co-ship-h-{{ section.id }}">{{ s.shipping_title }}</h2>
+            <div class="hl-co-ship" data-hl-ship role="radiogroup" aria-labelledby="hl-co-ship-h-{{ section.id }}">
+              <p class="hl-co-ship__loading" data-hl-ship-loading>{{ s.shipping_loading }}</p>
+            </div>
+            <p class="hl-co-ship__note" data-hl-ship-note hidden>{{ s.shipping_note }}</p>
+          </section>
+
+          {%- comment -%} Coupon. Gift cards are only accepted in Shopify checkout. {%- endcomment -%}
+          <section class="hl-co-card hl-co-card--coupon" aria-labelledby="hl-co-coupon-h-{{ section.id }}">
+            <h2 class="hl-co-card__title" id="hl-co-coupon-h-{{ section.id }}">{{ s.coupon_title }}</h2>
+            <div class="hl-co-coupon">
+              <label class="hl-co-coupon__label" for="hl-co-coupon-{{ section.id }}">{{ s.coupon_label }}</label>
+              <input class="hl-co-coupon__input" id="hl-co-coupon-{{ section.id }}" data-hl-coupon type="text"
+                autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ s.coupon_label | escape }}"
+                aria-describedby="hl-co-coupon-msg-{{ section.id }}">
+              <button type="button" class="hl-co-coupon__btn" data-hl-coupon-apply>{{ s.coupon_apply_label | default: 'APPLY' }}</button>
+            </div>
+            {%- comment -%}
+              Round 10 (codes verifier 6b): until now a shopper who applied the wrong code here could only be rid
+              of it by reaching Shopify's own checkout. One chip per code the cart is carrying, each with its own
+              Remove. Filled by assets/hl-checkout.js from /cart.js, so it is right on load, after an auto-apply,
+              after a manual apply and after a removal.
+            {%- endcomment -%}
+            <ul class="hl-co-coupon__applied" data-hl-coupon-applied role="list" hidden></ul>
+            <p class="hl-co-coupon__msg" id="hl-co-coupon-msg-{{ section.id }}" data-hl-coupon-msg role="status" hidden></p>
+            <p class="hl-co-coupon__note">{{ s.coupon_note }}</p>
+          </section>
+
+          {%- comment -%} Items, straight from the cart {%- endcomment -%}
+          <section class="hl-co-card hl-co-card--items" aria-labelledby="hl-co-items-h-{{ section.id }}">
+            <h2 class="hl-co-card__title" id="hl-co-items-h-{{ section.id }}">{{ s.items_title }} ({{ cart.item_count }})</h2>
+            <ul class="hl-co-items" role="list">
+              {%- for item in cart.items -%}
+                {%- assign is_protection = false -%}
+                {%- assign is_gift = false -%}
+                {%- if co_gift != blank and item.product_id == co_gift.id -%}{%- assign is_gift = true -%}{%- endif -%}
+                {%- if protection != blank and item.product_id == protection.id -%}{%- assign is_protection = true -%}{%- endif -%}
+                <li class="hl-co-item{% if is_protection %} hl-co-item--protect{% endif %}{% if is_gift %} hl-co-item--gift{% endif %}">
+                  <span class="hl-co-item__media">
+                    {%- if item.image -%}
+                      {%- assign item_alt = item.title | escape -%}
+                      {{ item.image | image_url: width: 220 | image_tag: loading: 'lazy', widths: '110,220', sizes: '55px', alt: item_alt, class: 'hl-co-item__img' }}
+                    {%- endif -%}
+                  </span>
+                  <span class="hl-co-item__info">
+                    {%- assign co_name = item.product.metafields.custom.pdp_title_override.value | default: item.product.title -%}
+                    {%- if is_protection -%}{%- assign co_name = s.protection_title -%}{%- endif -%}
+                    <span class="hl-co-item__title" title="{{ co_name | escape }}">{{ co_name }}</span>
+                    {%- unless is_protection -%}
+                      {%- if item.variant.title != 'Default Title' -%}<span class="hl-co-item__opt">{{ item.variant.title }}</span>{%- endif -%}
+                    {%- endunless -%}
+                    {%- if is_gift -%}<span class="hl-co-item__opt">{{ s.gift_row_title | default: 'Free Gift' }}</span>{%- endif -%}
+                    {%- liquid
+                      comment
+                        Journey audit 2026-09-21 (round 7): Shopify's own figures. final_price is the unit after the
+                        automatic tier (an order-level code is NOT inside it: that code is its own row in the price
+                        block), final_line_price the line. Was-price: compare-at when the variant has one, else the
+                        regular price when the unit is below it. assets/hl-checkout.js refreshes these elements from
+                        /cart.js after every cart change; /cart.js has no compare-at, so the map comes from Liquid.
+                      endcomment
+                      assign co_eff_line = item.final_line_price
+                      assign co_eff_unit = item.final_price
+                      assign co_was_unit = 0
+                      if item.variant.compare_at_price > item.original_price
+                        assign co_was_unit = item.variant.compare_at_price
+                      elsif co_eff_unit < item.original_price
+                        assign co_was_unit = item.original_price
+                      endif
+                    -%}
+                    <span class="hl-co-item__row" data-hl-co-line data-key="{{ item.key }}" data-variant="{{ item.variant_id }}" data-line="{{ forloop.index0 }}">
+                      <span class="hl-co-item__price">
+                        {%- comment -%}
+                          Round 9 (a11y): the same visually-hidden words as the bag's line row - two bare amounts
+                          side by side, and an <s> that NVDA and JAWS do not announce. The "was" label is a sibling
+                          rather than a child because assets/hl-checkout.js rewrites these elements' textContent
+                          after every cart change; the same file hides the label with the <s>.
+                        {%- endcomment -%}
+                        <span class="hl-vh">{{ s.price_now_label | default: 'Price' }} </span>
+                        <b class="{% if co_was_unit > 0 %}is-struck{% endif %}" data-hl-co-unit>{{ co_eff_unit | money_without_trailing_zeros }}</b>
+                        <span class="hl-vh" data-hl-co-was-label{% if co_was_unit == 0 %} hidden{% endif %}>, {{ s.price_was_label | default: 'was' }} </span>
+                        <s data-hl-co-was>{% if co_was_unit > 0 %}{{ co_was_unit | money_without_trailing_zeros }}{% endif %}</s>
+                      </span>
+                      <span class="hl-co-item__qty" data-hl-co-qty>{{ s.item_times_label | default: 'x[qty]' | replace: '[qty]', item.quantity }}</span>
+                      <span class="hl-co-item__line"><b data-hl-co-line-total>{{ co_eff_line | money_without_trailing_zeros }}</b></span>
+                    </span>
+                  </span>
+                </li>
+              {%- endfor -%}
+            </ul>
+          </section>
+        </div>
+
+        {%- comment -%} Price details + payment + the button. Fixed bar on mobile, sticky column on desktop. {%- endcomment -%}
+        <aside class="hl-co__side">
+          <section class="hl-co-card hl-co-card--totals" aria-labelledby="hl-co-tot-h-{{ section.id }}">
+            <h2 class="hl-co-card__title" id="hl-co-tot-h-{{ section.id }}">{{ s.totals_title }}</h2>
+            {%- comment -%}
+              Journey audit 2026-09-21 (round 7): Retail Price is the was-price total, Discount the part of it that is
+              simply not charged, then one named row per discount Shopify applied (its own title), then shipping.
+              Retail Price - Discount - named rows + Shipping = Total; a zero row is dropped, never shown as "- $0.00".
+              Same words as the bag's price details.
+            {%- endcomment -%}
+            <dl class="hl-co-totals" data-hl-totals>
+              <div><dt>{{ s.totals_subtotal | default: 'Retail Price' }} :</dt><dd data-hl-subtotal>{{ compare_total | money_without_trailing_zeros }}</dd></div>
+              <div data-hl-row="item-savings"{% if item_savings == 0 %} hidden{% endif %}><dt>{{ s.totals_item_savings | default: 'Discount' }} :</dt><dd class="hl-co-red" data-hl-item-savings>- {{ item_savings | money_without_trailing_zeros }}</dd></div>
+              {{ co_discount_rows }}
+              {%- if co_gift_retail > 0 -%}<div data-hl-row="gift"><dt>{{ s.gift_row_title | default: 'Free Gift' }} :</dt><dd class="hl-co-red" data-hl-co-gift>- {{ co_gift_retail | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+              {%- if co_protection_price > 0 -%}<div data-hl-row="protection"><dt>{{ s.protection_title }} :</dt><dd data-hl-co-protection>+ {{ co_protection_price | money_without_trailing_zeros }}</dd></div>{%- endif -%}
+              {%- comment -%}
+                Round 9 (decision 7, from the parity verifier): the amount the shopper pays for the goods carries
+                the SAME word here as in the bag's footer - "Subtotal". "Total" keeps the row that adds shipping,
+                which is a different amount, so the two words never name one figure. Halara's own price card shows
+                both. Subtotal = Retail Price - Discount - named rows + protection = cart.total_price.
+              {%- endcomment -%}
+              <div data-hl-row="goods"><dt>{{ s.totals_goods | default: 'Subtotal' }} :</dt><dd data-hl-co-goods>{{ cart.total_price | money_without_trailing_zeros }}</dd></div>
+              <div data-hl-row="shipping"><dt>{{ s.totals_shipping | default: 'Shipping' }} :</dt><dd data-hl-shipping>{{ s.shipping_tbd }}</dd></div>
+              <div class="hl-co-totals__total"><dt>{{ s.totals_total | default: 'Total' }} :</dt><dd data-hl-total>{{ cart.total_price | money_without_trailing_zeros }}</dd></div>
+            </dl>
+          </section>
+
+          <section class="hl-co-card hl-co-card--pay" aria-labelledby="hl-co-pay-h-{{ section.id }}">
+            <h2 class="hl-co-card__title" id="hl-co-pay-h-{{ section.id }}">{{ s.payment_title }}</h2>
+            <ul class="hl-co-pay" role="list">{{ pay_items }}</ul>
+            <p class="hl-co-pay__note">{{ s.payment_note }}</p>
+          </section>
+
+          <div class="hl-co__bar">
+            <p class="hl-co__bar-total"><span>{{ s.totals_total | default: 'Total' }} :</span> <b data-hl-bar-total>{{ cart.total_price | money_without_trailing_zeros }}</b></p>
+            <button type="button" class="hl-co-btn hl-co-btn--pay" data-hl-pay>
+              <span class="hl-co-btn__label">{{ s.pay_label }}</span>
+              <span class="hl-co-btn__spin" aria-hidden="true"></span>
+            </button>
+            <p class="hl-co__bar-error" data-hl-pay-error role="alert" hidden></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  {%- comment -%} State/Province sheet: search + A-Z list. Values are Shopify's US province codes. {%- endcomment -%}
+  <div class="hl-co-sheet" data-hl-state-sheet hidden role="dialog" aria-modal="true" aria-labelledby="hl-co-sheet-h-{{ section.id }}">
+    <div class="hl-co-sheet__mask" data-hl-sheet-close></div>
+    <div class="hl-co-sheet__panel">
+      <div class="hl-co-sheet__head">
+        <h2 id="hl-co-sheet-h-{{ section.id }}">{{ s.state_sheet_title | default: 'Select State/Province' }}</h2>
+        <button type="button" class="hl-co-sheet__close" data-hl-sheet-close aria-label="{{ 'Close' | escape }}">
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m1 1 12 12M13 1 1 13" stroke="currentColor" stroke-width="1.3"/></svg>
+        </button>
+      </div>
+      <div class="hl-co-sheet__search">
+        <input type="search" data-hl-state-search placeholder="{{ s.state_search_placeholder | default: 'Search' | escape }}" aria-label="{{ s.state_search_aria | default: 'Search states' | escape }}" autocomplete="off">
+      </div>
+      <ul class="hl-co-sheet__list" data-hl-state-list role="listbox" aria-label="{{ 'States' | escape }}">
+        {%- assign provinces = 'Alabama:AL,Alaska:AK,American Samoa:AS,Arizona:AZ,Arkansas:AR,Armed Forces Americas:AA,Armed Forces Europe:AE,Armed Forces Pacific:AP,California:CA,Colorado:CO,Connecticut:CT,Delaware:DE,District of Columbia:DC,Federated States of Micronesia:FM,Florida:FL,Georgia:GA,Guam:GU,Hawaii:HI,Idaho:ID,Illinois:IL,Indiana:IN,Iowa:IA,Kansas:KS,Kentucky:KY,Louisiana:LA,Maine:ME,Marshall Islands:MH,Maryland:MD,Massachusetts:MA,Michigan:MI,Minnesota:MN,Mississippi:MS,Missouri:MO,Montana:MT,Nebraska:NE,Nevada:NV,New Hampshire:NH,New Jersey:NJ,New Mexico:NM,New York:NY,North Carolina:NC,North Dakota:ND,Northern Mariana Islands:MP,Ohio:OH,Oklahoma:OK,Oregon:OR,Palau:PW,Pennsylvania:PA,Puerto Rico:PR,Rhode Island:RI,South Carolina:SC,South Dakota:SD,Tennessee:TN,Texas:TX,Utah:UT,Vermont:VT,Virgin Islands:VI,Virginia:VA,Washington:WA,West Virginia:WV,Wisconsin:WI,Wyoming:WY' | split: ',' -%}
+        {%- assign letter = '' -%}
+        {%- for pair in provinces -%}
+          {%- assign parts = pair | split: ':' -%}
+          {%- assign name = parts[0] -%}
+          {%- assign code = parts[1] -%}
+          {%- assign initial = name | slice: 0 | upcase -%}
+          {%- if initial != letter -%}
+            {%- assign letter = initial -%}
+            <li class="hl-co-sheet__letter" data-hl-letter="{{ letter }}" role="presentation" id="hl-co-letter-{{ letter }}-{{ section.id }}">{{ letter }}</li>
+          {%- endif -%}
+          <li>
+            <button type="button" class="hl-co-sheet__opt" role="option" aria-selected="false"
+              data-hl-state-opt data-code="{{ code }}" data-name="{{ name | escape }}">{{ name | upcase }}</button>
+          </li>
+        {%- endfor -%}
+      </ul>
+      <nav class="hl-co-sheet__index" data-hl-state-index aria-label="{{ 'Jump to letter' | escape }}"></nav>
+      <p class="hl-co-sheet__empty" data-hl-state-empty hidden>{{ s.state_no_match | default: 'No match' }}</p>
+    </div>
+  </div>
+
+  <div class="hl-co-toast" data-hl-toast role="status" aria-live="polite" hidden></div>
+  <p class="hl-co-live" data-hl-live role="status" aria-live="polite"></p>
+  {%- endif -%}
+
+  <script type="application/json" data-hl-co-config>
+    {
+      "sectionId": {{ section.id | json }},
+      "apiVersion": {{ s.api_version | default: '2026-07' | json }},
+      "bagUrl": {{ s.bag_url | default: '/cart?view=halara' | json }},
+      "checkoutUrl": {{ routes.root_url | append: 'checkout' | json }},
+      "phoneRequired": {{ s.phone_required | json }},
+      "shippingRadios": {{ s.shipping_radios | json }},
+      "titles": { "address": {{ s.title_address | json }}, "confirm": {{ s.title_confirm | json }} },
+      "currency": {{ cart.currency.iso_code | json }},
+      "itemCount": {{ cart.item_count | json }},
+      "savedCents": {{ cart.total_discount | json }},
+      "handoverCode": {{ cart.attributes._hl_code | json }},
+      {%- comment -%} Round 10: codes the shopper removed HERE. Never auto-applied again, and never re-parked by the bag. {%- endcomment -%}
+      "codeOff": {{ cart.attributes._hl_code_off | json }},
+      {%- comment -%} Round 8: Retail Price excludes the shipping-protection line on BOTH screens; it gets its own row. {%- endcomment -%}
+      "protectionProduct": {{ protection.id | default: 0 | json }},
+      {%- comment -%} Round 12: the free gift is merchandise here (it ships), but its was-price is not a "Discount". {%- endcomment -%}
+      "giftProduct": {{ co_gift.id | default: 0 | json }},
+      {%- comment -%} Journey audit 2026-09-19 (round 3): the multi-buy ladder, only used to work out what one more item would get. {%- endcomment -%}
+      "couponTiers": {{ s.coupon_tiers | default: '2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%' | json }},
+      {%- comment -%} Journey audit 2026-09-19 (round 6): the line figures the JS keeps in step, and the x[qty] wording. {%- endcomment -%}
+      "itemTimesLabel": {{ s.item_times_label | default: 'x[qty]' | json }},
+      {%- comment -%} Journey audit 2026-09-19 (round 5): was-prices as "variantId:cents" pairs; /cart.js has no compare-at. {%- endcomment -%}
+      "compareAt": {{ compare_pairs | json }},
+      "strings": {
+        "emailRequired": {{ 'Please enter an email address.' | json }},
+        "emailInvalid": {{ 'The email you entered is invalid. Please check it and try again.' | json }},
+        "firstName": {{ 'First Name should be 2-32 letters or spaces.' | json }},
+        "lastName": {{ 'Last Name should be 2-32 letters or spaces.' | json }},
+        "phone": {{ 'Phone number should be a 10-digit number.' | json }},
+        "address1": {{ 'Address Line 1 should contain 1-200 letters, digits or spaces.' | json }},
+        "address1Numeric": {{ 'Address line 1 cannot consist solely of numbers.' | json }},
+        "zip": {{ 'Post/Zip Code should be 5 digits.' | json }},
+        "province": {{ 'Please choose your state/province.' | json }},
+        "city": {{ 'City Name can not be empty.' | json }},
+        "cityNumeric": {{ 'City cannot consist solely of numbers.' | json }},
+        "formError": {{ 'Please check the highlighted fields.' | json }},
+        "apiError": {{ 'We could not save your address. Please try again.' | json }},
+        {%- comment -%}
+          Journey audit 2026-09-19 (round 3): every coupon sentence is a theme setting now. [code] is what the shopper
+          typed, [offer]/[amount] the offer already on the bag (or the next one up), [add] how many items reach it.
+        {%- endcomment -%}
+        "couponEmpty": {{ s.coupon_empty | default: 'Enter a coupon code.' | json }},
+        "couponBad": {{ s.coupon_bad | default: "We could not apply [code]. It may already have been used, or it may not apply to the items in your bag." | json }},
+        "couponBadNext": {{ s.coupon_bad_next | json }},
+        "couponAuto": {{ s.coupon_auto | default: "Your bag already has [offer], saving [amount]. Discount codes can't be combined with it." | json }},
+        "couponAutoMore": {{ s.coupon_auto_more | json }},
+        "couponAutoBest": {{ s.coupon_auto_best | json }},
+        "couponKept": {{ s.coupon_kept | json }},
+        "couponAddOne": {{ s.coupon_add_one | default: 'one more item' | json }},
+        "couponAddMany": {{ s.coupon_add_many | default: '[n] more items' | json }},
+        "couponOk": {{ s.coupon_ok | default: 'Coupon applied.' | json }},
+        "couponAutoApplied": {{ s.coupon_auto_applied | default: 'Your code [code] has been applied.' | json }},
+        "couponRetry": {{ s.coupon_retry | default: "We couldn't reach the shop to apply [code]. Tap APPLY to try again." | json }},
+        "couponRemoveLabel": {{ s.coupon_remove_label | default: 'Remove' | json }},
+        "couponRemoved": {{ s.coupon_removed | default: 'Code [code] removed.' | json }},
+        "couponRemoveFail": {{ s.coupon_remove_fail | default: "We couldn't remove [code]. Tap Remove to try again." | json }},
+        "shippingFree": {{ 'Free' | json }},
+        "shippingNone": {{ 'Shipping is calculated at the next step.' | json }},
+        "savedLabel": {{ 'Saved' | json }}
+      }
+    }
+  </script>
+</hl-checkout>
+
+<style>
+  {%- comment -%} The theme header group and footer are hidden here: this is a focused checkout page with its own header. {%- endcomment -%}
+  body:has(.hl-co) .shopify-section-group-header-group,
+  body:has(.hl-co) .shopify-section-group-footer-group { display: none !important; }
+  body:has(.hl-co) { background: #F7F8FA !important; }
+  {%- comment -%}
+    Marketing pop-ups are switched off on this page only: on a checkout step they cover the form and the CONTINUE
+    button (the Klaviyo form took the whole 390x664 viewport in testing) and Klaviyo also locks body scrolling.
+    Shopify's own cookie-consent banner is deliberately left alone.
+  {%- endcomment -%}
+  {%- comment -%} html:has(), not body:has(): JustUno appends its pop-up iframe outside <body>. {%- endcomment -%}
+  html:has(.hl-co) iframe[id^="_jst"],
+  html:has(.hl-co) [id^="_jst-"]:not(script):not(link):not(style),
+  html:has(.hl-co) div[class*="kl-private-reset-css"],
+  html:has(.hl-co) .klaviyo-form { display: none !important; }
+  body:has(.hl-co).klaviyo-prevent-body-scroll { overflow: auto !important; position: static !important; }
+  #shopify-section-{{ section.id }} { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  #MainContent:has(.hl-co) { padding: 0 !important; margin: 0 !important; max-width: none !important; background: #F7F8FA !important; }
+</style>
+
+{% schema %}
+{
+  "name": "Halara checkout steps",
+  "tag": "section",
+  "class": "section-hl-checkout",
+  "max_blocks": 4,
+  "settings": [
+    { "type": "header", "content": "Step A - Add New Address" },
+    { "type": "text", "id": "title_address", "label": "Title", "default": "Add New Address" },
+    { "type": "text", "id": "email_help", "label": "Email helper", "default": "Please enter your email address to receive order information." },
+    { "type": "text", "id": "policy_note", "label": "Policy line", "default": "By continuing you agree to our" },
+    { "type": "text", "id": "region_note", "label": "Region note", "default": "Shipping outside the US?" },
+    { "type": "text", "id": "region_link", "label": "Region link label", "default": "Continue to checkout" },
+    { "type": "text", "id": "phone_hint", "label": "Phone hint", "default": "A 10-digit number" },
+    { "type": "checkbox", "id": "phone_required", "label": "Phone number required", "default": true,
+      "info": "Halara requires a phone number. Shopify's own checkout has it as Optional today - keep the two in step." },
+    { "type": "text", "id": "address1_hint", "label": "Address Line 1 hint", "default": "Street, Address, Company Name, C/O" },
+    { "type": "text", "id": "address2_hint", "label": "Address Line 2 hint", "default": "Apartment, Floor, etc (optional)" },
+    { "type": "text", "id": "zip_hint", "label": "Zip hint", "default": "5 digits, such as 10001" },
+    { "type": "text", "id": "continue_label", "label": "Continue button", "default": "CONTINUE" },
+
+    { "type": "header", "content": "Step B - Order Confirmation" },
+    { "type": "text", "id": "title_confirm", "label": "Title", "default": "Order Confirmation" },
+    { "type": "text", "id": "trust_label", "label": "Trust rotator label", "default": "Why shop with us" },
+    { "type": "text", "id": "shipping_title", "label": "Shipping card title", "default": "Shipping Method" },
+    { "type": "text", "id": "shipping_loading", "label": "Shipping loading text", "default": "Loading shipping options..." },
+    { "type": "checkbox", "id": "shipping_radios", "label": "Let the buyer choose the shipping method here", "default": false,
+      "info": "Off by default. Shopify checkout drops a pre-chosen rate whenever the cart holds a line that needs no shipping - the shipping-protection product does exactly that - so the options are shown as information. Only switch this on if that product is removed from the bag flow." },
+    { "type": "text", "id": "shipping_note", "label": "Shipping note (read-only mode)", "default": "You'll confirm the shipping method on the next page." },
+    { "type": "text", "id": "shipping_tbd", "label": "Shipping placeholder", "default": "Calculated next" },
+    { "type": "text", "id": "coupon_title", "label": "Coupon card title", "default": "Coupon" },
+    { "type": "text", "id": "coupon_label", "label": "Coupon field label", "default": "Coupon code" },
+    { "type": "text", "id": "coupon_note", "label": "Coupon note", "default": "Gift cards can be used on the payment page." },
+    { "type": "text", "id": "coupon_empty", "label": "Coupon - nothing typed", "default": "Enter a coupon code." },
+    { "type": "text", "id": "coupon_ok", "label": "Coupon - applied", "default": "Coupon applied." },
+    { "type": "text", "id": "coupon_auto_applied", "label": "Coupon - applied automatically from the bag", "default": "Your code [code] has been applied.",
+      "info": "Shown when a code the bag carried over (cart attribute _hl_code) is applied here on load. [code] is that code." },
+    { "type": "text", "id": "coupon_retry", "label": "Coupon - could not reach the shop", "default": "We couldn't reach the shop to apply [code]. Tap APPLY to try again.",
+      "info": "Shown instead of the refused wording when the shop did not answer (network, throttling). The code stays in the box." },
+    { "type": "text", "id": "coupon_bad", "label": "Coupon - refused, no offer on the bag",
+      "default": "We could not apply [code]. It may already have been used, or it may not apply to the items in your bag.",
+      "info": "Shown when a code is refused and the bag has no automatic offer. [code] is what the shopper typed." },
+    { "type": "text", "id": "coupon_bad_next", "label": "Coupon - refused, next step",
+      "default": "Check the code in the email it came from, or continue to payment at the price shown.",
+      "info": "Added after the line above so the shopper is never left at a dead end. Leave empty to drop it." },
+    { "type": "text", "id": "coupon_auto", "label": "Coupon - refused, an offer is already on the bag",
+      "default": "Your bag already has [offer], saving [amount]. Discount codes can't be combined with it.",
+      "info": "[offer] and [amount] are the real offer title and saving read from the bag. This is the honest reason a welcome code is refused: those codes are set not to combine with product discounts, and the multi-buy offers are product discounts." },
+    { "type": "text", "id": "coupon_auto_more", "label": "Coupon - offer on the bag, a bigger one is in reach",
+      "default": "Add [add] and [offer] applies automatically, taking about [amount] off.",
+      "info": "[add] is how many more items are needed, [offer] and [amount] the next offer up and what it would save. Leave empty to drop it." },
+    { "type": "text", "id": "coupon_auto_best", "label": "Coupon - offer on the bag, already the biggest",
+      "default": "That is the biggest multi-buy saving we offer, so you can continue to payment at the price shown.",
+      "info": "Used instead of the line above once the bag has reached the top of the ladder. Leave empty to drop it." },
+    { "type": "text", "id": "coupon_kept", "label": "Coupon - refused, an earlier code is still on the bag",
+      "default": "[kept] is still applied and your bag price has not changed, so you can continue to payment.",
+      "info": "Shown when a refused code would have replaced one that already works. [kept] is that code. It takes the place of the follow-on line above, so the message stays short. Leave empty to drop it." },
+    { "type": "text", "id": "coupon_add_one", "label": "Coupon - wording for one more item", "default": "one more item" },
+    { "type": "text", "id": "coupon_add_many", "label": "Coupon - wording for several more items", "default": "[n] more items" },
+    { "type": "text", "id": "item_times_label", "label": "Items - quantity prefix", "default": "x[qty]",
+      "info": "Sits between a line's unit price and its line total. [qty] is the quantity." },
+    { "type": "text", "id": "coupon_tiers", "label": "Multi-buy offer ladder",
+      "default": "2:10:Buy 2, Save 10%|3:20:Buy 3, Save 20%",
+      "info": "items needed : percent off : the offer's name in Shopify, steps separated by |. Only used to tell a shopper what one more item would get them - it never changes a price. Keep it in step with the automatic discounts." },
+    { "type": "text", "id": "items_title", "label": "Items card title", "default": "Items" },
+    { "type": "text", "id": "totals_title", "label": "Totals card title", "default": "Price Details" },
+    { "type": "text", "id": "totals_subtotal", "label": "Totals - retail price row", "default": "Retail Price",
+      "info": "The bag at the was-prices the shopper saw on the product page. Where an item has no compare-at price, its own price is used. Same word as the bag's price details." },
+    { "type": "text", "id": "totals_item_savings", "label": "Totals - was-price saving row", "default": "Discount",
+      "info": "The compare-at total minus the prices actually charged. Hidden when nothing in the bag has a was-price. Same word as the bag's price details." },
+    { "type": "text", "id": "totals_discounts", "label": "Totals - discount row fallback label", "default": "Discounts",
+      "info": "Each discount Shopify applies (a multi-buy offer, a code) gets its own row under its own title; this is the fallback label when a discount has no title." },
+    { "type": "text", "id": "totals_goods", "label": "Totals - subtotal row", "default": "Subtotal",
+      "info": "What the shopper pays for the goods, before shipping. The SAME word as the bag's footer (decision 7: one concept, one word on both screens)." },
+    { "type": "text", "id": "totals_shipping", "label": "Totals - shipping row", "default": "Shipping" },
+    { "type": "text", "id": "totals_total", "label": "Totals - total row", "default": "Total",
+      "info": "Subtotal plus the chosen shipping rate - a different amount from the Subtotal above it, which is why it keeps a different word." },
+    { "type": "text", "id": "price_now_label", "label": "Item price - the price charged (screen readers)", "default": "Price" },
+    { "type": "text", "id": "price_was_label", "label": "Item price - the was-price (screen readers)", "default": "was" },
+
+    { "type": "header", "content": "Step wording" },
+    { "type": "text", "id": "back_label", "label": "Back link", "default": "Back" },
+    { "type": "text", "id": "email_label", "label": "Email field label", "default": "Email Address" },
+    { "type": "text", "id": "terms_label", "label": "Terms link", "default": "Terms of Service" },
+    { "type": "text", "id": "privacy_label", "label": "Privacy link", "default": "Privacy Policy" },
+    { "type": "text", "id": "region_label", "label": "Region field label", "default": "Region" },
+    { "type": "text", "id": "region_value", "label": "Region value", "default": "United States",
+      "info": "The only region this step ships to. It is shown, not chosen." },
+    { "type": "text", "id": "state_label", "label": "State field label", "default": "State/Province" },
+    { "type": "text", "id": "state_placeholder", "label": "State field placeholder", "default": "Please select ..." },
+    { "type": "text", "id": "edit_label", "label": "Edit link", "default": "Edit" },
+    { "type": "text", "id": "coupon_apply_label", "label": "Coupon - apply button", "default": "APPLY" },
+    { "type": "text", "id": "coupon_remove_label", "label": "Coupon - remove button", "default": "Remove" },
+    { "type": "text", "id": "coupon_removed", "label": "Coupon - removed", "default": "Code [code] removed.",
+      "info": "[code] is the code that was taken off." },
+    { "type": "text", "id": "coupon_remove_fail", "label": "Coupon - could not be removed",
+      "default": "We couldn't remove [code]. Tap Remove to try again." },
+    { "type": "text", "id": "state_sheet_title", "label": "State picker - title", "default": "Select State/Province" },
+    { "type": "text", "id": "state_search_placeholder", "label": "State picker - search placeholder", "default": "Search" },
+    { "type": "text", "id": "state_search_aria", "label": "State picker - search (screen readers)", "default": "Search states" },
+    { "type": "text", "id": "state_no_match", "label": "State picker - no match", "default": "No match" },
+    { "type": "text", "id": "pay_label", "label": "Payment button", "default": "CONTINUE TO PAYMENT",
+      "info": "This button hands over to Shopify's secure checkout. It must never say PLACE ORDER." },
+
+    { "type": "header", "content": "Payment" },
+    { "type": "text", "id": "payment_title", "label": "Payment title", "default": "Secure Payment" },
+    { "type": "textarea", "id": "payment_note", "label": "Payment note",
+      "default": "You'll choose how to pay - card, PayPal, Shop Pay, Apple Pay or Google Pay - on the next, secure page." },
+
+    { "type": "header", "content": "Cart" },
+    { "type": "product", "id": "protection_product", "label": "Shipping protection product",
+      "info": "Shown in the item list under its own name." },
+    { "type": "text", "id": "protection_title", "label": "Shipping protection label", "default": "Shipping protection" },
+    { "type": "product", "id": "gift_product", "label": "Free gift product",
+      "info": "Must be the same product as the bag's. Empty switches the gift row off on this step." },
+    { "type": "text", "id": "gift_row_title", "label": "Free gift row label", "default": "Free Gift" },
+
+    { "type": "header", "content": "Empty bag" },
+    { "type": "text", "id": "empty_title", "label": "Title", "default": "Your shopping cart is empty." },
+    { "type": "text", "id": "empty_text", "label": "Text", "default": "Add your favourite items and come back to check out." },
+    { "type": "text", "id": "empty_button", "label": "Button", "default": "Continue shopping" },
+    { "type": "url", "id": "empty_url", "label": "Button link" },
+
+    { "type": "header", "content": "Advanced" },
+    { "type": "url", "id": "bag_url", "label": "Bag link (back from step A)" },
+    { "type": "text", "id": "api_version", "label": "Storefront API version", "default": "2026-07",
+      "info": "Tokenless Storefront API version used for the cart writes." }
+  ],
+  "blocks": [
+    {
+      "type": "trust",
+      "name": "Trust message",
+      "settings": [
+        { "type": "text", "id": "title", "label": "Message", "default": "Customer Service" },
+        { "type": "url", "id": "url", "label": "Link" }
+      ]
+    }
+  ]
+}
+{% endschema %}

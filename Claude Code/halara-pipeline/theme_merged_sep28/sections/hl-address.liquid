@@ -1,0 +1,196 @@
+{%- comment -%}
+  sections/hl-address.liquid — the "Add New Address" step, modelled on halara.com's page of the same
+  name (screenshot 2026-09-26).
+
+  WHY IT IS ITS OWN PAGE. It was first built as a block inside the Order Confirmation step, which
+  collapsed three of the reference's screens into two. The reference gates it in two stages and the
+  gating is the point: the email is captured and consented to BEFORE the address fields become
+  usable, so a shopper who abandons has still given the one field that lets you reach them.
+
+      Bag  ->  Add New Address  ->  Order Confirmation  ->  Shopify payment
+
+  THE ROOT CARRIES `hl-rv`. That is deliberate and load-bearing: assets/hl-review.css keys its page
+  shell on `body:has(.hl-rv)`, which is what suppresses the lavender store shell, the store footer
+  and the two rival cart drawers. Renaming that class without moving those rules would put the
+  purple back. `hl-ad` carries only what is specific to this step.
+
+  WHAT HAPPENS TO THE EMAIL. It is held in this browser (localStorage) and handed to Shopify's
+  checkout as checkout[email] at the end of the Order Confirmation step, which is where Shopify
+  sends the order confirmation from. Nothing is posted to a third party from this page.
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign tos = s.terms_url | default: '/policies/terms-of-service'
+  assign priv = s.privacy_url | default: '/policies/privacy-policy'
+  assign cook = s.cookie_url | default: '/policies/privacy-policy'
+-%}
+
+<script type="application/json" data-hl-address-config>
+{
+  "next": {{ s.next_url | default: "/cart?view=review" | json }},
+  "bag": {{ routes.cart_url | json }},
+  "requireConsent": {{ s.require_consent | default: true | json }},
+  "capture": {
+    "on": {{ s.capture_on | default: true | json }},
+    "publicKey": {{ s.klaviyo_public_key | default: "" | json }},
+    "listId": {{ s.klaviyo_list_id | default: "" | json }},
+    "metric": {{ s.klaviyo_metric | default: "Started Checkout" | json }},
+    "cartUrl": {{ shop.url | append: routes.cart_url | append: "?view=review" | json }}
+  },
+  "strings": {
+    "needEmail": {{ s.err_email | default: "Please enter a valid email address." | json }},
+    "needConsent": {{ s.err_consent | default: "Please accept the terms to continue." | json }},
+    "needFields": {{ s.err_fields | default: "Please complete the required address fields." | json }}
+  }
+}
+</script>
+
+<hl-address class="hl-rv hl-ad" data-hl-address>
+  <header class="hl-rv__head">
+    <a class="hl-rv__back" href="{{ routes.cart_url }}" aria-label="Back to bag">&#8249;</a>
+    <h1 class="hl-rv__title">{{ s.title | default: 'Add New Address' }}</h1>
+  </header>
+
+  {%- comment -%} ---------- STAGE 1: email + consent ---------- {%- endcomment -%}
+  <p class="hl-ad__lead">{{ s.email_lead | default: 'Please enter your email address to receive order information.' }}</p>
+
+  <section class="hl-ad__panel" aria-labelledby="hl-ad-email">
+    <label class="hl-ad__f" for="hl-ad-email">
+      <span id="hl-ad-email-l"><i class="hl-ad__req">*</i>{{ s.email_label | default: 'Email Address' }}</span>
+    </label>
+    <div class="hl-ad__clearwrap">
+      <input id="hl-ad-email" type="email" name="email" inputmode="email" autocomplete="email"
+             spellcheck="false" data-hl-ad-email aria-labelledby="hl-ad-email-l">
+      <button type="button" class="hl-ad__clear" data-hl-ad-clear aria-label="Clear email">&#10005;</button>
+    </div>
+    <p class="hl-ad__err" data-hl-ad-emailerr hidden></p>
+  </section>
+
+  <section class="hl-ad__consent">
+    <label class="hl-ad__check">
+      <input type="checkbox" data-hl-ad-consent {% if s.consent_prechecked %}checked{% endif %}>
+      <span>{{ s.consent_text | default: 'By clicking "CONTINUE", you have read and agree to' }}
+        <a href="{{ tos }}">{{ s.terms_label | default: 'our Terms and Conditions' }}</a>
+        {{ s.consent_join | default: 'and acknowledge' }}
+        <a href="{{ priv }}">{{ s.privacy_label | default: 'our Privacy Policy.' }}</a>
+      </span>
+    </label>
+    {%- if s.marketing_text != blank -%}
+      {%- comment -%}
+        Rendered as a separate, UNTICKED box rather than folded into the sentence above. Bundling a
+        marketing opt-in into a terms acceptance and pre-ticking it is the arrangement regulators
+        single out, and it is trivially avoidable here. Untick 'Pre-tick the consent box' and this
+        stays a real choice. The address step works identically either way.
+      {%- endcomment -%}
+      <label class="hl-ad__check hl-ad__check--soft">
+        <input type="checkbox" data-hl-ad-marketing>
+        <span>{{ s.marketing_text }}</span>
+      </label>
+    {%- endif -%}
+    <button type="button" class="hl-ad__cta" data-hl-ad-continue>{{ s.continue_label | default: 'CONTINUE' }}</button>
+  </section>
+
+  {%- comment -%} ---------- STAGE 2: the address itself ---------- {%- endcomment -%}
+  <form class="hl-ad__panel hl-ad__form is-locked" data-hl-ad-form novalidate aria-label="Shipping address">
+    <div class="hl-ad__row2">
+      <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.first_label | default: 'First Name' }}</span>
+        <input name="first_name" autocomplete="given-name"></label>
+      <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.last_label | default: 'Last Name' }}</span>
+        <input name="last_name" autocomplete="family-name"></label>
+    </div>
+    <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.addr1_label | default: 'Address Line 1' }}</span>
+      <input name="address1" autocomplete="address-line1" placeholder="{{ s.addr1_ph | default: 'Street address' }}"></label>
+    <label class="hl-ad__f"><span>{{ s.addr2_label | default: 'Address Line 2' }}</span>
+      <input name="address2" autocomplete="address-line2" placeholder="{{ s.addr2_ph | default: 'Apartment, Floor, etc(optional)' }}"></label>
+    <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.zip_label | default: 'Post/Zip Code' }}</span>
+      <input name="zip" inputmode="numeric" autocomplete="postal-code" placeholder="{{ s.zip_ph | default: 'such as 10000' }}"></label>
+    <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.province_label | default: 'State/Province' }}</span>
+      <input name="province" autocomplete="address-level1" placeholder="{{ s.select_ph | default: 'Please select ...' }}"></label>
+    <label class="hl-ad__f"><span><i class="hl-ad__req">*</i>{{ s.city_label | default: 'City' }}</span>
+      <input name="city" autocomplete="address-level2" placeholder="{{ s.select_ph | default: 'Please select ...' }}"></label>
+    <label class="hl-ad__f"><span>{{ s.phone_label | default: 'Phone' }}</span>
+      <input name="phone" inputmode="tel" autocomplete="tel"></label>
+    <input type="hidden" name="country" value="{{ s.country | default: 'United States' }}">
+
+    <label class="hl-ad__check hl-ad__check--soft">
+      <input type="checkbox" data-hl-ad-default checked>
+      <span>{{ s.default_label | default: 'Set as default shipping address' }}</span>
+    </label>
+    <p class="hl-ad__err" data-hl-ad-formerr hidden></p>
+    <button type="submit" class="hl-ad__cta hl-ad__cta--save">{{ s.save_label | default: 'SAVE ADDRESS' }}</button>
+  </form>
+
+  <p class="hl-ad__legal">
+    <a href="{{ priv }}">{{ s.privacy_short | default: 'Privacy Policy' }}</a>,
+    <a href="{{ cook }}">{{ s.cookie_short | default: 'Cookie Policy' }}</a>
+    {{ s.legal_join | default: 'and' }}
+    <a href="{{ tos }}">{{ s.terms_short | default: 'Terms of Conditions.' }}</a>
+  </p>
+</hl-address>
+
+{{ 'hl-review.css' | asset_url | stylesheet_tag }}
+{{ 'hl-address.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'hl-address.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Add New Address",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "title", "label": "Page title", "default": "Add New Address" },
+    { "type": "text", "id": "next_url", "label": "Where SAVE ADDRESS goes", "default": "/cart?view=review" },
+
+    { "type": "header", "content": "Email" },
+    { "type": "text", "id": "email_lead", "label": "Lead text", "default": "Please enter your email address to receive order information." },
+    { "type": "text", "id": "email_label", "label": "Email label", "default": "Email Address" },
+    { "type": "text", "id": "err_email", "label": "Email error", "default": "Please enter a valid email address." },
+
+    { "type": "header", "content": "Consent" },
+    { "type": "checkbox", "id": "require_consent", "label": "Require the consent box", "default": true },
+    { "type": "checkbox", "id": "consent_prechecked", "label": "Pre-tick the consent box", "default": false, "info": "The reference ships this pre-ticked. Leaving it OFF means the shopper actively accepts, which is the defensible position if you ever sell into the UK or EU. It costs one tap." },
+    { "type": "text", "id": "consent_text", "label": "Consent sentence", "default": "By clicking \"CONTINUE\", you have read and agree to" },
+    { "type": "text", "id": "terms_label", "label": "Terms link text", "default": "our Terms and Conditions" },
+    { "type": "text", "id": "consent_join", "label": "Joining words", "default": "and acknowledge" },
+    { "type": "text", "id": "privacy_label", "label": "Privacy link text", "default": "our Privacy Policy." },
+    { "type": "text", "id": "marketing_text", "label": "Marketing opt-in (leave blank to hide)", "default": "Email me news and offers. You can unsubscribe at any point." },
+    { "type": "text", "id": "err_consent", "label": "Consent error", "default": "Please accept the terms to continue." },
+    { "type": "text", "id": "continue_label", "label": "Continue button", "default": "CONTINUE" },
+
+    { "type": "header", "content": "Email capture" },
+    { "type": "paragraph", "content": "The email is sent to Klaviyo the moment CONTINUE is pressed, so a shopper who abandons before checkout is still reachable. Two things are sent and they are deliberately separate: an IDENTIFY (creates the profile, and is what makes abandonment follow-up possible) and, ONLY when the marketing box is ticked, a list subscription. An email given to receive order information is not a marketing opt-in, and treating it as one is what gets a sending domain complained about." },
+    { "type": "checkbox", "id": "capture_on", "label": "Capture the email", "default": true },
+    { "type": "text", "id": "klaviyo_public_key", "label": "Klaviyo public API key", "default": "RwqmDP", "info": "The six-character site ID. Safe to expose - it is already in the Klaviyo script tag on every page." },
+    { "type": "text", "id": "klaviyo_metric", "label": "Event name", "default": "Started Checkout", "info": "The metric the abandonment flow triggers on. 'Started Checkout' is Klaviyo's own convention and is what the existing flows expect." },
+    { "type": "text", "id": "klaviyo_list_id", "label": "Marketing list ID (optional)", "default": "none", "info": "Set this to a Klaviyo list ID to subscribe shoppers who tick the marketing box. Leave it as 'none' and the tick is recorded as a profile property instead, which a Klaviyo segment can act on. Nobody is subscribed without ticking it either way." },
+
+    { "type": "header", "content": "Address fields" },
+    { "type": "text", "id": "first_label", "label": "First name", "default": "First Name" },
+    { "type": "text", "id": "last_label", "label": "Last name", "default": "Last Name" },
+    { "type": "text", "id": "addr1_label", "label": "Address line 1", "default": "Address Line 1" },
+    { "type": "text", "id": "addr1_ph", "label": "Address line 1 placeholder", "default": "Street address" },
+    { "type": "text", "id": "addr2_label", "label": "Address line 2", "default": "Address Line 2" },
+    { "type": "text", "id": "addr2_ph", "label": "Address line 2 placeholder", "default": "Apartment, Floor, etc(optional)" },
+    { "type": "text", "id": "zip_label", "label": "Post/Zip", "default": "Post/Zip Code" },
+    { "type": "text", "id": "zip_ph", "label": "Post/Zip placeholder", "default": "such as 10000" },
+    { "type": "text", "id": "province_label", "label": "State/Province", "default": "State/Province" },
+    { "type": "text", "id": "city_label", "label": "City", "default": "City" },
+    { "type": "text", "id": "select_ph", "label": "Picker placeholder", "default": "Please select ..." },
+    { "type": "text", "id": "phone_label", "label": "Phone", "default": "Phone" },
+    { "type": "text", "id": "country", "label": "Country", "default": "United States" },
+    { "type": "text", "id": "default_label", "label": "Default-address checkbox", "default": "Set as default shipping address" },
+    { "type": "text", "id": "err_fields", "label": "Field error", "default": "Please complete the required address fields." },
+    { "type": "text", "id": "save_label", "label": "Save button", "default": "SAVE ADDRESS" },
+
+    { "type": "header", "content": "Legal links" },
+    { "type": "url", "id": "terms_url", "label": "Terms URL" },
+    { "type": "url", "id": "privacy_url", "label": "Privacy URL" },
+    { "type": "url", "id": "cookie_url", "label": "Cookie URL" },
+    { "type": "text", "id": "privacy_short", "label": "Privacy footer text", "default": "Privacy Policy" },
+    { "type": "text", "id": "cookie_short", "label": "Cookie footer text", "default": "Cookie Policy" },
+    { "type": "text", "id": "legal_join", "label": "Footer joining word", "default": "and" },
+    { "type": "text", "id": "terms_short", "label": "Terms footer text", "default": "Terms of Conditions." }
+  ],
+  "presets": [{ "name": "Add New Address" }]
+}
+{% endschema %}

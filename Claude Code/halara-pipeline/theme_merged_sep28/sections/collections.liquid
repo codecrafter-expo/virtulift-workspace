@@ -1,0 +1,210 @@
+{% comment %}
+  WHAT: Grid of collection tiles, links out to whole collections, not
+  products, used by the list-collections template.
+
+  USE WHEN: a "shop by collection" index page, or any page that should let a
+  shopper pick a category before seeing products.
+  DO NOT USE WHEN: a grid of individual products is wanted, use
+  featured-collection.liquid (one collection's products) or
+  sections/main-collection.liquid (the collection template's own grid)
+  instead, neither of those links out to other collections.
+  KEY SETTINGS: Collection_list picks specific collections, leave it empty to
+  show every collection in the store automatically. Is_page_heading promotes
+  the heading to H1 for the plain listing page.
+  REQUIRES: nothing structurally, at least one collection should exist in the
+  store or the grid renders an empty-state message.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="collections-grid">
+    {%- if section.settings.heading != blank -%}
+      <div class="collections-grid__header">
+        {%- comment -%}
+          Defaults to h2: this is normally one section among several on a page
+          that already has its own h1 (a hero, a collection banner, etc), and
+          it was previously the accidental h1 on the search template, which
+          hid the fact that search had none. The "Use as page heading" setting
+          below promotes it to h1 for templates that have nothing else to
+          provide one, e.g. the plain collections listing page.
+        {%- endcomment -%}
+        {%- assign heading_tag = 'h2' -%}
+        {%- if section.settings.is_page_heading -%}
+          {%- assign heading_tag = 'h1' -%}
+        {%- endif -%}
+        <{{ heading_tag }} class="collections-grid__heading h2">{{ section.settings.heading }}</{{ heading_tag }}>
+        {%- if section.settings.subheading != blank -%}
+          <p class="muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div
+      class="collections-grid__list"
+      style="--cols-desktop: {{ section.settings.columns_desktop }}; --cols-mobile: {{ section.settings.columns_mobile }};"
+      data-reveal-group
+    >
+      {%- liquid
+        if section.settings.collection_list != blank
+          assign collection_source = section.settings.collection_list
+        else
+          assign collection_source = collections
+        endif
+      -%}
+
+      {%- for collection in collection_source -%}
+        <a class="collection-card" href="{{ collection.url }}">
+          {% render 'image',
+            image: collection.featured_image,
+            ratio: section.settings.image_ratio,
+            width: 800,
+            sizes: '(min-width: 750px) 33vw, 50vw',
+            eager: forloop.first,
+            zoom: settings.motion_image_hover_zoom,
+            class: 'collection-card__image',
+            placeholder: 'collection-1'
+          %}
+
+          <div class="collection-card__content">
+            <span class="collection-card__title">{{ collection.title }}</span>
+            {%- if section.settings.show_count -%}
+              <span class="collection-card__count text-sm muted">
+                {{ 'sections.collection.products_count' | t: count: collection.all_products_count }}
+              </span>
+            {%- endif -%}
+          </div>
+        </a>
+      {%- else -%}
+        <p class="muted">{{ 'sections.collection.empty' | t }}</p>
+      {%- endfor -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .collections-grid {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  .collections-grid__header {
+    display: grid;
+    gap: var(--space-2);
+    max-width: 46ch;
+  }
+
+  .collections-grid__list {
+    display: grid;
+    grid-template-columns: repeat(var(--cols-mobile, 2), minmax(0, 1fr));
+    gap: var(--grid-gap);
+  }
+
+  .collection-card {
+    display: grid;
+    gap: var(--space-3);
+    text-decoration: none;
+  }
+
+  .collection-card__content {
+    display: grid;
+    gap: 2px;
+  }
+
+  .collection-card__title {
+    font-family: var(--font-accent);
+    font-weight: var(--font-weight-bold);
+  }
+
+  @media screen and (min-width: 750px) {
+    .collections-grid__list {
+      grid-template-columns: repeat(var(--cols-desktop, 3), minmax(0, 1fr));
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Collections grid",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Shop all collections"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use heading as the page's main heading (H1)",
+      "info": "Turn on only when no other section on this template already provides one, for example on a plain collections listing page. Leave off everywhere else to avoid two H1s on the page.",
+      "default": false
+    },
+    {
+      "type": "collection_list",
+      "id": "collection_list",
+      "label": "Collections",
+      "info": "Leave empty to show every collection."
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "options": [
+        { "value": "square", "label": "Square (1:1)" },
+        { "value": "portrait", "label": "Portrait (4:5)" },
+        { "value": "landscape", "label": "Landscape (4:3)" }
+      ],
+      "default": "square"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns on desktop",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "columns_mobile",
+      "label": "Columns on mobile",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "checkbox",
+      "id": "show_count",
+      "label": "Show product count",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    }
+  ],
+  "presets": [{ "name": "Collections grid" }]
+}
+{% endschema %}

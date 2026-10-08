@@ -1,0 +1,177 @@
+{%- comment -%}
+  amz-style-rail - "Style It With", mounted inside the buy column.
+
+  WHY THIS EXISTS. On True Classic, "Style It With" is NOT a section below the fold. It is
+  `<pdp-style-it-with>`, a child of `div.liquid-pdp__ui`, sitting directly under Add To Cart. Measured
+  order of that column (POC view, 1024):
+
+    header(59) - option rows(246) - price(32) - shipping(26) - ADD TO CART(44) - insiders(78)
+    - STYLE IT WITH(272) - below-a2c-modals: Product Details + Reviews(173)
+
+  Our template instead had one below-the-fold rail. That rail stays, correctly renamed "You may also like"
+  (which is what True Classic actually puts below the fold - a Rebuy widget). This section is the other
+  surface: the in-buy-column cross-sell.
+
+  MOUNTING. Same technique amz-pack-selector already uses: find `.tc-buy` inside `<tc-pdp>` and re-parent.
+  The anchor is `[data-tc-trust]`, so the rail lands after `.tc-atc` and the trust list stays last - which
+  is True Classic's order (their 100-Day Guarantee / Buy Now Pay Later badges sit below everything).
+  Measured `.tc-buy` children: h1.tc-title, a.tc-rating, div.tc-rows, amz-ps, div.tc-price,
+  div.tc-delivery, div.tc-atc, ul.tc-trust.
+
+  CARDS. Rendered through the shared `snippets/tc-card.liquid` with a render tag, which is use, not
+  modification. That keeps the `+` button (`button.tc-card__add[data-tc-quick-shop]`) wired to whatever
+  quick-shop the theme provides, so replacing that modal later is an independent change.
+
+  Never write a Liquid tag inside a comment block, not even as prose. Liquid still tokenises tags in
+  there, so an argument-less render tag - or a nested comment open tag - is a syntax error, and
+  themeFilesUpsert then rejects the file SILENTLY: empty upsertedThemeFiles, empty userErrors, no file
+  written. That cost two debugging cycles here.
+
+  GEOMETRY. True Classic's rail is a Swiper hard-coded to `slidesPerView: 3.5, slidesPerGroup: 3,
+  spaceBetween: 10` with NO breakpoints, which is exactly why their mobile card measures 94px on a 355px
+  rail. The same formula is reproduced here with CSS scroll-snap rather than by adding a carousel library
+  for one rail: on our 343px buy column it gives (343 - 2.5x10) / 3.5 = 90.9px. Arrows page by 3, as
+  slidesPerGroup does.
+
+  NO INVENTED PRICING. `show_compare: false`. Several picks do carry a compare-at price, but no compare-at
+  exists anywhere on the host product and the build's standing precedent is not to show struck prices or
+  "% OFF" badges here.
+{%- endcomment -%}
+
+{%- liquid
+  assign handles = section.settings.handles | split: ','
+  assign limit = section.settings.limit
+-%}
+
+{%- capture cards -%}
+  {%- assign shown = 0 -%}
+  {%- for h in handles -%}
+    {%- assign handle = h | strip -%}
+    {%- if handle != blank and shown < limit -%}
+      {%- assign p = all_products[handle] -%}
+      {%- if p != blank and p.available and p.id != product.id -%}
+        {%- assign shown = shown | plus: 1 -%}
+        {% render 'tc-card', card_product: p, show_compare: false %}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- if shown > 0 -%}
+  <section class="tc amz-sr" id="amz-sr-{{ section.id }}" data-amz-sr
+    data-mount="{{ section.settings.mount_in_buy_box }}"
+    aria-labelledby="amz-sr-h-{{ section.id }}">
+    <div class="amz-sr__head">
+      <h2 class="amz-sr__title" id="amz-sr-h-{{ section.id }}">{{ section.settings.heading }}</h2>
+      <div class="amz-sr__arrows">
+        <button type="button" class="amz-sr__arrow" data-amz-sr-prev aria-label="{{ section.settings.prev_label | escape }}" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="amz-sr__arrow" data-amz-sr-next aria-label="{{ section.settings.next_label | escape }}" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <ul class="amz-sr__rail" role="list" data-amz-sr-rail>{{ cards }}</ul>
+  </section>
+
+  <style>
+    /* Scoped under .tc.amz-sr. Card internals are tc-card's; only the rail geometry is ours. */
+    .tc.amz-sr{display:block;margin:20px 0 0;padding:0;background:transparent}
+    .tc.amz-sr .amz-sr__head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+    .tc.amz-sr .amz-sr__title{margin:0;font-family:var(--tc-ff);font-size:16px;font-weight:700;
+      line-height:1.1;letter-spacing:normal;text-transform:none;color:var(--tc-fg,#1a1a1a)}
+    .tc.amz-sr .amz-sr__arrows{display:flex;gap:6px;flex:0 0 auto}
+    .tc.amz-sr .amz-sr__arrow{display:inline-flex;align-items:center;justify-content:center;
+      width:60px;height:25px;padding:0;border:1px solid #dbdbdb;border-radius:6px;background:#fff;
+      color:var(--tc-fg,#1a1a1a);cursor:pointer;position:relative}
+    /* True Classic paints a 60x25 pill; the hit area is grown to 44px without moving the paint. */
+    .tc.amz-sr .amz-sr__arrow::after{content:"";position:absolute;inset:-10px 0}
+    .tc.amz-sr .amz-sr__arrow[hidden]{display:none}
+    .tc.amz-sr .amz-sr__arrow:disabled{opacity:.35;cursor:default}
+
+    .tc.amz-sr .amz-sr__rail{display:flex;gap:10px;margin:0;padding:0;list-style:none;
+      overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;
+      -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none}
+    .tc.amz-sr .amz-sr__rail::-webkit-scrollbar{display:none}
+    /* slidesPerView: 3.5, spaceBetween: 10 - True Classic's hard-coded Swiper config, no breakpoints. */
+    .tc.amz-sr .amz-sr__rail > *{flex:0 0 calc((100% - 25px) / 3.5);scroll-snap-align:start}
+    .tc.amz-sr .amz-sr__rail .tc-card__title{font-size:12px;line-height:1.25}
+    .tc.amz-sr .amz-sr__rail .tc-card__price{font-size:12px}
+    .tc.amz-sr .amz-sr__rail .tc-card__add{width:28px;height:28px}
+
+    @media (prefers-reduced-motion:reduce){
+      .tc.amz-sr .amz-sr__rail{scroll-behavior:auto}
+    }
+  </style>
+
+  <script>
+    (function () {
+      var root = document.getElementById('amz-sr-{{ section.id }}');
+      if (!root || root.dataset.amzSrBound) return;
+      root.dataset.amzSrBound = '1';
+
+      /* ---- mount into the buy column, after Add to Bag, before the trust list ---- */
+      if (root.dataset.mount === 'true') {
+        var tries = 0;
+        (function mount() {
+          var pdp = document.querySelector('tc-pdp');
+          var buy = pdp && pdp.querySelector('.tc-buy');
+          var anchor = buy && buy.querySelector('[data-tc-trust]');
+          if (buy) {
+            if (anchor) buy.insertBefore(root, anchor); else buy.appendChild(root);
+            root.classList.add('amz-sr--in-buy');
+            return;
+          }
+          /* <tc-pdp> upgrades asynchronously; retry briefly, then leave the section where it is. */
+          if (++tries < 60) setTimeout(mount, 100);
+        })();
+      }
+
+      /* ---- arrows: page by 3, as True Classic's slidesPerGroup does ---- */
+      var rail = root.querySelector('[data-amz-sr-rail]');
+      var prev = root.querySelector('[data-amz-sr-prev]');
+      var next = root.querySelector('[data-amz-sr-next]');
+      if (!rail || !prev || !next) return;
+
+      function step() {
+        var card = rail.firstElementChild;
+        if (!card) return 0;
+        return (card.getBoundingClientRect().width + 10) * 3;
+      }
+      function sync() {
+        var scrollable = rail.scrollWidth - rail.clientWidth > 2;
+        prev.hidden = next.hidden = !scrollable;
+        if (!scrollable) return;
+        prev.disabled = rail.scrollLeft <= 2;
+        next.disabled = rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 2;
+      }
+      prev.addEventListener('click', function () { rail.scrollLeft -= step(); setTimeout(sync, 350); });
+      next.addEventListener('click', function () { rail.scrollLeft += step(); setTimeout(sync, 350); });
+      rail.addEventListener('scroll', function () { sync(); }, { passive: true });
+      window.addEventListener('resize', sync);
+      sync();
+      /* Images are lazy and the rail is re-parented after layout, so re-check once things settle. */
+      setTimeout(sync, 400);
+      setTimeout(sync, 1500);
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon style rail",
+  "tag": "div",
+  "class": "section-amz-style-rail",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Style It With" },
+    { "type": "textarea", "id": "handles", "label": "Product handles", "info": "Comma separated, in order. Unavailable or missing products are skipped." },
+    { "type": "range", "id": "limit", "label": "Maximum cards", "min": 2, "max": 12, "step": 1, "default": 8 },
+    { "type": "checkbox", "id": "mount_in_buy_box", "label": "Mount inside the buy column", "info": "Places the rail under Add to Bag and above the trust list, which is where True Classic puts it.", "default": true },
+    { "type": "text", "id": "prev_label", "label": "Previous button label", "default": "Previous products" },
+    { "type": "text", "id": "next_label", "label": "Next products", "default": "Next products" }
+  ],
+  "presets": [{ "name": "Amazon style rail" }]
+}
+{% endschema %}

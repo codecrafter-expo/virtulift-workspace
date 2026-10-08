@@ -1,0 +1,256 @@
+{%- comment -%}
+  snippets/pdp-size-guide.liquid - the Women's Size Guide (v2 build spec, Agent C).
+
+  WHAT: one <dialog class="pdp-sheet pdp-sg"> on the shared modal shell
+  (assets/pdp-sheet.css/js: bottom sheet below 990px, centred ~750px dialog
+  from 990px). Content, in order:
+    title                      chart.title ("Women's Size Guide"), Jost 500 19.2/28.13
+    Model's Measurement        Celeste's own model note for the selected colour
+                               (custom.model_notes, kept live by the state machine
+                               through [data-pdp-model-note-drawer]); the cell hides
+                               itself when the colour has no note
+    Customers Say              read-only 5-point fit meter, rendered ONLY when
+                               custom.pdp_fit_score ({"mean": x, "count": n}) exists
+                               with count > 0 - an empty meter is worse than none
+    tabs                       Size Chart | How to Measure (role=tablist, arrows move)
+    Size Chart panel           Inches | Centimeters toggle (remembered in localStorage
+                               "pdp-size-unit"), optional right-aligned "Find My Size",
+                               BOTH unit tables rendered server-side (data-unit in/cm,
+                               the inactive one hidden) inside an overflow-x scroller.
+                               Header "Celeste | XS ... XXL", rows Size / Denim / Waist /
+                               Hip. The Size row is unit-independent and identical in
+                               both tables; size_row_source picks its values.
+    How to Measure panel       the three steps + the diagram from
+                               custom.pdp_size_chart_body_measure_image (342 x 620)
+    footer                     "Need help finding the right size? ..." + contact link
+
+  DATA: custom.pdp_size_chart_body_measurements, schema "pdp-size-guide/v2"
+  (see .vuori-v2/data/size-chart.json). A legacy row array ([{size, waist,
+  hips, inseam}]) still renders as a plain four-column table in the same shell.
+
+  Column highlight: every <th scope=col> and <td> carries data-size="XS";
+  assets/pdp-size-guide.js toggles .is-selected on the selected size's cells
+  (variant:change on the [data-pdp-vuori] root).
+
+  PARAMS:
+    product, section_id     (required)
+    chart                   the metafield value (hash for v2, array for legacy)
+    selected_colour         for the model note
+    selected_size           full option value, e.g. "M(8/10)" (blank = none)
+    size_row_source         'vuori' (default, the metafield Size row) |
+                            'celeste_variant_labels' (chart.size_row_celeste)
+    find_url                the section's Find My Size URL (blank hides the link)
+  USE WHEN: snippets/pdp-size-picker.liquid, part 'drawer', only.
+{%- endcomment -%}
+
+{%- liquid
+  assign chart_id = 'PdpSizeChart-' | append: section_id
+  assign v2 = false
+  if chart.schema == 'pdp-size-guide/v2'
+    assign v2 = true
+  endif
+
+  assign guide_title = product.metafields.custom.pdp_size_chart_title.value | default: 'Size Chart'
+  if v2 and chart.title != blank
+    assign guide_title = chart.title
+  endif
+
+  assign model_note = ''
+  assign notes = product.metafields.custom.model_notes.value
+  if notes and selected_colour != blank
+    assign model_note = notes[selected_colour]
+  endif
+  assign selected_short = selected_size | split: '(' | first | strip
+
+  assign fit = product.metafields.custom.pdp_fit_score.value
+  assign show_fit = false
+  assign fit_mean = 0
+  assign fit_pct = 0
+  if fit and fit.mean and fit.count
+    assign fit_mean = fit.mean | times: 1.0 | round: 2
+    assign fit_count = fit.count | plus: 0
+    if fit_count > 0 and fit_mean >= 1 and fit_mean <= 5
+      assign show_fit = true
+      assign fit_pct = fit_mean | minus: 1 | divided_by: 4.0 | times: 100 | round: 1
+    endif
+  endif
+
+  assign size_row_source = size_row_source | default: 'vuori'
+  assign brand_label = chart.brand_label | default: 'Celeste'
+  assign columns = chart.columns
+  assign unit_keys = 'in,cm' | split: ','
+  assign unit_in = chart.units['in']
+  assign unit_cm = chart.units['cm']
+
+  assign size_row_values = nil
+  if size_row_source == 'celeste_variant_labels' and chart.size_row_celeste
+    assign size_row_values = chart.size_row_celeste
+  elsif unit_in
+    for row in unit_in.rows
+      if row.unitless
+        assign size_row_values = row.values
+        break
+      endif
+    endfor
+  endif
+
+  assign measure_image = product.metafields.custom.pdp_size_chart_body_measure_image.value
+  assign footer = chart.footer
+-%}
+
+<dialog
+  class="pdp-sheet pdp-sg"
+  scroll-lock
+  id="{{ chart_id }}"
+  aria-labelledby="{{ chart_id }}-title"
+  style="--pdp-sheet-max-w: 1200px"
+  data-pdp-size-drawer
+  data-pdp-size-guide
+  data-default-unit="in"
+  data-size-row-source="{{ size_row_source | escape }}"
+>
+  <div class="pdp-sheet__panel">
+    <button type="button" class="pdp-sheet__close" data-pdp-sheet-close aria-label="Close size guide">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    <div class="pdp-sheet__scroll">
+      <div class="pdp-sg__inner">
+        <h2 class="pdp-sg__title" id="{{ chart_id }}-title" data-pdp-sg-title>{{ guide_title }}</h2>
+
+        {%- if v2 -%}
+          <div class="pdp-sg__meta" data-pdp-sg-meta>
+            <div class="pdp-sg__cell pdp-sg__cell--model" data-pdp-sg-model>
+              <span class="pdp-sg__meta-label">Model's Measurement</span>
+              <span class="pdp-sg__meta-value" data-pdp-model-note-drawer{% if model_note == blank %} hidden{% endif %}>{{ model_note }}</span>
+            </div>
+            {%- if show_fit -%}
+              <div class="pdp-sg__cell pdp-sg__cell--fit" data-pdp-sg-fit>
+                <span class="pdp-sg__meta-label" id="{{ chart_id }}-fit-label">Customers Say</span>
+                <div class="pdp-fit" role="img" aria-label="How was the fit?: {{ fit_mean }} out of 5" data-pdp-fit-meter data-fit-mean="{{ fit_mean }}" data-fit-count="{{ fit_count }}">
+                  <div class="pdp-fit__track"><span class="pdp-fit__marker" style="left: {{ fit_pct }}%"></span></div>
+                  <div class="pdp-fit__anchors" aria-hidden="true"><span>They run small</span><span>True to size</span><span>They run big</span></div>
+                </div>
+              </div>
+            {%- endif -%}
+          </div>
+
+          <div class="pdp-sg__tabs" role="tablist" aria-label="Size guide" data-pdp-sg-tabs>
+            <button type="button" class="pdp-sg__tab is-active" role="tab" id="{{ chart_id }}-tab-chart" aria-selected="true" aria-controls="{{ chart_id }}-panel-chart" tabindex="0" data-pdp-sg-tab="chart">Size Chart</button>
+            <button type="button" class="pdp-sg__tab" role="tab" id="{{ chart_id }}-tab-measure" aria-selected="false" aria-controls="{{ chart_id }}-panel-measure" tabindex="-1" data-pdp-sg-tab="measure">How to Measure</button>
+          </div>
+
+          <div class="pdp-sg__panel" role="tabpanel" id="{{ chart_id }}-panel-chart" aria-labelledby="{{ chart_id }}-tab-chart" data-pdp-sg-panel="chart">
+            <div class="pdp-sg__toolbar">
+              <div class="pdp-sg__units" role="group" aria-label="Units" data-pdp-sg-units>
+                <button type="button" class="pdp-sg__unit is-active" aria-pressed="true" data-pdp-sg-unit="in">{{ unit_in.label | default: 'Inches' }}</button>
+                <button type="button" class="pdp-sg__unit" aria-pressed="false" data-pdp-sg-unit="cm">{{ unit_cm.label | default: 'Centimeters' }}</button>
+              </div>
+              {%- if find_url != blank -%}
+                <a class="pdp-sg__find" href="{{ find_url }}" data-pdp-sg-find>Find My Size</a>
+              {%- endif -%}
+            </div>
+
+            {%- for ukey in unit_keys -%}
+              {%- assign unit = chart.units[ukey] -%}
+              {%- if unit -%}
+                <div class="pdp-sg__scroll" style="overflow-x:auto" data-unit="{{ ukey }}" data-pdp-sg-table{% if ukey != 'in' %} hidden{% endif %} role="region" aria-label="{{ guide_title | escape }}, {{ unit.label | escape }}" tabindex="0">
+                  <table class="pdp-sg__table">
+                    <thead>
+                      <tr>
+                        <th scope="col" class="pdp-sg__brand">{{ brand_label }}</th>
+                        {%- for col in columns -%}
+                          <th scope="col" data-size="{{ col | escape }}"{% if selected_short != blank and col == selected_short %} class="is-selected" aria-current="true"{% endif %}>{{ col }}</th>
+                        {%- endfor -%}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {%- for row in unit.rows -%}
+                        {%- liquid
+                          if row.unitless
+                            assign vals = size_row_values
+                          else
+                            assign vals = row.values
+                          endif
+                        -%}
+                        <tr data-row="{{ row.label | handleize }}"{% if row.unitless %} data-unitless="true"{% endif %}>
+                          <th scope="row">{{ row.label }}</th>
+                          {%- for col in columns -%}
+                            <td data-size="{{ col | escape }}"{% if selected_short != blank and col == selected_short %} class="is-selected"{% endif %}>{{ vals[forloop.index0] }}</td>
+                          {%- endfor -%}
+                        </tr>
+                      {%- endfor -%}
+                    </tbody>
+                  </table>
+                </div>
+              {%- endif -%}
+            {%- endfor -%}
+          </div>
+
+          <div class="pdp-sg__panel" role="tabpanel" id="{{ chart_id }}-panel-measure" aria-labelledby="{{ chart_id }}-tab-measure" data-pdp-sg-panel="measure" hidden>
+            <div class="pdp-sg__measure">
+              {%- if chart.how_to_measure -%}
+                <ol class="pdp-sg__steps" data-pdp-sg-steps>
+                  {%- for step in chart.how_to_measure -%}
+                    <li>{{ step }}</li>
+                  {%- endfor -%}
+                </ol>
+              {%- endif -%}
+              {%- if measure_image -%}
+                <img
+                  class="pdp-sg__diagram"
+                  src="{{ measure_image | image_url: width: 342 }}"
+                  width="{{ measure_image.width | default: 342 }}"
+                  height="{{ measure_image.height | default: 620 }}"
+                  alt="{{ measure_image.alt | default: 'How to measure: waist, hip and inseam points of measure' | escape }}"
+                  loading="lazy"
+                  decoding="async"
+                  data-pdp-sg-diagram
+                >
+              {%- endif -%}
+            </div>
+          </div>
+
+          {%- if footer -%}
+            <p class="pdp-sg__footer" data-pdp-sg-footer>
+              <span class="pdp-sg__footer-q">{{ footer.question }}</span>
+              <span class="pdp-sg__footer-a">{{ footer.answer }} <a href="{{ footer.link | default: '/pages/contact' }}">{{ footer.link_text | default: 'Chat with us here' }}</a></span>
+            </p>
+          {%- endif -%}
+
+        {%- else -%}
+          {%- comment -%} Legacy metafield shape: [{size, waist, hips, inseam}] {%- endcomment -%}
+          {%- if model_note != blank or notes -%}
+            <div class="pdp-sg__meta" data-pdp-sg-meta>
+              <div class="pdp-sg__cell pdp-sg__cell--model" data-pdp-sg-model>
+                <span class="pdp-sg__meta-label">Model's Measurement</span>
+                <span class="pdp-sg__meta-value" data-pdp-model-note-drawer{% if model_note == blank %} hidden{% endif %}>{{ model_note }}</span>
+              </div>
+            </div>
+          {%- endif -%}
+          <div class="pdp-sg__scroll pdp-sg__scroll--legacy" style="overflow-x:auto" data-unit="in" data-pdp-sg-table role="region" aria-label="{{ guide_title | escape }}" tabindex="0">
+            <table class="pdp-sg__table">
+              <thead>
+                <tr>
+                  <th scope="col">Size</th>
+                  <th scope="col">Waist (in)</th>
+                  <th scope="col">Hips (in)</th>
+                  <th scope="col">Inseam (in)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {%- for row in chart -%}
+                  <tr data-size="{{ row.size | escape }}"{% if selected_short != blank and row.size == selected_short %} class="is-selected" aria-current="true"{% endif %}>
+                    <th scope="row">{{ row.size }}</th>
+                    <td>{{ row.waist }}</td>
+                    <td>{{ row.hips }}</td>
+                    <td>{{ row.inseam }}</td>
+                  </tr>
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</dialog>

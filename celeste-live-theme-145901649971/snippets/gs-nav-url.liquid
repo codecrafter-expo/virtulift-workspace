@@ -1,0 +1,96 @@
+{%- comment -%}
+  snippets/gs-nav-url.liquid
+  Purpose : Keeps shoppers inside the Gymshark-style templates when they use a menu. On a page rendered with a
+            gs-* template (product.gs-pdp, collection.gs-plp / gs-plp-shop, including ?view= previews) a menu link
+            to a collection resolves to, in order:
+              1. the override in `map` ("handle: target" per line, e.g. "best-sellers: gymshark-demo-leggings-womens?sort_by=best-selling"),
+              2. a published collection named gymshark-demo-{handle}-womens or gymshark-demo-{handle},
+              3. the Gymshark catch-all collection (`fallback`, default gymshark-demo-leggings-womens), so a
+                 Gymshark page never links to a collection of non-Gymshark products.
+            On every other template the link's own URL is returned unchanged, so Halara and default pages keep
+            their own collection templates.
+  Params  : link (menu link, required), map (text, optional), view (collection template suffix, default gs-plp-shop),
+            fallback (collection handle, default gymshark-demo-leggings-womens)
+  Output  : the URL only (no markup), for use inside href="".
+{%- endcomment -%}
+{%- liquid
+  assign gs_nav_out = link.url
+  assign gs_nav_sfx = template.suffix | default: ''
+  assign gs_nav_start = gs_nav_sfx | slice: 0, 3
+  if gs_nav_start == 'gs-'
+    assign gs_nav_view = view | default: 'gs-plp-shop'
+    assign gs_nav_handle = ''
+    # a link that already points at a Gymshark collection (gymshark-demo-* or a gs-* template) is kept as is
+    assign gs_nav_obj_start = link.object.handle | slice: 0, 14
+    assign gs_nav_obj_sfx = link.object.template_suffix | default: '' | slice: 0, 3
+    if link.type == 'collection_link' and link.object != blank and gs_nav_obj_start != 'gymshark-demo-' and gs_nav_obj_sfx != 'gs-'
+      assign gs_nav_handle = link.object.handle
+    elsif link.type == 'collection_link'
+      assign gs_nav_handle = ''
+    elsif link.type == 'catalog_link'
+      assign gs_nav_handle = 'all'
+    elsif link.type == 'collections_link'
+      assign gs_nav_handle = 'collections'
+    endif
+
+    if gs_nav_handle != blank
+      assign gs_nav_target = ''
+
+      # 1. explicit override from the section setting
+      if map != blank
+        assign gs_nav_lines = map | newline_to_br | split: '<br />'
+        for gs_nav_line in gs_nav_lines
+          assign gs_nav_pair = gs_nav_line | split: ':'
+          assign gs_nav_key = gs_nav_pair.first | strip
+          if gs_nav_key == gs_nav_handle and gs_nav_pair.size > 1
+            assign gs_nav_rest = gs_nav_line | remove_first: gs_nav_pair.first | remove_first: ':' | strip
+            if gs_nav_rest != blank
+              assign gs_nav_target = gs_nav_rest
+              break
+            endif
+          endif
+        endfor
+      endif
+
+      # 2. a published Gymshark collection with the same name
+      if gs_nav_target == blank
+        assign gs_nav_try = 'gymshark-demo-' | append: gs_nav_handle | append: '-womens'
+        if collections[gs_nav_try].handle != blank
+          assign gs_nav_target = gs_nav_try
+        else
+          assign gs_nav_try = 'gymshark-demo-' | append: gs_nav_handle
+          if collections[gs_nav_try].handle != blank
+            assign gs_nav_target = gs_nav_try
+          endif
+        endif
+      endif
+
+      if gs_nav_target != blank
+        assign gs_nav_first = gs_nav_target | slice: 0, 1
+        if gs_nav_first == '/' or gs_nav_target contains '://'
+          assign gs_nav_out = gs_nav_target
+        else
+          assign gs_nav_out = routes.collections_url | append: '/' | append: gs_nav_target
+        endif
+        # a Gymshark collection whose own template is not a gs-* one still opens in the Gymshark template
+        assign gs_nav_target_handle = gs_nav_target | split: '?' | first | split: '/' | last
+        assign gs_nav_target_sfx = collections[gs_nav_target_handle].template_suffix | default: ''
+        assign gs_nav_target_start = gs_nav_target_sfx | slice: 0, 3
+        if gs_nav_target_start != 'gs-' and gs_nav_out contains '/collections/'
+          if gs_nav_out contains '?'
+            assign gs_nav_out = gs_nav_out | append: '&view=' | append: gs_nav_view
+          else
+            assign gs_nav_out = gs_nav_out | append: '?view=' | append: gs_nav_view
+          endif
+        endif
+      else
+        # 3. no Gymshark equivalent: the Gymshark catch-all collection (only Gymshark products)
+        assign gs_nav_fallback = fallback | default: 'gymshark-demo-leggings-womens'
+        if collections[gs_nav_fallback].handle != blank
+          assign gs_nav_out = routes.collections_url | append: '/' | append: gs_nav_fallback
+        endif
+      endif
+    endif
+  endif
+  echo gs_nav_out
+-%}

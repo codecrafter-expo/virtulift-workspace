@@ -1,0 +1,410 @@
+{% comment %}
+  WHAT: Search results page, search form, optional result-type tabs, a
+  product grid via the product-card snippet, pagination, and separate
+  empty states for "no results" and "before a search is performed".
+
+  USE WHEN: always, it is the sole content section Shopify renders on the
+  search template (templates/search.json).
+  DO NOT USE WHEN: never placed on any other template, it reads the
+  global search object that is only populated on the search results page.
+  KEY SETTINGS: Show result tabs, when on, adds Product/Page/Article
+  filter tabs above one combined results grid, when off, results are
+  instead always pre-split into separate labeled sections by type with no
+  tab UI. Columns (2-5) and results per page (4-48, default 24) set
+  product grid density and pagination.
+  REQUIRES: nothing store-specific, it renders correctly with zero
+  results (empty state plus a link back to all products) and before any
+  search is performed (prompt state). No placeholder content risk since
+  it only ever shows real search results.
+{% endcomment %}
+
+{%- liquid
+  assign show_tabs = section.settings.show_tabs
+  assign columns = section.settings.columns
+  assign per_page = section.settings.products_per_page
+
+  assign active_type = 'all'
+  if search.types.size == 1
+    assign active_type = search.types.first
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="search-page" data-reveal-group>
+    {%- comment -%}
+      The search page had no h1 of its own. It only ever appeared to have one
+      because the collections grid section, which some search templates place,
+      was emitting an h1 for its own heading. Remove that section and the page
+      lost its top level heading entirely.
+    {%- endcomment -%}
+    <h1 class="search-page__title h2">
+      {%- if search.performed -%}
+        {{ 'sections.search.results_for' | t: terms: search.terms }}
+      {%- else -%}
+        {{ 'sections.search.title' | t }}
+      {%- endif -%}
+    </h1>
+
+    <form action="{{ routes.search_url }}" method="get" role="search" class="search-page__form">
+      <div class="field search-page__field">
+        <label class="visually-hidden" for="SearchInput-{{ section.id }}">{{ 'sections.search.title' | t }}</label>
+        {% render 'icon', icon: 'search', class: 'search-page__icon' %}
+        <input
+          id="SearchInput-{{ section.id }}"
+          class="input search-page__input"
+          type="search"
+          name="q"
+          value="{{ search.terms | escape }}"
+          placeholder="{{ 'sections.search.placeholder' | t }}"
+          autocomplete="off"
+        >
+        {%- if show_tabs and active_type != 'all' -%}
+          <input type="hidden" name="type" value="{{ active_type }}">
+        {%- endif -%}
+      </div>
+      <button type="submit" class="button">{{ 'accessibility.search' | t }}</button>
+    </form>
+
+    {%- if show_tabs -%}
+      <nav class="search-page__tabs" aria-label="{{ 'sections.search.title' | t }}">
+        <ul class="search-page__tabs-list">
+          <li>
+            <a
+              href="{{ routes.search_url }}?q={{ search.terms | url_encode }}"
+              class="search-page__tab {% if active_type == 'all' %}is-active{% endif %}"
+              {% if active_type == 'all' %}aria-current="page"{% endif %}
+            >
+              {{ 'sections.search.title' | t }}
+            </a>
+          </li>
+          <li>
+            <a
+              href="{{ routes.search_url }}?q={{ search.terms | url_encode }}&type=product"
+              class="search-page__tab {% if active_type == 'product' %}is-active{% endif %}"
+              {% if active_type == 'product' %}aria-current="page"{% endif %}
+            >
+              {{ 'sections.search.products' | t }}
+            </a>
+          </li>
+          <li>
+            <a
+              href="{{ routes.search_url }}?q={{ search.terms | url_encode }}&type=page"
+              class="search-page__tab {% if active_type == 'page' %}is-active{% endif %}"
+              {% if active_type == 'page' %}aria-current="page"{% endif %}
+            >
+              {{ 'sections.search.pages' | t }}
+            </a>
+          </li>
+          <li>
+            <a
+              href="{{ routes.search_url }}?q={{ search.terms | url_encode }}&type=article"
+              class="search-page__tab {% if active_type == 'article' %}is-active{% endif %}"
+              {% if active_type == 'article' %}aria-current="page"{% endif %}
+            >
+              {{ 'sections.search.articles' | t }}
+            </a>
+          </li>
+        </ul>
+      </nav>
+    {%- endif -%}
+
+    {%- if search.performed -%}
+      {%- if search.results_count == 0 -%}
+        <div class="search-page__empty" data-reveal>
+          <p class="h3">{{ 'sections.search.no_results' | t: terms: search.terms }}</p>
+          <p class="muted">{{ 'sections.search.no_results_subtext' | t }}</p>
+          <p class="search-page__suggestions-label label">{{ 'sections.search.suggestions' | t }}</p>
+          <a href="{{ routes.all_products_collection_url }}" class="button button--secondary">
+            {{ 'general.view_all' | t }}
+          </a>
+        </div>
+      {%- else -%}
+        <p class="search-page__count muted" aria-live="polite">
+          {{ 'sections.search.results_count' | t: count: search.results_count }}
+        </p>
+
+        {% paginate search.results by per_page %}
+          {%- if show_tabs -%}
+            <div
+              class="grid search-page__grid"
+              style="--grid-columns-desktop: {{ columns }}; --grid-columns-mobile: 2;"
+            >
+              {%- for result in search.results -%}
+                {%- case result.object_type -%}
+                  {%- when 'product' -%}
+                    {% render 'product-card', product: result, eager: forloop.index0 < 4 %}
+                  {%- when 'page' -%}
+                    <a href="{{ result.url }}" class="card card--bordered card--padded search-result-card">
+                      <span class="label muted">{{ 'sections.search.pages' | t }}</span>
+                      <h3 class="h5">{{ result.title }}</h3>
+                      <p class="muted text-sm">{{ result.content | strip_html | truncatewords: 20 }}</p>
+                    </a>
+                  {%- when 'article' -%}
+                    <a href="{{ result.url }}" class="card card--bordered card--padded search-result-card">
+                      <span class="label muted">{{ 'sections.search.articles' | t }}</span>
+                      <h3 class="h5">{{ result.title }}</h3>
+                      <p class="muted text-sm">{{ result.excerpt | default: result.content | strip_html | truncatewords: 20 }}</p>
+                    </a>
+                {%- endcase -%}
+              {%- endfor -%}
+            </div>
+          {%- else -%}
+            {%- assign product_results = search.results | where: 'object_type', 'product' -%}
+            {%- assign page_results = search.results | where: 'object_type', 'page' -%}
+            {%- assign article_results = search.results | where: 'object_type', 'article' -%}
+
+            {%- if product_results.size > 0 -%}
+              <div class="search-page__group">
+                <h2 class="h4">{{ 'sections.search.products' | t }}</h2>
+                <div
+                  class="grid search-page__grid"
+                  style="--grid-columns-desktop: {{ columns }}; --grid-columns-mobile: 2;"
+                >
+                  {%- for product in product_results -%}
+                    {% render 'product-card', product: product, eager: forloop.index0 < 4 %}
+                  {%- endfor -%}
+                </div>
+              </div>
+            {%- endif -%}
+
+            {%- if page_results.size > 0 -%}
+              <div class="search-page__group">
+                <h2 class="h4">{{ 'sections.search.pages' | t }}</h2>
+                <ul class="search-page__list">
+                  {%- for result in page_results -%}
+                    <li>
+                      <a href="{{ result.url }}" class="card card--bordered card--padded search-result-card">
+                        <h3 class="h5">{{ result.title }}</h3>
+                        <p class="muted text-sm">{{ result.content | strip_html | truncatewords: 20 }}</p>
+                      </a>
+                    </li>
+                  {%- endfor -%}
+                </ul>
+              </div>
+            {%- endif -%}
+
+            {%- if article_results.size > 0 -%}
+              <div class="search-page__group">
+                <h2 class="h4">{{ 'sections.search.articles' | t }}</h2>
+                <ul class="search-page__list">
+                  {%- for result in article_results -%}
+                    <li>
+                      <a href="{{ result.url }}" class="card card--bordered card--padded search-result-card">
+                        <h3 class="h5">{{ result.title }}</h3>
+                        <p class="muted text-sm">{{ result.excerpt | default: result.content | strip_html | truncatewords: 20 }}</p>
+                      </a>
+                    </li>
+                  {%- endfor -%}
+                </ul>
+              </div>
+            {%- endif -%}
+          {%- endif -%}
+
+          {%- if paginate.pages > 1 -%}
+            <nav class="pagination" role="navigation" aria-label="{{ 'general.pagination.label' | t }}">
+              <ul class="pagination__list">
+                {%- if paginate.previous -%}
+                  <li>
+                    <a href="{{ paginate.previous.url }}" class="pagination__link" rel="prev">
+                      {% render 'icon', icon: 'arrow-left', size: 16 %}
+                      <span class="hide-mobile">{{ 'general.pagination.previous' | t }}</span>
+                    </a>
+                  </li>
+                {%- endif -%}
+                {%- for part in paginate.parts -%}
+                  <li>
+                    {%- if part.is_link -%}
+                      <a href="{{ part.url }}" class="pagination__link" aria-label="{{ 'general.pagination.page' | t: number: part.title }}">{{ part.title }}</a>
+                    {%- elsif part.title == paginate.current_page -%}
+                      <span class="pagination__link is-current" aria-current="page">{{ part.title }}</span>
+                    {%- else -%}
+                      <span class="pagination__ellipsis">{{ part.title }}</span>
+                    {%- endif -%}
+                  </li>
+                {%- endfor -%}
+                {%- if paginate.next -%}
+                  <li>
+                    <a href="{{ paginate.next.url }}" class="pagination__link" rel="next">
+                      <span class="hide-mobile">{{ 'general.pagination.next' | t }}</span>
+                      {% render 'icon', icon: 'arrow-right', size: 16 %}
+                    </a>
+                  </li>
+                {%- endif -%}
+              </ul>
+            </nav>
+          {%- endif -%}
+        {% endpaginate %}
+      {%- endif -%}
+    {%- else -%}
+      <div class="search-page__empty" data-reveal>
+        <p class="h3">{{ 'sections.search.title' | t }}</p>
+        <p class="muted">{{ 'sections.search.placeholder' | t }}</p>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .search-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .search-page__title {
+    margin: 0;
+    /* The wrapper already spaces its children, so the title only needs to
+       not fight that gap. */
+    text-wrap: balance;
+  }
+
+  .search-page__form {
+    display: flex;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+  }
+
+  .search-page__field {
+    position: relative;
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+  }
+
+  .search-page__icon {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .search-page__input {
+    padding-inline-start: var(--space-10);
+  }
+
+  .search-page__tabs-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .search-page__tab {
+    display: inline-flex;
+    padding: var(--space-3) var(--space-1);
+    margin-inline-end: var(--space-5);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-muted);
+    text-decoration: none;
+    border-block-end: 2px solid transparent;
+    transition:
+      color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .search-page__tab.is-active {
+    color: var(--color-text);
+    border-color: var(--color-accent);
+  }
+
+  .search-page__count {
+    font-size: var(--text-sm);
+  }
+
+  .search-page__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .search-page__grid {
+    grid-template-columns: repeat(var(--grid-columns-mobile, 2), minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .search-page__grid {
+      grid-template-columns: repeat(var(--grid-columns-desktop, 3), minmax(0, 1fr));
+    }
+  }
+
+  .search-page__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .search-result-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    text-decoration: none;
+    height: 100%;
+  }
+
+  .search-page__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-block: var(--space-12);
+  }
+
+  .search-page__suggestions-label {
+    margin-block-start: var(--space-3);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Search results",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "range",
+      "id": "columns",
+      "label": "Product columns (desktop)",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "products_per_page",
+      "label": "Results per page",
+      "min": 4,
+      "max": 48,
+      "step": 4,
+      "default": 24
+    },
+    {
+      "type": "checkbox",
+      "id": "show_tabs",
+      "label": "Show result tabs",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

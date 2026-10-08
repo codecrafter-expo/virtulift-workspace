@@ -1,0 +1,433 @@
+{%- comment -%}
+  sections/gs-reviews.liquid
+  Purpose : Reviews section for the GS-style PDP template, rendered from imported review data
+            (GS-DATA-ADAPTER.md section 4): product.metafields.gymshark.review_summary (JSON, key "site":
+            averageRating, totalReviews, recommendedCount, notRecommendedCount, ratingDistribution[],
+            secondaryRatingsAverages[]) and product.metafields.gymshark.reviews / reviews_more
+            (list.metaobject_reference -> gymshark_review: rating, title, body, author, location, submitted_at,
+            recommends, sub_ratings JSON, reviewer_profile JSON, photos, gymshark_reply, gymshark_reply_date,
+            helpful_yes, helpful_no). Summary card, rating snapshot (click filters), average ratings sliders,
+            filters (search / sort / rating), review cards, "Load more" over the server-rendered set.
+            Renders nothing without review data. Root: #gs-reviews [data-gs-reviews] (rating anchor target).
+  Owner   : LEAD (pass 3)
+  Emits   : gs:toast {message}
+  Consumes: none
+  Limits  : Liquid cannot read query-string parameters, so paging beyond `max_rendered` cards and server-side
+            sorting are not available; sorting, filtering and search act on the rendered cards (documented deviation).
+  JS/CSS  : assets/gs-reviews.js (<gs-reviews>), assets/gs-reviews.css
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign sid = section.id
+  assign gs = product.metafields.gymshark
+  assign summary = gs.review_summary.value.site
+  assign reviews = gs.reviews.value
+  assign reviews_more = gs.reviews_more.value
+  if reviews_more.size > 0
+    assign reviews = reviews | concat: reviews_more
+  endif
+  assign rendered_total = reviews.size | default: 0
+  assign max_rendered = s.max_rendered | default: 60
+  assign initial_count = s.initial_count | default: 2
+  assign page_size = s.page_size | default: 10
+  assign default_sort = s.default_sort | default: 'highest'
+  assign list_total = gs.reviews_en_count.value | plus: 0
+  if list_total == 0
+    assign list_total = rendered_total
+  endif
+
+  assign avg = summary.averageRating | default: 0 | times: 1.0 | round: 1
+  assign total = summary.totalReviews | default: 0 | plus: 0
+  assign rec = summary.recommendedCount | default: 0 | plus: 0
+  assign notrec = summary.notRecommendedCount | default: 0 | plus: 0
+  assign rec_total = rec | plus: notrec
+  assign rec_pct = 0
+  if rec_total > 0
+    assign rec_pct = rec | times: 100.0 | divided_by: rec_total | round
+  endif
+  assign has_reviews = false
+  if total > 0 or rendered_total > 0
+    assign has_reviews = true
+  endif
+  assign shown_initial = initial_count
+  if rendered_total < shown_initial
+    assign shown_initial = rendered_total
+  endif
+  if rendered_total > max_rendered
+    assign rendered_cap = max_rendered
+  else
+    assign rendered_cap = rendered_total
+  endif
+
+  # Placeholder replacement happens here (tag context): a "}" inside an output tag would end the token early.
+  assign based_on_text = s.based_on_label | replace: '{n}', total
+  assign recommend_text = s.recommend_label | replace: '{pct}', rec_pct
+  assign counter_text = s.range_label | replace: '{from}', 1 | replace: '{to}', shown_initial | replace: '{total}', list_total
+  assign reply_head_text = s.reply_label | replace: '{shop}', shop.name
+-%}
+
+{%- if has_reviews -%}
+  {{ 'gs-reviews.css' | asset_url | stylesheet_tag }}
+  <script type="module" src="{{ 'gs-reviews.js' | asset_url }}" defer></script>
+
+  <div
+    id="gs-reviews"
+    class="gs-bf-section gs-reviews-section full-width"
+    style="--gs-bf-gap: {{ s.padding_block | default: 48 }}px;"
+    data-gs-section="{{ sid }}"
+    data-gs-section-type="gs-reviews"
+    data-gs-reviews
+  >
+    <div class="gs-container">
+      <gs-reviews
+        class="gs-reviews"
+        data-gs-reviews-root
+        data-gs-page-size="{{ page_size }}"
+        data-gs-default-sort="{{ default_sort }}"
+        data-gs-initial="{{ shown_initial }}"
+        data-gs-total="{{ list_total }}"
+        data-gs-rendered="{{ rendered_cap }}"
+        data-gs-label-range="{{ s.range_label | escape }}"
+        data-gs-label-results="{{ s.results_label | escape }}"
+        data-gs-label-see-more="{{ s.see_more_label | escape }}"
+        data-gs-label-see-less="{{ s.see_less_label | escape }}"
+        data-gs-toast-vote="{{ s.vote_toast | escape }}"
+      >
+        <h2 class="gs-heading gs-reviews__title" id="gs-reviews-title-{{ sid }}" tabindex="-1">{{ s.title }}</h2>
+
+        <div class="gs-reviews__top">
+          {%- comment -%} ---------- summary + snapshot (reference: average + 32 px gold stars, based-on, recommend, bars) ---------- {%- endcomment -%}
+          <section class="gs-reviews__summary" aria-labelledby="gs-reviews-summary-{{ sid }}">
+            <h3 class="gs-sr-only" id="gs-reviews-summary-{{ sid }}">{{ s.summary_a11y }}</h3>
+            <div class="gs-reviews__average" aria-label="{{ avg }} out of 5 stars">
+              <span class="gs-reviews__average-number" aria-hidden="true">{{ avg }}</span>
+              {% render 'gs-stars', rating: avg, size: 40, class: 'gs-reviews__stars' %}
+            </div>
+            <p class="gs-reviews__total">{{ based_on_text }}</p>
+            {%- if rec_total > 0 -%}
+              <p class="gs-reviews__recommend">
+                <span class="gs-reviews__recommend-icon" aria-hidden="true">{% render 'gs-icon', icon: 'check', size: 16 %}</span>
+                <span>{{ recommend_text }}</span>
+              </p>
+            {%- endif -%}
+
+            {%- if summary.ratingDistribution.size > 0 and total > 0 -%}
+              <h4 class="gs-reviews__subheading gs-reviews__subheading--snapshot">{{ s.snapshot_label }}</h4>
+              <div class="gs-reviews__breakdown" data-gs-breakdown>
+                {%- for star in (1..5) reversed -%}
+                  {%- liquid
+                    assign star_count = 0
+                    for d in summary.ratingDistribution
+                      assign dv = d.ratingValue | plus: 0
+                      if dv == star
+                        assign star_count = d.count | plus: 0
+                      endif
+                    endfor
+                    assign pct = star_count | times: 100.0 | divided_by: total | round: 2
+                  -%}
+                  <button type="button" class="gs-reviews__bar-row" data-gs-breakdown-star="{{ star }}" aria-pressed="false"
+                    aria-label="{{ pct }}% of reviewers rated this {{ star }} stars. Filter to {{ star }} star reviews">
+                    <span class="gs-reviews__bar-label" aria-hidden="true">{{ star }} ({{ star_count }})</span>
+                    <span class="gs-reviews__bar" aria-hidden="true"><span class="gs-reviews__bar-fill" style="width: {{ pct }}%"></span></span>
+                  </button>
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+          </section>
+
+          {%- comment -%}
+            ---------- average (secondary) ratings ----------
+            Reference: 2 px-high grey track with a short black dash marker, no value label, three labels under the
+            track (min / middle / max) at 12 px.
+          {%- endcomment -%}
+          {%- if summary.secondaryRatingsAverages.size > 0 -%}
+            <section class="gs-reviews__secondary" aria-labelledby="gs-reviews-secondary-{{ sid }}">
+              <h3 class="gs-reviews__subheading gs-reviews__subheading--caps" id="gs-reviews-secondary-{{ sid }}">{{ s.average_ratings_label }}</h3>
+              <div class="gs-reviews__scales">
+                {%- for sr in summary.secondaryRatingsAverages -%}
+                  {%- liquid
+                    assign sr_avg = sr.averageRating | default: 0 | times: 1.0
+                    assign sr_range = sr.valueRange | default: 5 | plus: 0
+                    assign sr_span = sr_range | minus: 1
+                    assign sr_pos = 0
+                    if sr_span > 0
+                      assign sr_pos = sr_avg | minus: 1 | times: 100.0 | divided_by: sr_span | round: 1
+                    endif
+                    if sr_pos < 0
+                      assign sr_pos = 0
+                    endif
+                    if sr_pos > 100
+                      assign sr_pos = 100
+                    endif
+                    assign sr_index = sr_avg | round | minus: 1
+                    if sr_index < 0
+                      assign sr_index = 0
+                    endif
+                    assign sr_value_label = sr.valueLabel[sr_index] | default: ''
+                    assign sr_avg_display = sr_avg | round: 1
+                    assign sr_mid_index = sr_span | divided_by: 2
+                    assign sr_mid_label = sr.valueLabel[sr_mid_index] | default: ''
+                  -%}
+                  <div class="gs-reviews__scale" data-gs-scale>
+                    <span class="gs-reviews__scale-label">{{ sr.label }}</span>
+                    <div class="gs-reviews__scale-track" role="img" aria-label="{{ sr.label | escape }}: {{ sr_value_label | escape }} ({{ sr_avg_display }} out of {{ sr_range }})">
+                      <span class="gs-reviews__scale-marker" style="left: {{ sr_pos }}%"></span>
+                    </div>
+                    <div class="gs-reviews__scale-ends" aria-hidden="true">
+                      <span>{{ sr.minLabel }}</span>
+                      {%- if sr_mid_label != blank and sr_range > 2 -%}<span>{{ sr_mid_label }}</span>{%- endif -%}
+                      <span>{{ sr.maxLabel }}</span>
+                    </div>
+                  </div>
+                {%- endfor -%}
+              </div>
+            </section>
+          {%- endif -%}
+        </div>
+
+        {%- if rendered_total > 0 -%}
+          {%- comment -%} ---------- filters (reference: 44 px search with icon, then an inline scrolling row of selects) ---------- {%- endcomment -%}
+          <div class="gs-reviews__filters" data-gs-filters>
+            <label class="gs-reviews__search">
+              <span class="gs-sr-only">{{ s.search_placeholder }}</span>
+              <span class="gs-reviews__search-icon" aria-hidden="true">{% render 'gs-icon', icon: 'search', size: 20 %}</span>
+              <input type="search" class="gs-reviews__search-input" placeholder="{{ s.search_placeholder | escape }}" data-gs-search autocomplete="off">
+            </label>
+            <div class="gs-reviews__filter-row">
+              <label class="gs-reviews__select">
+                <span class="gs-reviews__select-label">{{ s.sort_label }}</span>
+                <span class="gs-reviews__select-box">
+                  <select data-gs-sort>
+                    <option value="recent"{% if default_sort == 'recent' %} selected{% endif %}>{{ s.sort_recent }}</option>
+                    <option value="oldest"{% if default_sort == 'oldest' %} selected{% endif %}>{{ s.sort_oldest }}</option>
+                    <option value="highest"{% if default_sort == 'highest' %} selected{% endif %}>{{ s.sort_highest }}</option>
+                    <option value="lowest"{% if default_sort == 'lowest' %} selected{% endif %}>{{ s.sort_lowest }}</option>
+                  </select>
+                  {% render 'gs-icon', icon: 'chevron-down', size: 14, class: 'gs-reviews__select-icon' %}
+                </span>
+              </label>
+              <label class="gs-reviews__select">
+                <span class="gs-sr-only">{{ s.rating_label }}</span>
+                <span class="gs-reviews__select-box">
+                  <select data-gs-rating-filter>
+                    <option value="">{{ s.rating_all }}</option>
+                    {%- for star in (1..5) reversed -%}
+                      <option value="{{ star }}">{{ star }} {% if star == 1 %}{{ s.stars_word | remove_last: 's' }}{% else %}{{ s.stars_word }}{% endif %}</option>
+                    {%- endfor -%}
+                  </select>
+                  {% render 'gs-icon', icon: 'chevron-down', size: 14, class: 'gs-reviews__select-icon' %}
+                </span>
+              </label>
+              <button type="button" class="gs-link gs-reviews__clear" data-gs-clear hidden>{{ s.clear_label }}</button>
+            </div>
+          </div>
+          <p class="gs-reviews__status" role="status" aria-live="polite" data-gs-status></p>
+
+          {%- comment -%} ---------- cards ---------- {%- endcomment -%}
+          <div class="gs-reviews__list" data-gs-list>
+            {%- for r in reviews limit: max_rendered -%}
+              {%- liquid
+                assign r_rating = r.rating.value | plus: 0
+                assign r_title = r.title.value
+                assign r_body = r.body.value
+                assign r_author = r.author.value | default: s.anonymous_label
+                assign r_date = r.submitted_at.value
+                assign r_rec = r.recommends.value
+                assign r_reply = r.gymshark_reply.value
+                assign r_yes = r.helpful_yes.value | default: 0
+                assign r_no = r.helpful_no.value | default: 0
+                assign r_search = r_title | append: ' ' | append: r_body | downcase | strip_html | escape
+                assign r_uid = sid | append: '-' | append: forloop.index
+                assign subs = r.sub_ratings.value
+                assign profile = r.reviewer_profile.value
+                assign has_details = false
+                if subs != blank or profile != blank or r_rec == 'Yes' or r_rec == 'No'
+                  assign has_details = true
+                endif
+                assign hidden_card = false
+                if forloop.index > shown_initial
+                  assign hidden_card = true
+                endif
+              -%}
+              <article class="gs-review" data-gs-review data-gs-rating="{{ r_rating }}" data-gs-date="{{ r_date }}" data-gs-index="{{ forloop.index }}"
+                data-gs-search="{{ r_search }}"{% if hidden_card %} hidden{% endif %}>
+                <header class="gs-review__head">
+                  <span class="gs-review__score" aria-hidden="true">{{ r_rating }}</span>
+                  {% render 'gs-stars', rating: r_rating, size: 16, class: 'gs-review__stars' %}
+                  {%- if r_date != blank -%}
+                    <span class="gs-review__dot" aria-hidden="true"></span>
+                    <time class="gs-review__date" datetime="{{ r_date }}" data-gs-relative>{{ r_date | date: '%b %e, %Y' }}</time>
+                  {%- endif -%}
+                </header>
+                {%- if r_title != blank -%}<h3 class="gs-review__title">{{ r_title }}</h3>{%- endif -%}
+                {%- if r_body != blank -%}
+                  <div class="gs-review__body" data-gs-body>
+                    <p class="gs-review__text" data-gs-text>{{ r_body | newline_to_br }}</p>
+                    <button type="button" class="gs-review__more" data-gs-see-more hidden aria-expanded="false">{{ s.see_more_label }}</button>
+                  </div>
+                {%- endif -%}
+                {%- assign photos = r.photos.value -%}
+                {%- if photos.size > 0 -%}
+                  <ul class="gs-review__photos" role="list">
+                    {%- for ph in photos limit: 6 -%}
+                      <li>
+                        {%- # theme-check-disable RemoteAsset -%}
+                        <a href="{{ ph }}" target="_blank" rel="noopener" class="gs-review__photo"><img src="{{ ph }}" alt="{{ s.photo_alt | escape }}" loading="lazy" decoding="async" width="72" height="72" referrerpolicy="no-referrer"></a>
+                        {%- # theme-check-enable RemoteAsset -%}
+                      </li>
+                    {%- endfor -%}
+                  </ul>
+                {%- endif -%}
+                {%- if r_reply != blank -%}
+                  <div class="gs-review__reply">
+                    <p class="gs-review__reply-head">
+                      <span class="gs-review__reply-avatar" aria-hidden="true">{{ shop.name | slice: 0 | upcase }}</span>
+                      <span class="gs-review__reply-name">{{ reply_head_text }}</span>
+                    </p>
+                    <div class="gs-review__body gs-review__body--reply" data-gs-body>
+                      <p class="gs-review__reply-text" data-gs-text>{{ r_reply | newline_to_br }}</p>
+                      <button type="button" class="gs-review__more" data-gs-see-more hidden aria-expanded="false">{{ s.see_more_label }}</button>
+                    </div>
+                    {%- if r.gymshark_reply_date.value != blank -%}
+                      <time class="gs-review__reply-date" datetime="{{ r.gymshark_reply_date.value }}" data-gs-relative>{{ r.gymshark_reply_date.value | date: '%b %e, %Y' }}</time>
+                    {%- endif -%}
+                  </div>
+                {%- endif -%}
+                <div class="gs-review__author-block">
+                  <p class="gs-review__author">
+                    <span class="gs-review__author-name">{{ r_author }}</span>
+                    {%- if has_details -%}
+                      <button type="button" class="gs-review__info" data-gs-details-toggle aria-expanded="false" aria-controls="gs-review-details-{{ r_uid }}" aria-label="{{ s.details_a11y | default: 'Reviewer details' | escape }}">
+                        {% render 'gs-icon', icon: 'info', size: 16 %}
+                      </button>
+                    {%- endif -%}
+                  </p>
+                  {%- if r.location.value != blank -%}<p class="gs-review__author-location">{{ r.location.value }}</p>{%- endif -%}
+                  {%- if has_details -%}
+                    <div class="gs-review__details" id="gs-review-details-{{ r_uid }}" data-gs-details>
+                      {%- if r_rec == 'Yes' -%}
+                        <p class="gs-review__recommends"><span aria-hidden="true">{% render 'gs-icon', icon: 'check', size: 14 %}</span> {{ s.recommends_label }}</p>
+                      {%- elsif r_rec == 'No' -%}
+                        <p class="gs-review__recommends gs-review__recommends--no"><span aria-hidden="true">{% render 'gs-icon', icon: 'close', size: 14 %}</span> {{ s.not_recommends_label }}</p>
+                      {%- endif -%}
+                      {%- if subs != blank -%}
+                        <ul class="gs-review__metrics" role="list">
+                          {%- assign seen_metrics = '|' -%}
+                          {%- for pair in subs -%}
+                            {%- assign m = pair[1] -%}
+                            {%- assign m_name = m.name | default: pair[0] -%}
+                            {%- assign m_key = '|' | append: m_name | append: '|' -%}
+                            {%- if m.label != blank -%}
+                              {%- unless seen_metrics contains m_key -%}
+                                {%- assign seen_metrics = seen_metrics | append: m_name | append: '|' -%}
+                                <li class="gs-review__metric"><span class="gs-review__metric-name">{{ m_name }}:</span> {{ m.label }}</li>
+                              {%- endunless -%}
+                            {%- endif -%}
+                          {%- endfor -%}
+                        </ul>
+                      {%- endif -%}
+                      {%- if profile != blank -%}
+                        <ul class="gs-review__profile" role="list">
+                          {%- for pair in profile -%}
+                            {%- if pair[1] != blank -%}
+                              <li class="gs-review__chip">{{ pair[0] }}: {{ pair[1] }}</li>
+                            {%- endif -%}
+                          {%- endfor -%}
+                        </ul>
+                      {%- endif -%}
+                    </div>
+                  {%- endif -%}
+                </div>
+                <div class="gs-review__helpful" data-gs-helpful data-gs-review-id="{{ r.review_id.value | default: forloop.index }}">
+                  <span class="gs-sr-only">{{ s.helpful_label }}</span>
+                  <button type="button" class="gs-review__vote" data-gs-vote="yes" aria-label="{{ s.helpful_yes_a11y | escape }}">{% render 'gs-icon', icon: 'thumbs-up', size: 16 %}<span data-gs-vote-count>{{ r_yes }}</span></button>
+                  <button type="button" class="gs-review__vote" data-gs-vote="no" aria-label="{{ s.helpful_no_a11y | escape }}">{% render 'gs-icon', icon: 'thumbs-down', size: 16 %}<span data-gs-vote-count>{{ r_no }}</span></button>
+                </div>
+              </article>
+            {%- endfor -%}
+          </div>
+          <p class="gs-reviews__empty" data-gs-empty hidden>{{ s.no_results_label }}</p>
+
+          {%- comment -%} ---------- footer ---------- {%- endcomment -%}
+          <div class="gs-reviews__footer">
+            <p class="gs-reviews__counter" data-gs-counter>{{ counter_text }}</p>
+            <button type="button" class="gs-btn gs-btn--primary gs-reviews__load-more" data-gs-load-more{% if rendered_cap <= shown_initial %} hidden{% endif %}>{{ s.load_more_label }}</button>
+          </div>
+        {%- else -%}
+          <p class="gs-reviews__empty">{{ s.no_reviews_label }}</p>
+        {%- endif -%}
+      </gs-reviews>
+    </div>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS Reviews",
+  "tag": "div",
+  "class": "gs-bf-shopify-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Renders the imported review data (product metafields gymshark.review_summary + gymshark.reviews). Hidden for products without that data. Sorting, filtering and search act on the rendered cards (up to the maximum below)."
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Space above (mobile; doubled on desktop)",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 40
+    },
+    { "type": "text", "id": "title", "label": "Title", "default": "Reviews" },
+    { "type": "range", "id": "initial_count", "label": "Reviews shown at first", "min": 1, "max": 10, "step": 1, "default": 2 },
+    { "type": "range", "id": "page_size", "label": "Reviews per Load more", "min": 5, "max": 20, "step": 5, "default": 10 },
+    { "type": "range", "id": "max_rendered", "label": "Maximum reviews rendered", "min": 20, "max": 100, "step": 10, "default": 60, "info": "Higher values make the page heavier." },
+    { "type": "header", "content": "Labels" },
+    { "type": "text", "id": "summary_a11y", "label": "Summary accessible heading", "default": "Rating summary" },
+    { "type": "text", "id": "based_on_label", "label": "Based on", "default": "Based on {n} reviews" },
+    { "type": "text", "id": "recommend_label", "label": "Recommend line", "default": "{pct}% of customers would recommend this", "info": "{pct} is replaced with the percentage." },
+    { "type": "text", "id": "snapshot_label", "label": "Snapshot heading", "default": "Rating Snapshot" },
+    { "type": "text", "id": "average_ratings_label", "label": "Average ratings heading", "default": "Average ratings" },
+    { "type": "text", "id": "search_placeholder", "label": "Search placeholder", "default": "Search reviews and topics" },
+    { "type": "text", "id": "sort_label", "label": "Sort label", "default": "Sort by:" },
+    { "type": "select", "id": "default_sort", "label": "Default sort", "default": "highest", "options": [ { "value": "recent", "label": "Most recent" }, { "value": "oldest", "label": "Oldest first" }, { "value": "highest", "label": "Highest rated" }, { "value": "lowest", "label": "Lowest rated" } ] },
+    { "type": "text", "id": "sort_recent", "label": "Sort: most recent", "default": "Most recent" },
+    { "type": "text", "id": "sort_oldest", "label": "Sort: oldest", "default": "Oldest first" },
+    { "type": "text", "id": "sort_highest", "label": "Sort: highest", "default": "Highest rated" },
+    { "type": "text", "id": "sort_lowest", "label": "Sort: lowest", "default": "Lowest rated" },
+    { "type": "text", "id": "rating_label", "label": "Rating filter label", "default": "Rating" },
+    { "type": "text", "id": "rating_all", "label": "Rating filter: all", "default": "Rating" },
+    { "type": "text", "id": "stars_word", "label": "Stars word", "default": "stars" },
+    { "type": "text", "id": "clear_label", "label": "Clear filters", "default": "Clear all" },
+    { "type": "text", "id": "results_label", "label": "Filtered status", "default": "{n} matching reviews" },
+    { "type": "text", "id": "range_label", "label": "Counter", "default": "{from}-{to} of {total} reviews" },
+    { "type": "text", "id": "load_more_label", "label": "Load more", "default": "Load more" },
+    { "type": "text", "id": "see_more_label", "label": "See more", "default": "See more" },
+    { "type": "text", "id": "see_less_label", "label": "See less", "default": "See less" },
+    { "type": "text", "id": "anonymous_label", "label": "Anonymous reviewer", "default": "Anonymous" },
+    { "type": "text", "id": "recommends_label", "label": "Recommends line", "default": "Yes, I recommend this product" },
+    { "type": "text", "id": "not_recommends_label", "label": "Does not recommend line", "default": "No, I do not recommend this product" },
+    { "type": "text", "id": "photo_alt", "label": "Review photo alt text", "default": "Customer photo" },
+    { "type": "text", "id": "reply_label", "label": "Store reply name", "default": "{shop}" },
+    { "type": "text", "id": "details_a11y", "label": "Reviewer details button (accessible)", "default": "Reviewer details" },
+    { "type": "text", "id": "helpful_label", "label": "Helpful prompt", "default": "Was this helpful?" },
+    { "type": "text", "id": "helpful_yes", "label": "Helpful: yes", "default": "Yes" },
+    { "type": "text", "id": "helpful_no", "label": "Helpful: no", "default": "No" },
+    { "type": "text", "id": "helpful_yes_a11y", "label": "Helpful yes (accessible)", "default": "Mark this review as helpful" },
+    { "type": "text", "id": "helpful_no_a11y", "label": "Helpful no (accessible)", "default": "Mark this review as not helpful" },
+    { "type": "text", "id": "vote_toast", "label": "Vote toast", "default": "Thanks for your feedback" },
+    { "type": "text", "id": "no_results_label", "label": "No matching reviews", "default": "No reviews match your filters" },
+    { "type": "text", "id": "no_reviews_label", "label": "No reviews yet", "default": "No reviews yet" }
+  ],
+  "presets": [
+    { "name": "GS Reviews" }
+  ]
+}
+{% endschema %}

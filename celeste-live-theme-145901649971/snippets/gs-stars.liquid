@@ -1,0 +1,51 @@
+{% comment %}
+  gs-stars.liquid
+  Purpose : Five-star rating glyph row with fractional fill (filled row clipped
+            to rating/5 width over an outline row). Purely presentational; the
+            numeric value is announced through aria-label.
+  Owner   : UI
+  Events  : none
+
+  Params
+    rating (number|string, required) 0-5, decimals allowed (e.g. 4.8 or "4.8")
+    size   (number) star size in px, default 16
+    class  (string) extra classes
+    label  (string) accessible label template, default "Rated {rating} out of 5"
+           ("{rating}" is replaced with the one-decimal value)
+
+  Usage
+    {% render 'gs-stars', rating: product.metafields.air_reviews_product.review_avg, size: 14 %}
+{% endcomment %}
+
+{%- liquid
+  assign gs_rating = rating | default: 0 | times: 1.0
+  if gs_rating > 5
+    assign gs_rating = 5.0
+  endif
+  if gs_rating < 0
+    assign gs_rating = 0.0
+  endif
+  assign gs_fill = gs_rating | times: 20.0 | round: 1
+  assign gs_rating_text = gs_rating | round: 1
+  assign gs_star_size = size | default: 16
+  assign gs_label_template = label | default: 'Rated {rating} out of 5'
+  assign gs_label = gs_label_template | replace: '{rating}', gs_rating_text
+-%}
+<span
+  class="gs-stars{% if class != blank %} {{ class }}{% endif %}"
+  role="img"
+  aria-label="{{ gs_label | escape }}"
+  style="--gs-stars-size: {{ gs_star_size }}px; --gs-stars-fill: {{ gs_fill }}%;"
+  data-gs-stars="{{ gs_rating_text }}"
+>
+  <span class="gs-stars__row gs-stars__row--outline" aria-hidden="true">
+    {%- for i in (1..5) -%}
+      {% render 'gs-icon', icon: 'star', size: gs_star_size, class: 'gs-stars__star' %}
+    {%- endfor -%}
+  </span>
+  <span class="gs-stars__row gs-stars__row--fill" aria-hidden="true">
+    {%- for i in (1..5) -%}
+      {% render 'gs-icon', icon: 'star', size: gs_star_size, class: 'gs-stars__star' %}
+    {%- endfor -%}
+  </span>
+</span>

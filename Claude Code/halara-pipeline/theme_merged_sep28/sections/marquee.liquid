@@ -1,0 +1,258 @@
+{% comment %}
+  WHAT: Generic infinite-scrolling content strip, generalized from
+  press-marquee.liquid to take either short text items or logos in the same
+  rail, in any mix. Built on the same globally-defined <marquee-row> element
+  (theme.js) press-marquee.liquid uses, so this file needs no JS of its own.
+
+  USE WHEN: a continuously scrolling line of short content is wanted and it
+  is not specifically a logo-only "as seen in" press strip, a rotating list
+  of product claims, taglines, or a mix of short text and a few logos.
+  DO NOT USE WHEN: it is specifically press/partner logos only, use
+  press-marquee.liquid, its block type and copy are tuned for that case. Not
+  for a header-level offer ticker, use announcement-bar.liquid's Scrolling
+  ticker mode instead, that one lives in the header group and reads cart/
+  shipping state.
+  KEY SETTINGS: Speed and direction control the scroll. Pause on hover keeps
+  the existing marquee behaviour; this section additionally pauses on
+  keyboard focus (a linked item takes focus while the row is still moving
+  otherwise, which is disorienting for a keyboard user reading it), added
+  here as a small enhancement to the shared .marquee styles used by every
+  marquee-row in the theme.
+  REQUIRES: at least one item block with real content (text, or a logo
+  image), or the section renders nothing, the same self-hide behaviour
+  press-marquee.liquid uses. The preset ships four text item blocks with
+  real copy so it is presentable as shipped.
+{% endcomment %}
+
+{%- liquid
+  assign has_content = false
+  for block in section.blocks
+    if block.type == 'item' and block.settings.content_type == 'text' and block.settings.text != blank
+      assign has_content = true
+    endif
+    if block.type == 'item' and block.settings.content_type == 'logo' and block.settings.logo != blank
+      assign has_content = true
+    endif
+  endfor
+-%}
+
+{%- if has_content -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+  >
+    <div class="marquee-section">
+      {%- if section.settings.heading != blank -%}
+        <p class="marquee-section__heading label text-center">{{ section.settings.heading }}</p>
+      {%- endif -%}
+
+      <marquee-row
+        class="marquee marquee-section__track-wrap {% if section.settings.direction == 'reverse' %}marquee--reverse{% endif %}"
+        style="
+          --marquee-duration: {{ section.settings.speed }}s;
+          --marquee-hover-state: {% if section.settings.pause_on_hover %}paused{% else %}running{% endif %};
+        "
+      >
+        <div class="marquee__track">
+          {%- for block in section.blocks -%}
+            {%- if block.type == 'item' -%}
+              {%- if block.settings.content_type == 'text' and block.settings.text != blank -%}
+                {%- if block.settings.link != blank -%}
+                  <a href="{{ block.settings.link }}" class="marquee-section__item marquee-section__item--text" {{ block.shopify_attributes }}>{{ block.settings.text }}</a>
+                {%- else -%}
+                  <span class="marquee-section__item marquee-section__item--text" {{ block.shopify_attributes }}>{{ block.settings.text }}</span>
+                {%- endif -%}
+              {%- elsif block.settings.content_type == 'logo' and block.settings.logo != blank -%}
+                {%- if block.settings.link != blank -%}
+                  <a href="{{ block.settings.link }}" class="marquee-section__item marquee-section__item--logo" {{ block.shopify_attributes }}>
+                    {% render 'image', image: block.settings.logo, ratio: 'adapt', width: 320, sizes: '200px', class: 'marquee-section__logo-img' %}
+                  </a>
+                {%- else -%}
+                  <span class="marquee-section__item marquee-section__item--logo" {{ block.shopify_attributes }}>
+                    {% render 'image', image: block.settings.logo, ratio: 'adapt', width: 320, sizes: '200px', class: 'marquee-section__logo-img' %}
+                  </span>
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      </marquee-row>
+    </div>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .marquee-section {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .marquee-section__heading {
+    color: var(--color-text-muted);
+  }
+
+  .marquee-section__item {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .marquee-section__item--text {
+    gap: var(--space-2);
+    font-family: var(--font-accent);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+  }
+
+  a.marquee-section__item--text {
+    color: inherit;
+  }
+
+  a.marquee-section__item--text:hover {
+    text-decoration: underline;
+  }
+
+  .marquee-section__item--logo {
+    height: 32px;
+    opacity: 0.85;
+    transition: opacity var(--transition-base);
+  }
+
+  a.marquee-section__item--logo:hover {
+    opacity: 1;
+  }
+
+  .marquee-section__logo-img {
+    height: 100%;
+    width: auto;
+  }
+
+  .marquee-section__logo-img img {
+    height: 100%;
+    width: auto;
+    object-fit: contain;
+  }
+
+  /*
+   * Small, deliberate enhancement to the shared .marquee/.marquee__track
+   * classes defined once in base.css: they already pause on :hover via
+   * --marquee-hover-state, but had no :focus-within equivalent, so a
+   * keyboard user tabbing onto a linked item inside any marquee-row in the
+   * theme (this section, press-marquee.liquid, announcement-bar.liquid's
+   * ticker mode) kept scrolling text out from under their focus. This rule
+   * lives here rather than in base.css since that file is outside this
+   * section's ownership, but it is a plain global class selector, a pure
+   * accessibility addition with no visual change for anyone not tabbing
+   * through, so it benefits every marquee-row in the theme, not only this
+   * section's.
+   */
+  .marquee:focus-within .marquee__track {
+    animation-play-state: var(--marquee-hover-state, running);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Marquee",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Optional, shown above the scrolling row."
+    },
+    {
+      "type": "range",
+      "id": "speed",
+      "label": "Speed",
+      "min": 10,
+      "max": 60,
+      "step": 1,
+      "unit": "s",
+      "default": 24
+    },
+    {
+      "type": "select",
+      "id": "direction",
+      "label": "Direction",
+      "options": [
+        { "value": "normal", "label": "Left" },
+        { "value": "reverse", "label": "Right" }
+      ],
+      "default": "normal"
+    },
+    {
+      "type": "checkbox",
+      "id": "pause_on_hover",
+      "label": "Pause on hover or keyboard focus",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 40
+    }
+  ],
+  "blocks": [
+    {
+      "type": "item",
+      "name": "Item",
+      "settings": [
+        {
+          "type": "select",
+          "id": "content_type",
+          "label": "Content",
+          "options": [
+            { "value": "text", "label": "Text" },
+            { "value": "logo", "label": "Logo image" }
+          ],
+          "default": "text"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Loved by thousands of customers",
+          "visible_if": "{{ block.settings.content_type == 'text' }}"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo",
+          "label": "Logo",
+          "visible_if": "{{ block.settings.content_type == 'logo' }}"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link",
+          "info": "Optional."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Marquee",
+      "blocks": [
+        { "type": "item", "settings": { "content_type": "text", "text": "Free shipping on every order" } },
+        { "type": "item", "settings": { "content_type": "text", "text": "30-day money-back guarantee" } },
+        { "type": "item", "settings": { "content_type": "text", "text": "Loved by thousands of customers" } },
+        { "type": "item", "settings": { "content_type": "text", "text": "Here to help, every step of the way" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,264 @@
+{% comment %}
+  WHAT: Thin horizontal trust/benefit strip (free shipping, guarantee, ships
+  in 24h), no heading of its own. Static markup, the "marquee on mobile"
+  layout reuses the theme's existing <marquee-row> custom element rather than
+  writing a new one.
+
+  USE WHEN: a persistent, low-height trust strip is needed, typically directly
+  under the hero or above the footer.
+  DO NOT USE WHEN: a real explanatory benefit needs its own heading and a
+  sentence of copy, use icon-benefits.liquid instead. If the guarantee alone
+  deserves its own visual moment, use guarantee.liquid rather than burying it
+  as one bullet here.
+  KEY SETTINGS: Layout, marquee-mobile switches to an auto-scrolling strip
+  below 750px instead of wrapping. Divider style adds a line or dot between items.
+  REQUIRES: nothing structurally, the preset ships three real claims and is
+  presentable as shipped.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+    --vpb-icon-size: {{ section.settings.icon_size }}px;
+  "
+>
+  {%- capture items_markup -%}
+    {%- for block in section.blocks -%}
+      {%- if block.type == 'item' -%}
+        <li class="value-props-bar__item" {{ block.shopify_attributes }}>
+          {%- if block.settings.icon != blank -%}
+            {% render 'icon', icon: block.settings.icon, size: section.settings.icon_size, class: 'value-props-bar__icon' %}
+          {%- endif -%}
+          {%- if block.settings.text != blank -%}
+            <span class="value-props-bar__text">{{ block.settings.text }}</span>
+          {%- endif -%}
+        </li>
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endcapture -%}
+
+  <div
+    class="value-props-bar value-props-bar--{{ section.settings.layout }} value-props-bar--divider-{{ section.settings.divider_style }} value-props-bar--text-{{ section.settings.text_size }}"
+  >
+    {%- if section.settings.layout == 'marquee-mobile' -%}
+      <ul class="value-props-bar__row value-props-bar__row--static">
+        {{ items_markup }}
+      </ul>
+      <marquee-row class="marquee value-props-bar__row value-props-bar__row--marquee">
+        <ul class="marquee__track">
+          {{ items_markup }}
+        </ul>
+      </marquee-row>
+    {%- else -%}
+      <ul class="value-props-bar__row">
+        {{ items_markup }}
+      </ul>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .value-props-bar__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-around;
+    gap: var(--space-4) var(--space-8);
+  }
+
+  .value-props-bar--centered .value-props-bar__row {
+    justify-content: center;
+  }
+
+  .value-props-bar__item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    position: relative;
+    white-space: nowrap;
+  }
+
+  .value-props-bar--text-sm .value-props-bar__text {
+    font-size: var(--text-sm);
+  }
+
+  .value-props-bar--text-md .value-props-bar__text {
+    font-size: var(--text-md);
+  }
+
+  .value-props-bar__text {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .value-props-bar__icon {
+    flex-shrink: 0;
+    width: var(--vpb-icon-size);
+    height: var(--vpb-icon-size);
+    color: var(--color-accent);
+  }
+
+  .value-props-bar--divider-line .value-props-bar__item:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: calc(var(--space-4) * -1);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 60%;
+    background-color: var(--color-border);
+  }
+
+  .value-props-bar--divider-dot .value-props-bar__item:not(:last-child)::after {
+    content: '\2022';
+    position: absolute;
+    inset-inline-end: calc(var(--space-4) * -0.75);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+  }
+
+  .value-props-bar__row--static {
+    display: flex;
+  }
+
+  /* Two-class compound selectors here deliberately outrank base.css's bare
+     .marquee { display: flex; } rule regardless of stylesheet load order. */
+  .value-props-bar .value-props-bar__row--marquee {
+    display: none;
+  }
+
+  .value-props-bar--marquee-mobile .marquee__track {
+    display: flex;
+    align-items: center;
+  }
+
+  .value-props-bar--marquee-mobile .marquee__track .value-props-bar__item:not(:last-child)::after {
+    inset-inline-end: calc(var(--marquee-gap, var(--space-10)) / -2);
+  }
+
+  @media screen and (max-width: 749px) {
+    .value-props-bar--marquee-mobile .value-props-bar__row--static {
+      display: none;
+    }
+    .value-props-bar--marquee-mobile .value-props-bar__row--marquee {
+      display: flex;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Value props bar",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "spread", "label": "Evenly spread" },
+        { "value": "centered", "label": "Centered" },
+        { "value": "marquee-mobile", "label": "Marquee on mobile" }
+      ],
+      "default": "spread"
+    },
+    {
+      "type": "range",
+      "id": "icon_size",
+      "label": "Icon size",
+      "min": 12,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "select",
+      "id": "divider_style",
+      "label": "Divider style",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "line", "label": "Line" },
+        { "value": "dot", "label": "Dot" }
+      ],
+      "default": "line"
+    },
+    {
+      "type": "select",
+      "id": "text_size",
+      "label": "Text size",
+      "options": [
+        { "value": "sm", "label": "Small" },
+        { "value": "md", "label": "Medium" }
+      ],
+      "default": "sm"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 24
+    }
+  ],
+  "blocks": [
+    {
+      "type": "item",
+      "name": "Item",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "check", "label": "Check" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "shield", "label": "Shield" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "flame", "label": "Flame" },
+            { "value": "award", "label": "Award" },
+            { "value": "users", "label": "Users" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "star", "label": "Star" },
+            { "value": "info", "label": "Info" }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Free shipping"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Value props bar",
+      "blocks": [
+        { "type": "item", "settings": { "icon": "truck", "text": "Free shipping over $50" } },
+        { "type": "item", "settings": { "icon": "shield-check", "text": "30-day money-back guarantee" } },
+        { "type": "item", "settings": { "icon": "clock", "text": "Ships within 24 hours" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

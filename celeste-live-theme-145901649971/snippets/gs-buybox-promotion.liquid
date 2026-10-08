@@ -1,0 +1,73 @@
+{%- comment -%}
+  gs-buybox-promotion.liquid
+  Purpose: boxed promotion (subtle surface, 16px padding). Heading + text from product metafields
+           custom.promotion_heading / custom.promotion_text when set, else the block settings. Optional icon
+           (40px box). Hidden when both heading and text are empty.
+  Owner:   BUYBOX
+  Events:  none
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  comment
+    Source precedence: gymshark.content_blocks (type pdp.productPromotion: title + copy) > custom.promotion_* > block settings.
+  endcomment
+  assign promo_heading = ''
+  assign promo_text_mf = ''
+  for cb in product.metafields.gymshark.content_blocks.value
+    if cb.type == 'pdp.productPromotion'
+      assign promo_heading = cb.title | strip
+      assign promo_text_mf = cb.copy | strip
+      break
+    endif
+  endfor
+  if promo_heading == blank and promo_text_mf == blank
+    assign promo_heading = product.metafields.custom.promotion_heading.value | strip
+    assign promo_text_mf = product.metafields.custom.promotion_text.value | strip
+  endif
+  assign promo_html = ''
+
+  if promo_heading == blank and promo_text_mf == blank
+    assign promo_heading = block.settings.heading | strip
+    assign promo_html = block.settings.text
+  elsif promo_text_mf != blank
+    assign promo_html = promo_text_mf | escape | newline_to_br | prepend: '<p>' | append: '</p>'
+  endif
+
+  assign promo_html_check = promo_html | strip_html | strip
+  assign has_icon = false
+  if block.settings.icon != blank
+    assign has_icon = true
+  endif
+  assign align = block.settings.align | default: 'auto'
+  if align == 'auto'
+    if has_icon
+      assign align = 'start'
+    else
+      assign align = 'center'
+    endif
+  endif
+-%}
+
+{%- if promo_heading != blank or promo_html_check != blank -%}
+  <section
+    class="gs-block gs-block--promotion gs-promo gs-promo--align-{{ align }}{% if has_icon %} gs-promo--icon{% endif %}"
+    {% if promo_heading != blank %}aria-labelledby="gs-promo-title-{{ section.id }}-{{ block.id }}"{% else %}aria-label="Promotion"{% endif %}
+    data-gs-promotion
+    {{ block.shopify_attributes }}
+  >
+    {%- if has_icon -%}
+      <span class="gs-promo__icon" aria-hidden="true">
+        {{ block.settings.icon | image_url: width: 80 | image_tag: width: 35, height: 35, loading: 'lazy', alt: '' }}
+      </span>
+    {%- endif -%}
+    <div class="gs-promo__body">
+      {%- if promo_heading != blank -%}
+        <h2 class="gs-promo__heading" id="gs-promo-title-{{ section.id }}-{{ block.id }}">{{ promo_heading | escape }}</h2>
+      {%- endif -%}
+      {%- if promo_html_check != blank -%}
+        <div class="gs-promo__copy">{{ promo_html }}</div>
+      {%- endif -%}
+    </div>
+  </section>
+{%- endif -%}

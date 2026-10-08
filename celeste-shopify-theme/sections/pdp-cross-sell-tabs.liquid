@@ -1,0 +1,2106 @@
+{%- comment -%}
+  Standalone PDP Cross-Sell Tabs
+  File: sections/pdp-cross-sell-tabs.liquid
+
+  Extracted/rebuilt from the PDP embedded cross-sell tabs.
+  Updated to support:
+  - Product-specific promo labels via metafields/tags/sale fallback/tab fallback
+  - Clickable variant color swatches that update image, URL, price, and ATC variant
+  - Per-card Add to Cart buttons with AJAX or standard form fallback
+  - Self-contained Liquid, CSS, JS, and schema
+{%- endcomment -%}
+
+{%- if section.settings.enable_section -%}
+  {%- assign selected_product = section.settings.selected_product | default: product -%}
+  {%- assign section_uid = section.id | replace: '_', '-' -%}
+  {%- assign section_empty_message = section.settings.empty_state_message | default: 'Select a collection for this tab in the section settings.' -%}
+
+  <section
+    id="pdp-cross-sell-tabs-{{ section.id }}"
+    class="
+      pdp-cross-sell-tabs-section
+      pdp-cross-sell-tabs-section-{{ section.id }}
+      pdp-cross-sell--container-{{ section.settings.container_width }}
+      pdp-cross-sell--desktop-{{ section.settings.desktop_placement_style }}
+      pdp-cross-sell--mobile-{{ section.settings.mobile_layout_style }}
+    "
+    style="
+      --pdp-cross-max-width: {% if section.settings.container_width == 'full_width' %}none{% else %}{{ section.settings.max_width }}px{% endif %};
+      --pdp-cross-padding-top: {{ section.settings.padding_top }}px;
+      --pdp-cross-padding-bottom: {{ section.settings.padding_bottom }}px;
+      --pdp-cross-padding-top-mobile: {{ section.settings.padding_top_mobile }}px;
+      --pdp-cross-padding-bottom-mobile: {{ section.settings.padding_bottom_mobile }}px;
+      --pdp-cross-margin-top: {{ section.settings.margin_top }}px;
+      --pdp-cross-margin-bottom: {{ section.settings.margin_bottom }}px;
+      --pdp-cross-card-width: {{ section.settings.card_width_desktop }}px;
+      --pdp-cross-card-width-mobile: {{ section.settings.card_width_mobile }}px;
+      --pdp-cross-gap: {{ section.settings.product_gap_desktop }}px;
+      --pdp-cross-gap-mobile: {{ section.settings.product_gap_mobile }}px;
+      --pdp-cross-image-ratio: {{ section.settings.image_aspect_ratio }};
+      --pdp-cross-tab-gap: {{ section.settings.tab_gap }}px;
+      --pdp-cross-tab-size: {{ section.settings.tab_font_size_desktop }}px;
+      --pdp-cross-tab-size-mobile: {{ section.settings.tab_font_size_mobile }}px;
+      --pdp-cross-tab-weight: {{ section.settings.tab_font_weight }};
+      --pdp-cross-tab-active-color: {{ section.settings.active_tab_color }};
+      --pdp-cross-tab-inactive-color: {{ section.settings.inactive_tab_color }};
+      --pdp-cross-underline-color: {{ section.settings.active_underline_color }};
+      --pdp-cross-border-color: {{ section.settings.border_bottom_color }};
+      --pdp-cross-image-bg: {{ section.settings.image_background_color }};
+      --pdp-cross-text-color: {{ section.settings.card_text_color }};
+      --pdp-cross-sale-color: {{ section.settings.sale_price_color }};
+      --pdp-cross-compare-color: {{ section.settings.compare_at_price_color }};
+      --pdp-cross-title-size: {{ section.settings.card_title_font_size }}px;
+      --pdp-cross-price-size: {{ section.settings.card_price_font_size }}px;
+      --pdp-cross-promo-size: {{ section.settings.card_promo_font_size }}px;
+      --pdp-cross-swatch-size: {{ section.settings.swatch_size_desktop }}px;
+      --pdp-cross-swatch-size-mobile: {{ section.settings.swatch_size_mobile }}px;
+      --pdp-cross-swatch-active: {{ section.settings.swatch_active_border_color }};
+      --pdp-cross-swatch-hover: {{ section.settings.swatch_hover_border_color }};
+      --pdp-cross-arrow-size: {{ section.settings.arrow_size }}px;
+      --pdp-cross-arrow-bg: {{ section.settings.arrow_background }};
+      --pdp-cross-arrow-border: {{ section.settings.arrow_border_color }};
+      --pdp-cross-arrow-color: {{ section.settings.arrow_color }};
+      --pdp-cross-atc-bg: {{ section.settings.atc_bg_color }};
+      --pdp-cross-atc-text: {{ section.settings.atc_text_color }};
+      --pdp-cross-atc-border: {{ section.settings.atc_border_color }};
+      --pdp-cross-atc-radius: {{ section.settings.atc_border_radius }}px;
+      --pdp-cross-atc-size: {{ section.settings.atc_font_size_desktop }}px;
+      --pdp-cross-atc-size-mobile: {{ section.settings.atc_font_size_mobile }}px;
+      --pdp-cross-atc-pad-y: {{ section.settings.atc_padding_y_desktop }}px;
+      --pdp-cross-atc-pad-x: {{ section.settings.atc_padding_x_desktop }}px;
+      --pdp-cross-atc-pad-y-mobile: {{ section.settings.atc_padding_y_mobile }}px;
+      --pdp-cross-atc-pad-x-mobile: {{ section.settings.atc_padding_x_mobile }}px;
+    "
+    data-pdp-cross-sell-section="{{ section.id }}"
+    data-scroll-behavior="{{ section.settings.scroll_amount_behavior }}"
+    data-update-image="{{ section.settings.update_image_on_swatch }}"
+    data-update-price="{{ section.settings.update_price_on_swatch }}"
+    data-atc-behavior="{{ section.settings.atc_behavior }}"
+    data-show-loading="{{ section.settings.show_loading_state }}"
+  >
+    <div class="pdp-cross-sell-section">
+      {%- if section.settings.heading != blank -%}
+        <div class="pdp-cross-sell-heading-wrap">
+          <h2 class="pdp-cross-sell-heading">{{ section.settings.heading }}</h2>
+        </div>
+      {%- endif -%}
+
+      {%- assign rendered_tabs = 0 -%}
+
+      <div class="pdp-cross-sell-tabs-row">
+        <div
+          class="pdp-cross-sell-tabs pdp-cross-sell-tabs--{{ section.settings.tab_alignment }}"
+          role="tablist"
+          aria-label="{{ section.settings.heading | default: 'Product recommendations' | escape }}"
+        >
+          {%- for block in section.blocks -%}
+            {%- if block.type == 'cross_sell_tab' -%}
+              {%- assign tab_collection = block.settings.collection -%}
+              {%- if tab_collection == blank and selected_product and selected_product.collections.first -%}
+                {%- assign tab_collection = selected_product.collections.first -%}
+              {%- endif -%}
+
+              {%- if tab_collection == blank and section.settings.show_empty_tabs == false -%}
+                {%- continue -%}
+              {%- endif -%}
+
+              {%- if tab_collection != blank and tab_collection.products.size == 0 and section.settings.show_empty_tabs == false -%}
+                {%- continue -%}
+              {%- endif -%}
+
+              {%- assign rendered_tabs = rendered_tabs | plus: 1 -%}
+              {%- assign tab_label = block.settings.tab_label | default: tab_collection.title | default: 'Product recommendations' -%}
+              {%- assign tab_id = 'pdp-cross-sell-tab-' | append: section_uid | append: '-' | append: block.id -%}
+              {%- assign panel_id = 'pdp-cross-sell-panel-' | append: section_uid | append: '-' | append: block.id -%}
+
+              <button
+                type="button"
+                id="{{ tab_id }}"
+                class="pdp-cross-sell-tab{% if rendered_tabs == 1 %} is-active{% endif %}"
+                role="tab"
+                aria-selected="{% if rendered_tabs == 1 %}true{% else %}false{% endif %}"
+                aria-controls="{{ panel_id }}"
+                tabindex="{% if rendered_tabs == 1 %}0{% else %}-1{% endif %}"
+                data-cross-sell-tab="{{ rendered_tabs }}"
+                {{ block.shopify_attributes }}
+              >
+                {{ tab_label }}
+              </button>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+
+        {%- if section.settings.show_view_all_link -%}
+          <div class="pdp-cross-sell-view-links">
+            {%- assign view_link_index = 0 -%}
+            {%- for block in section.blocks -%}
+              {%- if block.type == 'cross_sell_tab' -%}
+                {%- assign tab_collection = block.settings.collection -%}
+                {%- if tab_collection == blank and selected_product and selected_product.collections.first -%}
+                  {%- assign tab_collection = selected_product.collections.first -%}
+                {%- endif -%}
+
+                {%- if tab_collection == blank and section.settings.show_empty_tabs == false -%}
+                  {%- continue -%}
+                {%- endif -%}
+
+                {%- if tab_collection != blank and tab_collection.products.size == 0 and section.settings.show_empty_tabs == false -%}
+                  {%- continue -%}
+                {%- endif -%}
+
+                {%- assign view_link_index = view_link_index | plus: 1 -%}
+                {%- assign view_url = block.settings.view_all_url -%}
+                {%- if view_url == blank and tab_collection != blank -%}
+                  {%- assign view_url = tab_collection.url -%}
+                {%- endif -%}
+                {%- assign view_text = block.settings.view_all_text | default: section.settings.view_all_text -%}
+
+                {%- if view_url != blank and view_text != blank -%}
+                  <a
+                    href="{{ view_url }}"
+                    class="pdp-cross-sell-view-link{% if view_link_index == 1 %} is-active{% endif %}"
+                    data-cross-sell-view-link="{{ view_link_index }}"
+                  >
+                    {{ view_text }}
+                  </a>
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if rendered_tabs > 0 -%}
+        <div class="pdp-cross-sell-panes">
+          {%- assign pane_index = 0 -%}
+
+          {%- for block in section.blocks -%}
+            {%- if block.type == 'cross_sell_tab' -%}
+              {%- assign tab_collection = block.settings.collection -%}
+              {%- if tab_collection == blank and selected_product and selected_product.collections.first -%}
+                {%- assign tab_collection = selected_product.collections.first -%}
+              {%- endif -%}
+
+              {%- if tab_collection == blank and section.settings.show_empty_tabs == false -%}
+                {%- continue -%}
+              {%- endif -%}
+
+              {%- if tab_collection != blank and tab_collection.products.size == 0 and section.settings.show_empty_tabs == false -%}
+                {%- continue -%}
+              {%- endif -%}
+
+              {%- assign pane_index = pane_index | plus: 1 -%}
+              {%- assign tab_label = block.settings.tab_label | default: tab_collection.title | default: 'Product recommendations' -%}
+              {%- assign tab_id = 'pdp-cross-sell-tab-' | append: section_uid | append: '-' | append: block.id -%}
+              {%- assign panel_id = 'pdp-cross-sell-panel-' | append: section_uid | append: '-' | append: block.id -%}
+              {%- assign tab_product_limit = block.settings.product_limit_override -%}
+              {%- if tab_product_limit == 0 -%}
+                {%- assign tab_product_limit = section.settings.default_product_limit -%}
+              {%- endif -%}
+              {%- assign tab_promo = block.settings.promo_badge_text -%}
+              {%- assign tab_empty_message = block.settings.empty_message | default: section_empty_message -%}
+              {%- assign rendered_products = 0 -%}
+
+              <div
+                id="{{ panel_id }}"
+                class="pdp-cross-sell-pane{% if pane_index == 1 %} is-active{% endif %}"
+                role="tabpanel"
+                aria-labelledby="{{ tab_id }}"
+                tabindex="0"
+                data-cross-sell-pane="{{ pane_index }}"
+              >
+                <div class="pdp-cross-sell-scroller-wrap">
+                  <button
+                    type="button"
+                    class="pdp-cross-sell-arrow pdp-cross-sell-arrow-prev"
+                    data-cross-sell-scroll="prev"
+                    aria-label="Previous products in {{ tab_label | escape }}"
+                  >
+                    <span aria-hidden="true">‹</span>
+                  </button>
+
+                  <div class="pdp-cross-sell-scroller" data-cross-sell-scroller>
+                    {%- if tab_collection != blank and tab_collection.products.size > 0 -%}
+                      {%- for cross_product in tab_collection.products limit: tab_product_limit -%}
+                        {%- if section.settings.hide_current_product and selected_product and cross_product.id == selected_product.id -%}
+                          {%- continue -%}
+                        {%- endif -%}
+
+                        {%- assign rendered_products = rendered_products | plus: 1 -%}
+                        {%- assign rec_variant = cross_product.selected_or_first_available_variant | default: cross_product.variants.first -%}
+                        {%- assign rec_image = blank -%}
+                        {%- if section.settings.use_variant_image and rec_variant.featured_media and rec_variant.featured_media.preview_image -%}
+                          {%- assign rec_image = rec_variant.featured_media.preview_image -%}
+                        {%- elsif section.settings.use_variant_image and rec_variant.featured_image -%}
+                          {%- assign rec_image = rec_variant.featured_image -%}
+                        {%- elsif cross_product.featured_image -%}
+                          {%- assign rec_image = cross_product.featured_image -%}
+                        {%- endif -%}
+
+                        {%- assign rec_url = cross_product.url -%}
+                        {%- if rec_variant -%}
+                          {%- assign rec_url = cross_product.url | append: '?variant=' | append: rec_variant.id -%}
+                        {%- endif -%}
+
+                        {%- assign card_promo_label = blank -%}
+                        {%- if section.settings.enable_product_promos -%}
+                          {%- assign card_promo_label = cross_product.metafields.custom.cross_sell_promo_label.value | default: cross_product.metafields.custom.cross_sell_promo_label -%}
+                          {%- if card_promo_label == blank -%}
+                            {%- assign card_promo_label = cross_product.metafields.custom.promo_label.value | default: cross_product.metafields.custom.promo_label -%}
+                          {%- endif -%}
+                          {%- if card_promo_label == blank -%}
+                            {%- assign card_promo_label = cross_product.metafields.custom.badge_text.value | default: cross_product.metafields.custom.badge_text -%}
+                          {%- endif -%}
+                          {%- if card_promo_label == blank -%}
+                            {%- for product_tag in cross_product.tags -%}
+                              {%- assign clean_tag = product_tag | strip -%}
+                              {%- assign tag_prefix = clean_tag | downcase | slice: 0, 6 -%}
+                              {%- if tag_prefix == 'promo:' -%}
+                                {%- assign card_promo_label = clean_tag | slice: 6, 200 | strip -%}
+                                {%- break -%}
+                              {%- endif -%}
+                            {%- endfor -%}
+                          {%- endif -%}
+                          {%- if card_promo_label == blank -%}
+                            {%- for product_tag in cross_product.tags -%}
+                              {%- assign clean_tag = product_tag | strip -%}
+                              {%- assign tag_prefix = clean_tag | downcase | slice: 0, 6 -%}
+                              {%- if tag_prefix == 'badge:' -%}
+                                {%- assign card_promo_label = clean_tag | slice: 6, 200 | strip -%}
+                                {%- break -%}
+                              {%- endif -%}
+                            {%- endfor -%}
+                          {%- endif -%}
+                          {%- if card_promo_label == blank -%}
+                            {%- for product_tag in cross_product.tags -%}
+                              {%- assign clean_tag = product_tag | strip -%}
+                              {%- assign tag_prefix = clean_tag | downcase | slice: 0, 6 -%}
+                              {%- if tag_prefix == 'label:' -%}
+                                {%- assign card_promo_label = clean_tag | slice: 6, 200 | strip -%}
+                                {%- break -%}
+                              {%- endif -%}
+                            {%- endfor -%}
+                          {%- endif -%}
+                        {%- endif -%}
+
+                        {%- if card_promo_label == blank and section.settings.show_sale_fallback and rec_variant and rec_variant.compare_at_price > rec_variant.price -%}
+                          {%- assign saving_amount = rec_variant.compare_at_price | minus: rec_variant.price -%}
+                          {%- case section.settings.sale_fallback_style -%}
+                            {%- when 'save_amount' -%}
+                              {%- capture card_promo_label -%}Save {{ saving_amount | money }}{%- endcapture -%}
+                            {%- when 'save_percent' -%}
+                              {%- assign saving_pct = saving_amount | times: 100 | divided_by: rec_variant.compare_at_price -%}
+                              {%- capture card_promo_label -%}Save {{ saving_pct }}%{%- endcapture -%}
+                            {%- else -%}
+                              {%- assign card_promo_label = 'Sale' -%}
+                          {%- endcase -%}
+                        {%- endif -%}
+
+                        {%- if card_promo_label == blank and section.settings.show_tab_promo_fallback and tab_promo != blank -%}
+                          {%- assign card_promo_label = tab_promo -%}
+                        {%- endif -%}
+
+                        {%- assign color_option = blank -%}
+                        {%- assign color_option_index = nil -%}
+                        {%- for rec_option in cross_product.options_with_values -%}
+                          {%- assign rec_option_name = rec_option.name | downcase -%}
+                          {%- if rec_option_name contains 'color' or rec_option_name contains 'colour' -%}
+                            {%- assign color_option = rec_option -%}
+                            {%- assign color_option_index = rec_option.position | minus: 1 -%}
+                            {%- break -%}
+                          {%- endif -%}
+                        {%- endfor -%}
+
+                        {%- assign default_color_value = blank -%}
+                        {%- if color_option != blank and rec_variant -%}
+                          {%- assign default_color_value = rec_variant.options[color_option_index] -%}
+                        {%- endif -%}
+
+                        <article
+                          class="pdp-cross-sell-card"
+                          data-cross-sell-card
+                          data-product-id="{{ cross_product.id }}"
+                          {% if rec_variant %}data-current-variant-id="{{ rec_variant.id }}"{% endif %}
+                        >
+                          <a
+                            class="pdp-cross-sell-card-image-link"
+                            href="{{ rec_url }}"
+                            aria-label="View {{ cross_product.title | escape }}"
+                            data-card-url
+                          >
+                            <div class="pdp-cross-sell-card-image">
+                              {%- if rec_image -%}
+                                <img src="{{ rec_image | image_url: width: 600 }}" alt="{{ cross_product.title | escape }}" loading="lazy" data-card-image>
+                              {%- else -%}
+                                {{ 'product-1' | placeholder_svg_tag: 'pdp-cross-sell-placeholder' }}
+                              {%- endif -%}
+                            </div>
+                          </a>
+
+                          {%- if section.settings.show_price -%}
+                            <div class="pdp-cross-sell-card-price-row" data-card-price-row>
+                              {%- if rec_variant -%}
+                                <span class="pdp-cross-sell-card-price" data-card-price>{{ rec_variant.price | money }}</span>
+                                {%- if section.settings.show_compare_price and rec_variant.compare_at_price > rec_variant.price -%}
+                                  <span class="pdp-cross-sell-card-compare" data-card-compare>{{ rec_variant.compare_at_price | money }}</span>
+                                {%- else -%}
+                                  <span class="pdp-cross-sell-card-compare is-hidden" data-card-compare></span>
+                                {%- endif -%}
+                              {%- else -%}
+                                <span class="pdp-cross-sell-card-price" data-card-price>{{ cross_product.price | money }}</span>
+                              {%- endif -%}
+                            </div>
+                          {%- endif -%}
+
+                          {%- if section.settings.show_promo_badge and card_promo_label != blank -%}
+                            <div class="pdp-cross-sell-card-promo">{{ card_promo_label }}</div>
+                          {%- endif -%}
+
+                          {%- if section.settings.show_product_title -%}
+                            <a
+                              class="pdp-cross-sell-card-title-link"
+                              href="{{ rec_url }}"
+                              aria-label="View {{ cross_product.title | escape }}"
+                              data-card-title-url
+                            >
+                              <span class="pdp-cross-sell-card-title">{{ cross_product.title }}</span>
+                            </a>
+                          {%- endif -%}
+
+                          {%- if section.settings.show_color_swatches and color_option != blank -%}
+                            <div class="pdp-cross-sell-swatches" role="group" aria-label="Available colors for {{ cross_product.title | escape }}">
+                              {%- assign visible_swatch_count = 0 -%}
+                              {%- for color_value in color_option.values -%}
+                                {%- assign swatch_variant = blank -%}
+                                {%- for v in cross_product.variants -%}
+                                  {%- if v.options[color_option_index] == color_value and v.available -%}
+                                    {%- assign swatch_variant = v -%}
+                                    {%- break -%}
+                                  {%- endif -%}
+                                {%- endfor -%}
+                                {%- if swatch_variant == blank -%}
+                                  {%- for v in cross_product.variants -%}
+                                    {%- if v.options[color_option_index] == color_value -%}
+                                      {%- assign swatch_variant = v -%}
+                                      {%- break -%}
+                                    {%- endif -%}
+                                  {%- endfor -%}
+                                {%- endif -%}
+
+                                {%- if swatch_variant == blank -%}
+                                  {%- continue -%}
+                                {%- endif -%}
+
+                                {%- unless section.settings.show_unavailable_swatches -%}
+                                  {%- unless swatch_variant.available -%}
+                                    {%- continue -%}
+                                  {%- endunless -%}
+                                {%- endunless -%}
+
+                                {%- assign visible_swatch_count = visible_swatch_count | plus: 1 -%}
+                                {%- if visible_swatch_count > section.settings.swatch_limit -%}
+                                  {%- continue -%}
+                                {%- endif -%}
+
+                                {%- assign swatch_key = color_value | handleize -%}
+                                {%- assign swatch_color = '#D9D9D9' -%}
+                                {%- case swatch_key -%}
+                                  {%- when 'black' -%}{%- assign swatch_color = '#000000' -%}
+                                  {%- when 'white' -%}{%- assign swatch_color = '#FFFFFF' -%}
+                                  {%- when 'navy' -%}{%- assign swatch_color = '#0B1C3D' -%}
+                                  {%- when 'carbon' -%}{%- assign swatch_color = '#263640' -%}
+                                  {%- when 'indigo' -%}{%- assign swatch_color = '#42516B' -%}
+                                  {%- when 'olive-green' -%}{%- assign swatch_color = '#5D673D' -%}
+                                  {%- when 'palm-green' -%}{%- assign swatch_color = '#3D6B4F' -%}
+                                  {%- when 'sea-blue' -%}{%- assign swatch_color = '#006994' -%}
+                                  {%- when 'blue-gray' -%}{%- assign swatch_color = '#6699CC' -%}
+                                  {%- when 'light-blue' -%}{%- assign swatch_color = '#AFC7DE' -%}
+                                  {%- when 'light-grey' -%}{%- assign swatch_color = '#D3D3D3' -%}
+                                  {%- when 'dark-grey' -%}{%- assign swatch_color = '#696969' -%}
+                                  {%- when 'white-ash' -%}{%- assign swatch_color = '#E8E3DC' -%}
+                                  {%- when 'porcelain-pink' -%}{%- assign swatch_color = '#F2D4D0' -%}
+                                  {%- when 'pink' -%}{%- assign swatch_color = '#D97898' -%}
+                                  {%- when 'rose-red' -%}{%- assign swatch_color = '#C21E56' -%}
+                                  {%- when 'burgundy' -%}{%- assign swatch_color = '#800020' -%}
+                                  {%- when 'berry' -%}{%- assign swatch_color = '#8B0057' -%}
+                                  {%- when 'purple' -%}{%- assign swatch_color = '#5B3C67' -%}
+                                  {%- when 'light-purple' -%}{%- assign swatch_color = '#C8A2C8' -%}
+                                  {%- when 'grayish-purple' -%}{%- assign swatch_color = '#9E91A5' -%}
+                                  {%- when 'coffee' -%}{%- assign swatch_color = '#6F4E37' -%}
+                                  {%- when 'brown' -%}{%- assign swatch_color = '#8B5E3C' -%}
+                                  {%- when 'dark-brown' -%}{%- assign swatch_color = '#4A332B' -%}
+                                  {%- when 'yellow' -%}{%- assign swatch_color = '#D9B94C' -%}
+                                {%- endcase -%}
+                                {%- if swatch_key contains 'black' -%}{%- assign swatch_color = '#000000' -%}{%- endif -%}
+                                {%- if swatch_key contains 'navy' -%}{%- assign swatch_color = '#0B1C3D' -%}{%- endif -%}
+                                {%- if swatch_key contains 'carbon' -%}{%- assign swatch_color = '#263640' -%}{%- endif -%}
+                                {%- if swatch_key contains 'indigo' -%}{%- assign swatch_color = '#42516B' -%}{%- endif -%}
+                                {%- if swatch_key contains 'green' and swatch_key contains 'woodland' -%}{%- assign swatch_color = '#334531' -%}{%- elsif swatch_key contains 'green' -%}{%- assign swatch_color = '#526B4B' -%}{%- endif -%}
+                                {%- if swatch_key contains 'brown' -%}{%- assign swatch_color = '#8A6A54' -%}{%- endif -%}
+                                {%- if swatch_key contains 'grey' or swatch_key contains 'gray' -%}{%- unless swatch_key contains 'green' -%}{%- assign swatch_color = '#8A8D8F' -%}{%- endunless -%}{%- endif -%}
+                                {%- if swatch_key contains 'red' -%}{%- assign swatch_color = '#B40A0A' -%}{%- endif -%}
+                                {%- if swatch_key contains 'pink' -%}{%- assign swatch_color = '#D97898' -%}{%- endif -%}
+                                {%- if swatch_key contains 'blue' -%}{%- assign swatch_color = '#315E9E' -%}{%- endif -%}
+                                {%- if swatch_key contains 'white' -%}{%- assign swatch_color = '#FFFFFF' -%}{%- endif -%}
+
+                                {%- assign swatch_variant_image = blank -%}
+                                {%- if section.settings.use_variant_image and swatch_variant.featured_media and swatch_variant.featured_media.preview_image -%}
+                                  {%- assign swatch_variant_image = swatch_variant.featured_media.preview_image -%}
+                                {%- elsif section.settings.use_variant_image and swatch_variant.featured_image -%}
+                                  {%- assign swatch_variant_image = swatch_variant.featured_image -%}
+                                {%- elsif rec_image -%}
+                                  {%- assign swatch_variant_image = rec_image -%}
+                                {%- elsif cross_product.featured_image -%}
+                                  {%- assign swatch_variant_image = cross_product.featured_image -%}
+                                {%- endif -%}
+
+                                {%- assign swatch_variant_url = cross_product.url | append: '?variant=' | append: swatch_variant.id -%}
+                                {%- assign is_default_swatch = false -%}
+                                {%- if default_color_value == color_value -%}
+                                  {%- assign is_default_swatch = true -%}
+                                {%- endif -%}
+
+                                {%- assign swatch_style = 'background-color: ' | append: swatch_color | append: ';' -%}
+                                {%- if section.settings.swatch_source == 'variant_image' and swatch_variant_image != blank -%}
+                                  {%- capture swatch_style -%}background-image: url({{ swatch_variant_image | image_url: width: 90 }});{%- endcapture -%}
+                                {%- elsif section.settings.swatch_source == 'auto' and swatch_variant_image != blank and swatch_variant.featured_media -%}
+                                  {%- capture swatch_style -%}background-image: url({{ swatch_variant_image | image_url: width: 90 }}); background-color: {{ swatch_color }};{%- endcapture -%}
+                                {%- endif -%}
+
+                                <button
+                                  type="button"
+                                  class="pdp-cross-sell-swatch{% if is_default_swatch %} is-active{% endif %}{% unless swatch_variant.available %} is-unavailable{% endunless %}"
+                                  style="{{ swatch_style }}"
+                                  title="{{ color_value | escape }}"
+                                  aria-label="Select {{ color_value | escape }} for {{ cross_product.title | escape }}"
+                                  aria-pressed="{% if is_default_swatch %}true{% else %}false{% endif %}"
+                                  {% unless swatch_variant.available %}aria-disabled="true"{% endunless %}
+                                  {% if section.settings.disable_unavailable_swatches and swatch_variant.available == false %}disabled{% endif %}
+                                  {% if section.settings.enable_clickable_swatches %}data-cross-sell-swatch{% else %}disabled aria-disabled="true"{% endif %}
+                                  data-variant-id="{{ swatch_variant.id }}"
+                                  data-variant-url="{{ swatch_variant_url }}"
+                                  data-variant-price="{{ swatch_variant.price | money | escape }}"
+                                  data-variant-compare="{{ swatch_variant.compare_at_price | money | escape }}"
+                                  data-variant-has-compare="{% if swatch_variant.compare_at_price > swatch_variant.price %}true{% else %}false{% endif %}"
+                                  data-variant-available="{% if swatch_variant.available %}true{% else %}false{% endif %}"
+                                  data-color-value="{{ color_value | escape }}"
+                                  {% if swatch_variant_image %}data-variant-image="{{ swatch_variant_image | image_url: width: 600 }}"{% endif %}
+                                ></button>
+                              {%- endfor -%}
+
+                              {%- if color_option.values.size > section.settings.swatch_limit -%}
+                                <span class="pdp-cross-sell-more-colors">+{{ color_option.values.size | minus: section.settings.swatch_limit }}</span>
+                              {%- endif -%}
+                            </div>
+                          {%- endif -%}
+
+                          {%- if section.settings.show_add_to_cart -%}
+                            <form
+                              class="pdp-cross-sell-card-form"
+                              method="post"
+                              action="/cart/add"
+                              data-cross-sell-atc-form
+                            >
+                              <input
+                                type="hidden"
+                                name="id"
+                                value="{% if rec_variant %}{{ rec_variant.id }}{% endif %}"
+                                data-card-variant-input
+                              >
+                              <input type="hidden" name="quantity" value="1">
+                              <button
+                                type="submit"
+                                class="pdp-cross-sell-atc-button"
+                                data-card-atc-button
+                                data-default-text="{{ section.settings.atc_text | escape }}"
+                                data-added-text="{{ section.settings.atc_added_text | escape }}"
+                                data-sold-out-text="{{ section.settings.atc_sold_out_text | escape }}"
+                                aria-label="Add {{ cross_product.title | escape }} to cart"
+                                {% unless rec_variant and rec_variant.available %}disabled{% endunless %}
+                              >
+                                <span data-card-atc-text>
+                                  {%- if rec_variant and rec_variant.available -%}
+                                    {{ section.settings.atc_text }}
+                                  {%- else -%}
+                                    {{ section.settings.atc_sold_out_text }}
+                                  {%- endif -%}
+                                </span>
+                              </button>
+                              <div class="pdp-cross-sell-card-message" data-card-message aria-live="polite"></div>
+                            </form>
+                          {%- endif -%}
+                        </article>
+                      {%- endfor -%}
+                    {%- endif -%}
+
+                    {%- if rendered_products == 0 -%}
+                      <div class="pdp-cross-sell-empty">{{ tab_empty_message }}</div>
+                    {%- endif -%}
+                  </div>
+
+                  <button
+                    type="button"
+                    class="pdp-cross-sell-arrow pdp-cross-sell-arrow-next"
+                    data-cross-sell-scroll="next"
+                    aria-label="Next products in {{ tab_label | escape }}"
+                  >
+                    <span aria-hidden="true">›</span>
+                  </button>
+                </div>
+              </div>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      {%- else -%}
+        <div class="pdp-cross-sell-empty pdp-cross-sell-empty--section">{{ section_empty_message }}</div>
+      {%- endif -%}
+    </div>
+  </section>
+
+  <style>
+    .pdp-cross-sell-tabs-section-{{ section.id }},
+    .pdp-cross-sell-tabs-section-{{ section.id }} * {
+      box-sizing: border-box;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} {
+      width: 100%;
+      margin-top: var(--pdp-cross-margin-top);
+      margin-bottom: var(--pdp-cross-margin-bottom);
+      padding-top: var(--pdp-cross-padding-top);
+      padding-bottom: var(--pdp-cross-padding-bottom);
+      background: #fff;
+      color: var(--pdp-cross-text-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-section {
+      width: 100%;
+      max-width: var(--pdp-cross-max-width);
+      margin: 0 auto;
+      padding: 0;
+      background: #fff;
+      color: var(--pdp-cross-text-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }}.pdp-cross-sell--container-contained .pdp-cross-sell-section,
+    .pdp-cross-sell-tabs-section-{{ section.id }}.pdp-cross-sell--container-custom .pdp-cross-sell-section {
+      padding-left: 24px;
+      padding-right: 24px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }}.pdp-cross-sell--container-full_width .pdp-cross-sell-section {
+      padding-left: 0;
+      padding-right: 0;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-heading-wrap {
+      margin: 0 0 14px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-heading {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
+      font-weight: 700;
+      color: var(--pdp-cross-text-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      border-bottom: 1px solid var(--pdp-cross-border-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs {
+      display: flex;
+      align-items: center;
+      gap: var(--pdp-cross-tab-gap);
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs::-webkit-scrollbar,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-scroller::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs--left {
+      justify-content: flex-start;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs--center {
+      justify-content: center;
+      flex: 1;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs--space_between {
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tab {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--pdp-cross-tab-inactive-color);
+      padding: 0 0 9px;
+      min-height: 26px;
+      border-bottom: 2px solid transparent;
+      font-size: var(--pdp-cross-tab-size);
+      line-height: 1.15;
+      font-weight: var(--pdp-cross-tab-weight);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .16s ease, border-color .16s ease;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tab.is-active,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tab[aria-selected="true"] {
+      color: var(--pdp-cross-tab-active-color);
+      border-bottom-color: var(--pdp-cross-underline-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tab:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-view-link:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-image-link:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-title-link:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch:focus-visible,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button:focus-visible {
+      outline: 2px solid var(--pdp-cross-underline-color);
+      outline-offset: 3px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-view-links {
+      flex: 0 0 auto;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-view-link {
+      display: none;
+      white-space: nowrap;
+      font-size: 13px;
+      line-height: 1.2;
+      color: var(--pdp-cross-text-color);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-view-link.is-active {
+      display: inline-flex;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-pane {
+      display: none;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-pane.is-active {
+      display: block;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-scroller-wrap {
+      position: relative;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-scroller {
+      display: flex;
+      gap: var(--pdp-cross-gap);
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding: 20px 0 22px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card {
+      flex: 0 0 var(--pdp-cross-card-width);
+      width: var(--pdp-cross-card-width);
+      min-width: 0;
+      color: var(--pdp-cross-text-color);
+      text-decoration: none;
+      scroll-snap-align: start;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-image-link,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-title-link {
+      color: inherit;
+      text-decoration: none;
+      display: block;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-image {
+      width: 100%;
+      aspect-ratio: var(--pdp-cross-image-ratio);
+      overflow: hidden;
+      background: var(--pdp-cross-image-bg);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-image img,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-placeholder {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      background: var(--pdp-cross-image-bg);
+      transition: opacity .16s ease;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-price-row {
+      margin-top: 9px;
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-price {
+      font-size: var(--pdp-cross-price-size);
+      line-height: 1.1;
+      font-weight: 700;
+      color: var(--pdp-cross-sale-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-compare {
+      font-size: calc(var(--pdp-cross-price-size) * .8);
+      line-height: 1.1;
+      color: var(--pdp-cross-compare-color);
+      text-decoration: line-through;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .is-hidden {
+      display: none !important;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-promo {
+      margin-top: 3px;
+      font-size: var(--pdp-cross-promo-size);
+      line-height: 1.2;
+      color: #B40A0A;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-title {
+      margin-top: 5px;
+      font-size: var(--pdp-cross-title-size);
+      line-height: 1.25;
+      color: var(--pdp-cross-text-color);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatches {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      min-height: calc(var(--pdp-cross-swatch-size) + 2px);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch {
+      width: var(--pdp-cross-swatch-size);
+      height: var(--pdp-cross-swatch-size);
+      border-radius: 50%;
+      border: 1px solid #DADADA;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.55);
+      flex: 0 0 auto;
+      padding: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      cursor: pointer;
+      appearance: none;
+      transition: border-color .16s ease, opacity .16s ease, transform .16s ease, outline-color .16s ease;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch:hover {
+      border-color: var(--pdp-cross-swatch-hover);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch.is-active,
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch[aria-pressed="true"] {
+      outline: 1px solid var(--pdp-cross-swatch-active);
+      outline-offset: 2px;
+      border-color: var(--pdp-cross-swatch-active);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch.is-unavailable {
+      opacity: .38;
+      position: relative;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch.is-unavailable::after {
+      content: "";
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      top: 50%;
+      height: 1px;
+      background: currentColor;
+      transform: rotate(-35deg);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch:disabled {
+      cursor: not-allowed;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors {
+      font-size: 12px;
+      color: var(--pdp-cross-text-color);
+      line-height: 1;
+      margin-left: 2px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-form {
+      margin-top: 9px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: {% if section.settings.atc_full_width %}100%{% else %}auto{% endif %};
+      min-height: 34px;
+      padding: var(--pdp-cross-atc-pad-y) var(--pdp-cross-atc-pad-x);
+      border: 1px solid var(--pdp-cross-atc-border);
+      border-radius: var(--pdp-cross-atc-radius);
+      background: var(--pdp-cross-atc-bg);
+      color: var(--pdp-cross-atc-text);
+      font-size: var(--pdp-cross-atc-size);
+      line-height: 1.1;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .16s ease, transform .16s ease, background .16s ease;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button:hover:not(:disabled) {
+      opacity: .92;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button:disabled {
+      opacity: .52;
+      cursor: not-allowed;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button.is-loading {
+      opacity: .72;
+      pointer-events: none;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button.is-added {
+      opacity: .9;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-message {
+      min-height: 15px;
+      margin-top: 4px;
+      font-size: 11px;
+      line-height: 1.25;
+      color: var(--pdp-cross-tab-inactive-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-message.is-error {
+      color: #B40A0A;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-empty {
+      padding: 22px 0;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--pdp-cross-tab-inactive-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-empty--section {
+      border-top: 1px solid var(--pdp-cross-border-color);
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow {
+      position: absolute;
+      top: 38%;
+      transform: translateY(-50%);
+      width: var(--pdp-cross-arrow-size);
+      height: var(--pdp-cross-arrow-size);
+      border-radius: 50%;
+      border: 1px solid var(--pdp-cross-arrow-border);
+      background: var(--pdp-cross-arrow-bg);
+      color: var(--pdp-cross-arrow-color);
+      box-shadow: 0 2px 10px rgba(0,0,0,.08);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 2;
+      font-size: calc(var(--pdp-cross-arrow-size) * .56);
+      line-height: 1;
+      padding: 0;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow-prev {
+      left: 6px;
+    }
+
+    .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow-next {
+      right: 6px;
+    }
+
+    {%- unless section.settings.show_arrows_desktop -%}
+      @media (min-width: 769px) {
+        .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow {
+          display: none !important;
+        }
+      }
+    {%- endunless -%}
+
+    @media (max-width: 768px) {
+      .pdp-cross-sell-tabs-section-{{ section.id }} {
+        margin-top: var(--pdp-cross-margin-top);
+        margin-bottom: var(--pdp-cross-margin-bottom);
+        padding-top: var(--pdp-cross-padding-top-mobile);
+        padding-bottom: var(--pdp-cross-padding-bottom-mobile);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-section {
+        max-width: none;
+        padding-left: {% if section.settings.container_width == 'full_width' %}0{% else %}16px{% endif %};
+        padding-right: {% if section.settings.container_width == 'full_width' %}0{% else %}16px{% endif %};
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-heading {
+        font-size: 16px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs-row {
+        border-bottom: 1px solid var(--pdp-cross-border-color);
+        margin-bottom: 8px;
+        gap: 10px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tabs {
+        width: 100%;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-tab {
+        font-size: var(--pdp-cross-tab-size-mobile);
+        padding-bottom: 7px;
+        min-height: 25px;
+        font-weight: var(--pdp-cross-tab-weight);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-view-link {
+        font-size: 11px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-scroller {
+        gap: var(--pdp-cross-gap-mobile);
+        padding: 5px 0 0;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card {
+        flex-basis: var(--pdp-cross-card-width-mobile);
+        width: var(--pdp-cross-card-width-mobile);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-price-row {
+        margin-top: 5px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-price {
+        font-size: calc(var(--pdp-cross-price-size) * .77);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-compare,
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-promo,
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-more-colors {
+        font-size: calc(var(--pdp-cross-promo-size) * .84);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-title {
+        font-size: calc(var(--pdp-cross-title-size) * .84);
+        margin-top: 3px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatches {
+        gap: 4px;
+        margin-top: 5px;
+        min-height: calc(var(--pdp-cross-swatch-size-mobile) + 3px);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-swatch {
+        width: var(--pdp-cross-swatch-size-mobile);
+        height: var(--pdp-cross-swatch-size-mobile);
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-card-form {
+        margin-top: 7px;
+      }
+
+      .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-atc-button {
+        padding: var(--pdp-cross-atc-pad-y-mobile) var(--pdp-cross-atc-pad-x-mobile);
+        font-size: var(--pdp-cross-atc-size-mobile);
+        min-height: 30px;
+      }
+
+      {%- unless section.settings.show_arrows_mobile -%}
+        .pdp-cross-sell-tabs-section-{{ section.id }} .pdp-cross-sell-arrow {
+          display: none !important;
+        }
+      {%- endunless -%}
+    }
+  </style>
+
+  <script>
+    (function() {
+      var sectionId = {{ section.id | json }};
+
+      function initCrossSellSection(root) {
+        if (!root || root.dataset.pdpCrossSellInitialized === 'true') return;
+        root.dataset.pdpCrossSellInitialized = 'true';
+
+        var tabs = Array.prototype.slice.call(root.querySelectorAll('.pdp-cross-sell-tab'));
+        var panes = Array.prototype.slice.call(root.querySelectorAll('.pdp-cross-sell-pane'));
+        var viewLinks = Array.prototype.slice.call(root.querySelectorAll('.pdp-cross-sell-view-link'));
+
+        function activateTab(index) {
+          tabs.forEach(function(tab, tabIndex) {
+            var isActive = tabIndex === index;
+            tab.classList.toggle('is-active', isActive);
+            tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            tab.setAttribute('tabindex', isActive ? '0' : '-1');
+          });
+
+          panes.forEach(function(pane, paneIndex) {
+            pane.classList.toggle('is-active', paneIndex === index);
+          });
+
+          viewLinks.forEach(function(link) {
+            link.classList.toggle('is-active', link.getAttribute('data-cross-sell-view-link') === String(index + 1));
+          });
+        }
+
+        tabs.forEach(function(tab, index) {
+          tab.addEventListener('click', function() {
+            activateTab(index);
+          });
+
+          tab.addEventListener('keydown', function(event) {
+            var nextIndex = null;
+
+            if (event.key === 'ArrowRight') {
+              nextIndex = index + 1 >= tabs.length ? 0 : index + 1;
+            } else if (event.key === 'ArrowLeft') {
+              nextIndex = index - 1 < 0 ? tabs.length - 1 : index - 1;
+            } else if (event.key === 'Home') {
+              nextIndex = 0;
+            } else if (event.key === 'End') {
+              nextIndex = tabs.length - 1;
+            }
+
+            if (nextIndex !== null) {
+              event.preventDefault();
+              activateTab(nextIndex);
+              tabs[nextIndex].focus();
+            }
+          });
+        });
+
+        root.addEventListener('click', function(event) {
+          var arrow = event.target.closest('.pdp-cross-sell-arrow');
+          if (arrow && root.contains(arrow)) {
+            var activePane = root.querySelector('.pdp-cross-sell-pane.is-active');
+            if (!activePane) return;
+
+            var scroller = activePane.querySelector('.pdp-cross-sell-scroller');
+            if (!scroller) return;
+
+            var dir = arrow.getAttribute('data-cross-sell-scroll') === 'prev' ? -1 : 1;
+            var behavior = root.getAttribute('data-scroll-behavior') || 'three_quarters';
+            var firstCard = scroller.querySelector('.pdp-cross-sell-card');
+            var distance = Math.max(240, Math.floor(scroller.clientWidth * 0.78));
+
+            if (behavior === 'one_card' && firstCard) {
+              var styles = window.getComputedStyle(scroller);
+              var gap = parseFloat(styles.columnGap || styles.gap || '0') || 0;
+              distance = firstCard.getBoundingClientRect().width + gap;
+            }
+
+            if (behavior === 'full_width') {
+              distance = scroller.clientWidth;
+            }
+
+            scroller.scrollBy({
+              left: dir * distance,
+              behavior: 'smooth'
+            });
+          }
+
+          var swatch = event.target.closest('[data-cross-sell-swatch]');
+          if (swatch && root.contains(swatch)) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (swatch.disabled || swatch.getAttribute('aria-disabled') === 'true' && swatch.hasAttribute('disabled')) return;
+
+            var card = swatch.closest('[data-cross-sell-card]');
+            if (!card) return;
+
+            var variantId = swatch.getAttribute('data-variant-id');
+            var variantUrl = swatch.getAttribute('data-variant-url');
+            var variantImage = swatch.getAttribute('data-variant-image');
+            var variantPrice = swatch.getAttribute('data-variant-price');
+            var variantCompare = swatch.getAttribute('data-variant-compare');
+            var hasCompare = swatch.getAttribute('data-variant-has-compare') === 'true';
+            var available = swatch.getAttribute('data-variant-available') === 'true';
+
+            card.setAttribute('data-current-variant-id', variantId || '');
+
+            card.querySelectorAll('[data-cross-sell-swatch]').forEach(function(item) {
+              var isActive = item === swatch;
+              item.classList.toggle('is-active', isActive);
+              item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+
+            if (root.getAttribute('data-update-image') === 'true' && variantImage) {
+              var image = card.querySelector('[data-card-image]');
+              if (image) {
+                image.style.opacity = '0.65';
+                image.removeAttribute('srcset');
+                image.setAttribute('src', variantImage);
+                window.setTimeout(function() { image.style.opacity = ''; }, 120);
+              }
+            }
+
+            if (variantUrl) {
+              card.querySelectorAll('[data-card-url], [data-card-title-url]').forEach(function(link) {
+                link.setAttribute('href', variantUrl);
+              });
+            }
+
+            if (root.getAttribute('data-update-price') === 'true') {
+              var priceEl = card.querySelector('[data-card-price]');
+              var compareEl = card.querySelector('[data-card-compare]');
+
+              if (priceEl && variantPrice) priceEl.textContent = variantPrice;
+              if (compareEl) {
+                if (hasCompare && variantCompare) {
+                  compareEl.textContent = variantCompare;
+                  compareEl.classList.remove('is-hidden');
+                } else {
+                  compareEl.textContent = '';
+                  compareEl.classList.add('is-hidden');
+                }
+              }
+            }
+
+            var variantInput = card.querySelector('[data-card-variant-input]');
+            if (variantInput && variantId) variantInput.value = variantId;
+
+            var atcButton = card.querySelector('[data-card-atc-button]');
+            var atcText = card.querySelector('[data-card-atc-text]');
+            if (atcButton && atcText) {
+              var defaultText = atcButton.getAttribute('data-default-text') || 'Add to Cart';
+              var soldOutText = atcButton.getAttribute('data-sold-out-text') || 'Sold Out';
+              atcButton.disabled = !available;
+              atcText.textContent = available ? defaultText : soldOutText;
+              atcButton.classList.remove('is-added', 'is-loading');
+            }
+          }
+        });
+
+        root.addEventListener('submit', function(event) {
+          var form = event.target.closest('[data-cross-sell-atc-form]');
+          if (!form || !root.contains(form)) return;
+
+          if (root.getAttribute('data-atc-behavior') !== 'ajax') return;
+
+          event.preventDefault();
+
+          var button = form.querySelector('[data-card-atc-button]');
+          var text = form.querySelector('[data-card-atc-text]');
+          var message = form.querySelector('[data-card-message]');
+          var input = form.querySelector('[data-card-variant-input]');
+          var variantId = input ? input.value : '';
+
+          if (!variantId || !button || button.disabled) return;
+
+          var defaultText = button.getAttribute('data-default-text') || 'Add to Cart';
+          var addedText = button.getAttribute('data-added-text') || 'Added';
+
+          if (message) {
+            message.textContent = '';
+            message.classList.remove('is-error');
+          }
+
+          if (root.getAttribute('data-show-loading') === 'true') {
+            button.classList.add('is-loading');
+            if (text) text.textContent = 'Adding...';
+          }
+
+          fetch('/cart/add.js', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              id: Number(variantId),
+              quantity: 1
+            })
+          })
+            .then(function(response) {
+              if (!response.ok) {
+                return response.json().then(function(errorData) {
+                  throw errorData;
+                });
+              }
+              return response.json();
+            })
+            .then(function(item) {
+              button.classList.remove('is-loading');
+              button.classList.add('is-added');
+              if (text) text.textContent = addedText;
+
+              document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true, detail: { source: 'pdp-cross-sell-tabs', item: item } }));
+              document.dispatchEvent(new CustomEvent('cart:updated', { bubbles: true, detail: { source: 'pdp-cross-sell-tabs', item: item } }));
+              document.dispatchEvent(new CustomEvent('product:added', { bubbles: true, detail: { source: 'pdp-cross-sell-tabs', item: item } }));
+              window.dispatchEvent(new CustomEvent('cart:refresh', { detail: { source: 'pdp-cross-sell-tabs', item: item } }));
+
+              window.setTimeout(function() {
+                button.classList.remove('is-added');
+                if (text) text.textContent = defaultText;
+              }, 1800);
+            })
+            .catch(function(error) {
+              button.classList.remove('is-loading');
+              if (text) text.textContent = defaultText;
+              if (message) {
+                message.textContent = error && error.description ? error.description : 'Unable to add this item. Please try again.';
+                message.classList.add('is-error');
+              }
+            });
+        });
+      }
+
+      function initById(id) {
+        var root = document.getElementById('pdp-cross-sell-tabs-' + id);
+        initCrossSellSection(root);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+          initById(sectionId);
+        });
+      } else {
+        initById(sectionId);
+      }
+
+      document.addEventListener('shopify:section:load', function(event) {
+        if (event.detail && event.detail.sectionId === sectionId) {
+          var root = event.target.querySelector('#pdp-cross-sell-tabs-' + sectionId);
+          if (root) root.dataset.pdpCrossSellInitialized = 'false';
+          initCrossSellSection(root);
+        }
+      });
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "PDP Cross-Sell Tabs",
+  "tag": "section",
+  "class": "section-pdp-cross-sell-tabs",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content / data"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_section",
+      "label": "Enable section",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "You May Also Like"
+    },
+    {
+      "type": "product",
+      "id": "selected_product",
+      "label": "Optional selected product fallback"
+    },
+    {
+      "type": "range",
+      "id": "default_product_limit",
+      "label": "Default products per tab",
+      "min": 1,
+      "max": 24,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_current_product",
+      "label": "Hide current product",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_empty_tabs",
+      "label": "Show empty tabs",
+      "default": true
+    },
+    {
+      "type": "textarea",
+      "id": "empty_state_message",
+      "label": "Default empty-state message",
+      "default": "Select a collection for this tab in the section settings."
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "select",
+      "id": "container_width",
+      "label": "Container width",
+      "default": "contained",
+      "options": [
+        { "value": "full_width", "label": "Full width" },
+        { "value": "contained", "label": "Contained" },
+        { "value": "custom", "label": "Custom max width" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "max_width",
+      "label": "Max width",
+      "min": 1000,
+      "max": 1600,
+      "step": 10,
+      "unit": "px",
+      "default": 1390
+    },
+    {
+      "type": "select",
+      "id": "desktop_placement_style",
+      "label": "Desktop placement style",
+      "default": "full_width_row",
+      "options": [
+        { "value": "full_width_row", "label": "Full-width row" },
+        { "value": "in_content", "label": "In content flow" }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "mobile_layout_style",
+      "label": "Mobile layout style",
+      "default": "compact",
+      "options": [
+        { "value": "compact", "label": "Compact" },
+        { "value": "standard", "label": "Standard" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "card_width_desktop",
+      "label": "Card width desktop",
+      "min": 120,
+      "max": 260,
+      "step": 2,
+      "unit": "px",
+      "default": 184
+    },
+    {
+      "type": "range",
+      "id": "card_width_mobile",
+      "label": "Card width mobile",
+      "min": 90,
+      "max": 180,
+      "step": 2,
+      "unit": "px",
+      "default": 126
+    },
+    {
+      "type": "range",
+      "id": "product_gap_desktop",
+      "label": "Product gap desktop",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 26
+    },
+    {
+      "type": "range",
+      "id": "product_gap_mobile",
+      "label": "Product gap mobile",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "select",
+      "id": "image_aspect_ratio",
+      "label": "Image aspect ratio",
+      "default": "1 / 1.32",
+      "options": [
+        { "value": "1 / 1.32", "label": "Tall product card" },
+        { "value": "1 / 1", "label": "Square" },
+        { "value": "3 / 4", "label": "Portrait" },
+        { "value": "4 / 5", "label": "Fashion portrait" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Desktop padding top",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Desktop padding bottom",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_top_mobile",
+      "label": "Mobile padding top",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom_mobile",
+      "label": "Mobile padding bottom",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Section margin top",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 28
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Section margin bottom",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Tabs"
+    },
+    {
+      "type": "select",
+      "id": "tab_alignment",
+      "label": "Tab alignment",
+      "default": "left",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" },
+        { "value": "space_between", "label": "Space between" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "tab_gap",
+      "label": "Tab gap",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "unit": "px",
+      "default": 28
+    },
+    {
+      "type": "range",
+      "id": "tab_font_size_desktop",
+      "label": "Tab font size desktop",
+      "min": 10,
+      "max": 28,
+      "step": 1,
+      "unit": "px",
+      "default": 17
+    },
+    {
+      "type": "range",
+      "id": "tab_font_size_mobile",
+      "label": "Tab font size mobile",
+      "min": 9,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "select",
+      "id": "tab_font_weight",
+      "label": "Tab font weight",
+      "default": "700",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "500", "label": "Medium" },
+        { "value": "600", "label": "Semi-bold" },
+        { "value": "700", "label": "Bold" }
+      ]
+    },
+    {
+      "type": "color",
+      "id": "active_tab_color",
+      "label": "Active tab color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "inactive_tab_color",
+      "label": "Inactive tab color",
+      "default": "#747474"
+    },
+    {
+      "type": "color",
+      "id": "active_underline_color",
+      "label": "Active underline color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "border_bottom_color",
+      "label": "Border bottom color",
+      "default": "#DADADA"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_view_all_link",
+      "label": "Show view-all link",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "view_all_text",
+      "label": "Default view-all text",
+      "default": "View collection"
+    },
+    {
+      "type": "header",
+      "content": "Product cards"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_product_title",
+      "label": "Show product title",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_price",
+      "label": "Show price",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_compare_price",
+      "label": "Show compare-at price",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_promo_badge",
+      "label": "Show promo badge",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "card_title_font_size",
+      "label": "Card title font size",
+      "min": 9,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "range",
+      "id": "card_price_font_size",
+      "label": "Card price font size",
+      "min": 9,
+      "max": 22,
+      "step": 1,
+      "unit": "px",
+      "default": 15
+    },
+    {
+      "type": "range",
+      "id": "card_promo_font_size",
+      "label": "Card promo font size",
+      "min": 9,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "color",
+      "id": "image_background_color",
+      "label": "Image background color",
+      "default": "#ECECEC"
+    },
+    {
+      "type": "color",
+      "id": "card_text_color",
+      "label": "Card text color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "sale_price_color",
+      "label": "Sale price color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "compare_at_price_color",
+      "label": "Compare-at price color",
+      "default": "#747474"
+    },
+    {
+      "type": "header",
+      "content": "Promo labels"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_product_promos",
+      "label": "Enable product-specific promo labels",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_tab_promo_fallback",
+      "label": "Use tab promo as fallback",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sale_fallback",
+      "label": "Use sale label fallback for compare-at price",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "sale_fallback_style",
+      "label": "Sale fallback style",
+      "default": "sale",
+      "options": [
+        { "value": "sale", "label": "Sale" },
+        { "value": "save_amount", "label": "Save amount" },
+        { "value": "save_percent", "label": "Save percentage" }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Variant swatches"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_color_swatches",
+      "label": "Show color swatches",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_clickable_swatches",
+      "label": "Enable clickable variant swatches",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "update_image_on_swatch",
+      "label": "Update image on swatch click",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "update_price_on_swatch",
+      "label": "Update price on swatch click",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "use_variant_image",
+      "label": "Use variant image when available",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_unavailable_swatches",
+      "label": "Show unavailable swatches",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "disable_unavailable_swatches",
+      "label": "Disable unavailable swatches",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "swatch_source",
+      "label": "Swatch source",
+      "default": "solid",
+      "options": [
+        { "value": "solid", "label": "Solid color" },
+        { "value": "variant_image", "label": "Variant image" },
+        { "value": "auto", "label": "Auto" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "swatch_limit",
+      "label": "Swatch limit",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 5
+    },
+    {
+      "type": "range",
+      "id": "swatch_size_desktop",
+      "label": "Swatch size desktop",
+      "min": 10,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 18
+    },
+    {
+      "type": "range",
+      "id": "swatch_size_mobile",
+      "label": "Swatch size mobile",
+      "min": 10,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "type": "color",
+      "id": "swatch_active_border_color",
+      "label": "Swatch active border color",
+      "default": "#121212"
+    },
+    {
+      "type": "color",
+      "id": "swatch_hover_border_color",
+      "label": "Swatch hover border color",
+      "default": "#121212"
+    },
+    {
+      "type": "header",
+      "content": "Add to Cart"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_add_to_cart",
+      "label": "Show Add to Cart button",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "atc_text",
+      "label": "Add to Cart text",
+      "default": "Add to Cart"
+    },
+    {
+      "type": "text",
+      "id": "atc_added_text",
+      "label": "Added text",
+      "default": "Added"
+    },
+    {
+      "type": "text",
+      "id": "atc_sold_out_text",
+      "label": "Sold out text",
+      "default": "Sold Out"
+    },
+    {
+      "type": "select",
+      "id": "atc_behavior",
+      "label": "Add to Cart behavior",
+      "default": "ajax",
+      "options": [
+        { "value": "ajax", "label": "AJAX add" },
+        { "value": "form", "label": "Standard form fallback" }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "id": "show_loading_state",
+      "label": "Show loading state",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "atc_full_width",
+      "label": "Full-width button",
+      "default": true
+    },
+    {
+      "type": "color",
+      "id": "atc_bg_color",
+      "label": "Button background color",
+      "default": "#244317"
+    },
+    {
+      "type": "color",
+      "id": "atc_text_color",
+      "label": "Button text color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "atc_border_color",
+      "label": "Button border color",
+      "default": "#244317"
+    },
+    {
+      "type": "range",
+      "id": "atc_border_radius",
+      "label": "Button border radius",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "atc_font_size_desktop",
+      "label": "Button font size desktop",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "atc_font_size_mobile",
+      "label": "Button font size mobile",
+      "min": 9,
+      "max": 16,
+      "step": 1,
+      "unit": "px",
+      "default": 11
+    },
+    {
+      "type": "range",
+      "id": "atc_padding_y_desktop",
+      "label": "Button vertical padding desktop",
+      "min": 4,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 9
+    },
+    {
+      "type": "range",
+      "id": "atc_padding_x_desktop",
+      "label": "Button horizontal padding desktop",
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "atc_padding_y_mobile",
+      "label": "Button vertical padding mobile",
+      "min": 4,
+      "max": 16,
+      "step": 1,
+      "unit": "px",
+      "default": 7
+    },
+    {
+      "type": "range",
+      "id": "atc_padding_x_mobile",
+      "label": "Button horizontal padding mobile",
+      "min": 8,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "header",
+      "content": "Arrows / scroll"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows_desktop",
+      "label": "Show arrows desktop",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows_mobile",
+      "label": "Show arrows mobile",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "arrow_size",
+      "label": "Arrow size",
+      "min": 28,
+      "max": 64,
+      "step": 1,
+      "unit": "px",
+      "default": 46
+    },
+    {
+      "type": "color",
+      "id": "arrow_background",
+      "label": "Arrow background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "arrow_border_color",
+      "label": "Arrow border color",
+      "default": "#EFEFEF"
+    },
+    {
+      "type": "color",
+      "id": "arrow_color",
+      "label": "Arrow color",
+      "default": "#333333"
+    },
+    {
+      "type": "select",
+      "id": "scroll_amount_behavior",
+      "label": "Scroll amount behavior",
+      "default": "three_quarters",
+      "options": [
+        { "value": "three_quarters", "label": "Three quarters of row" },
+        { "value": "one_card", "label": "One card at a time" },
+        { "value": "full_width", "label": "Full visible row" }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "type": "cross_sell_tab",
+      "name": "Cross-sell tab",
+      "settings": [
+        {
+          "type": "text",
+          "id": "tab_label",
+          "label": "Tab label",
+          "default": "Similar Styles"
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection"
+        },
+        {
+          "type": "text",
+          "id": "promo_badge_text",
+          "label": "Fallback promo badge text",
+          "default": "Buy 2 For $59, 4 For $118"
+        },
+        {
+          "type": "url",
+          "id": "view_all_url",
+          "label": "View-all link override"
+        },
+        {
+          "type": "text",
+          "id": "view_all_text",
+          "label": "View-all text override"
+        },
+        {
+          "type": "textarea",
+          "id": "empty_message",
+          "label": "Custom empty message"
+        },
+        {
+          "type": "range",
+          "id": "product_limit_override",
+          "label": "Product limit override",
+          "min": 0,
+          "max": 24,
+          "step": 1,
+          "default": 0,
+          "info": "Set to 0 to use the section default."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "PDP Cross-Sell Tabs",
+      "blocks": [
+        {
+          "type": "cross_sell_tab",
+          "settings": {
+            "tab_label": "Similar Styles",
+            "promo_badge_text": "Buy 2 For $59, 4 For $118"
+          }
+        },
+        {
+          "type": "cross_sell_tab",
+          "settings": {
+            "tab_label": "Buy 2, Get 1 Free",
+            "promo_badge_text": "Buy 2, Get 1 Free"
+          }
+        },
+        {
+          "type": "cross_sell_tab",
+          "settings": {
+            "tab_label": "More To Love",
+            "promo_badge_text": "Buy 2 For $59, 4 For $118"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,314 @@
+{% comment %}
+  WHAT: The tracking FAQ accordion plus the final "still need help" card.
+  Emits FAQPage structured data so these answers can win the rich result for
+  "celeste lamour track order" style queries.
+
+  USE WHEN: templates/page.tracking.json, as the last section.
+  DO NOT USE WHEN: the store already emits FAQPage markup on the same URL -
+  two FAQPage blocks on one page is a structured-data error. This page is the
+  only place this section is used, and sections/faq.liquid is NOT on this
+  template, so there is exactly one.
+
+  SUPPORT CHANNEL FACTS, ALL VERIFIED LIVE. Getting these wrong breaks the
+  last-resort path for a customer who cannot find their order:
+    - /pages/contact returns 200 and renders a real Shopify contact form
+      posting to /contact#contact_form. Shopify delivers those to
+      shop.contactEmail. This is the ONLY channel verified end to end, so it
+      is the primary CTA.
+    - shop.contactEmail is administrator@celestelamour.com. That is the
+      correct public address and the default below.
+    - DO NOT USE mory.keita@virtulift.net. That is the store owner's internal
+      address, exposed via shop.email, and must never appear on a
+      customer-facing page.
+    - DO NOT USE adminstrator@celestelamour.com. It is printed on the live
+      /policies/contact-information page and is MISSPELLED - it is missing
+      the second "i" - so mail to it bounces. It needs fixing at the policy,
+      not copying here.
+    - DO NOT present the SMS keyword JOIN to +18776110234 as support. It is a
+      Klaviyo MARKETING opt-in; texting it subscribes the customer to
+      promotional SMS and does not reach a support agent.
+    - DO NOT advertise the phone number on the contact-information policy.
+      There is no evidence it is a staffed support line.
+
+  KEY SETTINGS: heading, the support card, and one block per question.
+  REQUIRES: assets/cl-track.css.
+{% endcomment %}
+
+{{ 'cl-track.css' | asset_url | stylesheet_tag }}
+
+{%- liquid
+  assign sid = section.id
+  assign support_email = section.settings.support_email | default: 'administrator@celestelamour.com'
+-%}
+
+<div class="cl-tk cl-tk-faq" id="cl-tk-faq-{{ sid }}" style="--cl-tk-pad: {{ section.settings.padding_block }}px;">
+  <div class="cl-tk__wrap">
+
+    <div class="cl-tk-sechead cl-tk-sechead--center">
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="cl-tk-eyebrow"><span class="cl-tk-eyebrow__rule" aria-hidden="true"></span>{{ section.settings.eyebrow | escape }}</p>
+      {%- endif -%}
+      <h2 class="cl-tk-sechead__title">{{ section.settings.heading | escape }}</h2>
+      {%- if section.settings.subheading != blank -%}
+        <p class="cl-tk-sechead__sub">{{ section.settings.subheading | escape }}</p>
+      {%- endif -%}
+    </div>
+
+    {%- if section.blocks.size > 0 -%}
+      <div class="cl-tk-qs">
+        {%- for block in section.blocks -%}
+          <div class="cl-tk-q" {{ block.shopify_attributes }}>
+            <h3 class="cl-tk-q__h">
+              <button
+                class="cl-tk-q__btn"
+                type="button"
+                id="cl-tk-qb-{{ sid }}-{{ forloop.index }}"
+                aria-expanded="false"
+                aria-controls="cl-tk-qp-{{ sid }}-{{ forloop.index }}"
+              >
+                <span class="cl-tk-q__text">{{ block.settings.question | escape }}</span>
+                <span class="cl-tk-q__sign" aria-hidden="true"></span>
+              </button>
+            </h3>
+            <div
+              class="cl-tk-q__panel"
+              id="cl-tk-qp-{{ sid }}-{{ forloop.index }}"
+              role="region"
+              aria-labelledby="cl-tk-qb-{{ sid }}-{{ forloop.index }}"
+              hidden
+            >
+              <div class="cl-tk-q__body rte">{{ block.settings.answer }}</div>
+            </div>
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+
+    <div class="cl-tk-help">
+      <div class="cl-tk-help__badge">{% render 'cl-track-icon', icon: 'chat', size: 22 %}</div>
+      <h3 class="cl-tk-help__title">{{ section.settings.help_title | escape }}</h3>
+      <p class="cl-tk-help__sub">{{ section.settings.help_sub | escape }}</p>
+      <div class="cl-tk-actions">
+        <a class="cl-tk-btn cl-tk-btn--primary" href="{{ section.settings.help_link | default: '/pages/contact' }}">
+          <span>{{ section.settings.help_button | escape }}</span>
+          {% render 'cl-track-icon', icon: 'arrow-right', size: 18 %}
+        </a>
+        {%- if support_email != blank -%}
+          <a class="cl-tk-btn cl-tk-btn--ghost" href="mailto:{{ support_email }}?subject={{ section.settings.help_email_subject | default: 'Order tracking help' | url_encode }}">
+            {% render 'cl-track-icon', icon: 'mail', size: 17 %}
+            <span>{{ support_email }}</span>
+          </a>
+        {%- endif -%}
+      </div>
+      {%- if section.settings.help_foot != blank -%}
+        <p class="cl-tk-help__foot">{{ section.settings.help_foot | escape }}</p>
+      {%- endif -%}
+    </div>
+
+  </div>
+</div>
+
+{%- comment -%}
+  FAQPage structured data. Answers are piped through strip_html so the markup
+  never leaks into the JSON, then through the json filter, which does the
+  quote and control-character escaping correctly. Building this string by
+  hand with escape instead of json is how invalid JSON-LD gets shipped.
+{%- endcomment -%}
+{%- if section.settings.emit_schema and section.blocks.size > 0 -%}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {%- for block in section.blocks -%}
+        {
+          "@type": "Question",
+          "name": {{ block.settings.question | strip_html | json }},
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": {{ block.settings.answer | strip_html | strip_newlines | json }}
+          }
+        }{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    ]
+  }
+  </script>
+{%- endif -%}
+
+<script>
+(function () {
+  var root = document.getElementById('cl-tk-faq-{{ sid }}');
+  if (!root || root.dataset.clFaqInit === '1') return;
+  root.dataset.clFaqInit = '1';
+
+  var allowMultiple = {% if section.settings.allow_multiple %}true{% else %}false{% endif %};
+  var btns = root.querySelectorAll('.cl-tk-q__btn');
+
+  function setOpen(btn, open) {
+    var panel = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!panel) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.closest('.cl-tk-q').classList.toggle('is-open', open);
+    panel.hidden = !open;
+  }
+
+  Array.prototype.forEach.call(btns, function (btn) {
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      if (!allowMultiple && !open) {
+        Array.prototype.forEach.call(btns, function (other) {
+          if (other !== btn) setOpen(other, false);
+        });
+      }
+      setOpen(btn, !open);
+    });
+  });
+
+  // Deep link to one answer: /pages/track-order#cl-tk-qp-xxx-3 opens it.
+  try {
+    var hash = window.location.hash;
+    if (hash && hash.indexOf('#cl-tk-qp-') === 0) {
+      var target = document.getElementById(hash.slice(1));
+      var owner = target && root.querySelector('[aria-controls="' + hash.slice(1) + '"]');
+      if (owner) { setOpen(owner, true); owner.focus(); }
+    }
+  } catch (e) {}
+})();
+</script>
+
+{% stylesheet %}
+  .cl-tk.cl-tk-faq { background: var(--tk-canvas); }
+
+  .cl-tk-qs { border-top: 1px solid var(--tk-line); }
+  .cl-tk-q { border-bottom: 1px solid var(--tk-line); }
+  .cl-tk-q__h { margin: 0; }
+
+  .cl-tk-q__btn {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    width: 100%;
+    padding: 18px 2px;
+    background: none; border: 0;
+    text-align: left;
+    cursor: pointer;
+    font-family: var(--tk-font-ui);
+    font-size: 16px; font-weight: 500; line-height: 1.5;
+    color: var(--tk-ink);
+    transition: color 180ms var(--tk-ease);
+  }
+  @media (hover: hover) { .cl-tk-q__btn:hover { color: var(--tk-green); } }
+
+  /* Plus/minus drawn in CSS so the control has no icon dependency and the
+     state change is visible without colour. */
+  .cl-tk-q__sign { position: relative; flex: none; width: 14px; height: 14px; margin-top: 5px; }
+  .cl-tk-q__sign::before,
+  .cl-tk-q__sign::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto 0;
+    height: 1.6px;
+    background: currentColor;
+    border-radius: 2px;
+    transform: translateY(-50%);
+    transition: transform 260ms var(--tk-ease), opacity 200ms var(--tk-ease);
+  }
+  .cl-tk-q__sign::after { transform: translateY(-50%) rotate(90deg); }
+  .cl-tk-q.is-open .cl-tk-q__sign::after { transform: translateY(-50%) rotate(0deg); opacity: 0; }
+
+  .cl-tk-q__panel { padding: 0 2px 20px; }
+  .cl-tk-q__panel[hidden] { display: none; }
+  .cl-tk-q__body {
+    max-width: 68ch;
+    font-family: var(--tk-font-body);
+    font-size: 15px; line-height: 1.75; color: var(--tk-muted);
+  }
+  .cl-tk-q__body :where(p):first-child { margin-top: 0; }
+  .cl-tk-q__body :where(p):last-child { margin-bottom: 0; }
+  .cl-tk-q__body :where(strong) { color: var(--tk-ink); font-weight: 700; }
+  .cl-tk-q__body :where(a) { color: var(--tk-green); text-underline-offset: 3px; }
+  .cl-tk-q__body :where(ul) { margin: 8px 0; padding-inline-start: 20px; }
+  .cl-tk-q__body :where(li) { margin-block: 5px; }
+
+  /* ---- still need help ----------------------------------------------------- */
+  .cl-tk-help {
+    text-align: center;
+    margin-top: 38px;
+    padding: 30px 22px;
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+  }
+  @media (min-width: 640px) { .cl-tk-help { padding: 38px 34px; } }
+  .cl-tk-help__badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 48px; height: 48px; margin-bottom: 16px;
+    border-radius: 50%;
+    background: var(--tk-green-soft);
+    color: var(--tk-green);
+  }
+  .cl-tk-help__title {
+    margin: 0;
+    font-family: var(--tk-font-head);
+    font-size: clamp(21px, 3vw, 26px); font-weight: 600; line-height: 1.25;
+    color: var(--tk-ink);
+    text-wrap: balance;
+  }
+  .cl-tk-help__sub {
+    margin: 10px auto 0; max-width: 48ch;
+    font-family: var(--tk-font-body);
+    font-size: 16px; line-height: 1.6; color: var(--tk-muted);
+  }
+  .cl-tk-help .cl-tk-actions { justify-content: center; margin-top: 20px; }
+  @media (min-width: 560px) { .cl-tk-help .cl-tk-actions .cl-tk-btn { flex: 0 1 auto; } }
+  .cl-tk-help__foot { margin: 16px 0 0; font-family: var(--tk-font-body); font-size: 14px; color: var(--tk-muted); }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Track: FAQ and help",
+  "tag": "section",
+  "class": "cl-tk-section",
+  "max_blocks": 14,
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Questions" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "The things people ask us most" },
+    { "type": "textarea", "id": "subheading", "label": "Subheading", "default": "Nine answers that between them cover almost every tracking question we get." },
+    { "type": "checkbox", "id": "allow_multiple", "label": "Allow multiple answers open at once", "default": false },
+    { "type": "checkbox", "id": "emit_schema", "label": "Emit FAQPage structured data", "info": "Turn this off if another section on the same page already emits FAQPage markup.", "default": true },
+    { "type": "header", "content": "Still need help" },
+    { "type": "text", "id": "help_title", "label": "Heading", "default": "Still cannot find it?" },
+    { "type": "textarea", "id": "help_sub", "label": "Subheading", "default": "Send us your order number and the email you used. A real person picks these up and replies within one business day." },
+    { "type": "text", "id": "help_button", "label": "Button label", "default": "Message us" },
+    { "type": "url", "id": "help_link", "label": "Button link", "info": "Set this to /pages/contact. url settings cannot carry a schema default." },
+    { "type": "text", "id": "support_email", "label": "Support email", "info": "Must be a real, monitored inbox. Never the store owner's personal address.", "default": "administrator@celestelamour.com" },
+    { "type": "text", "id": "help_email_subject", "label": "Email subject prefill", "default": "Order tracking help" },
+    { "type": "text", "id": "help_foot", "label": "Footnote", "default": "Monday to Friday, excluding public holidays." },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 24, "max": 140, "step": 4, "unit": "px", "default": 72 }
+  ],
+  "blocks": [
+    {
+      "type": "question",
+      "name": "Question",
+      "settings": [
+        { "type": "text", "id": "question", "label": "Question", "default": "Question" },
+        { "type": "richtext", "id": "answer", "label": "Answer", "default": "<p>Answer.</p>" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Track: FAQ and help",
+      "blocks": [
+        { "type": "question", "settings": { "question": "My order says fulfilled but there is no tracking number. Why?", "answer": "<p>Because most of our parcels travel on consolidated postal networks that do not always issue a scannable number. Fulfilled means the parcel has left the warehouse, and on our orders it often leaves without a trackable code attached.</p><p><strong>A missing tracking number is not evidence that your order has not shipped.</strong> If you are still inside the delivery window on this page, nothing is wrong.</p>" } },
+        { "type": "question", "settings": { "question": "How long before my tracking number appears?", "answer": "<p>When a number is issued at all, it usually appears within about 48 hours of the parcel being collected, and we email it to you the moment it does. Some parcels never get one.</p>" } },
+        { "type": "question", "settings": { "question": "My tracking has not updated in days. Is my parcel lost?", "answer": "<p>Almost certainly not. Cross-border parcels routinely sit for several days between scans, especially in customs and during the handover to the final local carrier. Silence in the tracking is normal; it is not the same as the parcel stopping.</p><p>If you are past the end of the delivery window on this page, message us and we will chase it.</p>" } },
+        { "type": "question", "settings": { "question": "Do I need an account to track my order?", "answer": "<p>No. There are three ways in, and at least one of them always works:</p><ul><li>Paste a tracking number into the box at the top of this page.</li><li>Sign in with the email you ordered with. We send a one-time code, so there is no password to remember and no account to create.</li><li>Open the tracking link in your shipping confirmation email.</li></ul>" } },
+        { "type": "question", "settings": { "question": "I signed in but my order is not listed.", "answer": "<p>Orders are attached to the email address used at checkout. If you checked out as a guest with a different address, sign in with that one instead.</p><p>Orders placed through a marketplace such as TikTok Shop are fulfilled on that platform and never appear here. Track those in the app you ordered in.</p>" } },
+        { "type": "question", "settings": { "question": "I never received my confirmation email.", "answer": "<p>Search your inbox for <strong>Celeste</strong> and check your promotions, updates and spam folders. Confirmation emails go out within a few minutes of checkout.</p><p>If there is genuinely nothing, the address may have been mistyped at checkout. Message us and we will find the order.</p>" } },
+        { "type": "question", "settings": { "question": "My order arrived in more than one parcel.", "answer": "<p>That is normal and nothing has gone wrong. Items ship from whichever location has stock, so a multi-item order can leave as several parcels on different days, each with its own tracking. Your order page lists every shipment separately.</p>" } },
+        { "type": "question", "settings": { "question": "It says delivered but I do not have it.", "answer": "<p>Check wherever your post is normally left, any safe place or parcel locker, and with neighbours and building reception. Carriers occasionally scan a parcel as delivered up to a day before it physically arrives.</p><p>If it has still not surfaced after 24 hours, message us with your order number and we will take it from there.</p>" } },
+        { "type": "question", "settings": { "question": "Can I change my shipping address after ordering?", "answer": "<p>Only before the order is picked. Message us as soon as you can with your order number and the correct address, and we will change it if the parcel has not already left. Once it has shipped the address is fixed.</p>" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

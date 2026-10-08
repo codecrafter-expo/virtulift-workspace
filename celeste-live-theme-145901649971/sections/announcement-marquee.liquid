@@ -1,0 +1,177 @@
+{%- comment -%}
+  ============================================================================
+  announcement-marquee.liquid — scrolling promo ticker
+  Sits directly above header-pill.liquid in the header group.
+
+  Replaces the theme's existing rotating <announcement-rotator>. Each block is
+  one message; the JS clones the run so the loop is seamless at any count and
+  the speed stays constant in px/second no matter how many messages are set.
+  ============================================================================
+{%- endcomment -%}
+
+{{ 'pill-header.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'pill-header.js' | asset_url }}" defer="defer"></script>
+
+{%- liquid
+  assign s = section.settings
+  comment
+    Whole-bar link: when section.settings.link is set the entire viewport is
+    wrapped in one <a class="pm__link"> and every message renders as a <span>,
+    so an <a> is never nested inside an <a>. When it is blank, per-message
+    block links behave exactly as before.
+  endcomment
+  assign whole_link = false
+  if s.link != blank
+    assign whole_link = true
+  endif
+-%}
+
+{%- comment -%}
+  full-width: the theme lays every .shopify-section out as a margin | content |
+  margin grid and base.css gives `.shopify-section > .full-width` grid-column
+  1 / -1, so this class is what makes the bar bleed edge to edge on every width.
+{%- endcomment -%}
+{%- if section.blocks.size > 0 -%}
+  <pill-marquee
+  data-announcement
+    class="pill-marquee full-width"
+    data-speed="{{ s.speed }}"
+    data-direction="{{ s.direction }}"
+    data-ready="false"
+    style="
+      --pm-bg: {{ s.bg }};
+      --pm-fg: {{ s.fg }};
+      --pm-size: {{ s.font_size }}px;
+      --pm-weight: {{ s.font_weight }};
+      --pm-gap: {{ s.gap }}px;
+    "
+    role="region"
+    aria-label="{{ 'pill_header.announcements' | t | default: 'Announcements' }}"
+  >
+    {%- capture pm_viewport -%}
+      <div class="pm__viewport" data-pm-viewport>
+        <div class="pm__track" data-pm-track>
+          {%- for block in section.blocks -%}
+            {%- if block.settings.url != blank and whole_link == false -%}
+              <a class="pm__item" href="{{ block.settings.url }}" {{ block.shopify_attributes }}>
+                {%- if block.settings.emoji != blank -%}
+                  <span aria-hidden="true">{{ block.settings.emoji }}</span>
+                {%- endif -%}
+                {{ block.settings.text | escape }}
+              </a>
+            {%- else -%}
+              <span class="pm__item" {{ block.shopify_attributes }}>
+                {%- if block.settings.emoji != blank -%}
+                  <span aria-hidden="true">{{ block.settings.emoji }}</span>
+                {%- endif -%}
+                {{ block.settings.text | escape }}
+              </span>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      </div>
+    {%- endcapture -%}
+    {%- if whole_link -%}
+      <a class="pm__link" href="{{ s.link }}">{{ pm_viewport }}</a>
+    {%- else -%}
+      {{ pm_viewport }}
+    {%- endif -%}
+  </pill-marquee>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Announcement marquee",
+  "tag": "div",
+  "class": "announcement-marquee-section",
+  "max_blocks": 12,
+  "settings": [
+    { "type": "color", "id": "bg", "label": "Background", "default": "#2D1B3D" },
+    { "type": "color", "id": "fg", "label": "Text", "default": "#FFFFFF" },
+    {
+      "type": "range",
+      "id": "font_size",
+      "min": 10,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "label": "Text size",
+      "default": 12
+    },
+    {
+      "type": "select",
+      "id": "font_weight",
+      "label": "Text weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "600", "label": "Semibold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "600"
+    },
+    {
+      "type": "range",
+      "id": "gap",
+      "min": 16,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Gap between messages",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "speed",
+      "min": 20,
+      "max": 160,
+      "step": 5,
+      "unit": "px",
+      "label": "Speed (px per second)",
+      "default": 60
+    },
+    {
+      "type": "select",
+      "id": "direction",
+      "label": "Direction",
+      "options": [
+        { "value": "left", "label": "Right to left" },
+        { "value": "right", "label": "Left to right" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "url",
+      "id": "link",
+      "label": "Link (whole bar)",
+      "info": "When set, the whole bar is one link to this URL and per-message links are ignored."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "message",
+      "name": "Message",
+      "settings": [
+        { "type": "text", "id": "emoji", "label": "Emoji", "info": "Optional." },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Message",
+          "default": "Free shipping on orders over $75"
+        },
+        { "type": "url", "id": "url", "label": "Link", "info": "Optional." }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Announcement marquee",
+      "blocks": [
+        { "type": "message", "settings": { "text": "Free shipping on orders over $75" } },
+        { "type": "message", "settings": { "text": "30-day fit guarantee" } },
+        { "type": "message", "settings": { "text": "Free returns & exchanges" } }
+      ]
+    }
+  ],
+  "enabled_on": { "groups": ["header"] }
+}
+{% endschema %}

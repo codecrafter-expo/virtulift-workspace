@@ -1,0 +1,179 @@
+{%- comment -%}
+  sections/pdp-reviews.liquid - Vuori-structure review module (v2 pass, Agent D).
+
+  WHAT: the "Reviews" section of templates/product.vuori.json. Reads Judge.me's
+  product metafield judgeme.review_widget_data (json: number_of_reviews,
+  average_rating, histogram, ai_summary_text, custom_form_filters_and_averages,
+  reviews[], pagination) and renders, in Celeste tokens, the structure measured
+  on Vuori's PDP (build spec 4.1): score 56/500, "Based on {n} reviews" 15/400,
+  "How was the fit?" 5-point meter, Review Highlights (count >= 20 and a
+  non-empty ai_summary_text only), the filter bar Sort By . Rating . Body Type .
+  Height . Size . Length (44px selects, 15/500), "Showing {n} results", the
+  attributed review cards (date, reviewer, Height, Body Type, title, body, Fit,
+  Size, Color as 13/20 label:value pairs) and a 44px "Load more".
+
+  ARCHITECTURE (progressive):
+    - The ZERO STATE is server-rendered by this file: heading (H4 18/24), ONE
+      15/400 line (zero_state_text) and ONE 44px "Write a review" CTA. Nothing
+      else: no histogram, no empty fit meter, no "0.0", no filter bar, no stars.
+      This is the state that ships (the store has 0 reviews).
+    - A <script type="application/json" data-pdp-reviews-data> island carries
+      the Judge.me object plus the section config (size option values, third
+      option values, write-review URL, show_highlights, custom.pdp_fit_score).
+    - assets/pdp-reviews.js owns the POPULATED markup, implemented ONCE as DOM
+      templates: on load, when number_of_reviews > 0, it hides the zero state
+      and builds the summary / filters / cards from the island. The same
+      renderer is exposed as window.PdpReviews.render(mock) so QA can exercise
+      the populated geometry with a jm-shaped mock while the store has no
+      reviews; window.PdpReviews.reset() returns to the island's state. Liquid
+      never emits populated markup, so the two states cannot drift apart.
+    - Filtering, sorting and "Load more" (5 per page, jm.pagination.per_page)
+      are client-side over the rendered cards (data-rating / data-height /
+      data-body-type / data-size / data-fit / data-length / data-date). No
+      network calls.
+    - Fit meter mean, in order of precedence: a Fit average inside
+      jm.custom_form_filters_and_averages -> product.metafields.custom.pdp_fit_score
+      ({"mean": x, "count": n}) -> the mean of the rendered reviews' Fit answers
+      (They run small = 1, True to size = 3, They run big = 5). Rendered ONLY
+      when a mean exists.
+    - Custom form fields are read defensively per review: review.custom_fields
+      (object keyed fit/height/body_type/size/color, or an array of
+      {title|question|label|name, value|answer}), top-level cf_* keys (the
+      Judge.me import columns), review.custom_form_answers / form_answers /
+      answers. Keys are normalised (lower-case, alphanumerics only, colour ->
+      color, "Body Type" -> bodytype).
+
+  The "Write a review" CTA carries Judge.me's class jdgm-write-rev-link: once the
+  owner enables the Judge.me app embed in this theme the link opens Judge.me's
+  review form natively; until then it goes to write_review_url (or /pages/contact).
+
+  USE WHEN: templates/product.vuori.json only (enabled_on templates: product).
+  Styles: assets/pdp-reviews.css (scoped .pdp-rv). Behaviour: assets/pdp-reviews.js.
+  Both load from layout/theme.liquid only when template.suffix == 'vuori'.
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign jm = product.metafields.judgeme.review_widget_data.value
+  assign count = 0
+  if jm
+    assign count = jm.number_of_reviews | plus: 0
+  endif
+
+  assign write_url = '/pages/contact'
+  if s.write_review_url != blank
+    assign write_url = s.write_review_url
+  endif
+
+  assign heading_id = 'PdpReviewsHeading-' | append: section.id
+
+  assign size_option = nil
+  assign extra_option = nil
+  assign colour_name = 'Color'
+  for opt in product.options_with_values
+    assign lname = opt.name | downcase
+    if lname contains 'colo'
+      assign colour_name = opt.name
+    elsif size_option == nil and lname contains 'size'
+      assign size_option = opt
+    elsif extra_option == nil
+      assign extra_option = opt
+    endif
+  endfor
+
+  assign fit_score = product.metafields.custom.pdp_fit_score.value
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ s.color_scheme }} pdp-rv"
+  style="--section-padding-block: {{ s.padding_block }}px;"
+  data-pdp-reviews
+  data-section-id="{{ section.id }}"
+  data-product-id="{{ product.id }}"
+  data-review-count="{{ count }}"
+  aria-labelledby="{{ heading_id }}"
+>
+  <div class="pdp-rv__inner" data-pdp-reviews-root>
+    <h2 class="pdp-rv__heading" id="{{ heading_id }}">{{ s.heading | default: 'Reviews' }}</h2>
+
+    <div class="pdp-rv__zero" data-pdp-reviews-zero>
+      <p class="pdp-rv__zero-text">{{ s.zero_state_text | default: 'No reviews yet. Be the first to review this product.' }}</p>
+      <a class="pdp-btn pdp-rv__cta jdgm-write-rev-link" href="{{ write_url }}" data-pdp-reviews-write>Write a review</a>
+    </div>
+
+    <script type="application/json" data-pdp-reviews-data>
+      {
+        "jm": {% if jm %}{{ jm | json }}{% else %}null{% endif %},
+        "config": {
+          "section_id": {{ section.id | json }},
+          "product_id": {{ product.id | json }},
+          "heading": {{ s.heading | default: 'Reviews' | json }},
+          "write_review_url": {{ write_url | json }},
+          "show_highlights": {{ s.show_highlights | json }},
+          "colour_label": {{ colour_name | json }},
+          "size_options": {% if size_option %}{{ size_option.values | json }}{% else %}[]{% endif %},
+          "length_options": {% if extra_option %}{{ extra_option.values | json }}{% else %}[]{% endif %},
+          "fit_score": {% if fit_score %}{{ fit_score | json }}{% else %}null{% endif %}
+        }
+      }
+    </script>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Vuori PDP reviews",
+  "tag": "section",
+  "class": "pdp-reviews-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Judge.me review module in the Vuori structure. Reads the product metafield judgeme.review_widget_data. With 0 reviews it renders one line and a \"Write a review\" button; with reviews it renders the score, fit meter, filters and cards. Use only on the \"vuori\" product template."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Reviews"
+    },
+    {
+      "type": "url",
+      "id": "write_review_url",
+      "label": "Write a review link",
+      "info": "Fallback destination while the Judge.me app embed is off. Leave blank for /pages/contact. Once the embed is enabled the button opens Judge.me's form."
+    },
+    {
+      "type": "text",
+      "id": "zero_state_text",
+      "label": "Text shown with 0 reviews",
+      "default": "No reviews yet. Be the first to review this product."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_highlights",
+      "label": "Show \"Review Highlights\" (Judge.me AI summary)",
+      "default": true,
+      "info": "Renders only when there are at least 20 reviews and Judge.me has produced a summary. The text is never generated by the theme."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-9"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 40
+    }
+  ]
+}
+{% endschema %}

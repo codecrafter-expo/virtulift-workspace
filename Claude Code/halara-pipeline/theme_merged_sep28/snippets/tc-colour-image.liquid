@@ -1,0 +1,36 @@
+{% doc %}
+  Prints the URL of the first product photo whose alt text equals the colour (the store's colour convention), or
+  nothing. Capture it.
+
+  @param {object} product - the product
+  @param {string} colour - colour option value
+  @param {number} width - image width
+
+  @example
+  {%- capture img -%}{% render 'tc-colour-image', product: line.product, colour: 'Carbon', width: 160 %}{%- endcapture -%}
+{% enddoc %}
+{%- liquid
+  assign key = colour | downcase | strip
+  assign url = ''
+  assign ref_ratio = product.featured_media.preview_image.aspect_ratio | default: 0.862
+  if key != blank
+    for m in product.media
+      if m.preview_image
+        assign ak = m.alt | downcase | strip
+        if ak == key
+          assign diff = m.preview_image.aspect_ratio | minus: ref_ratio
+          if diff < 0
+            assign diff = 0 | minus: diff
+          endif
+          if url == blank or diff <= 0.03
+            assign url = m.preview_image | image_url: width: width
+          endif
+          if diff <= 0.03
+            break
+          endif
+        endif
+      endif
+    endfor
+  endif
+  echo url
+-%}

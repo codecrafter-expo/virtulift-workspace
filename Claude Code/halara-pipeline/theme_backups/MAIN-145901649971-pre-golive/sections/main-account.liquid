@@ -1,0 +1,269 @@
+{% comment %}
+  WHAT: Customer account dashboard, a paginated (20/page) order history
+  table plus a sidebar with the customer's default address and a logout
+  link.
+
+  USE WHEN: always present on templates/customers/account.json, the
+  landing page a customer sees after logging in.
+  DO NOT USE WHEN: never placed anywhere else, and never duplicated.
+  KEY SETTINGS: color_scheme and padding_block, that is the whole schema.
+  REQUIRES: a logged-in customer. Shows an empty state with a "continue
+  shopping" link when customer.orders is empty, and "No default address
+  on file yet" when the customer has no default address.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="customer-account" data-reveal-group>
+    <div class="customer-account__header">
+      <h1 class="h2">{{ 'customer.account.title' | t }}</h1>
+    </div>
+
+    <div class="customer-account__layout">
+      <div class="customer-account__main">
+        <h2 class="h4">{{ 'customer.account.orders' | t }}</h2>
+
+        {%- if customer.orders.size == 0 -%}
+          <div class="customer-account__empty">
+            {% render 'icon', icon: 'bag', size: 40 %}
+            <p class="muted">{{ 'customer.account.no_orders' | t }}</p>
+            <a href="{{ routes.all_products_collection_url }}" class="button button--secondary">
+              {{ 'general.continue_shopping' | t }}
+            </a>
+          </div>
+        {%- else -%}
+          {% paginate customer.orders by 20 %}
+            <div class="customer-account__table-wrap">
+              <table class="customer-account__table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'customer.orders.order_number' | t }}</th>
+                    <th scope="col">{{ 'customer.orders.date' | t }}</th>
+                    <th scope="col">{{ 'customer.orders.payment_status' | t }}</th>
+                    <th scope="col">{{ 'customer.orders.fulfillment_status' | t }}</th>
+                    <th scope="col" class="text-right">{{ 'customer.orders.total' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {%- for order in customer.orders -%}
+                    {%- liquid
+                      assign is_paid = false
+                      if order.financial_status == 'paid'
+                        assign is_paid = true
+                      endif
+
+                      assign is_fulfilled = false
+                      if order.fulfillment_status == 'fulfilled'
+                        assign is_fulfilled = true
+                      endif
+
+                      assign unfulfilled_label = 'customer.orders.unfulfilled' | t
+                    -%}
+                    <tr>
+                      <td>
+                        <a href="{{ order.customer_url }}" class="customer-account__order-link">{{ order.name }}</a>
+                      </td>
+                      <td>{{ order.created_at | date: '%B %d, %Y' }}</td>
+                      <td>
+                        <span class="badge {% if is_paid %}badge--success{% else %}badge--outline{% endif %}">
+                          {{ order.financial_status_label }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="badge {% if is_fulfilled %}badge--success{% else %}badge--outline{% endif %}">
+                          {{ order.fulfillment_status_label | default: unfulfilled_label }}
+                        </span>
+                      </td>
+                      <td class="text-right tabular">{{ order.total_price | money }}</td>
+                    </tr>
+                  {%- endfor -%}
+                </tbody>
+              </table>
+            </div>
+
+            {%- if paginate.pages > 1 -%}
+              <nav class="pagination" role="navigation" aria-label="{{ 'general.pagination.label' | t }}">
+                <ul class="pagination__list">
+                  {%- if paginate.previous -%}
+                    <li>
+                      <a href="{{ paginate.previous.url }}" class="pagination__link pagination__link--prev" rel="prev">
+                        {% render 'icon', icon: 'arrow-left', size: 16 %}
+                        <span class="hide-mobile">{{ 'general.pagination.previous' | t }}</span>
+                      </a>
+                    </li>
+                  {%- endif -%}
+                  {%- for part in paginate.parts -%}
+                    <li>
+                      {%- if part.is_link -%}
+                        <a href="{{ part.url }}" class="pagination__link" aria-label="{{ 'general.pagination.page' | t: number: part.title }}">{{ part.title }}</a>
+                      {%- elsif part.title == paginate.current_page -%}
+                        <span class="pagination__link is-current" aria-current="page">{{ part.title }}</span>
+                      {%- else -%}
+                        <span class="pagination__ellipsis">{{ part.title }}</span>
+                      {%- endif -%}
+                    </li>
+                  {%- endfor -%}
+                  {%- if paginate.next -%}
+                    <li>
+                      <a href="{{ paginate.next.url }}" class="pagination__link pagination__link--next" rel="next">
+                        <span class="hide-mobile">{{ 'general.pagination.next' | t }}</span>
+                        {% render 'icon', icon: 'arrow-right', size: 16 %}
+                      </a>
+                    </li>
+                  {%- endif -%}
+                </ul>
+              </nav>
+            {%- endif -%}
+          {% endpaginate %}
+        {%- endif -%}
+      </div>
+
+      <aside class="customer-account__sidebar">
+        <div class="card card--bordered card--padded customer-account__address-card">
+          <h2 class="h6">{{ 'customer.addresses.default' | t }}</h2>
+
+          {%- if customer.default_address -%}
+            <div class="customer-account__address rte">
+              {{ customer.default_address | format_address }}
+            </div>
+          {%- else -%}
+            <p class="muted text-sm">{{ 'customer.addresses.no_default_address' | t }}</p>
+          {%- endif -%}
+
+          <a href="{{ routes.account_addresses_url }}" class="button button--secondary button--small button--full">
+            {%- if customer.default_address -%}
+              {{ 'customer.account.view_addresses' | t }}
+            {%- else -%}
+              {{ 'customer.addresses.add_new' | t }}
+            {%- endif -%}
+          </a>
+        </div>
+
+        <a href="{{ routes.account_logout_url }}" class="customer-account__logout">
+          {% render 'icon', icon: 'arrow-right', size: 14 %}
+          {{ 'customer.account.log_out' | t }}
+        </a>
+      </aside>
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .customer-account {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .customer-account__header h1 {
+    margin: 0;
+  }
+
+  .customer-account__layout {
+    display: grid;
+    gap: var(--space-8);
+    align-items: start;
+  }
+
+  .customer-account__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .customer-account__empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-16);
+    text-align: center;
+    color: var(--color-text-muted);
+  }
+
+  .customer-account__table-wrap {
+    overflow-x: auto;
+  }
+
+  .customer-account__table {
+    min-width: 560px;
+  }
+
+  .customer-account__table th,
+  .customer-account__table td {
+    padding: var(--space-3);
+    text-align: left;
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+  }
+
+  .customer-account__table th {
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .customer-account__order-link {
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .customer-account__sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .customer-account__address-card {
+    gap: var(--space-4);
+  }
+
+  .customer-account__address-card h2 {
+    margin: 0;
+  }
+
+  .customer-account__address {
+    font-size: var(--text-sm);
+  }
+
+  .customer-account__logout {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    width: fit-content;
+  }
+
+  @media screen and (min-width: 900px) {
+    .customer-account__layout {
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Customer account",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

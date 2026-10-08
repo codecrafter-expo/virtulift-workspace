@@ -1,0 +1,4631 @@
+{% liquid
+  assign selected_collection = section.settings.collection
+
+  if collection != blank
+    assign active_collection = collection
+  elsif selected_collection != blank
+    assign active_collection = selected_collection
+  endif
+
+  assign current_sort = active_collection.sort_by | default: active_collection.default_sort_by
+
+  assign show_filter = section.settings.show_filter
+  if active_collection.filters.size == 0
+    assign show_filter = false
+  endif
+
+  assign container = section.settings.container
+%}
+
+{%- comment -%} Halara-clone site header (fixed bar + green announcement ticker). It hides the theme header group.
+  Collection templates only: the product page renders it through snippets/hl-pdp-parity.liquid. {%- endcomment -%}
+{%- if template.name == 'collection' -%}
+  {%- render 'hl-header', announcement: true -%}
+{%- endif -%}
+
+<section
+  id="cl-collection-{{ section.id }}"
+  class="cl-collection-section cl-container-{{ container }}"
+  data-section-id="{{ section.id }}"
+  data-section-type="halara-style-collection"
+  style="
+    --cl-bg: {{ section.settings.background_color }};
+    --cl-text: {{ section.settings.text_color }};
+    --cl-muted: {{ section.settings.muted_color }};
+    --cl-sale: {{ section.settings.sale_color }};
+    --cl-sale-bg: {{ section.settings.sale_bg }};
+    --cl-promo: {{ section.settings.promo_color }};
+    --cl-gap-desktop: {{ section.settings.desktop_gap }}px;
+    --cl-gap-mobile: {{ section.settings.mobile_gap }}px;
+    --cl-card-radius: {{ section.settings.image_radius }}px;
+    --cl-image-bg: {{ section.settings.image_background }};
+    --cl-desktop-columns: {{ section.settings.desktop_columns }};
+    --cl-tablet-columns: {{ section.settings.tablet_columns }};
+    --cl-mobile-columns: {{ section.settings.mobile_columns }};
+    --cl-section-padding-top: {{ section.settings.padding_top }}px;
+    --cl-section-padding-bottom: {{ section.settings.padding_bottom }}px;
+  "
+>
+  <div class="cl-collection-inner">
+    {% liquid
+      # Dynamic header: collection metafields win, then the collection title (on a
+      # real collection page), then the static section setting. Keeps each
+      # collection page on-brand without per-template edits.
+      # heading_override wins on offer landing templates (collection.offer.json).
+      assign cl_heading = section.settings.heading_override
+      if cl_heading == blank
+        assign cl_heading = active_collection.metafields.custom.collection_heading.value
+      endif
+      if cl_heading == blank and collection != blank
+        assign cl_heading = collection.title
+      endif
+      if cl_heading == blank
+        assign cl_heading = section.settings.heading
+      endif
+      if cl_heading == blank
+        assign cl_heading = active_collection.title
+      endif
+
+      assign cl_subheading = section.settings.subheading_override
+      if cl_subheading == blank
+        assign cl_subheading = active_collection.metafields.custom.collection_subheading.value
+      endif
+      if cl_subheading == blank
+        assign cl_subheading = section.settings.subheading
+      endif
+      if cl_subheading == blank and section.settings.show_collection_description
+        assign cl_subheading = active_collection.description
+      endif
+
+      assign cl_show_header = false
+      if section.settings.show_header
+        if cl_heading != blank or cl_subheading != blank
+          assign cl_show_header = true
+        endif
+      endif
+    %}
+    {% if cl_show_header %}
+      {%- comment -%} One H1 per page. On collection.canvas-sidebar the title block is the collection-page-header
+        section, so show_header is false there; the offer template turns it on and overrides the copy. {%- endcomment -%}
+      <div class="cl-coll-header cl-coll-header-{{ section.settings.heading_alignment }}">
+        {% if section.settings.show_breadcrumb %}
+          <nav class="cl-crumb" aria-label="Breadcrumb">
+            <a class="cl-crumb__item" href="{{ settings.hl_home_url | default: '/collections/bestsellers' }}">Home</a>
+            <span class="cl-crumb__sep" aria-hidden="true">/</span>
+            <span class="cl-crumb__item cl-crumb__current">{{ cl_heading }}</span>
+          </nav>
+        {% endif %}
+
+        {% if cl_heading != blank %}
+          <h1 class="cl-heading">{{ cl_heading }}</h1>
+        {% endif %}
+
+        {% if cl_subheading != blank %}
+          <div class="cl-subheading" data-cl-desc>
+            <div class="cl-subheading__text" data-cl-desc-text>{{ cl_subheading }}</div>
+            <button type="button" class="cl-subheading__more" data-cl-desc-more hidden>View All</button>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if active_collection != blank %}
+      {%- liquid
+        # Active values, so the chips can be printed at the top of the sheet / sidebar (Halara) and the sheet
+        # title can read "Filter (n)".
+        assign cl_active_count = 0
+        for filter in active_collection.filters
+          assign cl_active_count = cl_active_count | plus: filter.active_values.size
+          if filter.type == 'price_range'
+            if filter.min_value.value != blank or filter.max_value.value != blank
+              assign cl_active_count = cl_active_count | plus: 1
+            endif
+          endif
+        endfor
+      -%}
+      {%- capture cl_active_chips -%}
+        {% for filter in active_collection.filters %}
+          {% for value in filter.active_values %}
+            <a class="cl-active-filter" href="{{ value.url_to_remove }}" data-cl-chip>
+              <span>{{ value.label }}</span>
+              <span aria-hidden="true">&times;</span>
+            </a>
+          {% endfor %}
+
+          {% if filter.type == 'price_range' %}
+            {% if filter.min_value.value != blank or filter.max_value.value != blank %}
+              <a class="cl-active-filter" href="{{ filter.url_to_remove }}" data-cl-chip>
+                <span>
+                  {%- if filter.max_value.value == blank -%}
+                    From {{ filter.min_value.value | money }}
+                  {%- elsif filter.min_value.value == blank -%}
+                    Up to {{ filter.max_value.value | money }}
+                  {%- else -%}
+                    {{ filter.min_value.value | money }} &mdash; {{ filter.max_value.value | money }}
+                  {%- endif -%}
+                </span>
+                <span aria-hidden="true">&times;</span>
+              </a>
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+      {%- endcapture -%}
+
+      <div class="cl-layout {% if show_filter %}cl-has-filters{% endif %} cl-filter-position-{{ section.settings.sidebar }}{% if section.settings.sidebar == 'hidden' %} filters-hidden{% endif %}">
+        {% if show_filter %}
+          <aside class="cl-filter-sidebar" data-cl-filter-sidebar aria-label="Filters">
+            <div class="cl-filter-sidebar-inner">
+              <div class="cl-filter-header">
+                <h2>Filter<span data-cl-filter-title-count>{% if cl_active_count > 0 %} ({{ cl_active_count }}){% endif %}</span></h2>
+                <button type="button" class="cl-filter-close" data-cl-close-filters aria-label="Close filters">
+                  &times;
+                </button>
+              </div>
+
+              <div class="cl-filter-scroll">
+                <div class="cl-active-filters" data-cl-active-filters>{{ cl_active_chips }}</div>
+
+              <form id="CollectionFiltersForm-{{ section.id }}" class="cl-filter-form" method="get" data-cl-filter-form>
+                {% if section.settings.show_sorting %}
+                  <input type="hidden" name="sort_by" value="{{ current_sort }}">
+                {% endif %}
+
+                {%- liquid
+                  # Optional "Filter layout" setting, one group per line: param | Label | open/closed | value order (a;b;c).
+                  # When set, only the listed groups render, in that order (Halara's sidebar). A "Parent>child,child;..."
+                  # value order renders the group as a parent / sub-category tree.
+                  assign cl_layout_lines = section.settings.filter_layout | newline_to_br | split: '<br />'
+                  assign cl_filters = active_collection.filters | where: 'param_name', 'cl-none'
+                  assign cl_layout_on = false
+                  for cl_line in cl_layout_lines
+                    assign cl_parts = cl_line | strip | split: '|'
+                    assign cl_p = cl_parts[0] | strip
+                    if cl_p != blank
+                      assign cl_layout_on = true
+                      assign cl_f = active_collection.filters | where: 'param_name', cl_p
+                      assign cl_filters = cl_filters | concat: cl_f
+                    endif
+                  endfor
+                  unless cl_layout_on
+                    assign cl_filters = active_collection.filters
+                  endunless
+                -%}
+                {% for filter in cl_filters %}
+                  {% liquid
+                    assign filter_label_downcase = filter.label | downcase | strip
+                    assign cl_label = filter.label
+                    assign cl_open = true
+                    assign cl_order = ''
+                    for cl_line in cl_layout_lines
+                      assign cl_parts = cl_line | strip | split: '|'
+                      assign cl_p = cl_parts[0] | strip
+                      if cl_p == filter.param_name
+                        assign cl_label = cl_parts[1] | strip | default: filter.label
+                        assign cl_o = cl_parts[2] | strip
+                        if cl_o == 'closed'
+                          assign cl_open = false
+                        endif
+                        assign cl_order = cl_parts[3] | strip
+                      endif
+                    endfor
+                    assign cl_values = filter.values
+                    assign cl_tree = false
+                    if cl_order contains '>'
+                      assign cl_tree = true
+                    elsif cl_order != blank
+                      assign cl_ord = cl_order | split: ';'
+                      assign cl_values = filter.values | where: 'value', 'cl-none'
+                      for cl_v in cl_ord
+                        assign cl_m = filter.values | where: 'label', cl_v
+                        assign cl_values = cl_values | concat: cl_m
+                      endfor
+                      for cl_val in filter.values
+                        unless cl_ord contains cl_val.value
+                          assign cl_m = filter.values | where: 'label', cl_val.value
+                          assign cl_values = cl_values | concat: cl_m
+                        endunless
+                      endfor
+                    endif
+
+                    # Groups the merchant never wants (Halara has no Availability group).
+                    assign hidden_filters = section.settings.hidden_filters | downcase
+                    assign filter_hidden = false
+                    if hidden_filters != blank
+                      assign hidden_list = hidden_filters | split: ','
+                      for hidden_label in hidden_list
+                        assign hidden_label_clean = hidden_label | strip
+                        # a label ("Availability") or a param name ("filter.v.option.color", when two groups share a label)
+                        if hidden_label_clean != blank and filter_label_downcase == hidden_label_clean or hidden_label_clean == filter.param_name
+                          assign filter_hidden = true
+                        endif
+                      endfor
+                    endif
+
+                    # Size renders as a 3-column box grid (Halara).
+                    assign is_size_filter = false
+                    if filter.param_name contains 'option.size' or filter_label_downcase == 'size'
+                      assign is_size_filter = true
+                    endif
+
+                    # Desktop renders every group OPEN so all options are visible (no JS flash), unless the layout
+                    # closes it (Halara keeps Activity, Length ... Design collapsed).
+                    assign filter_should_open = cl_open
+
+                    # Mobile sheet collapses busy groups to stay compact. JS reads this flag.
+                    assign mobile_collapsed = false
+                    if filter_label_downcase contains 'color' or filter_label_downcase contains 'colour' or filter_label_downcase contains 'fabric' or filter_label_downcase contains 'brand' or filter_label_downcase contains 'vendor'
+                      assign mobile_collapsed = true
+                    endif
+
+                    if section.settings.collapsed_groups contains filter.label
+                      assign mobile_collapsed = true
+                    endif
+                    if cl_layout_on
+                      assign mobile_collapsed = true
+                      if cl_open
+                        assign mobile_collapsed = false
+                      endif
+                    endif
+
+                    # Never collapse a group that already has an active selection.
+                    if filter.active_values.size > 0
+                      assign mobile_collapsed = false
+                    endif
+
+                    if filter.type == 'price_range'
+                      if filter.min_value.value != blank or filter.max_value.value != blank
+                        assign mobile_collapsed = false
+                      endif
+                    endif
+                  %}
+                  {% unless filter_hidden %}
+                  <div class="cl-filter-group {% if is_size_filter %}cl-filter-group--size{% endif %} {% if section.settings.limit_height_widget %}cl-filter-limited{% endif %}">
+                    <details
+                      class="cl-filter-details"
+                      data-cl-mobile-collapsed="{{ mobile_collapsed }}"
+                      data-cl-desktop-closed="{% if cl_layout_on %}{{ mobile_collapsed }}{% else %}false{% endif %}"
+                      {% if filter_should_open %}open{% endif %}
+                    >
+                      <summary class="cl-filter-summary">
+                        <span>{{ cl_label }}</span>
+                        {% if section.settings.show_product_count %}
+                          <span class="cl-filter-count">{{ filter.active_values.size }}</span>
+                        {% endif %}
+                        <span class="cl-filter-toggle" aria-hidden="true"></span>
+                      </summary>
+
+                      <div class="cl-filter-content">
+                        {% case filter.type %}
+                          {% when 'boolean', 'list' %}
+                            {%- if cl_tree -%}
+                              {%- comment -%} Parent / sub-category tree (Halara Category group): + expands the children. {%- endcomment -%}
+                              <ul class="cl-filter-list cl-filter-tree">
+                                {%- assign cl_nodes = cl_order | split: ';' -%}
+                                {%- for cl_node in cl_nodes -%}
+                                  {%- liquid
+                                    assign cl_bits = cl_node | split: '>'
+                                    assign cl_parent = cl_bits[0] | strip
+                                    assign cl_pv = filter.values | where: 'label', cl_parent | first
+                                    assign cl_kids = cl_bits[1] | split: ','
+                                    assign cl_kid_open = false
+                                    assign cl_kid_count = 0
+                                    for cl_k in cl_kids
+                                      assign cl_kv = filter.values | where: 'label', cl_k | first
+                                      if cl_kv
+                                        assign cl_kid_count = cl_kid_count | plus: 1
+                                        if cl_kv.active
+                                          assign cl_kid_open = true
+                                        endif
+                                      endif
+                                    endfor
+                                  -%}
+                                  {%- if cl_pv -%}
+                                    <li class="cl-filter-item cl-tree-parent{% if cl_kid_open %} is-open{% endif %}">
+                                      <label class="cl-filter-label {% if cl_pv.active %}is-active{% endif %} {% if cl_pv.count == 0 and cl_pv.active == false %}is-disabled{% endif %}">
+                                        <input type="checkbox" name="{{ cl_pv.param_name }}" value="{{ cl_pv.value }}" {% if cl_pv.active %}checked{% endif %} {% if cl_pv.count == 0 and cl_pv.active == false %}disabled{% endif %} data-cl-filter-input>
+                                        <span class="cl-filter-checkbox"></span>
+                                        <span class="cl-filter-value">{{ cl_pv.label }}</span>
+                                      </label>
+                                      {%- if cl_kid_count > 0 -%}
+                                        <button type="button" class="cl-tree-toggle" data-cl-tree-toggle aria-expanded="{{ cl_kid_open }}" aria-label="Show {{ cl_pv.label }} categories"></button>
+                                        <ul class="cl-tree-children">
+                                          {%- for cl_k in cl_kids -%}
+                                            {%- assign cl_kv = filter.values | where: 'label', cl_k | first -%}
+                                            {%- if cl_kv -%}
+                                              <li class="cl-filter-item">
+                                                <label class="cl-filter-label {% if cl_kv.active %}is-active{% endif %} {% if cl_kv.count == 0 and cl_kv.active == false %}is-disabled{% endif %}">
+                                                  <input type="checkbox" name="{{ cl_kv.param_name }}" value="{{ cl_kv.value }}" {% if cl_kv.active %}checked{% endif %} {% if cl_kv.count == 0 and cl_kv.active == false %}disabled{% endif %} data-cl-filter-input>
+                                                  <span class="cl-filter-checkbox"></span>
+                                                  <span class="cl-filter-value">{{ cl_kv.label }}</span>
+                                                </label>
+                                              </li>
+                                            {%- endif -%}
+                                          {%- endfor -%}
+                                        </ul>
+                                      {%- endif -%}
+                                    </li>
+                                  {%- endif -%}
+                                {%- endfor -%}
+                              </ul>
+                            {%- else -%}
+                            <ul class="cl-filter-list">
+                              {% for value in cl_values %}
+                                <li class="cl-filter-item">
+                                  <label class="cl-filter-label {% if value.active %}is-active{% endif %} {% if value.count == 0 and value.active == false %}is-disabled{% endif %}">
+                                    <input
+                                      type="checkbox"
+                                      name="{{ value.param_name }}"
+                                      value="{{ value.value }}"
+                                      {% if value.active %}checked{% endif %}
+                                      {% if value.count == 0 and value.active == false %}disabled{% endif %}
+                                      data-cl-filter-input
+                                    >
+
+                                    {% assign filter_label_downcase = filter.label | downcase %}
+                                    {% assign value_handle = value.label | handleize %}
+
+                                    {% if filter.param_name contains 'hl_filter.color' %}
+                                      {%- comment -%} Colour family (Halara): three overlapping shades, light / base / dark. {%- endcomment -%}
+                                      {%- liquid
+                                        case value.value
+                                          when 'Black'
+                                            assign fam = '#5a5a5a,#2b2b2b,#000000'
+                                          when 'Blue'
+                                            assign fam = '#9fc9ff,#0081ff,#1c3f7a'
+                                          when 'White'
+                                            assign fam = '#ffffff,#f3f1ec,#e8eaec'
+                                          when 'Pink'
+                                            assign fam = '#ffd6e0,#ffb0c3,#e0708c'
+                                          when 'Brown'
+                                            assign fam = '#c9a27e,#8a5a33,#6c411d'
+                                          when 'Green'
+                                            assign fam = '#9fd7a9,#009b21,#1f5a2c'
+                                          when 'Grey'
+                                            assign fam = '#d8dadd,#a8acb1,#6e7175'
+                                          when 'Red'
+                                            assign fam = '#ff7a7a,#ff0000,#8e1f29'
+                                          when 'Orange'
+                                            assign fam = '#ffb27a,#ff6c00,#b8511a'
+                                          when 'Purple'
+                                            assign fam = '#d9a8f5,#af0bed,#5e1f7e'
+                                          when 'Yellow'
+                                            assign fam = '#fffbb0,#fffe20,#d6b400'
+                                          when 'Multicolor'
+                                            assign fam = '#ff6c00,#0081ff,#af0bed'
+                                          else
+                                            assign fam = '#eeeeee,#d9d9d9,#bdbdbd'
+                                        endcase
+                                        assign fam = fam | split: ','
+                                      -%}
+                                      <span class="cl-filter-family" aria-hidden="true">
+                                        {%- for c in fam -%}<i style="background: {{ c }};"></i>{%- endfor -%}
+                                      </span>
+                                    {% elsif section.settings.color_swatches contains filter_label_downcase %}
+                                      {% liquid
+                                        assign swatch_color = value.label | downcase | strip
+assign swatch_hex = blank
+# Prefer the merchant-managed Swatch Hex Map metafield (custom.pdp_swatch_hex_map).
+assign cl_swatch_map = active_collection.metafields.custom.pdp_swatch_hex_map.value
+if cl_swatch_map != blank
+  assign cl_hex = cl_swatch_map[value.label]
+  if cl_hex == blank
+    assign cl_hex = cl_swatch_map[value_handle]
+  endif
+  if cl_hex != blank
+    assign swatch_hex = cl_hex
+  endif
+endif
+if swatch_hex == blank
+case swatch_color
+                                          when 'black'
+                                            assign swatch_hex = '#000000'
+                                          when 'white'
+                                            assign swatch_hex = '#ffffff'
+                                          when 'berry'
+                                            assign swatch_hex = '#f5c7dc'
+                                          when 'blue gray', 'blue grey'
+                                            assign swatch_hex = '#8b99a8'
+                                          when 'brown'
+                                            assign swatch_hex = '#7b2f2f'
+                                          when 'burgundy'
+                                            assign swatch_hex = '#6f1d25'
+                                          when 'coffee'
+                                            assign swatch_hex = '#6f4e37'
+                                          when 'dark brown'
+                                            assign swatch_hex = '#3b2418'
+                                          when 'dark grey', 'dark gray'
+                                            assign swatch_hex = '#4a4a4a'
+                                          when 'electric blue'
+                                            assign swatch_hex = '#2457ff'
+                                          when 'grayish purple', 'greyish purple'
+                                            assign swatch_hex = '#8f8497'
+                                          when 'indigo blue'
+                                            assign swatch_hex = '#243b73'
+                                          when 'light blue'
+                                            assign swatch_hex = '#9fc5e8'
+                                          when 'light green'
+                                            assign swatch_hex = '#b7d7a8'
+                                          when 'light grey', 'light gray'
+                                            assign swatch_hex = '#d9d9d9'
+                                          when 'light purple'
+                                            assign swatch_hex = '#c9b6e4'
+                                          when 'mint green'
+                                            assign swatch_hex = '#98ff98'
+                                          when 'navy'
+                                            assign swatch_hex = '#000080'
+                                          when 'olive green'
+                                            assign swatch_hex = '#708238'
+                                          when 'palm green'
+                                            assign swatch_hex = '#4f7942'
+                                          when 'peacock green'
+                                            assign swatch_hex = '#006b5f'
+                                          when 'pink'
+                                            assign swatch_hex = '#f4a6b8'
+                                          when 'porcelain'
+                                            assign swatch_hex = '#f2eee8'
+                                          when 'purple'
+                                            assign swatch_hex = '#7e3f98'
+                                          when 'rose red'
+                                            assign swatch_hex = '#c21e56'
+                                          when 'sea blue'
+                                            assign swatch_hex = '#006994'
+                                          when 'white ash'
+                                            assign swatch_hex = '#e5e1dc'
+                                          when 'yellow'
+                                            assign swatch_hex = '#f6e500'
+                                          else
+                                            assign swatch_hex = '#d9d9d9'
+                                        endcase
+endif
+                                      %}
+                                      <span
+                                        class="cl-filter-color cl-color-{{ value_handle }}"
+                                        style="background-color: {{ swatch_hex }};"
+                                      ></span>
+                                    {% else %}
+                                      <span class="cl-filter-checkbox"></span>
+                                    {% endif %}
+
+                                    <span class="cl-filter-value">{{ value.label }}</span>
+
+                                    {% if section.settings.show_product_count %}
+                                      <span class="cl-filter-value-count">({{ value.count }})</span>
+                                    {% endif %}
+                                  </label>
+                                </li>
+                              {% endfor %}
+                            </ul>
+                            {%- endif -%}
+
+                          {% when 'price_range' %}
+                            {%- liquid
+                              assign price_max = filter.range_max | money_without_currency | replace: ',', '' | plus: 0 | ceil
+                              assign price_min_value = 0
+                              if filter.min_value.value != blank
+                                assign price_min_value = filter.min_value.value | money_without_currency | replace: ',', '' | plus: 0
+                              endif
+                              assign price_max_value = price_max
+                              if filter.max_value.value != blank
+                                assign price_max_value = filter.max_value.value | money_without_currency | replace: ',', '' | plus: 0
+                              endif
+                            -%}
+                            <div class="cl-price-filter" data-cl-price data-max="{{ price_max }}" data-currency="{{ cart.currency.symbol | default: '$' }}">
+                              <div class="cl-price-values">
+                                <span data-cl-price-label="min">{{ filter.min_value.value | default: 0 | money_without_trailing_zeros }}</span>
+                                <span data-cl-price-label="max">{{ filter.max_value.value | default: filter.range_max | money_without_trailing_zeros }}</span>
+                              </div>
+
+                              <div class="cl-price-slider">
+                                <span class="cl-price-track" aria-hidden="true"></span>
+                                <span class="cl-price-fill" data-cl-price-fill aria-hidden="true"></span>
+                                <input type="range" min="0" max="{{ price_max }}" step="1" value="{{ price_min_value }}" data-cl-price-range="min" aria-label="Minimum price">
+                                <input type="range" min="0" max="{{ price_max }}" step="1" value="{{ price_max_value }}" data-cl-price-range="max" aria-label="Maximum price">
+                              </div>
+
+                              <input type="hidden" name="{{ filter.min_value.param_name }}" value="{% if filter.min_value.value %}{{ price_min_value }}{% endif %}" data-cl-price-input="min">
+                              <input type="hidden" name="{{ filter.max_value.param_name }}" value="{% if filter.max_value.value %}{{ price_max_value }}{% endif %}" data-cl-price-input="max">
+                            </div>
+                        {% endcase %}
+                      </div>
+                    </details>
+                  </div>
+                  {% endunless %}
+                {% endfor %}
+
+                {% if active_collection.current_vendor or active_collection.current_type %}
+                  <input type="hidden" name="q" value="{{ active_collection.current_vendor }}{{ active_collection.current_type }}">
+                {% endif %}
+
+                <noscript>
+                  <button type="submit" class="cl-filter-apply">Apply filters</button>
+                </noscript>
+              </form>
+              </div>
+
+              <div class="cl-filter-foot">
+                <a class="cl-filter-reset" href="{{ active_collection.url }}" data-cl-filter-reset>RESET</a>
+                <button type="button" class="cl-view-items" data-cl-view-items>
+                  VIEW ITEMS (<span data-cl-view-count>{{ active_collection.products_count }}</span>)
+                </button>
+              </div>
+            </div>
+          </aside>
+        {% endif %}
+
+        <div class="cl-main">
+          {%- comment -%} Toolbar. Mobile: FILTER v | N Items | SORT v (51px). Desktop: 40px row, no count. {%- endcomment -%}
+          {%- capture cl_chevron -%}
+            <svg class="cl-toolbar-icon" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+              <path d="M4.5 7.5 10 13l5.5-5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          {%- endcapture -%}
+          {%- liquid
+            assign sort_values = ''
+            for option in active_collection.sort_options
+              assign sort_values = sort_values | append: option.value | append: ','
+            endfor
+
+            assign sort_keys = 'manual,created-descending,best-selling,price-ascending,price-descending' | split: ','
+            assign sort_labels = 'Featured,Newest,Top rated,Price: Low-High,Price: High-Low' | split: ','
+
+            assign current_sort_label = 'Featured'
+            for key in sort_keys
+              if key == current_sort
+                assign current_sort_label = sort_labels[forloop.index0]
+              endif
+            endfor
+          -%}
+
+          <div class="cl-toolbar" data-cl-toolbar>
+            <div class="cl-toolbar-top">
+              {% if show_filter %}
+                <button
+                  type="button"
+                  class="cl-show-filters"
+                  data-cl-toggle-filters
+                  aria-expanded="{% if section.settings.sidebar == 'hidden' %}false{% else %}true{% endif %}"
+                  aria-label="Filters"
+                >
+                  <span class="cl-filter-label-m">Filter</span>
+                  <span class="cl-filter-label-d" data-cl-filter-toggle-text>
+                    {%- if section.settings.sidebar == 'hidden' -%}Show Filters{%- else -%}Hide Filters{%- endif -%}
+                  </span>
+                  {{ cl_chevron }}
+                </button>
+              {% endif %}
+
+              {% if section.settings.show_result_count %}
+                <span class="cl-results-count-inline" aria-live="polite" data-cl-count>
+                  {{ active_collection.products_count }} Items
+                </span>
+              {% endif %}
+
+              {% if section.settings.show_sorting %}
+                <div class="cl-sort-wrap">
+                  <button
+                    type="button"
+                    class="cl-sort-button"
+                    data-cl-toggle-sort
+                    aria-expanded="false"
+                    aria-label="Sort by"
+                  >
+                    <span class="cl-sort-label-m">Sort</span>
+                    <span class="cl-sort-label">Sort By</span>
+                    <span class="cl-sort-current" data-cl-sort-current>{{ current_sort_label }}</span>
+                    {{ cl_chevron }}
+                  </button>
+
+                  <form class="cl-sort-dropdown" method="get" data-cl-sort-dropdown>
+                    {% for filter in active_collection.filters %}
+                      {% for value in filter.active_values %}
+                        <input type="hidden" name="{{ value.param_name }}" value="{{ value.value }}">
+                      {% endfor %}
+
+                      {% if filter.type == 'price_range' %}
+                        {% if filter.min_value.value %}
+                          <input type="hidden" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value | money_without_currency | replace: ',', '' }}">
+                        {% endif %}
+
+                        {% if filter.max_value.value %}
+                          <input type="hidden" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value | money_without_currency | replace: ',', '' }}">
+                        {% endif %}
+                      {% endif %}
+                    {% endfor %}
+
+                    <ul>
+                      {% for key in sort_keys %}
+                        {% assign key_match = key | append: ',' %}
+                        {% if sort_values contains key_match %}
+                          <li>
+                            <button
+                              type="submit"
+                              name="sort_by"
+                              value="{{ key }}"
+                              class="cl-sort-option {% if key == current_sort %}is-active{% endif %}"
+                              data-cl-sort-option
+                              data-label="{{ sort_labels[forloop.index0] }}"
+                            >
+                              <span>{{ sort_labels[forloop.index0] }}</span>
+                            </button>
+                          </li>
+                        {% endif %}
+                      {% endfor %}
+                    </ul>
+                  </form>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          {%- comment -%} Everything inside [data-cl-results] is swapped in place by the Section Rendering API. {%- endcomment -%}
+          <div class="cl-results" data-cl-results>
+          {% paginate active_collection.products by section.settings.pagination_limit %}
+            {% if active_collection.products.size == 0 %}
+              <div class="cl-empty">
+                <p>No products match these filters.</p>
+                <a class="cl-reset-filters" href="{{ active_collection.url }}">Reset filters</a>
+              </div>
+            {% else %}
+              <div
+                class="cl-grid"
+                data-total-pages="{{ paginate.pages }}"
+                data-product-container
+              >
+                {% for product in active_collection.products %}
+                  {% liquid
+                    assign cl_card_index = forloop.index
+                    assign current_variant = product.selected_or_first_available_variant
+                    assign featured_image = product.featured_image
+                    assign second_image = product.images[1]
+                    # Halara shows the SALE pill only on flagged products, not on every compare-at price (item 38).
+                    assign show_sale_badge = false
+                    assign sale_tag = section.settings.sale_badge_tag | downcase | strip
+
+                    if sale_tag == blank
+                      if product.compare_at_price_max > product.price
+                        assign show_sale_badge = true
+                      endif
+                    else
+                      for tag in product.tags
+                        assign tag_downcase = tag | downcase | strip
+                        if tag_downcase == sale_tag
+                          assign show_sale_badge = true
+                          break
+                        endif
+                      endfor
+                    endif
+
+                    assign discount_percent = 0
+                    if product.compare_at_price_max > product.price
+                      assign discount_amount = product.compare_at_price_max | minus: product.price
+                      assign discount_percent = discount_amount | times: 100 | divided_by: product.compare_at_price_max
+                    endif
+
+                    # cl 2026-09-29: ONE source of truth - snippets/cl-offer.liquid.
+                    #
+                    # What stood here: `offer_text_all` gated on the SINGLE collection named by
+                    # `offer_collection`, then the product metafield, then a tag sniff, then a collection
+                    # metafield, then `default_promo_text`. That chain cannot express two live offer families
+                    # at once - whichever collection `offer_collection` named, every product in the OTHER
+                    # family fell through to the default or to nothing. That is both halves of the reported
+                    # bug: a wrong label, or no label at all.
+                    #
+                    # Three specific defects it carried:
+                    #  1. `default_promo_text` printed an offer on products that have none.
+                    #  2. The tag arm matched bare substrings, so the swatch colour 'Coffee' satisfied
+                    #     `contains 'off'` and was printed to a shopper as an offer.
+                    #  3. The 2026-09-26 BXGY override only REWROTE a string that already contained
+                    #     '10% Off', so it could never fire for a buy-2-get-1-free product.
+                    #
+                    # cl-offer reads custom.offer_family, written from TRUE collection membership by the
+                    # Admin API (Liquid's product.collections is capped and silently misses the offer
+                    # collection on 7 products). It returns the canonical label, or nothing.
+                    capture promo_text
+                      render 'cl-offer', product: product
+                    endcapture
+                    assign promo_text = promo_text | strip
+
+                    assign promo_short_text = promo_text
+                    if promo_short_text contains ','
+                      assign promo_short_text = promo_short_text | split: ',' | first | strip
+                    endif
+                    if promo_short_text contains ' Buy 4'
+                      assign promo_short_text = promo_short_text | split: ' Buy 4' | first | strip
+                    endif
+                    if promo_short_text contains ' buy 4'
+                      assign promo_short_text = promo_short_text | split: ' buy 4' | first | strip
+                    endif
+
+                    assign benefit_text = product.metafields.custom.collection_benefit.value
+
+                    if benefit_text == blank
+                      for tag in product.tags
+                        assign tag_downcase = tag | downcase | strip
+
+                        if tag_downcase contains 'benefit:'
+                          assign benefit_text = tag | remove_first: 'benefit:' | remove_first: 'Benefit:' | strip
+                          break
+                        elsif tag_downcase contains 'flat tummy' or tag_downcase contains 'glute' or tag_downcase contains 'butt lifting' or tag_downcase contains 'tummy control' or tag_downcase contains 'shape' or tag_downcase contains 'support' or tag_downcase contains 'breathable' or tag_downcase contains 'soft' or tag_downcase contains 'pocket'
+                          assign benefit_text = tag | strip
+                          break
+                        endif
+                      endfor
+                    endif
+
+                    assign card_badge_text = product.metafields.custom.collection_badge.value
+
+                    if card_badge_text == blank
+                      for tag in product.tags
+                        assign tag_downcase = tag | downcase | strip
+
+                        if tag_downcase contains 'badge:'
+                          assign card_badge_text = tag | remove_first: 'badge:' | remove_first: 'Badge:' | strip
+                          break
+                        elsif tag_downcase == 'best seller' or tag_downcase == 'bestseller' or tag_downcase == 'new' or tag_downcase == 'new in' or tag_downcase == 'low stock' or tag_downcase == 'trending'
+                          assign card_badge_text = tag | strip
+                          break
+                        endif
+                      endfor
+                    endif
+
+
+                    assign color_option = blank
+                    assign color_option_index = blank
+                    assign size_option = blank
+                    assign size_option_index = blank
+
+                    for option in product.options_with_values
+                      assign option_name = option.name | downcase
+                      if option_name contains 'color' or option_name contains 'colour'
+                        assign color_option = option
+                        assign color_option_index = option.position | minus: 1
+                      endif
+
+                      if option_name contains 'size'
+                        assign size_option = option
+                        assign size_option_index = option.position | minus: 1
+                      endif
+                    endfor
+
+                    assign selected_color = blank
+                    if color_option != blank
+                      assign selected_color = current_variant.options[color_option_index]
+                    endif
+
+                    assign selected_size = blank
+                    if size_option != blank
+                      assign selected_size = current_variant.options[size_option_index]
+                    endif
+
+                    # cl 2026-09-29: quick-add pills are derived from the offer FAMILY, not from metafields.
+                    #
+                    # They used to read custom.offer_quantity_primary/secondary and offer_*_label. Measured
+                    # against true collection membership on 2026-09-29 those were badly stale:
+                    #   100 volume-break products carried the label 'Buy 4 Get 2 Free' - a BXGY claim, when no
+                    #       BXGY applies to them at all;
+                    #   102 volume-break products carried qty 3 / 6, when their breaks trigger at 2 and 3, so
+                    #       the pill asked a shopper to buy twice what the discount needs;
+                    #    24 products with NO offer carried pills anyway.
+                    # The fallback chain underneath also parsed the promo string to guess a quantity, which is
+                    # why a bad string became a bad pill instead of no pill.
+                    #
+                    # Quantities below are read off the live automatic discounts (verified 2026-09-29):
+                    #   buy-2-get-1-free    BXGY buys 2 / gets 1 free, usesPerOrderLimit 4
+                    #                       -> 3 items = 1 free; 6 items = 2 free (two of the four uses)
+                    #   offer-volume-break  Buy 2 Save 10% (min qty 2), Buy 3 Save 20% (min qty 3)
+                    # A product in neither family gets NO pill. Do not add a fallback here.
+                    assign offer_primary_qty = ''
+                    assign offer_secondary_qty = ''
+                    assign offer_primary_label = ''
+                    assign offer_secondary_label = ''
+                    
+                    capture cl_fam
+                      render 'cl-offer', product: product, as: 'family'
+                    endcapture
+                    assign cl_fam = cl_fam | strip
+                    
+                    case cl_fam
+                      when 'b2g1f'
+                        assign offer_primary_qty = 3
+                        assign offer_primary_label = 'Add 3, pay for 2'
+                        assign offer_secondary_qty = 6
+                        assign offer_secondary_label = 'Add 6, pay for 4'
+                      when 'volume'
+                        assign offer_primary_qty = 2
+                        assign offer_primary_label = 'Add 2, save 10%'
+                        assign offer_secondary_qty = 3
+                        assign offer_secondary_label = 'Add 3, save 20%'
+                    endcase
+                  %}
+
+                  <article
+                    class="cl-card"
+                    data-cl-product-card
+                    data-product-id="{{ product.id }}"
+                    data-selected-variant-id="{{ current_variant.id }}"
+                    data-selected-color="{{ selected_color | escape }}"
+                    data-selected-size="{{ selected_size | escape }}"
+                  >
+                    <script type="application/json" data-cl-variant-json>[{%- for variant in product.variants -%}
+                          {%- comment -%} Journey audit 2026-09-19: whitespace-trimmed; the same JSON, about half the bytes. {%- endcomment -%}
+                          {%- liquid
+                            assign variant_color_json = ''
+                            if color_option != blank
+                              assign variant_color_json = variant.options[color_option_index]
+                            endif
+
+                            assign variant_size_json = ''
+                            if size_option != blank
+                              assign variant_size_json = variant.options[size_option_index]
+                            endif
+
+                            assign variant_image_json = variant.featured_image
+
+                            # If the exact color/size variant has no image assigned, reuse the first image assigned to the same color.
+                            # This keeps quick add size changes from falling back to the product's default color image.
+                            if variant_image_json == blank and color_option != blank and variant_color_json != blank
+                              for sibling_variant in product.variants
+                                assign sibling_variant_color = sibling_variant.options[color_option_index]
+                                if sibling_variant_color == variant_color_json and sibling_variant.featured_image != blank
+                                  assign variant_image_json = sibling_variant.featured_image
+                                  break
+                                endif
+                              endfor
+                            endif
+
+                            if variant_image_json == blank
+                              assign variant_image_json = featured_image
+                            endif
+
+                            assign variant_hover_image_json = blank
+
+                            if variant.metafields.custom.collection_hover_image.value != blank
+                              assign variant_hover_image_json = variant.metafields.custom.collection_hover_image.value
+                            elsif variant.metafields.custom.hover_image.value != blank
+                              assign variant_hover_image_json = variant.metafields.custom.hover_image.value
+                            elsif variant.metafields.custom.variant_hover_image.value != blank
+                              assign variant_hover_image_json = variant.metafields.custom.variant_hover_image.value
+                            endif
+
+                            assign variant_color_downcase = variant_color_json | downcase | strip
+                            if variant_hover_image_json == blank and variant_color_downcase != blank
+                              for media in product.media
+                                if media.media_type == 'image'
+                                  assign media_alt_downcase = media.alt | default: '' | downcase
+                                  if media_alt_downcase contains variant_color_downcase and media_alt_downcase contains 'hover'
+                                    assign variant_hover_image_json = media.preview_image
+                                    break
+                                  endif
+                                endif
+                              endfor
+                            endif
+
+                            # No-custom-data hover fallback: use the next product image after the variant image.
+                            # This works when product media are ordered in color groups.
+                            if variant_hover_image_json == blank and variant_image_json != blank
+                              assign found_variant_image_for_hover = false
+                              for product_image_item in product.images
+                                if found_variant_image_for_hover and product_image_item.id != variant_image_json.id
+                                  assign variant_hover_image_json = product_image_item
+                                  break
+                                endif
+
+                                if product_image_item.id == variant_image_json.id
+                                  assign found_variant_image_for_hover = true
+                                endif
+                              endfor
+                            endif
+                          -%}
+                          {"id":{{ variant.id | json }},"available":{{ variant.available | json }},"color":{{ variant_color_json | json }},"size":{{ variant_size_json | json }},"options":{{ variant.options | json }},"url":{{ product.url | append: '?variant=' | append: variant.id | json }},"image":{% if variant_image_json != blank %}{{ variant_image_json | image_url: width: 900 | json }}{% else %}""{% endif %},"imageLarge":{% if variant_image_json != blank %}{{ variant_image_json | image_url: width: 1200 | json }}{% else %}""{% endif %},"hoverImage":{% if variant_hover_image_json != blank %}{{ variant_hover_image_json | image_url: width: 900 | json }}{% else %}""{% endif %},"price":{{ variant.price | money | json }},"comparePrice":{% if variant.compare_at_price != blank and variant.compare_at_price > variant.price %}{{ variant.compare_at_price | money | json }}{% else %}""{% endif %}}
+                          {%- unless forloop.last -%},{%- endunless -%}
+                        {%- endfor -%}]</script>
+
+                    {%- comment -%} Halara: the whole card is one link. The overlay sits above the text but under
+                      the swatch row (which keeps working), so a click anywhere opens the product. {%- endcomment -%}
+                    <a class="cl-card-overlay" href="{{ product.url }}?variant={{ current_variant.id }}" data-cl-product-link tabindex="-1" aria-hidden="true"></a>
+
+                    <div class="cl-image-link">
+                      <div class="cl-image-wrap cl-ratio-{{ section.settings.image_ratio }}">
+                        <a href="{{ product.url }}?variant={{ current_variant.id }}" class="cl-image-anchor" data-cl-product-link aria-label="{{ product.title | escape }}">
+                        {% if featured_image != blank %}
+                          {%- liquid
+                            assign cl_eager_n = section.settings.desktop_columns | default: 4
+                            assign cl_pimg_loading = 'lazy'
+                            assign cl_pimg_priority = 'auto'
+                            if cl_card_index <= cl_eager_n
+                              assign cl_pimg_loading = 'eager'
+                            endif
+                            if cl_card_index == 1
+                              assign cl_pimg_priority = 'high'
+                            endif
+                          -%}
+                          {{
+                            featured_image
+                            | image_url: width: 900
+                            | image_tag:
+                              loading: cl_pimg_loading,
+                              fetchpriority: cl_pimg_priority,
+                              widths: '180, 240, 360, 480, 600, 750, 900',
+                              sizes: '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw',
+                              class: 'cl-product-image cl-primary-image',
+                              alt: product.title
+                          }}
+
+                          {% if section.settings.enable_hover_image and second_image != blank %}
+                            {{
+                              second_image
+                              | image_url: width: 900
+                              | image_tag:
+                                loading: 'lazy',
+                                class: 'cl-product-image cl-hover-image',
+                                alt: ''
+                            }}
+                          {% endif %}
+                        {% else %}
+                          {{ 'product-1' | placeholder_svg_tag: 'cl-placeholder' }}
+                        {% endif %}
+                        </a>
+
+                        {% if section.settings.show_sale_badge and show_sale_badge %}
+                          <div class="cl-sale-badge cl-sale-style-{{ section.settings.sale_badge_style }}">
+                            <span>{{ section.settings.sale_badge_text }}</span>
+                            {% if section.settings.show_discount_percent and discount_percent > 0 %}
+                              <span>-{{ discount_percent }}%</span>
+                            {% endif %}
+                          </div>
+                        {% endif %}
+
+                        {% if section.settings.show_quick_add %}
+                          <button type="button" class="cl-qa-mobile-trigger" data-cl-quick-add-trigger aria-label="Quick add {{ product.title | escape }}">
+                            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                              <path d="M7 8V6a5 5 0 0 1 10 0v2h2.2a1 1 0 0 1 1 .94l.8 12A1 1 0 0 1 20 22H4a1 1 0 0 1-1-1.06l.8-12a1 1 0 0 1 1-.94H7Zm2 0h6V6a3 3 0 0 0-6 0v2Zm-3.26 2-.66 10h13.84l-.66-10H17v2a1 1 0 1 1-2 0v-2H9v2a1 1 0 1 1-2 0v-2H5.74Z" fill="currentColor"/>
+                            </svg>
+                          </button>
+
+                          <div class="cl-quick-add-panel" data-cl-quick-add-panel aria-label="Quick add {{ product.title | escape }}">
+                            <button type="button" class="cl-qa-close" data-cl-quick-add-close aria-label="Close quick add">&times;</button>
+
+                            <div class="cl-qa-heading" data-cl-qa-heading data-default-heading="{{ section.settings.quick_add_heading | escape }}">
+                              {{ section.settings.quick_add_heading }}
+                            </div>
+
+                            <div class="cl-qa-sizes" data-cl-size-list>
+                              {% if size_option != blank %}
+                                {% for size_value in size_option.values %}
+                                  {% liquid
+                                    assign size_variant = blank
+                                    for variant in product.variants
+                                      assign variant_size_value = variant.options[size_option_index]
+                                      assign variant_color_value = ''
+                                      if color_option != blank
+                                        assign variant_color_value = variant.options[color_option_index]
+                                      endif
+
+                                      if variant_size_value == size_value
+                                        if color_option == blank or variant_color_value == selected_color
+                                          assign size_variant = variant
+                                          break
+                                        endif
+                                      endif
+                                    endfor
+                                  %}
+
+                                  <button
+                                    type="button"
+                                    class="cl-qa-size {% if size_variant == blank or size_variant.available == false %}is-disabled{% endif %}"
+                                    data-cl-quick-size
+                                    data-size="{{ size_value | escape }}"
+                                    data-variant-id="{% if size_variant != blank %}{{ size_variant.id }}{% endif %}"
+                                    {% if size_variant == blank or size_variant.available == false %}disabled{% endif %}
+                                  >
+                                    {{ size_value }}
+                                  </button>
+                                {% endfor %}
+                              {% else %}
+                                <button
+                                  type="button"
+                                  class="cl-qa-size {% unless current_variant.available %}is-disabled{% endunless %}"
+                                  data-cl-quick-size
+                                  data-size=""
+                                  data-variant-id="{{ current_variant.id }}"
+                                  {% unless current_variant.available %}disabled{% endunless %}
+                                >
+                                  {% if current_variant.available %}{{ section.settings.quick_add_text }}{% else %}{{ section.settings.sold_out_text }}{% endif %}
+                                </button>
+                              {% endif %}
+                            </div>
+
+                            {% if section.settings.show_offer_quick_add and offer_primary_qty != blank %}
+                              <div class="cl-qa-offers" data-cl-offer-list>
+                                <button type="button" class="cl-qa-offer" data-cl-offer-mode data-qty="{{ offer_primary_qty }}" data-label="{{ offer_primary_label | escape }}">
+                                  {{ offer_primary_label }}
+                                </button>
+
+                                {% if offer_secondary_qty != blank %}
+                                  <button type="button" class="cl-qa-offer" data-cl-offer-mode data-qty="{{ offer_secondary_qty }}" data-label="{{ offer_secondary_label | escape }}">
+                                    {{ offer_secondary_label }}
+                                  </button>
+                                {% endif %}
+                              </div>
+                            {% endif %}
+
+                            <div class="cl-qa-status" data-cl-qa-status aria-live="polite"></div>
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+
+
+                    {%- comment -%} Halara card order: price row -> red offer line -> 1-line title -> swatches {%- endcomment -%}
+                    <div class="cl-info">
+                      {% if section.settings.show_price %}
+                        <div class="cl-price-row">
+                          <span class="cl-price">{{ product.price | money }}</span>
+
+                          {% if product.compare_at_price_max > product.price %}
+                            <span class="cl-compare-price">{{ product.compare_at_price_max | money }}</span>
+                          {% endif %}
+                        </div>
+                      {% endif %}
+
+                      {% if section.settings.show_promo_text and promo_text != blank %}
+                        <div class="cl-promo">{{ promo_text }}</div>
+                      {% endif %}
+
+                      {% if section.settings.show_title %}
+                        <div class="cl-title">
+                          {{ product.title | replace: 'Celeste L’Amour', '' | replace: "Celeste L'Amour", '' | strip }}
+                        </div>
+                      {% endif %}
+
+                      {% if section.settings.show_card_badge and card_badge_text != blank %}
+                        <span class="cl-card-badge">{{ card_badge_text }}</span>
+                      {% endif %}
+
+                      {% if section.settings.show_benefit_text and benefit_text != blank %}
+                        <div class="cl-benefit">{{ benefit_text }}</div>
+                      {% elsif section.settings.show_vendor and product.vendor != blank %}
+                        <div class="cl-vendor">{{ product.vendor }}</div>
+                      {% endif %}
+
+                      {% if section.settings.show_swatches %}
+                        {% liquid
+                          assign color_option = blank
+                          assign color_option_index = blank
+
+                          for option in product.options_with_values
+                            assign option_name = option.name | downcase
+                            if option_name contains 'color' or option_name contains 'colour'
+                              assign color_option = option
+                              assign color_option_index = option.position | minus: 1
+                            endif
+                          endfor
+                        %}
+
+                        {% if color_option != blank %}
+                          <div class="cl-swatches" aria-label="Color options">
+                            {% assign shown_values = '' %}
+                            {% assign swatch_count = 0 %}
+
+                            {% for variant in product.variants %}
+                              {% assign variant_color = variant.options[color_option_index] %}
+
+                              {% unless shown_values contains variant_color %}
+                                {% if swatch_count < section.settings.max_swatches %}
+                                  {% liquid
+                                    assign shown_values = shown_values | append: variant_color | append: ','
+                                    assign swatch_count = swatch_count | plus: 1
+                                    assign swatch_image = variant.featured_image
+                                    assign color_handle = variant_color | handleize
+                                    assign swatch_color = variant_color | downcase | strip
+assign swatch_hex = blank
+# Prefer the merchant-managed Swatch Hex Map metafield (custom.pdp_swatch_hex_map).
+assign cl_swatch_map = product.metafields.custom.pdp_swatch_hex_map.value
+if cl_swatch_map != blank
+  assign cl_hex = cl_swatch_map[variant_color]
+  if cl_hex == blank
+    assign cl_hex = cl_swatch_map[color_handle]
+  endif
+  if cl_hex != blank
+    assign swatch_hex = cl_hex
+  endif
+endif
+if swatch_hex == blank
+case swatch_color
+                                      when 'black'
+                                        assign swatch_hex = '#000000'
+                                      when 'white'
+                                        assign swatch_hex = '#ffffff'
+                                      when 'berry'
+                                        assign swatch_hex = '#f5c7dc'
+                                      when 'blue gray', 'blue grey'
+                                        assign swatch_hex = '#8b99a8'
+                                      when 'brown'
+                                        assign swatch_hex = '#7b2f2f'
+                                      when 'burgundy'
+                                        assign swatch_hex = '#6f1d25'
+                                      when 'coffee'
+                                        assign swatch_hex = '#6f4e37'
+                                      when 'dark brown'
+                                        assign swatch_hex = '#3b2418'
+                                      when 'dark grey', 'dark gray'
+                                        assign swatch_hex = '#4a4a4a'
+                                      when 'electric blue'
+                                        assign swatch_hex = '#2457ff'
+                                      when 'grayish purple', 'greyish purple'
+                                        assign swatch_hex = '#8f8497'
+                                      when 'indigo blue'
+                                        assign swatch_hex = '#243b73'
+                                      when 'light blue'
+                                        assign swatch_hex = '#9fc5e8'
+                                      when 'light green'
+                                        assign swatch_hex = '#b7d7a8'
+                                      when 'light grey', 'light gray'
+                                        assign swatch_hex = '#d9d9d9'
+                                      when 'light purple'
+                                        assign swatch_hex = '#c9b6e4'
+                                      when 'mint green'
+                                        assign swatch_hex = '#98ff98'
+                                      when 'navy'
+                                        assign swatch_hex = '#000080'
+                                      when 'olive green'
+                                        assign swatch_hex = '#708238'
+                                      when 'palm green'
+                                        assign swatch_hex = '#4f7942'
+                                      when 'peacock green'
+                                        assign swatch_hex = '#006b5f'
+                                      when 'pink'
+                                        assign swatch_hex = '#f4a6b8'
+                                      when 'porcelain'
+                                        assign swatch_hex = '#f2eee8'
+                                      when 'purple'
+                                        assign swatch_hex = '#7e3f98'
+                                      when 'rose red'
+                                        assign swatch_hex = '#c21e56'
+                                      when 'sea blue'
+                                        assign swatch_hex = '#006994'
+                                      when 'white ash'
+                                        assign swatch_hex = '#e5e1dc'
+                                      when 'yellow'
+                                        assign swatch_hex = '#f6e500'
+                                      else
+                                        assign swatch_hex = '#d9d9d9'
+                                    endcase
+endif
+
+                                    assign swatch_preview_image = swatch_image | default: featured_image
+                                  %}
+
+                                  <a
+                                    href="{{ product.url }}?variant={{ variant.id }}"
+                                    class="cl-swatch {% if swatch_count == 1 %}is-active{% endif %}"
+                                    title="{{ variant_color | escape }}"
+                                    aria-label="{{ variant_color | escape }}"
+                                    data-cl-swatch-preview-trigger
+                                    data-cl-swatch-image="{% if swatch_preview_image != blank %}{{ swatch_preview_image | image_url: width: 900 }}{% endif %}"
+                                    data-cl-swatch-product-url="{{ product.url }}?variant={{ variant.id }}"
+                                    data-cl-swatch-variant-id="{{ variant.id }}"
+                                    data-cl-swatch-price="{{ variant.price | money | escape }}"
+                                    data-cl-swatch-compare-price="{% if variant.compare_at_price != blank and variant.compare_at_price > variant.price %}{{ variant.compare_at_price | money | escape }}{% endif %}"
+                                    data-cl-swatch-available="{{ variant.available }}"
+                                    data-cl-swatch-color="{{ variant_color | escape }}"
+                                  >
+                                    {% if swatch_image != blank and section.settings.swatch_style == 'image' %}
+                                      {{
+                                        swatch_image
+                                        | image_url: width: 80
+                                        | image_tag:
+                                          loading: 'lazy',
+                                          class: 'cl-swatch-image',
+                                          alt: variant_color
+                                      }}
+                                    {% else %}
+                                      <span
+                                        class="cl-swatch-color cl-color-{{ color_handle }}"
+                                        style="background-color: {{ swatch_hex }};"
+                                      ></span>
+                                    {% endif %}
+
+                                    {% if section.settings.enable_swatch_hover_preview %}
+                                      <span class="cl-swatch-preview" role="tooltip">
+                                        <span class="cl-swatch-preview-media">
+                                          {% if swatch_preview_image != blank %}
+                                            {{
+                                              swatch_preview_image
+                                              | image_url: width: 240
+                                              | image_tag:
+                                                loading: 'lazy',
+                                                class: 'cl-swatch-preview-image',
+                                                alt: variant_color
+                                            }}
+                                          {% else %}
+                                            <span
+                                              class="cl-swatch-preview-color"
+                                              style="background-color: {{ swatch_hex }};"
+                                            ></span>
+                                          {% endif %}
+                                        </span>
+
+                                        <span class="cl-swatch-preview-name">
+                                          {{ variant_color }}
+                                        </span>
+
+                                        {% if section.settings.show_swatch_preview_price %}
+                                          <span class="cl-swatch-preview-price">
+                                            {{ variant.price | money }}
+                                          </span>
+                                        {% endif %}
+                                      </span>
+                                    {% endif %}
+                                  </a>
+                                {% endif %}
+                              {% endunless %}
+                            {% endfor %}
+
+                            {% assign total_colors = color_option.values.size %}
+                            {% if total_colors > section.settings.max_swatches %}
+                              {% assign extra_colors = total_colors | minus: section.settings.max_swatches %}
+                              <a href="{{ product.url }}" class="cl-more-colors" aria-label="View more color options">
+                                +{{ extra_colors }}
+                              </a>
+                            {% endif %}
+                          </div>
+                        {% endif %}
+                      {% endif %}
+
+                    </div>
+                  </article>
+
+                  {% if section.settings.show_grid_promo and forloop.index == section.settings.grid_promo_position %}
+                    <article class="cl-promo-tile">
+                      {% if section.settings.grid_promo_link != blank %}
+                        <a class="cl-promo-tile-link" href="{{ section.settings.grid_promo_link }}" aria-label="{{ section.settings.grid_promo_heading | default: 'Shop the promotion' | escape }}"></a>
+                      {% endif %}
+
+                      {% if section.settings.grid_promo_image != blank %}
+                        {{
+                          section.settings.grid_promo_image
+                          | image_url: width: 900
+                          | image_tag:
+                            loading: 'lazy',
+                            class: 'cl-promo-tile-image',
+                            alt: section.settings.grid_promo_heading
+                        }}
+                      {% endif %}
+
+                      <div class="cl-promo-tile-content">
+                        {% if section.settings.grid_promo_heading != blank %}
+                          <h3>{{ section.settings.grid_promo_heading }}</h3>
+                        {% endif %}
+
+                        {% if section.settings.grid_promo_text != blank %}
+                          <p>{{ section.settings.grid_promo_text }}</p>
+                        {% endif %}
+
+                        {% if section.settings.grid_promo_link != blank and section.settings.grid_promo_button != blank %}
+                          <a href="{{ section.settings.grid_promo_link }}" class="cl-promo-tile-button">
+                            {{ section.settings.grid_promo_button }}
+                          </a>
+                        {% endif %}
+                      </div>
+                    </article>
+                  {% endif %}
+                {% endfor %}
+              </div>
+
+              {%- liquid
+                assign cl_shown = paginate.current_offset | plus: active_collection.products.size
+                assign cl_items_left = paginate.items | minus: cl_shown
+                if cl_items_left < 0
+                  assign cl_items_left = 0
+                endif
+              -%}
+              {% if paginate.pages > 1 %}
+                <div class="cl-pagination" data-cl-pagination data-items-left="{{ cl_items_left }}" data-shown="{{ cl_shown }}" data-total="{{ paginate.items }}">
+                  {% if section.settings.paginate_type == 'paginate' %}
+                    {{ paginate | default_pagination }}
+                  {% else %}
+                    {% if paginate.next %}
+                      <a href="{{ paginate.next.url }}" class="cl-load-more" data-cl-load-more data-next-url="{{ paginate.next.url }}">
+                        {{ section.settings.load_more_text }} ({{ cl_items_left }} items left)
+                      </a>
+                    {% endif %}
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endif %}
+          {% endpaginate %}
+          </div>
+        </div>
+      </div>
+
+      {% if show_filter %}
+        <div class="cl-filter-overlay" data-cl-filter-overlay></div>
+      {% endif %}
+      <div class="cl-sort-backdrop" data-cl-sort-backdrop></div>
+    {% else %}
+      <div class="cl-empty">
+        <p>Select a collection in the Shopify theme editor or use this section on a collection template.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if section.settings.show_quick_view %}
+    <div class="cl-qv-modal" data-cl-qv-modal hidden>
+      <div class="cl-qv-overlay" data-cl-qv-close></div>
+
+      <div class="cl-qv-dialog" role="dialog" aria-modal="true" aria-label="Product quick view">
+        <button type="button" class="cl-qv-close" data-cl-qv-close aria-label="Close quick view">
+          &times;
+        </button>
+
+        <div class="cl-qv-grid">
+          <div class="cl-qv-media">
+            <img src="" alt="" class="cl-qv-image" data-cl-qv-image>
+          </div>
+
+          <div class="cl-qv-info">
+            <div class="cl-qv-vendor" data-cl-qv-vendor></div>
+
+            <h2 class="cl-qv-title" data-cl-qv-title></h2>
+
+            <div class="cl-qv-price-row">
+              <span class="cl-qv-price" data-cl-qv-price></span>
+              <span class="cl-qv-compare" data-cl-qv-compare></span>
+            </div>
+
+            <div class="cl-qv-promo" data-cl-qv-promo></div>
+            <div class="cl-qv-benefit" data-cl-qv-benefit></div>
+
+            <form method="post" action="/cart/add" class="cl-qv-form">
+              <input type="hidden" name="id" value="" data-cl-qv-variant-id>
+
+              <button type="submit" name="add" class="cl-qv-add">
+                Add to Cart
+              </button>
+            </form>
+
+            <a href="#" class="cl-qv-details" data-cl-qv-link>
+              View full product details
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+</section>
+
+<style>
+  {%- comment -%}
+    Halara parity stylesheet. Numbers come from reference/audit/collection-diff.md (items 13-17, 20-22, 25-42, 47,
+    55, 56) and reference/audit/layout-diff.md (P-1, P-12, P-13, P-14, P-24, P-25, P-27).
+    Type: Mukta. Text #121212, muted #747474, lines #ececec / #dddddd, action green #244317, offer/sale red #B40A0A.
+  {%- endcomment -%}
+
+  #cl-collection-{{ section.id }} {
+    font-family: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    background: var(--cl-bg);
+    color: var(--cl-text);
+    padding-top: var(--cl-section-padding-top);
+    padding-bottom: var(--cl-section-padding-bottom);
+    width: 100%;
+    box-sizing: border-box;
+    /* clip, not hidden: `hidden` would make the section a scroll container and the sticky toolbar would stop sticking */
+    overflow-x: clip;
+  }
+
+  #cl-collection-{{ section.id }} *,
+  #cl-collection-{{ section.id }} *::before,
+  #cl-collection-{{ section.id }} *::after {
+    box-sizing: border-box;
+  }
+
+  #cl-collection-{{ section.id }} a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  #cl-collection-{{ section.id }}.cl-container-w-full .cl-collection-inner,
+  #cl-collection-{{ section.id }}.cl-container-container-fluid .cl-collection-inner,
+  #cl-collection-{{ section.id }}.cl-container-container .cl-collection-inner {
+    width: 100%;
+    max-width: 1900px;
+    margin: 0 auto;
+    padding-left: {{ section.settings.side_padding_desktop }}px;
+    padding-right: {{ section.settings.side_padding_desktop }}px;
+  }
+
+  #cl-collection-{{ section.id }}.cl-container-container .cl-collection-inner {
+    max-width: {{ section.settings.container_width }}px;
+  }
+
+  #cl-collection-{{ section.id }}.cl-container-w-full .cl-collection-inner {
+    max-width: none;
+  }
+
+  /* ---------- title block (offer landing templates; canvas-sidebar uses collection-page-header) ---------- */
+  #cl-collection-{{ section.id }} .cl-coll-header {
+    margin: 0 0 4px;
+    padding-top: 12px;
+    text-align: left;
+  }
+
+  #cl-collection-{{ section.id }} .cl-crumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font: 400 15px/32px 'Mukta', sans-serif;
+    color: #333;
+  }
+
+  #cl-collection-{{ section.id }} .cl-crumb__item { color: #121212; }
+  #cl-collection-{{ section.id }} a.cl-crumb__item { text-decoration: underline; text-underline-offset: 2px; }
+  #cl-collection-{{ section.id }} .cl-crumb__sep { font-size: 21px; color: #121212; }
+  #cl-collection-{{ section.id }} .cl-crumb__current { color: #333; }
+
+  #cl-collection-{{ section.id }} .cl-heading {
+    margin: 8px 0 16px;
+    font: 700 {{ section.settings.heading_size }}px/44.8px 'Mukta', sans-serif;
+    letter-spacing: 0;
+    text-transform: capitalize;
+    color: #333;
+  }
+
+  #cl-collection-{{ section.id }} .cl-subheading {
+    position: relative;
+    max-width: 1107px;
+    margin: 0 0 16px;
+    font: 400 18px/22px 'Mukta', sans-serif;
+    color: #333;
+  }
+
+  #cl-collection-{{ section.id }} .cl-subheading p { margin: 0; }
+  #cl-collection-{{ section.id }} .cl-subheading__more { display: none; }
+
+  /* ---------- layout ---------- */
+  #cl-collection-{{ section.id }} .cl-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: {{ section.settings.filter_gap }}px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-sidebar {
+    width: {{ section.settings.sidebar_width }}px;
+    flex: 0 0 {{ section.settings.sidebar_width }}px;
+    /* full-height column, so the sticky inner stays pinned for the whole grid (Halara lg:sticky lg:max-h-screen) */
+    align-self: stretch;
+    display: block;
+  }
+
+  /* "Show Filters" only hides the desktop column; below 1024 the same element is the full-screen sheet */
+  @media screen and (min-width: 1024px) {
+    #cl-collection-{{ section.id }} .cl-layout.filters-hidden .cl-filter-sidebar {
+      display: none;
+    }
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-position-rightColumn {
+    flex-direction: row-reverse;
+  }
+
+  {%- comment -%} Sticky offsets under snippets/hl-header.liquid: 42px bar on mobile; 114px header on desktop
+    (54px while the top row is hidden — body.hl-hdr-up). The sidebar sits under the 40px toolbar. {%- endcomment -%}
+  #cl-collection-{{ section.id }} .cl-filter-sidebar-inner {
+    position: sticky;
+    top: 154px;
+    max-height: calc(100vh - 164px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    background: #fff;
+    transition: top .25s ease, max-height .25s ease;
+  }
+
+  body.hl-hdr-up #cl-collection-{{ section.id }} .cl-filter-sidebar-inner {
+    top: 94px;
+    max-height: calc(100vh - 104px);
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0,0,0,0.5);
+    display: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-overlay.is-open {
+    display: block;
+  }
+
+  /* ---------- filter groups ---------- */
+  #cl-collection-{{ section.id }} .cl-filter-header {
+    display: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-foot {
+    display: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-group {
+    border-bottom: 1px solid #ececec;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 24px 0;
+    font: 700 14px/16px 'Mukta', sans-serif;
+    color: #121212;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-summary::-webkit-details-marker { display: none; }
+
+  #cl-collection-{{ section.id }} .cl-filter-toggle {
+    position: relative;
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-toggle::before,
+  #cl-collection-{{ section.id }} .cl-filter-toggle::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 5.5px;
+    height: 1px;
+    background: #121212;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-toggle::after {
+    transform: rotate(90deg);
+    transition: transform .2s ease;
+  }
+
+  #cl-collection-{{ section.id }} details[open] .cl-filter-toggle::after {
+    transform: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-count { display: none; }
+
+  #cl-collection-{{ section.id }} .cl-filter-content {
+    padding: 0 0 24px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 12px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font: 400 14px/21px 'Mukta', sans-serif;
+    color: #121212;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-label input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-checkbox {
+    position: relative;
+    width: 15px;
+    height: 15px;
+    flex: 0 0 15px;
+    border: 1px solid #244317;
+    border-radius: 2px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    background: #fff;
+    display: inline-flex;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-label.is-active .cl-filter-checkbox {
+    background: #244317;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-label.is-active .cl-filter-checkbox::after {
+    content: "";
+    position: absolute;
+    left: 4.5px;
+    top: 1.5px;
+    width: 4px;
+    height: 8px;
+    border: solid #fff;
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-label.is-disabled {
+    color: #aaa;
+    cursor: not-allowed;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-color {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    margin-left: 4px;
+    border-radius: 50%;
+    border: 1px solid #121212;
+    display: inline-block;
+    background-clip: padding-box;
+  }
+
+  /* Colour family: three 17px dots overlapping by 6px (Halara) */
+  #cl-collection-{{ section.id }} .cl-filter-family { display: inline-flex; flex: 0 0 auto; margin-left: 4px; }
+  #cl-collection-{{ section.id }} .cl-filter-family i {
+    width: 17px; height: 17px; border-radius: 50%; border: 1px solid #d0d0d0; box-sizing: border-box;
+  }
+  #cl-collection-{{ section.id }} .cl-filter-family i + i { margin-left: -6px; }
+
+  /* Category tree (Halara): parent rows carry a +/- toggle on the right, children indent under them */
+  #cl-collection-{{ section.id }} .cl-tree-parent { position: relative; display: block; }
+  #cl-collection-{{ section.id }} .cl-tree-parent > .cl-filter-label { padding-right: 32px; }
+  #cl-collection-{{ section.id }} .cl-tree-toggle {
+    position: absolute; top: 0; right: 0; width: 24px; height: 24px; padding: 0; border: 0; background: none;
+    cursor: pointer; color: #121212;
+  }
+  #cl-collection-{{ section.id }} .cl-tree-toggle::before,
+  #cl-collection-{{ section.id }} .cl-tree-toggle::after {
+    content: ""; position: absolute; left: 6px; top: 11px; width: 12px; height: 1.5px; background: currentColor;
+  }
+  #cl-collection-{{ section.id }} .cl-tree-toggle::after { transform: rotate(90deg); transition: transform .2s; }
+  #cl-collection-{{ section.id }} .cl-tree-parent.is-open > .cl-tree-toggle::after { transform: rotate(0deg); }
+  #cl-collection-{{ section.id }} .cl-tree-children { display: none; margin: 12px 0 0; padding: 0 0 0 28px; list-style: none; }
+  #cl-collection-{{ section.id }} .cl-tree-parent.is-open > .cl-tree-children { display: grid; gap: 12px; }
+
+  /* Desktop, sidebar open: "Hide Filters" heads the sidebar column above a divider and the groups start level
+     with the first row of cards (Halara). */
+  @media (min-width: 1024px) {
+    #cl-collection-{{ section.id }} .cl-layout.cl-has-filters:not(.filters-hidden) .cl-toolbar-top { position: relative; }
+    #cl-collection-{{ section.id }} .cl-layout.cl-has-filters:not(.filters-hidden) .cl-show-filters {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      left: calc(-1 * ({{ section.settings.sidebar_width }}px + {{ section.settings.filter_gap }}px));
+    }
+    #cl-collection-{{ section.id }} .cl-layout.cl-has-filters:not(.filters-hidden) .cl-filter-sidebar { padding-top: 40px; }
+    #cl-collection-{{ section.id }} .cl-layout.cl-has-filters:not(.filters-hidden) .cl-filter-scroll { border-top: 1px solid #e8e8e8; }
+    #cl-collection-{{ section.id }} .cl-layout.cl-has-filters:not(.filters-hidden) .cl-filter-form > .cl-filter-group:first-of-type { margin-top: -23px; }
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-value-count { display: none; }
+
+  /* size values as a 3-column box grid (Halara) */
+  #cl-collection-{{ section.id }} .cl-filter-group--size .cl-filter-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-group--size .cl-filter-label {
+    justify-content: center;
+    align-items: center;
+    height: 33px;
+    gap: 0;
+    border: 1px solid #dddddd;
+    border-radius: 2px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-group--size .cl-filter-label.is-active {
+    border-color: #121212;
+  }
+
+  #cl-collection-{{ section.id }} .cl-filter-group--size .cl-filter-checkbox { display: none; }
+
+  /* price: dual range slider, applies live (no Apply button) */
+  #cl-collection-{{ section.id }} .cl-price-filter { padding-top: 4px; }
+
+  #cl-collection-{{ section.id }} .cl-price-values {
+    display: flex;
+    justify-content: space-between;
+    font: 400 14px/21px 'Mukta', sans-serif;
+    color: #121212;
+    margin-bottom: 10px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-slider {
+    position: relative;
+    height: 16px;
+    margin: 0 8px 6px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-track,
+  #cl-collection-{{ section.id }} .cl-price-fill {
+    position: absolute;
+    top: 7px;
+    height: 2px;
+    border-radius: 2px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-track {
+    left: -8px;
+    right: -8px;
+    background: #e5e7eb;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-fill {
+    background: #244317;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-slider input[type="range"] {
+    position: absolute;
+    left: -8px;
+    right: -8px;
+    top: 0;
+    width: calc(100% + 16px);
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-slider input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #244317;
+    border: 2px solid #121212;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-slider input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #244317;
+    border: 2px solid #121212;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-slider input[type="range"]::-moz-range-track { background: none; }
+
+  /* ---------- active filter chips ---------- */
+  #cl-collection-{{ section.id }} .cl-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px 0 0;
+  }
+
+  #cl-collection-{{ section.id }} .cl-active-filters:empty { display: none; }
+
+  #cl-collection-{{ section.id }} .cl-active-filter,
+  #cl-collection-{{ section.id }} .cl-clear-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 38px;
+    padding: 8px 16px;
+    border: 1px solid #333;
+    border-radius: 3px;
+    background: #fff;
+    color: #121212;
+    font: 400 13px/19.5px 'Mukta', sans-serif;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-clear-filters { border-color: #121212; font-weight: 500; }
+
+  /* ---------- toolbar ---------- */
+  #cl-collection-{{ section.id }} .cl-toolbar {
+    background: #fff;
+    z-index: 7;
+    margin-bottom: 0;
+    transition: top .25s ease;
+    {% if section.settings.sticky_toolbar %}
+      position: sticky;
+      top: 114px;
+    {% else %}
+      position: relative;
+    {% endif %}
+  }
+
+  body.hl-hdr-up #cl-collection-{{ section.id }} .cl-toolbar { top: 54px; }
+
+  #cl-collection-{{ section.id }} .cl-toolbar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 40px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-show-filters,
+  #cl-collection-{{ section.id }} .cl-sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    min-height: 0;
+    letter-spacing: 0;
+    box-shadow: none;
+    border-radius: 0;
+    font: 700 16px/24px 'Mukta', sans-serif;
+    color: #121212;
+    text-transform: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-current {
+    font: 400 14px/20px 'Mukta', sans-serif;
+    color: #333;
+    margin-right: 20px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-toolbar-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    transition: transform .2s ease;
+  }
+
+  #cl-collection-{{ section.id }} .cl-show-filters[aria-expanded="true"] .cl-toolbar-icon,
+  #cl-collection-{{ section.id }} .cl-sort-button[aria-expanded="true"] .cl-toolbar-icon {
+    transform: rotate(180deg);
+  }
+
+  #cl-collection-{{ section.id }} .cl-results-count-inline,
+  #cl-collection-{{ section.id }} .cl-results-count-below,
+  #cl-collection-{{ section.id }} .cl-filter-label-m,
+  #cl-collection-{{ section.id }} .cl-sort-label-m {
+    display: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-wrap { position: relative; margin-left: auto; }
+
+  #cl-collection-{{ section.id }} .cl-sort-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 170px;
+    padding: 4px;
+    background: #fff;
+    border: 1px solid #ececec;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    z-index: 50;
+    display: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-dropdown.is-open { display: block; }
+  #cl-collection-{{ section.id }} .cl-sort-dropdown ul { list-style: none; margin: 0; padding: 0; }
+
+  #cl-collection-{{ section.id }} .cl-sort-option {
+    position: relative;
+    width: 100%;
+    border: 0;
+    border-radius: 4px;
+    background: #fff;
+    padding: 6px 8px 6px 32px;
+    text-align: left;
+    font: 400 14px/20px 'Mukta', sans-serif;
+    color: #333;
+    cursor: pointer;
+    min-height: 0;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-option.is-active {
+    background: #f5f5f5;
+    color: #333;
+    font-weight: 400;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-option.is-active::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    width: 4px;
+    height: 8px;
+    margin-top: -6px;
+    border: solid #333;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+
+  #cl-collection-{{ section.id }} .cl-sort-backdrop { display: none; }
+
+  /* ---------- grid ---------- */
+  #cl-collection-{{ section.id }} .cl-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cl-desktop-columns), minmax(0, 1fr));
+    column-gap: var(--cl-gap-desktop);
+    row-gap: 20px;
+    align-items: start;
+  }
+
+  #cl-collection-{{ section.id }} .cl-card {
+    position: relative;
+    min-width: 0;
+  }
+
+  #cl-collection-{{ section.id }} .cl-card-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  #cl-collection-{{ section.id }} .cl-image-wrap {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--cl-card-radius);
+    background: var(--cl-image-bg);
+    width: 100%;
+  }
+
+  #cl-collection-{{ section.id }} .cl-ratio-natural { aspect-ratio: auto; }
+  #cl-collection-{{ section.id }} .cl-ratio-portrait { aspect-ratio: 3 / 4; }
+  #cl-collection-{{ section.id }} .cl-ratio-tall { aspect-ratio: 2 / 3; }
+  #cl-collection-{{ section.id }} .cl-ratio-45 { aspect-ratio: 4 / 5; }
+  #cl-collection-{{ section.id }} .cl-ratio-square { aspect-ratio: 1 / 1; }
+
+  #cl-collection-{{ section.id }} .cl-image-anchor {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #cl-collection-{{ section.id }} .cl-product-image,
+  #cl-collection-{{ section.id }} .cl-placeholder {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: {{ section.settings.image_fit }};
+    object-position: {{ section.settings.image_position }};
+    transition: transform .5s cubic-bezier(0, 0, .2, 1), opacity .2s ease;
+  }
+
+  #cl-collection-{{ section.id }} .cl-hover-image {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  #cl-collection-{{ section.id }} .cl-hover-image.is-empty {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    /* Halara's only hover effect: a 1.025 image zoom over .5s (collection-diff item 40) */
+    #cl-collection-{{ section.id }} .cl-card:hover .cl-product-image {
+      transform: scale(1.025);
+    }
+
+    #cl-collection-{{ section.id }} .cl-card.has-variant-hover-image:hover .cl-hover-image:not(.is-empty) {
+      opacity: 1;
+    }
+  }
+
+  /* SALE pill: white with red text, only on flagged products */
+  #cl-collection-{{ section.id }} .cl-sale-badge {
+    position: absolute;
+    top: 5px;
+    left: 7px;
+    z-index: 2;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 0;
+    padding: 2px 8px;
+    border-radius: {{ section.settings.badge_radius }}px;
+    background: var(--cl-sale-bg);
+    color: var(--cl-sale);
+    font: 500 {{ section.settings.badge_font_size_mobile }}px/13px 'Mukta', sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-sale-style-solid {
+    color: #fff;
+    background: var(--cl-sale);
+  }
+
+  /* card info: price -> offer -> title -> swatches.
+     No stacking context here: the stretched .cl-card-overlay (z-index 1) must stay above the text
+     (so the whole card is clickable) and below the swatch row (z-index 2). */
+  #cl-collection-{{ section.id }} .cl-info {
+    padding: 10px 0 0;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    margin: 0 0 3px;
+    line-height: 15px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-price {
+    font-size: {{ section.settings.price_size }}px;
+    font-weight: 700;
+    line-height: 15px;
+    letter-spacing: 0;
+    color: {{ section.settings.price_color }};
+  }
+
+  #cl-collection-{{ section.id }} .cl-compare-price {
+    font-size: {{ section.settings.compare_price_size }}px;
+    font-weight: 400;
+    line-height: 14px;
+    color: #333;
+    text-decoration: line-through;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo {
+    display: block;
+    margin: -2px 0 8px;
+    font-size: {{ section.settings.promo_size }}px;
+    font-weight: 400;
+    line-height: 16px;
+    color: var(--cl-promo);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #cl-collection-{{ section.id }} .cl-title {
+    display: block;
+    width: 100%;
+    margin: -1px 0 10px;
+    font-size: {{ section.settings.title_size }}px;
+    font-weight: 400;
+    line-height: 16px;
+    color: var(--cl-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #cl-collection-{{ section.id }} .cl-vendor,
+  #cl-collection-{{ section.id }} .cl-benefit {
+    display: block;
+    margin: -1px 0 8px;
+    font-size: 12px;
+    line-height: 14.4px;
+    font-weight: 400;
+    color: var(--cl-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #cl-collection-{{ section.id }} .cl-card-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    width: max-content;
+    max-width: 100%;
+    margin: 0 0 6px;
+    padding: 3px 8px;
+    background: #f5f5f5;
+    color: #121212;
+    font: 700 10px/1 'Mukta', sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  /* swatches: 24px ring, 18px inner (16px when selected), 7px apart, max 5 + "+N" */
+  #cl-collection-{{ section.id }} .cl-swatches {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    height: 25px;
+    margin: -2px 0 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  #cl-collection-{{ section.id }} .cl-swatch {
+    position: relative;
+    width: {{ section.settings.swatch_size }}px;
+    height: {{ section.settings.swatch_size }}px;
+    flex: 0 0 auto;
+    margin-right: 7px;
+    padding: 2px;
+    border: 1px solid #dddddd;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #cl-collection-{{ section.id }} .cl-swatch.is-active {
+    border-color: {{ section.settings.swatch_active_border }};
+    padding: 3px;
+    box-shadow: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-swatch-image,
+  #cl-collection-{{ section.id }} .cl-swatch-color {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 50%;
+    display: block;
+    object-fit: cover;
+    background-clip: padding-box;
+  }
+
+  #cl-collection-{{ section.id }} .cl-swatch-color.cl-color-white,
+  #cl-collection-{{ section.id }} .cl-swatch-color.cl-color-porcelain,
+  #cl-collection-{{ section.id }} .cl-swatch-color.cl-color-white-ash {
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+  }
+
+  #cl-collection-{{ section.id }} .cl-more-colors {
+    flex: 0 0 auto;
+    margin-left: 4px;
+    color: #121212;
+    font: 300 14px/20px 'Mukta', sans-serif;
+    text-decoration: none;
+  }
+
+  #cl-collection-{{ section.id }} .cl-swatch-preview { display: none; }
+
+  /* ---------- promo tile, empty state, pagination ---------- */
+  #cl-collection-{{ section.id }} .cl-promo-tile {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    background: #ececec;
+    overflow: hidden;
+    display: block;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-link {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-content {
+    position: absolute;
+    inset: auto 12px 18px;
+    z-index: 2;
+    color: #121212;
+    text-align: center;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-content:empty { display: none; }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-content h3 {
+    margin: 0;
+    font: 700 24px/1.1 'Mukta', sans-serif;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-content p {
+    margin: 6px 0 10px;
+    font: 400 14px/1.2 'Mukta', sans-serif;
+  }
+
+  #cl-collection-{{ section.id }} .cl-promo-tile-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 22px;
+    border-radius: 9999px;
+    background: #244317;
+    color: #fff;
+    font: 500 12px/1 'Mukta', sans-serif;
+  }
+
+  #cl-collection-{{ section.id }} .cl-empty {
+    padding: 48px 20px;
+    text-align: center;
+    color: #333;
+    font: 400 16px/1.4 'Mukta', sans-serif;
+  }
+
+  #cl-collection-{{ section.id }} .cl-empty p { margin: 0 0 16px; }
+
+  #cl-collection-{{ section.id }} .cl-reset-filters {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 46px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 5px;
+    background: #244317;
+    color: #fff;
+    font: 500 14px/1 'Mukta', sans-serif;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-pagination {
+    margin-top: 32px;
+    text-align: center;
+  }
+
+  #cl-collection-{{ section.id }} .cl-load-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 32px;
+    border: 0;
+    border-radius: 9999px;
+    background: #244317;
+    color: #fff;
+    font: 500 14px/20px 'Mukta', sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-load-more[hidden] { display: none; }
+  #cl-collection-{{ section.id }} .cl-grid.is-loading { opacity: .5; transition: opacity .15s ease; }
+
+  /* ---------- laptop / tablet columns ---------- */
+  @media screen and (min-width: 1024px) and (max-width: 1279px) {
+    #cl-collection-{{ section.id }} .cl-grid {
+      grid-template-columns: repeat({{ section.settings.laptop_columns | default: 4 }}, minmax(0, 1fr));
+    }
+  }
+
+  @media screen and (min-width: 1920px) {
+    #cl-collection-{{ section.id }}.cl-container-w-full .cl-collection-inner,
+    #cl-collection-{{ section.id }}.cl-container-container-fluid .cl-collection-inner,
+    #cl-collection-{{ section.id }}.cl-container-container .cl-collection-inner {
+      padding-left: 40px;
+      padding-right: 40px;
+    }
+  }
+
+  /* ---------- below 1024: Halara's phone/tablet chrome ---------- */
+  @media screen and (max-width: 1023px) {
+    #cl-collection-{{ section.id }} .cl-grid {
+      grid-template-columns: repeat(var(--cl-tablet-columns), minmax(0, 1fr));
+    }
+
+    #cl-collection-{{ section.id }} .cl-layout { gap: 0; }
+
+    /* filter sheet: full screen, fixed header and footer */
+    #cl-collection-{{ section.id }} .cl-filter-sidebar {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      height: 100dvh;
+      flex: none;
+      z-index: 100;
+      background: #fff;
+      padding: 0;
+      transform: translateY(100%);
+      visibility: hidden;
+      transition: transform .25s ease, visibility .25s ease;
+      display: block;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-sidebar.is-open {
+      transform: none;
+      visibility: visible;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-sidebar-inner {
+      position: static;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-height: none;
+      overflow: visible;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-header {
+      position: relative;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 56px;
+      margin: 0;
+      padding: 0;
+      border-bottom: 1px solid #ececec;
+      background: #fff;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-header h2 {
+      margin: 0;
+      font: 700 18px/18px 'Mukta', sans-serif;
+      color: #121212;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-close {
+      position: absolute;
+      right: 16px;
+      top: 12px;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      background: none;
+      color: #121212;
+      font-size: 24px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      min-height: 0;
+      padding: 0;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-scroll {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 0 16px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-summary {
+      padding: 16px 0;
+      font: 700 16px/20px 'Mukta', sans-serif;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-foot {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 79px;
+      padding: 16px;
+      border-top: 1px solid #ececec;
+      background: #fff;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-reset {
+      flex: 0 0 127px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 46px;
+      border: 2px solid #244317;
+      border-radius: 5px;
+      background: #fff;
+      color: #244317;
+      font: 500 14px/1 'Mukta', sans-serif;
+      cursor: pointer;
+    }
+
+    #cl-collection-{{ section.id }} .cl-view-items {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 46px;
+      border: 0;
+      border-radius: 5px;
+      background: #244317;
+      color: #fff;
+      font: 500 14px/1 'Mukta', sans-serif;
+      letter-spacing: 0;
+      text-transform: none;
+      cursor: pointer;
+    }
+
+    #cl-collection-{{ section.id }} .cl-active-filters {
+      padding: 12px 0 4px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-group--size .cl-filter-label { height: 33px; }
+
+    /* toolbar: FILTER v | N Items | SORT v */
+    #cl-collection-{{ section.id }} .cl-toolbar {
+      top: 42px;
+      margin-bottom: 0;
+    }
+
+    body.hl-hdr-up #cl-collection-{{ section.id }} .cl-toolbar { top: 42px; }
+
+    #cl-collection-{{ section.id }} .cl-toolbar-top {
+      min-height: 51px;
+      gap: 10px;
+      padding: 0 12px;
+      border-top: 1px solid #f6f6f6;
+      border-bottom: 0;
+    }
+
+    #cl-collection-{{ section.id }} .cl-show-filters,
+    #cl-collection-{{ section.id }} .cl-sort-button {
+      font: 400 12px/13px 'Mukta', sans-serif;
+      text-transform: uppercase;
+      color: #121212;
+      gap: 6px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-results-count-inline {
+      display: block;
+      font: 400 12px/13px 'Mukta', sans-serif;
+      color: #747474;
+    }
+
+    #cl-collection-{{ section.id }} .cl-filter-label-m,
+    #cl-collection-{{ section.id }} .cl-sort-label-m { display: inline; }
+
+    #cl-collection-{{ section.id }} .cl-filter-label-d,
+    #cl-collection-{{ section.id }} .cl-sort-label,
+    #cl-collection-{{ section.id }} .cl-sort-current { display: none; }
+
+    #cl-collection-{{ section.id }} .cl-toolbar-icon { width: 12px; height: 8px; }
+
+    /* sort: full-width panel under the toolbar */
+    #cl-collection-{{ section.id }} .cl-sort-wrap { position: static; }
+
+    #cl-collection-{{ section.id }} .cl-sort-dropdown {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 93px;
+      min-width: 0;
+      padding: 0;
+      border: 1px solid #ececec;
+      border-radius: 0;
+      box-shadow: none;
+      z-index: 12;
+    }
+
+    #cl-collection-{{ section.id }} .cl-sort-option {
+      padding: 15px 16px;
+      border: 0;
+      border-radius: 0;
+      font: 400 12px/14.4px 'Mukta', sans-serif;
+      color: #121212;
+    }
+
+    #cl-collection-{{ section.id }} .cl-sort-option.is-active {
+      background: #fff;
+      font-weight: 700;
+      color: #121212;
+    }
+
+    #cl-collection-{{ section.id }} .cl-sort-option.is-active::before { content: none; }
+
+    /* under the sticky toolbar (z-index 7), so the toolbar and the panel inside it stay clickable */
+    #cl-collection-{{ section.id }} .cl-sort-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 6;
+      display: none;
+    }
+
+    #cl-collection-{{ section.id }} .cl-sort-backdrop.is-open { display: block; }
+  }
+
+  /* ---------- phones ---------- */
+  @media screen and (max-width: 767px) {
+    #cl-collection-{{ section.id }}.cl-container-w-full .cl-collection-inner,
+    #cl-collection-{{ section.id }}.cl-container-container-fluid .cl-collection-inner,
+    #cl-collection-{{ section.id }}.cl-container-container .cl-collection-inner {
+      padding-left: {{ section.settings.side_padding_mobile }}px;
+      padding-right: {{ section.settings.side_padding_mobile }}px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-coll-header { padding: 0 12px; }
+    #cl-collection-{{ section.id }} .cl-crumb { font-size: 12px; }
+    #cl-collection-{{ section.id }} .cl-crumb__sep { font-size: 18px; }
+
+    #cl-collection-{{ section.id }} .cl-heading {
+      font: 700 {{ section.settings.heading_size_mobile }}px/20px 'Mukta', sans-serif;
+      margin: 8px 0 16px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-subheading {
+      font: 400 13px/14px 'Mukta', sans-serif;
+      margin-bottom: 12px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-subheading__text {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    #cl-collection-{{ section.id }} .cl-subheading.is-open .cl-subheading__text { display: block; }
+
+    #cl-collection-{{ section.id }} .cl-subheading__more {
+      display: inline;
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      border: 0;
+      padding: 0 0 0 2px;
+      background: #fff;
+      box-shadow: -11px 0 8px 2px #fff;
+      color: #333;
+      font: 400 12px/14px 'Mukta', sans-serif;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    #cl-collection-{{ section.id }} .cl-subheading__more[hidden] { display: none; }
+    #cl-collection-{{ section.id }} .cl-subheading.is-open .cl-subheading__more { position: static; box-shadow: none; }
+
+    #cl-collection-{{ section.id }} .cl-grid {
+      grid-template-columns: repeat(var(--cl-mobile-columns), minmax(0, 1fr));
+      column-gap: var(--cl-gap-mobile);
+      row-gap: 20px;
+    }
+
+    /* text sits 6px in from the image edge (Halara) */
+    #cl-collection-{{ section.id }} .cl-info { padding: 10px 0 0 6px; }
+
+    #cl-collection-{{ section.id }} .cl-price { font-size: {{ section.settings.price_size_mobile }}px; }
+    #cl-collection-{{ section.id }} .cl-compare-price { font-size: {{ section.settings.compare_price_size_mobile }}px; }
+
+    #cl-collection-{{ section.id }} .cl-promo {
+      font-size: {{ section.settings.promo_size_mobile }}px;
+      line-height: 14.4px;
+      margin: -2px 0 7px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-title {
+      font-size: {{ section.settings.title_size_mobile }}px;
+      line-height: 14.4px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-swatch {
+      width: {{ section.settings.swatch_size_mobile }}px;
+      height: {{ section.settings.swatch_size_mobile }}px;
+    }
+
+    /* "+N" is a 24px circle on phones, plain text on desktop */
+    #cl-collection-{{ section.id }} .cl-more-colors {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: {{ section.settings.swatch_size_mobile }}px;
+      height: {{ section.settings.swatch_size_mobile }}px;
+      border: 1px solid #dddddd;
+      border-radius: 50%;
+      background: #f6f6f6;
+      box-shadow: inset 0 0 0 2px #fff;
+      font: 300 11px/16.5px 'Mukta', sans-serif;
+      margin-left: 0;
+    }
+
+    #cl-collection-{{ section.id }} .cl-sale-badge {
+      top: 5px;
+      left: 7px;
+      padding: 2px 8px;
+      font-size: {{ section.settings.badge_font_size_mobile }}px;
+      line-height: 13px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-promo-tile { grid-column: auto; }
+  }
+
+  /* ---------- 1024 and up: Halara's desktop type scale ---------- */
+  @media screen and (min-width: 1024px) {
+    #cl-collection-{{ section.id }} .cl-sale-badge {
+      padding: 2px 7px;
+      font-size: {{ section.settings.badge_font_size }}px;
+      line-height: 16px;
+    }
+
+    #cl-collection-{{ section.id }} .cl-load-more { min-height: 44px; }
+  }
+
+  /* ---------- quick add / quick view (off for Halara parity; kept so the settings still work) ---------- */
+  #cl-collection-{{ section.id }} .cl-qa-mobile-trigger {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 6;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.94);
+    color: #121212;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.16);
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-mobile-trigger svg { width: 18px; height: 18px; }
+
+  #cl-collection-{{ section.id }} .cl-quick-add-panel {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 8;
+    padding: 12px;
+    background: #fff;
+    color: #121212;
+    text-align: center;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+
+  #cl-collection-{{ section.id }} .cl-quick-add-panel.is-open {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-heading {
+    margin-bottom: 8px;
+    font: 500 12px/1 'Mukta', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-sizes {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-size {
+    min-width: 40px;
+    min-height: 34px;
+    border: 1px solid #dddddd;
+    border-radius: 5px;
+    background: #fff;
+    color: #121212;
+    font: 400 13px/1 'Mukta', sans-serif;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-size.is-selected { border-color: #244317; background: #244317; color: #fff; }
+  #cl-collection-{{ section.id }} .cl-qa-size.is-disabled { opacity: .35; cursor: not-allowed; text-decoration: line-through; }
+
+  #cl-collection-{{ section.id }} .cl-qa-offers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+
+  #cl-collection-{{ section.id }} .cl-qa-offer {
+    min-height: 28px;
+    padding: 0 12px;
+    border: 1px solid #244317;
+    border-radius: 9999px;
+    background: #fff;
+    color: #244317;
+    font: 500 11px/1 'Mukta', sans-serif;
+    cursor: pointer;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qa-offer.is-active { background: #244317; color: #fff; }
+  #cl-collection-{{ section.id }} .cl-qa-status { min-height: 12px; margin-top: 6px; font: 400 11px/1 'Mukta', sans-serif; }
+  #cl-collection-{{ section.id }} .cl-qa-close { display: none; }
+  #cl-collection-{{ section.id }} .cl-quick-view-btn, #cl-collection-{{ section.id }} .cl-quick-add-wrap { display: none !important; }
+
+  @media (hover: hover) and (pointer: fine) {
+    #cl-collection-{{ section.id }} .cl-card:hover .cl-quick-add-panel {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    #cl-collection-{{ section.id }} .cl-qa-mobile-trigger { display: inline-flex; }
+    #cl-collection-{{ section.id }} .cl-quick-add-panel { opacity: 0; transform: translateY(10px); pointer-events: none; }
+    #cl-collection-{{ section.id }} .cl-quick-add-panel.is-open { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  }
+
+  #cl-collection-{{ section.id }} .cl-qv-modal[hidden] { display: none; }
+
+  #cl-collection-{{ section.id }} .cl-qv-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+  }
+
+  #cl-collection-{{ section.id }} .cl-qv-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.46); }
+
+  #cl-collection-{{ section.id }} .cl-qv-dialog {
+    position: relative;
+    z-index: 2;
+    width: min(900px, 96vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #fff;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.28);
+  }
+
+  #cl-collection-{{ section.id }} .cl-qv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .8fr); gap: 24px; padding: 24px; }
+  #cl-collection-{{ section.id }} .cl-qv-media { background: #ececec; }
+  #cl-collection-{{ section.id }} .cl-qv-image { width: 100%; height: 100%; max-height: 620px; object-fit: cover; display: block; }
+  #cl-collection-{{ section.id }} .cl-qv-title { margin: 0 0 12px; font: 700 24px/1.15 'Mukta', sans-serif; }
+  #cl-collection-{{ section.id }} .cl-qv-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  #cl-collection-{{ section.id }} .cl-qv-price { font: 700 20px/1 'Mukta', sans-serif; color: #121212; }
+  #cl-collection-{{ section.id }} .cl-qv-compare { font: 400 15px/1 'Mukta', sans-serif; color: #333; text-decoration: line-through; }
+  #cl-collection-{{ section.id }} .cl-qv-promo { margin-bottom: 8px; font: 400 14px/1.2 'Mukta', sans-serif; color: var(--cl-promo); }
+  #cl-collection-{{ section.id }} .cl-qv-add { width: 100%; min-height: 48px; border: 0; border-radius: 5px; background: #244317; color: #fff; font: 500 14px 'Mukta', sans-serif; cursor: pointer; }
+  #cl-collection-{{ section.id }} .cl-qv-close { position: absolute; top: 10px; right: 12px; z-index: 3; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; cursor: pointer; }
+  #cl-collection-{{ section.id }} .cl-qv-details { display: inline-flex; margin-top: 14px; font: 400 13px 'Mukta', sans-serif; text-decoration: underline; }
+</style>
+
+<script>
+  (() => {
+    const section = document.querySelector('#cl-collection-{{ section.id }}');
+    if (!section) return;
+
+    // Category tree +/- (delegated, so it survives the filter re-render)
+    section.addEventListener('click', (event) => {
+      const toggle = event.target.closest('[data-cl-tree-toggle]');
+      if (!toggle) return;
+      event.preventDefault();
+      const parent = toggle.closest('.cl-tree-parent');
+      const open = parent.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+
+    const SECTION_ID = {{ section.id | json }};
+    const COLLECTION_PATH = {{ active_collection.url | default: '' | json }};
+    const PAGINATE_TYPE = {{ section.settings.paginate_type | json }};
+    const SIDEBAR_MODE = {{ section.settings.sidebar | json }};
+    const SWATCH_HOVER_PREVIEW = {{ section.settings.enable_swatch_hover_preview | json }};
+    const QA_HEADING = {{ section.settings.quick_add_heading | json }};
+
+    const desktopMq = window.matchMedia('(min-width: 1024px)');
+    const mobileMq = window.matchMedia('(max-width: 1023px)');
+    const coarsePointer = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+
+    const $ = (sel, root) => (root || section).querySelector(sel);
+    const $$ = (sel, root) => [...(root || section).querySelectorAll(sel)];
+
+    const onMqChange = (mq, handler) => {
+      if (!mq) return;
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', handler);
+      else if (typeof mq.addListener === 'function') mq.addListener(handler);
+    };
+
+    /* ---------------- scroll lock (reference counted) ---------------- */
+    let scrollLocks = 0;
+    const lockScroll = () => {
+      scrollLocks += 1;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    };
+    const releaseScroll = (force) => {
+      scrollLocks = force ? 0 : Math.max(0, scrollLocks - 1);
+      if (scrollLocks === 0) {
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
+      }
+    };
+
+    /* ---------------- filter groups: open on desktop, busy groups closed in the sheet ---------------- */
+    const syncFilterOpenState = () => {
+      $$('.cl-filter-details').forEach((d) => {
+        if (desktopMq.matches) d.open = d.dataset.clDesktopClosed !== 'true';
+        else if (d.dataset.clMobileCollapsed === 'true') d.open = false;
+      });
+    };
+
+    /* ---------------- mobile filter sheet ---------------- */
+    const sidebar = () => $('[data-cl-filter-sidebar]');
+    const overlay = () => $('[data-cl-filter-overlay]');
+
+    const openSheet = () => {
+      const el = sidebar();
+      if (!el) return;
+      el.classList.add('is-open');
+      const ov = overlay();
+      if (ov) ov.classList.add('is-open');
+      lockScroll();
+    };
+
+    const closeSheet = () => {
+      const el = sidebar();
+      if (!el) return;
+      const was = el.classList.contains('is-open');
+      el.classList.remove('is-open');
+      const ov = overlay();
+      if (ov) ov.classList.remove('is-open');
+      if (was) releaseScroll();
+    };
+
+    const toggleDesktopFilters = () => {
+      const layout = $('.cl-layout');
+      const button = $('[data-cl-toggle-filters]');
+      const label = $('[data-cl-filter-toggle-text]');
+      if (!layout) return;
+      const hidden = layout.classList.toggle('filters-hidden');
+      if (label) label.textContent = hidden ? 'Show Filters' : 'Hide Filters';
+      if (button) button.setAttribute('aria-expanded', String(!hidden));
+    };
+
+    /* ---------------- sort dropdown ---------------- */
+    const sortDropdown = () => $('[data-cl-sort-dropdown]');
+    const sortBackdrop = () => $('[data-cl-sort-backdrop]');
+
+    const setSort = (open) => {
+      const dd = sortDropdown();
+      const button = $('[data-cl-toggle-sort]');
+      const back = sortBackdrop();
+      if (!dd) return;
+      dd.classList.toggle('is-open', open);
+      if (button) button.setAttribute('aria-expanded', String(open));
+      if (back) back.classList.toggle('is-open', open && mobileMq.matches);
+      if (open && mobileMq.matches) {
+        const bar = $('.cl-toolbar');
+        if (bar) dd.style.top = `${Math.round(bar.getBoundingClientRect().bottom)}px`;
+      } else {
+        dd.style.top = '';
+      }
+    };
+
+    /* ---------------- price slider ---------------- */
+    const formatMoney = (n, symbol) => `${symbol}${Number(n).toFixed(2).replace(/\.00$/, '')}`;
+
+    const syncPrice = (wrap, commit) => {
+      const min = wrap.querySelector('[data-cl-price-range="min"]');
+      const max = wrap.querySelector('[data-cl-price-range="max"]');
+      const fill = wrap.querySelector('[data-cl-price-fill]');
+      const minLabel = wrap.querySelector('[data-cl-price-label="min"]');
+      const maxLabel = wrap.querySelector('[data-cl-price-label="max"]');
+      const minInput = wrap.querySelector('[data-cl-price-input="min"]');
+      const maxInput = wrap.querySelector('[data-cl-price-input="max"]');
+      if (!min || !max) return;
+      const top = Number(wrap.dataset.max || max.max || 0);
+      const symbol = wrap.dataset.currency || '$';
+      let lo = Number(min.value);
+      let hi = Number(max.value);
+      if (lo > hi) { const t = lo; lo = hi; hi = t; min.value = lo; max.value = hi; }
+      if (fill && top > 0) {
+        fill.style.left = `${(lo / top) * 100}%`;
+        fill.style.right = `${100 - (hi / top) * 100}%`;
+      }
+      if (minLabel) minLabel.textContent = formatMoney(lo, symbol);
+      if (maxLabel) maxLabel.textContent = formatMoney(hi, symbol);
+      if (commit && minInput && maxInput) {
+        minInput.value = lo > 0 ? String(lo) : '';
+        maxInput.value = hi < top ? String(hi) : '';
+      }
+    };
+
+    /* ---------------- apply filters / sort without a page reload ---------------- */
+    const FILTER_KEYS = (k) => k.startsWith('filter.') || k === 'sort_by' || k === 'page' || k === 'q';
+    let applyToken = 0;
+
+    const buildParams = () => {
+      const params = new URLSearchParams(location.search);
+      [...params.keys()].forEach((k) => { if (FILTER_KEYS(k)) params.delete(k); });
+      const form = $('[data-cl-filter-form]');
+      if (form) {
+        new FormData(form).forEach((value, key) => {
+          if (value === '' || value == null) return;
+          params.append(key, value);
+        });
+      } else {
+        const sortInput = $('[data-cl-sort-dropdown] [name="sort_by"]');
+        if (sortInput && sortInput.value) params.append('sort_by', sortInput.value);
+      }
+      return params;
+    };
+
+    const restoreDetails = (oldForm, newForm) => {
+      const state = {};
+      $$('.cl-filter-details', oldForm).forEach((d) => {
+        const label = d.querySelector('.cl-filter-summary span');
+        if (label) state[label.textContent.trim()] = d.open;
+      });
+      $$('.cl-filter-details', newForm).forEach((d) => {
+        const label = d.querySelector('.cl-filter-summary span');
+        const key = label && label.textContent.trim();
+        if (key && key in state) d.open = state[key];
+      });
+    };
+
+    const swapFrom = (doc) => {
+      const results = $('[data-cl-results]');
+      const newResults = doc.querySelector('[data-cl-results]');
+      if (results && newResults) results.innerHTML = newResults.innerHTML;
+
+      const form = $('[data-cl-filter-form]');
+      const newForm = doc.querySelector('[data-cl-filter-form]');
+      if (form && newForm) {
+        const scroller = $('.cl-filter-scroll');
+        const top = scroller ? scroller.scrollTop : 0;
+        const holder = document.createElement('div');
+        holder.innerHTML = newForm.innerHTML;
+        restoreDetails(form, holder);
+        form.innerHTML = holder.innerHTML;
+        syncFilterOpenState();
+        if (scroller) scroller.scrollTop = top;
+      }
+
+      const pairs = [
+        ['[data-cl-active-filters]', 'innerHTML'],
+        ['[data-cl-filter-title-count]', 'innerHTML'],
+        ['[data-cl-count]', 'textContent'],
+        ['[data-cl-view-count]', 'textContent'],
+        ['[data-cl-sort-current]', 'textContent']
+      ];
+      pairs.forEach(([sel, prop]) => {
+        const a = $(sel);
+        const b = doc.querySelector(sel);
+        if (a && b) a[prop] = b[prop];
+      });
+
+      const ul = $('[data-cl-sort-dropdown] ul');
+      const newUl = doc.querySelector('[data-cl-sort-dropdown] ul');
+      if (ul && newUl) ul.innerHTML = newUl.innerHTML;
+
+      pagesLoaded = 1;
+      initCards();
+      $$('[data-cl-price]').forEach((wrap) => syncPrice(wrap, false));
+      watchPagination();
+    };
+
+    const applyFilters = async (extra) => {
+      const params = extra || buildParams();
+      const token = ++applyToken;
+      const grid = $('.cl-grid');
+      if (grid) grid.classList.add('is-loading');
+      const query = params.toString();
+      const path = COLLECTION_PATH || location.pathname;
+      try {
+        const res = await fetch(`${path}?${query}${query ? '&' : ''}section_id=${SECTION_ID}`, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const html = await res.text();
+        if (token !== applyToken) return;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        swapFrom(doc);
+        history.replaceState({ ...(history.state || {}), hlPages: 1, hlY: 0 }, '',
+          query ? `${location.pathname}?${query}` : location.pathname);
+      } catch (e) {
+        /* leave the current results in place */
+      } finally {
+        const g = $('.cl-grid');
+        if (g) g.classList.remove('is-loading');
+      }
+    };
+
+    let priceTimer;
+    const applyFiltersDebounced = () => {
+      clearTimeout(priceTimer);
+      priceTimer = setTimeout(() => applyFilters(), 350);
+    };
+
+    /* ---------------- load more + infinite scroll ---------------- */
+    let loading = false;
+    let pagesLoaded = 1;
+
+    const loadMore = async () => {
+      const btn = $('[data-cl-load-more]');
+      if (!btn || loading) return;
+      const next = btn.dataset.nextUrl;
+      if (!next) return;
+      loading = true;
+      const original = btn.textContent;
+      btn.textContent = 'Loading...';
+      try {
+        const nextPage = new URL(next, location.origin).searchParams.get('page') || String(pagesLoaded + 1);
+        const params = new URLSearchParams(location.search);
+        params.set('page', nextPage);
+        const res = await fetch(`${location.pathname}?${params.toString()}&section_id=${SECTION_ID}`, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const grid = $('.cl-grid');
+        const newCards = doc.querySelectorAll('.cl-grid > *');
+        if (grid && newCards.length) {
+          newCards.forEach((node) => grid.appendChild(document.importNode(node, true)));
+        }
+        const pagination = $('[data-cl-pagination]');
+        const newPagination = doc.querySelector('[data-cl-pagination]');
+        if (pagination) {
+          if (newPagination && newPagination.querySelector('[data-cl-load-more]')) {
+            pagination.innerHTML = newPagination.innerHTML;
+          } else {
+            pagination.innerHTML = '';
+          }
+        }
+        pagesLoaded = Number(nextPage);
+        history.replaceState({ ...(history.state || {}), hlPages: pagesLoaded, hlY: window.scrollY }, '');
+        initCards();
+        if (window.HL_BAG_REBIND) { try { window.HL_BAG_REBIND(); } catch (e) {} }
+      } catch (e) {
+        btn.textContent = original;
+      } finally {
+        loading = false;
+      }
+    };
+
+    let io;
+    const watchPagination = () => {
+      if (PAGINATE_TYPE !== 'load_more') return;
+      if (io) io.disconnect();
+      io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => { if (entry.isIntersecting) loadMore(); });
+      }, { rootMargin: '600px 0px' });
+      const target = $('[data-cl-pagination]');
+      if (target) io.observe(target);
+    };
+
+    const restorePages = async () => {
+      const want = history.state && history.state.hlPages;
+      if (!want || want < 2 || PAGINATE_TYPE !== 'load_more') return;
+      const y = history.state.hlY || 0;
+      for (let i = 1; i < Math.min(want, 12) && $('[data-cl-load-more]'); i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await loadMore();
+      }
+      if (y) window.scrollTo(0, y);
+    };
+
+    /* ---------------- product card variants ---------------- */
+    const parseVariants = (card) => {
+      if (card._clVariants) return card._clVariants;
+      const jsonEl = card.querySelector('[data-cl-variant-json]');
+      try {
+        card._clVariants = jsonEl ? JSON.parse(jsonEl.textContent.trim()) : [];
+      } catch (error) {
+        card._clVariants = [];
+      }
+      if (!Array.isArray(card._clVariants)) card._clVariants = [];
+      return card._clVariants;
+    };
+
+    const findVariant = (card, filters = {}) => {
+      const variants = parseVariants(card);
+      if (!variants.length) return null;
+      const color = filters.color !== undefined ? filters.color : card.dataset.selectedColor || '';
+      const size = filters.size !== undefined ? filters.size : card.dataset.selectedSize || '';
+      return variants.find((v) => (!color || !v.color || v.color === color) && (!size || !v.size || v.size === size))
+        || variants.find((v) => (!color || !v.color || v.color === color) && v.available)
+        || variants[0];
+    };
+
+    const setCardImage = (card, imageUrl) => {
+      const img = card.querySelector('.cl-primary-image');
+      if (!img || !imageUrl) return;
+      img.src = imageUrl;
+      img.srcset = imageUrl;
+    };
+
+    const setCardHoverImage = (card, imageUrl) => {
+      const hoverImage = card.querySelector('.cl-hover-image');
+      if (!hoverImage) return false;
+      hoverImage.alt = '';
+      hoverImage.removeAttribute('title');
+      if (!imageUrl) {
+        hoverImage.classList.add('is-empty');
+        hoverImage.setAttribute('aria-hidden', 'true');
+        hoverImage.removeAttribute('src');
+        hoverImage.removeAttribute('srcset');
+        card.classList.remove('has-variant-hover-image');
+        return false;
+      }
+      hoverImage.classList.add('is-empty');
+      hoverImage.removeAttribute('srcset');
+      const preload = new Image();
+      preload.onload = () => {
+        hoverImage.src = imageUrl;
+        hoverImage.srcset = imageUrl;
+        hoverImage.classList.remove('is-empty');
+        hoverImage.removeAttribute('aria-hidden');
+        card.classList.add('has-variant-hover-image');
+      };
+      preload.onerror = () => {
+        hoverImage.classList.add('is-empty');
+        card.classList.remove('has-variant-hover-image');
+      };
+      preload.src = imageUrl;
+      return true;
+    };
+
+    const updateProductLinks = (card, url) => {
+      if (!url) return;
+      card.querySelectorAll('[data-cl-product-link]').forEach((link) => { link.href = url; });
+    };
+
+    const updatePrice = (card, variant) => {
+      if (!variant) return;
+      const priceEl = card.querySelector('.cl-price');
+      const compareEl = card.querySelector('.cl-compare-price');
+      if (priceEl && variant.price) priceEl.textContent = variant.price;
+      if (compareEl) {
+        compareEl.textContent = variant.comparePrice || '';
+        compareEl.style.display = variant.comparePrice ? '' : 'none';
+      }
+    };
+
+    const updateSizeButtons = (card) => {
+      const selectedColor = card.dataset.selectedColor || '';
+      const selectedSize = card.dataset.selectedSize || '';
+      const variants = parseVariants(card);
+      let firstAvailable = null;
+      card.querySelectorAll('[data-cl-quick-size]').forEach((button) => {
+        const size = button.dataset.size || '';
+        const variant = variants.find((item) => (!selectedColor || !item.color || item.color === selectedColor)
+          && (!size || !item.size || item.size === size));
+        const available = Boolean(variant && variant.available);
+        button.dataset.variantId = variant ? String(variant.id) : '';
+        button.disabled = !available;
+        button.classList.toggle('is-disabled', !available);
+        button.classList.toggle('is-selected', available && selectedSize && size === selectedSize);
+        if (!firstAvailable && available) firstAvailable = button;
+      });
+      if (!selectedSize && firstAvailable) {
+        firstAvailable.classList.add('is-selected');
+        card.dataset.selectedSize = firstAvailable.dataset.size || '';
+      }
+    };
+
+    const selectVariantState = (card, variant, options = {}) => {
+      if (!card || !variant) return;
+      if (variant.color !== undefined) card.dataset.selectedColor = variant.color || '';
+      if (variant.size) card.dataset.selectedSize = variant.size;
+      card.dataset.selectedVariantId = variant.id || '';
+      if (variant.image) setCardImage(card, variant.image);
+      if (options.updateHoverImage) {
+        setCardHoverImage(card, variant.hoverImage && variant.hoverImage !== variant.image ? variant.hoverImage : '');
+      }
+      card.classList.toggle('is-variant-selected', Boolean(options.markVariantSelected));
+      updateProductLinks(card, variant.url);
+      updatePrice(card, variant);
+      updateSizeButtons(card);
+      if (options.activateSwatch !== false) {
+        card.querySelectorAll('[data-cl-swatch-preview-trigger]').forEach((sw) => {
+          sw.classList.toggle('is-active', (sw.dataset.clSwatchColor || '') === (variant.color || ''));
+        });
+      }
+    };
+
+    const selectColor = (swatch) => {
+      const card = swatch.closest('[data-cl-product-card]');
+      if (!card) return;
+      const color = swatch.dataset.clSwatchColor || '';
+      const variant = findVariant(card, { color, size: card.dataset.selectedSize || '' }) || findVariant(card, { color });
+      if (!variant) return;
+      selectVariantState(card, variant, { updateHoverImage: !coarsePointer, markVariantSelected: true });
+    };
+
+    const initCards = () => {
+      $$('[data-cl-product-card]').forEach((card) => {
+        if (card.dataset.clInit === '1') return;
+        card.dataset.clInit = '1';
+        const variant = findVariant(card, { color: card.dataset.selectedColor || '', size: card.dataset.selectedSize || '' });
+        if (variant) selectVariantState(card, variant, { updateHoverImage: !coarsePointer, markVariantSelected: false });
+        updateSizeButtons(card);
+      });
+    };
+
+    /* ---------------- quick add (off for Halara parity, kept working) ---------------- */
+    const updateCartCount = async () => {
+      try {
+        const response = await fetch('/cart.js', { headers: { Accept: 'application/json' } });
+        const cart = await response.json();
+        document.querySelectorAll('[data-cart-count], .cart-count, .m-cart-count-bubble, .sf-cart-count').forEach((el) => {
+          el.textContent = cart.item_count;
+          el.classList.toggle('hidden', cart.item_count === 0);
+        });
+        document.dispatchEvent(new CustomEvent('cart:updated', { detail: { cart } }));
+      } catch (error) { /* ignore */ }
+    };
+
+    const closeQuickAddPanel = (card) => {
+      if (!card) return;
+      const panel = card.querySelector('[data-cl-quick-add-panel]');
+      if (!panel) return;
+      const was = card.classList.contains('is-quick-add-open');
+      card.classList.remove('is-quick-add-open');
+      panel.classList.remove('is-open');
+      if (was && mobileMq.matches) releaseScroll();
+      card.dataset.offerQty = '1';
+      const heading = card.querySelector('[data-cl-qa-heading]');
+      if (heading) heading.textContent = heading.dataset.defaultHeading || QA_HEADING;
+      card.querySelectorAll('[data-cl-offer-mode]').forEach((b) => b.classList.remove('is-active'));
+    };
+
+    const openQuickAddPanel = (card) => {
+      if (!card) return;
+      const panel = card.querySelector('[data-cl-quick-add-panel]');
+      if (!panel) return;
+      card.classList.add('is-quick-add-open');
+      panel.classList.add('is-open');
+      if (mobileMq.matches) lockScroll();
+    };
+
+    const addVariantToCart = async (card, variantId, quantity, trigger) => {
+      if (!variantId) return;
+      const status = card.querySelector('[data-cl-qa-status]');
+      const buttons = card.querySelectorAll('[data-cl-quick-size], [data-cl-offer-mode]');
+      buttons.forEach((b) => { b.disabled = true; });
+      if (status) status.textContent = 'Adding...';
+      if (trigger) trigger.classList.add('is-loading');
+      try {
+        const response = await fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ id: Number(variantId), quantity: Number(quantity || 1) })
+        });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.description || 'Unable to add item.');
+        }
+        if (status) status.textContent = quantity > 1 ? `Added ${quantity} to cart` : 'Added to cart';
+        await updateCartCount();
+        document.dispatchEvent(new CustomEvent('hl:bag:added', { detail: { variantId, quantity } }));
+        setTimeout(() => {
+          if (status) status.textContent = '';
+          closeQuickAddPanel(card);
+        }, 1100);
+      } catch (error) {
+        if (status) status.textContent = error.message || 'Unable to add. Please try again.';
+      } finally {
+        buttons.forEach((b) => { if (!b.classList.contains('is-disabled')) b.disabled = false; });
+        if (trigger) trigger.classList.remove('is-loading');
+        updateSizeButtons(card);
+      }
+    };
+
+    const setOfferMode = (card, qty, label) => {
+      const heading = card.querySelector('[data-cl-qa-heading]');
+      const defaultHeading = heading ? heading.dataset.defaultHeading : QA_HEADING;
+      const currentQty = Number(card.dataset.offerQty || 1);
+      const nextQty = currentQty === Number(qty) ? 1 : Number(qty || 1);
+      card.dataset.offerQty = String(nextQty);
+      card.querySelectorAll('[data-cl-offer-mode]').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.qty || 1) === nextQty && nextQty > 1);
+      });
+      if (heading) heading.textContent = nextQty > 1 ? `${label || 'Offer'}: choose size` : defaultHeading;
+    };
+
+    /* ---------------- delegated events (survive section swaps) ---------------- */
+    section.addEventListener('click', (event) => {
+      const t = event.target;
+
+      const swatch = t.closest && t.closest('[data-cl-swatch-preview-trigger]');
+      if (swatch && section.contains(swatch)) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectColor(swatch);
+        return;
+      }
+
+      const filterToggle = t.closest && t.closest('[data-cl-toggle-filters]');
+      if (filterToggle) {
+        event.preventDefault();
+        if (desktopMq.matches) toggleDesktopFilters(); else openSheet();
+        return;
+      }
+
+      if (t.closest && t.closest('[data-cl-close-filters], [data-cl-view-items]')) {
+        event.preventDefault();
+        closeSheet();
+        return;
+      }
+
+      const sortToggle = t.closest && t.closest('[data-cl-toggle-sort]');
+      if (sortToggle) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dd = sortDropdown();
+        if (dd) setSort(!dd.classList.contains('is-open'));
+        return;
+      }
+
+      const sortOption = t.closest && t.closest('[data-cl-sort-option]');
+      if (sortOption) {
+        event.preventDefault();
+        const hidden = $('[data-cl-filter-form] [name="sort_by"]');
+        if (hidden) hidden.value = sortOption.value;
+        const label = $('[data-cl-sort-current]');
+        if (label) label.textContent = sortOption.dataset.label || sortOption.textContent.trim();
+        $$('[data-cl-sort-option]').forEach((b) => b.classList.toggle('is-active', b === sortOption));
+        setSort(false);
+        const params = buildParams();
+        if (!$('[data-cl-filter-form]')) params.set('sort_by', sortOption.value);
+        applyFilters(params);
+        return;
+      }
+
+      const chip = t.closest && t.closest('[data-cl-chip]');
+      if (chip) {
+        event.preventDefault();
+        const url = new URL(chip.href, location.origin);
+        const params = new URLSearchParams(location.search);
+        [...params.keys()].forEach((k) => { if (FILTER_KEYS(k)) params.delete(k); });
+        url.searchParams.forEach((v, k) => { if (FILTER_KEYS(k)) params.append(k, v); });
+        applyFilters(params);
+        return;
+      }
+
+      const reset = t.closest && t.closest('[data-cl-filter-reset], .cl-reset-filters, .cl-clear-filters');
+      if (reset) {
+        event.preventDefault();
+        const params = new URLSearchParams(location.search);
+        [...params.keys()].forEach((k) => { if (FILTER_KEYS(k)) params.delete(k); });
+        applyFilters(params);
+        return;
+      }
+
+      const loadMoreBtn = t.closest && t.closest('[data-cl-load-more]');
+      if (loadMoreBtn) {
+        event.preventDefault();
+        loadMore();
+        return;
+      }
+
+      const descMore = t.closest && t.closest('[data-cl-desc-more]');
+      if (descMore) {
+        event.preventDefault();
+        const wrap = descMore.closest('[data-cl-desc]');
+        if (wrap) wrap.classList.add('is-open');
+        descMore.hidden = true;
+        return;
+      }
+
+      const qaTrigger = t.closest && t.closest('[data-cl-quick-add-trigger]');
+      if (qaTrigger) {
+        event.preventDefault();
+        event.stopPropagation();
+        openQuickAddPanel(qaTrigger.closest('[data-cl-product-card]'));
+        return;
+      }
+
+      const qaClose = t.closest && t.closest('[data-cl-quick-add-close]');
+      if (qaClose) {
+        event.preventDefault();
+        closeQuickAddPanel(qaClose.closest('[data-cl-product-card]'));
+        return;
+      }
+
+      const offerMode = t.closest && t.closest('[data-cl-offer-mode]');
+      if (offerMode) {
+        event.preventDefault();
+        event.stopPropagation();
+        const card = offerMode.closest('[data-cl-product-card]');
+        setOfferMode(card, offerMode.dataset.qty, offerMode.dataset.label || offerMode.textContent.trim());
+        return;
+      }
+
+      const sizeBtn = t.closest && t.closest('[data-cl-quick-size]');
+      if (sizeBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        const card = sizeBtn.closest('[data-cl-product-card]');
+        if (!card || sizeBtn.disabled) return;
+        const size = sizeBtn.dataset.size || '';
+        const variant = findVariant(card, { color: card.dataset.selectedColor || '', size });
+        if (!variant || !variant.available) return;
+        card.dataset.selectedSize = size;
+        card.dataset.selectedVariantId = variant.id;
+        updateProductLinks(card, variant.url);
+        updatePrice(card, variant);
+        updateSizeButtons(card);
+        addVariantToCart(card, variant.id, Number(card.dataset.offerQty || 1), sizeBtn);
+      }
+    });
+
+    section.addEventListener('change', (event) => {
+      if (event.target.matches('[data-cl-filter-input]')) applyFilters();
+    });
+
+    section.addEventListener('input', (event) => {
+      const range = event.target.closest && event.target.closest('[data-cl-price-range]');
+      if (!range) return;
+      const wrap = range.closest('[data-cl-price]');
+      if (!wrap) return;
+      syncPrice(wrap, true);
+      applyFiltersDebounced();
+    });
+
+    section.addEventListener('submit', (event) => {
+      if (event.target.matches('[data-cl-filter-form], [data-cl-sort-dropdown]')) {
+        event.preventDefault();
+        applyFilters();
+      }
+    });
+
+    document.addEventListener('click', (event) => {
+      const dd = sortDropdown();
+      const button = $('[data-cl-toggle-sort]');
+      if (dd && dd.classList.contains('is-open') && !dd.contains(event.target) && (!button || !button.contains(event.target))) {
+        setSort(false);
+      }
+      const ov = overlay();
+      if (ov && event.target === ov) closeSheet();
+      const back = sortBackdrop();
+      if (back && event.target === back) setSort(false);
+      $$('[data-cl-product-card].is-quick-add-open').forEach((card) => {
+        if (!card.contains(event.target)) closeQuickAddPanel(card);
+      });
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      setSort(false);
+      closeSheet();
+      $$('[data-cl-product-card].is-quick-add-open').forEach(closeQuickAddPanel);
+    });
+
+    if (SWATCH_HOVER_PREVIEW) {
+      section.addEventListener('mouseover', (event) => {
+        const sw = event.target.closest && event.target.closest('[data-cl-swatch-preview-trigger]');
+        if (!sw || !desktopMq.matches) return;
+        const card = sw.closest('[data-cl-product-card]');
+        const variant = findVariant(card, { color: sw.dataset.clSwatchColor || '' });
+        if (variant && variant.image) setCardImage(card, variant.image);
+      });
+    }
+
+    /* ---------------- breakpoint safety net ---------------- */
+    const handleBreakpointChange = () => {
+      syncFilterOpenState();
+      setSort(false);
+      if (desktopMq.matches) {
+        $$('[data-cl-product-card].is-quick-add-open').forEach((card) => {
+          card.classList.remove('is-quick-add-open');
+          const panel = card.querySelector('[data-cl-quick-add-panel]');
+          if (panel) panel.classList.remove('is-open');
+        });
+        const el = sidebar();
+        if (el) el.classList.remove('is-open');
+        const ov = overlay();
+        if (ov) ov.classList.remove('is-open');
+        releaseScroll(true);
+      }
+    };
+    onMqChange(desktopMq, handleBreakpointChange);
+    onMqChange(mobileMq, handleBreakpointChange);
+
+    /* ---------------- init ---------------- */
+    syncFilterOpenState();
+    initCards();
+    $$('[data-cl-price]').forEach((wrap) => syncPrice(wrap, false));
+    watchPagination();
+    if (SIDEBAR_MODE === 'hidden') {
+      const button = $('[data-cl-toggle-filters]');
+      if (button) button.setAttribute('aria-expanded', 'false');
+    }
+    window.addEventListener('pagehide', () => {
+      history.replaceState({ ...(history.state || {}), hlPages: pagesLoaded, hlY: window.scrollY }, '');
+    });
+    if (document.readyState === 'complete') restorePages();
+    else window.addEventListener('load', restorePages, { once: true });
+  })();
+</script>
+
+{%- comment -%} PORT-FIX: styles the source theme supplied globally (assets/celeste-pdp.css) {%- endcomment -%}
+<style>
+  /* The GS build theme lays every .shopify-section out as a 3-column page grid; this section is full width. */
+  #shopify-section-{{ section.id }} { display: block; background: #ffffff; }
+  /* The theme paints <body> lavender (--color-background #F4F1F8); Halara is white (layout audit P-1). */
+  body:has(.section-halara-style-collection) {
+    background: #ffffff !important;
+    --color-accent: #244317;
+    --color-accent-rgb: 36 67 23;
+  }
+  /* This theme underlines links and styles inputs globally; the source theme did not. */
+  #cl-collection-{{ section.id }} a { text-decoration: none; }
+  #cl-collection-{{ section.id }} input[data-cl-filter-price] {
+    height: 38px; min-height: 0; padding: 0 10px; border: 1px solid #dddddd; border-radius: 0;
+    background: #ffffff; color: #777777; font-size: 13px; box-shadow: none; -webkit-appearance: none; appearance: none;
+  }
+  #cl-collection-{{ section.id }} input[data-cl-filter-price]:focus { outline: 1px solid #111111; outline-offset: 0; }
+  @media screen and (max-width: 767px) {
+    /* Without this each card image is its own stacking context and later cards paint over the quick-add sheet. */
+    #cl-collection-{{ section.id }} .cl-image-wrap { isolation: auto !important; }
+    #cl-collection-{{ section.id }} .cl-quick-add-panel { z-index: 2147483000 !important; }
+  }
+</style>
+
+{%- render 'hl-bag-router', mode: 'collection' -%}
+
+{% schema %}
+{
+  "name": "Halara Style Collection",
+  "tag": "section",
+  "class": "section-halara-style-collection",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Collection source"
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Fallback collection",
+      "info": "Used when this section is not on a collection template."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_collection_description",
+      "label": "Show collection description if no subheading is entered",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Container"
+    },
+    {
+      "type": "select",
+      "id": "container",
+      "label": "Container type",
+      "default": "w-full",
+      "options": [
+        {
+          "value": "container-fluid",
+          "label": "Default"
+        },
+        {
+          "value": "w-full",
+          "label": "Full width"
+        },
+        {
+          "value": "container",
+          "label": "Use container box"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "container_width",
+      "label": "Container max width",
+      "min": 900,
+      "max": 1900,
+      "step": 20,
+      "default": 1440
+    },
+    {
+      "type": "range",
+      "id": "side_padding_desktop",
+      "label": "Side padding desktop",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "side_padding_mobile",
+      "label": "Side padding mobile",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 6
+    },
+    {
+      "type": "header",
+      "content": "Heading"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_header",
+      "label": "Show title block (breadcrumb, H1, description)",
+      "default": true,
+      "info": "Turn off when another section (collection-page-header) already prints the H1."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_breadcrumb",
+      "label": "Show breadcrumb in the title block",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "heading_override",
+      "label": "Heading override",
+      "info": "Wins over the collection title. Used by offer landing templates."
+    },
+    {
+      "type": "richtext",
+      "id": "subheading_override",
+      "label": "Subheading override"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Leggings"
+    },
+    {
+      "type": "richtext",
+      "id": "subheading",
+      "label": "Subheading"
+    },
+    {
+      "type": "select",
+      "id": "heading_alignment",
+      "label": "Heading alignment",
+      "default": "left",
+      "options": [
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Filtering and sorting"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sorting",
+      "label": "Enable sorting",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_filter",
+      "label": "Enable filtering",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "sidebar",
+      "label": "Filters position desktop",
+      "default": "leftColumn",
+      "options": [
+        {
+          "value": "leftColumn",
+          "label": "Left sidebar"
+        },
+        {
+          "value": "rightColumn",
+          "label": "Right sidebar"
+        },
+        {
+          "value": "hidden",
+          "label": "Hidden until \"Show Filters\" (Halara)"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "hidden_filters",
+      "label": "Filter groups to hide",
+      "default": "Availability",
+      "info": "Comma separated filter group labels that are never rendered."
+    },
+    {
+      "type": "textarea",
+      "id": "filter_layout",
+      "label": "Filter layout",
+      "info": "Optional. One group per line: filter param | Label | open or closed | value order separated by ; (use Parent>child,child for a category tree). When set, only these groups show, in this order."
+    },
+    {
+      "type": "text",
+      "id": "sidebar_title",
+      "label": "Filters title",
+      "default": "Filters"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_active_filters",
+      "label": "Show active filter chips",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_result_count",
+      "label": "Show product count",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_product_count",
+      "label": "Show count beside filter values",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "limit_height_widget",
+      "label": "Limit filter widget height",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "limit_height",
+      "label": "Max filter widget height",
+      "default": 300,
+      "step": 10,
+      "min": 200,
+      "max": 600,
+      "unit": "px"
+    },
+    {
+      "type": "text",
+      "id": "collapsed_groups",
+      "label": "Collapsed filter groups",
+      "default": "Fabric, Color, Brand, Vendor, Size, Availability",
+      "info": "Separate group names with commas."
+    },
+    {
+      "type": "text",
+      "id": "color_swatches",
+      "label": "Color swatches filter groups",
+      "default": "color,colour,couleur,farbe",
+      "info": "Enter lowercase filter group names separated by commas."
+    },
+    {
+      "type": "range",
+      "id": "sidebar_width",
+      "label": "Filter sidebar width",
+      "min": 180,
+      "max": 360,
+      "step": 10,
+      "default": 260
+    },
+    {
+      "type": "range",
+      "id": "filter_gap",
+      "label": "Gap between filters and grid",
+      "min": 8,
+      "max": 60,
+      "step": 2,
+      "default": 24
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_toolbar",
+      "label": "Sticky sorting/filter toolbar",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "toolbar_sticky_top",
+      "label": "Toolbar sticky top offset",
+      "min": 0,
+      "max": 160,
+      "step": 2,
+      "default": 50
+    },
+    {
+      "type": "header",
+      "content": "Pagination"
+    },
+    {
+      "type": "range",
+      "id": "pagination_limit",
+      "label": "Products per page",
+      "default": 24,
+      "min": 6,
+      "max": 48,
+      "step": 1
+    },
+    {
+      "type": "select",
+      "id": "paginate_type",
+      "label": "Pagination type",
+      "default": "paginate",
+      "options": [
+        {
+          "value": "paginate",
+          "label": "Paging by number"
+        },
+        {
+          "value": "loadmore",
+          "label": "Load more button"
+        },
+        {
+          "value": "load_more",
+          "label": "Load more button + infinite scroll (Halara)"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "load_more_text",
+      "label": "Load more text",
+      "default": "Load More"
+    },
+    {
+      "type": "header",
+      "content": "Grid promo tile"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_grid_promo",
+      "label": "Show promo tile inside grid",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "grid_promo_position",
+      "label": "Promo tile position",
+      "min": 3,
+      "max": 24,
+      "step": 1,
+      "default": 9
+    },
+    {
+      "type": "image_picker",
+      "id": "grid_promo_image",
+      "label": "Promo tile image"
+    },
+    {
+      "type": "text",
+      "id": "grid_promo_heading",
+      "label": "Promo tile heading",
+      "default": "1000+ Styles"
+    },
+    {
+      "type": "text",
+      "id": "grid_promo_text",
+      "label": "Promo tile text",
+      "default": "Finish Your Fit"
+    },
+    {
+      "type": "text",
+      "id": "grid_promo_button",
+      "label": "Promo tile button",
+      "default": "SHOP TOPS"
+    },
+    {
+      "type": "url",
+      "id": "grid_promo_link",
+      "label": "Promo tile link"
+    },
+    {
+      "type": "header",
+      "content": "Grid layout"
+    },
+    {
+      "type": "range",
+      "id": "desktop_columns",
+      "label": "Desktop columns",
+      "min": 3,
+      "max": 6,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "laptop_columns",
+      "label": "Laptop columns (1024-1279)",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "tablet_columns",
+      "label": "Tablet columns",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "select",
+      "id": "mobile_columns",
+      "label": "Mobile columns",
+      "default": "2",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 column"
+        },
+        {
+          "value": "2",
+          "label": "2 columns"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "desktop_gap",
+      "label": "Desktop gap",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "mobile_gap",
+      "label": "Mobile gap",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "header",
+      "content": "Product image"
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "default": "portrait",
+      "options": [
+        {
+          "value": "natural",
+          "label": "Natural"
+        },
+        {
+          "value": "portrait",
+          "label": "Portrait 3:4"
+        },
+        {
+          "value": "tall",
+          "label": "Tall 2:3"
+        },
+        {
+          "value": "45",
+          "label": "Portrait 4:5 (Halara)"
+        },
+        {
+          "value": "square",
+          "label": "Square"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "image_fit",
+      "label": "Image fit",
+      "default": "cover",
+      "options": [
+        {
+          "value": "cover",
+          "label": "Cover"
+        },
+        {
+          "value": "contain",
+          "label": "Contain"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "image_position",
+      "label": "Image position",
+      "default": "center center",
+      "options": [
+        {
+          "value": "center center",
+          "label": "Center"
+        },
+        {
+          "value": "top center",
+          "label": "Top center"
+        },
+        {
+          "value": "bottom center",
+          "label": "Bottom center"
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_hover_image",
+      "label": "Show second image on hover",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "hover_zoom",
+      "label": "Hover zoom percent",
+      "min": 0,
+      "max": 12,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "image_radius",
+      "label": "Image corner radius",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Product card content"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sale_badge",
+      "label": "Show sale badge",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "sale_badge_text",
+      "label": "Sale badge text",
+      "default": "SALE"
+    },
+    {
+      "type": "select",
+      "id": "sale_badge_style",
+      "label": "Sale badge style",
+      "default": "light",
+      "options": [
+        {
+          "value": "light",
+          "label": "White background / red text"
+        },
+        {
+          "value": "solid",
+          "label": "Solid red"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "sale_badge_tag",
+      "label": "Sale badge product tag",
+      "default": "badge:sale",
+      "info": "Halara flags the badge per product. Leave empty to badge every product that has a compare-at price."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_discount_percent",
+      "label": "Show discount percentage",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_price",
+      "label": "Show price",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_promo_text",
+      "label": "Show promo text",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "offer_text_all",
+      "label": "Offer text for all cards",
+      "info": "Wins over the product metafield / tag chain. Halara prints one red offer line under the price.",
+      "default": "Buy 2, 10% Off | Buy 3, 20% Off"
+    },
+    {
+      "type": "collection",
+      "id": "offer_collection",
+      "label": "Offer collection",
+      "info": "Only products in this collection get the offer line. Leave empty to show it on every card."
+    },
+    {
+      "type": "text",
+      "id": "default_promo_text",
+      "label": "Default promo text",
+      "default": "Buy 2 For $69, 4 For $138"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_card_badge",
+      "label": "Show product card badge from metafield or tag",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_vendor",
+      "label": "Show vendor / brand",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_benefit_text",
+      "label": "Show benefit text from metafield or tag",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_title",
+      "label": "Show product title",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_swatches",
+      "label": "Show color swatches",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "swatch_style",
+      "label": "Swatch style",
+      "default": "image",
+      "options": [
+        {
+          "value": "image",
+          "label": "Variant image"
+        },
+        {
+          "value": "color",
+          "label": "Color circle"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "max_swatches",
+      "label": "Max swatches shown",
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "show_quick_add",
+      "label": "Show ALO-style quick add size tray",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "quick_add_heading",
+      "label": "Quick add heading",
+      "default": "QUICK ADD:"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_offer_quick_add",
+      "label": "Show offer quick add buttons",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_quick_view",
+      "label": "Show product quick view",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "quick_view_text",
+      "label": "Quick view button text",
+      "default": "Quick View"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_swatch_hover_preview",
+      "label": "Show swatch hover preview",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_swatch_preview_price",
+      "label": "Show price in swatch preview",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "quick_add_text",
+      "label": "Quick add text",
+      "default": "Add to Cart"
+    },
+    {
+      "type": "text",
+      "id": "sold_out_text",
+      "label": "Sold out text",
+      "default": "Sold Out"
+    },
+    {
+      "type": "header",
+      "content": "Typography"
+    },
+    {
+      "type": "font_picker",
+      "id": "section_heading_font",
+      "label": "Section heading font",
+      "default": "assistant_n4"
+    },
+    {
+      "type": "font_picker",
+      "id": "product_card_title_font",
+      "label": "Product title font",
+      "default": "assistant_n4"
+    },
+    {
+      "type": "font_picker",
+      "id": "product_card_price_font",
+      "label": "Price font",
+      "default": "assistant_n7"
+    },
+    {
+      "type": "font_picker",
+      "id": "product_card_promo_font",
+      "label": "Promo / offer font",
+      "default": "assistant_n7"
+    },
+    {
+      "type": "font_picker",
+      "id": "product_card_meta_font",
+      "label": "Badges, filters, and meta text font",
+      "default": "assistant_n4"
+    },
+    {
+      "type": "font_picker",
+      "id": "quick_add_font",
+      "label": "Quick add font",
+      "default": "assistant_n7"
+    },
+    {
+      "type": "range",
+      "id": "heading_size",
+      "label": "Heading size desktop",
+      "min": 16,
+      "max": 60,
+      "step": 1,
+      "default": 32
+    },
+    {
+      "type": "range",
+      "id": "heading_size_mobile",
+      "label": "Heading size mobile",
+      "min": 16,
+      "max": 40,
+      "step": 1,
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "subheading_size",
+      "label": "Subheading size desktop",
+      "min": 10,
+      "max": 24,
+      "step": 1,
+      "default": 15
+    },
+    {
+      "type": "range",
+      "id": "subheading_size_mobile",
+      "label": "Subheading size mobile",
+      "min": 10,
+      "max": 20,
+      "step": 1,
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "price_size",
+      "label": "Price size desktop",
+      "min": 10,
+      "max": 24,
+      "step": 1,
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "price_size_mobile",
+      "label": "Price size mobile",
+      "min": 9,
+      "max": 20,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "compare_price_size",
+      "label": "Compare price size desktop",
+      "min": 9,
+      "max": 20,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "compare_price_size_mobile",
+      "label": "Compare price size mobile",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "default": 11
+    },
+    {
+      "type": "range",
+      "id": "promo_size",
+      "label": "Promo text size desktop",
+      "min": 9,
+      "max": 20,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "promo_size_mobile",
+      "label": "Promo text size mobile",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "title_size",
+      "label": "Title size desktop",
+      "min": 10,
+      "max": 22,
+      "step": 1,
+      "default": 13
+    },
+    {
+      "type": "range",
+      "id": "title_size_mobile",
+      "label": "Title size mobile",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "select",
+      "id": "title_weight",
+      "label": "Title weight",
+      "default": "500",
+      "options": [
+        {
+          "value": "400",
+          "label": "Regular"
+        },
+        {
+          "value": "500",
+          "label": "Medium"
+        },
+        {
+          "value": "600",
+          "label": "Semi-bold"
+        },
+        {
+          "value": "700",
+          "label": "Bold"
+        }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "title_lines",
+      "label": "Title lines desktop",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "title_lines_mobile",
+      "label": "Title lines mobile",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Padding top",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Padding bottom",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "default": 40
+    },
+    {
+      "type": "range",
+      "id": "info_top_spacing",
+      "label": "Product info top spacing desktop",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "info_top_spacing_mobile",
+      "label": "Product info top spacing mobile",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "default": 6
+    },
+    {
+      "type": "range",
+      "id": "swatch_size",
+      "label": "Swatch size desktop",
+      "min": 20,
+      "max": 48,
+      "step": 1,
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "swatch_size_mobile",
+      "label": "Swatch size mobile",
+      "min": 8,
+      "max": 44,
+      "step": 1,
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "more_colors_size",
+      "label": "More colors text size",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "default": 11
+    },
+    {
+      "type": "range",
+      "id": "badge_font_size",
+      "label": "Badge font size desktop",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "badge_font_size_mobile",
+      "label": "Badge font size mobile",
+      "min": 7,
+      "max": 16,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "badge_radius",
+      "label": "Badge radius",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "image_background",
+      "label": "Image background",
+      "default": "#f3f5f6"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "default": "#111111"
+    },
+    {
+      "type": "color",
+      "id": "muted_color",
+      "label": "Muted text",
+      "default": "#777777"
+    },
+    {
+      "type": "color",
+      "id": "price_color",
+      "label": "Price",
+      "default": "#b40a0a"
+    },
+    {
+      "type": "color",
+      "id": "promo_color",
+      "label": "Promo text",
+      "default": "#b40a0a"
+    },
+    {
+      "type": "color",
+      "id": "sale_color",
+      "label": "Sale color",
+      "default": "#b40a0a"
+    },
+    {
+      "type": "color",
+      "id": "sale_bg",
+      "label": "Sale badge background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "swatch_active_border",
+      "label": "Active swatch border",
+      "default": "#111111"
+    },
+    {
+      "type": "color",
+      "id": "quick_add_bg",
+      "label": "Quick add background",
+      "default": "#111111"
+    },
+    {
+      "type": "color",
+      "id": "quick_add_text_color",
+      "label": "Quick add text",
+      "default": "#ffffff"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Halara Style Collection"
+    }
+  ]
+}
+{% endschema %}

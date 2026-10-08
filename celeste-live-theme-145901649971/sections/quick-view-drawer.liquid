@@ -1,0 +1,318 @@
+{% comment %}
+  WHAT: The quick-view drawer. Product cards' "Quick add" / "Select options"
+  buttons are <drawer-toggle data-target="#QuickView" data-quick-view-url>
+  elements, so theme.js opens and closes this drawer (focus trap, Escape,
+  overlay, scroll lock). The script below does the one thing theme.js does
+  not: it fetches /products/<handle>?view=quick-view (templates/
+  product.quick-view.json, layout-less, the real main-product section in
+  compact mode) and drops it into the panel, so the shopper gets the actual
+  product form (colour, size, bundle tiers, Add to bag) without leaving the
+  grid. Adding to bag closes this drawer and lets the cart drawer take over.
+
+  USE WHEN: the "quick-view-drawer" entry in sections/footer-group.json,
+  rendered once per page like the cart drawer.
+  DO NOT USE WHEN: never placed as a body section.
+{% endcomment %}
+
+<div class="drawer drawer--bottom quick-view" id="QuickView" aria-hidden="true">
+  <div class="drawer__overlay" data-drawer-close></div>
+  <div class="drawer__panel quick-view__panel" role="dialog" aria-modal="true" aria-label="{{ 'products.product.quick_view' | t }}">
+    <div class="quick-view__head">
+      <p class="quick-view__title label" data-quick-view-title></p>
+      <button type="button" class="icon-button" data-drawer-close aria-label="{{ 'accessibility.close' | t }}">
+        {% render 'icon', icon: 'close', size: 20 %}
+      </button>
+    </div>
+    <div class="quick-view__body" data-quick-view-body>
+      <div class="quick-view__loading" aria-busy="true"><span class="spinner"></span></div>
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  /*
+   * base.css lays a .drawer out as a grid with no column template, so the
+   * single implicit track is floored at the content's max-content width. The
+   * injected buy box pushed the bottom sheet to 798px on a 390px phone. A
+   * stated minmax(0, 1fr) track pins the sheet to the viewport.
+   */
+  .quick-view.drawer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quick-view.drawer .drawer__panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100vw;
+    min-width: 0;
+    /* base.css sizes the bottom sheet to 88svh; a buy box wants more of a phone */
+    max-height: 94svh;
+  }
+
+  .quick-view__body > * {
+    min-width: 0;
+  }
+
+  .quick-view__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+    border-block-end: 1px solid var(--color-border);
+    flex: none;
+  }
+
+  .quick-view__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+  }
+
+  .quick-view__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .quick-view__loading {
+    display: grid;
+    place-items: center;
+    min-height: 40svh;
+  }
+
+  .quick-view__error {
+    padding: var(--space-8) var(--space-5);
+    text-align: center;
+  }
+
+  /* The injected section keeps its own padding setting at 0 (see the
+     quick-view template); give it the drawer's inner margin instead and keep
+     the two-column product layout reasonable inside a modal. */
+  .quick-view__body .section-grid {
+    padding-block: var(--space-5) var(--space-8);
+  }
+
+  /*
+   * The injected section carries the real colour-filtered gallery
+   * (snippets/product-media-gallery.liquid as a carousel with the thumbnail
+   * strip below), not a single featured image. On a phone the section's own
+   * rule pulls .pdp__media out past the page margin, so the frame runs edge to
+   * edge across the sheet and the scroll indicator sits under it inside the
+   * margins; nothing more is needed there. The rules below fit it into the
+   * modal from 750px up.
+   */
+  @media screen and (min-width: 750px) {
+    /*
+     * A 3:4 frame at the modal's media column width (about 505px in the
+     * 1040px modal) is 675px tall before the 68px thumbnail strip, in a body
+     * that has 90svh minus the header and the section padding. The gallery is
+     * therefore given that height outright and the frame takes whatever the
+     * strip leaves, cover-cropped like the product page's pinned gallery, so
+     * the main frame and the thumbnails are both on screen without scrolling
+     * the modal. 160px is the header (69px) plus the section padding (64px)
+     * with a little slack.
+     */
+    .quick-view .pdp-gallery {
+      height: calc(90svh - 160px);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .quick-view .pdp-gallery__main {
+      min-height: 0;
+      height: 100%;
+    }
+
+    .quick-view .pdp-gallery__viewport,
+    .quick-view .pdp-gallery__slide {
+      height: 100%;
+    }
+
+    /* Three classes so this beats base.css's .media--tall ratio, which loads
+       after section CSS. */
+    .quick-view .pdp-gallery__slide .pdp-gallery__media {
+      aspect-ratio: auto;
+      width: 100%;
+      height: 100%;
+    }
+
+    .quick-view .pdp-gallery__media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 42%;
+    }
+
+    /* The strip scrolls sideways inside its column rather than widening it. */
+    .quick-view .pdp-gallery__thumbs {
+      min-width: 0;
+      flex: none;
+    }
+  }
+
+  /* A short window leaves no room for a strip under the frame: the thumbs go
+     rather than the photograph being squeezed (every image is still in the
+     carousel). */
+  @media screen and (min-width: 750px) and (max-height: 620px) {
+    .quick-view .pdp-gallery {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .quick-view .pdp-gallery__thumbs {
+      display: none;
+    }
+  }
+
+  @media screen and (min-width: 750px) {
+    /* A centred modal on desktop rather than a bottom sheet. Three classes so
+       it outranks base.css's .drawer--bottom .drawer__panel, which loads later. */
+    .quick-view.drawer .drawer__panel {
+      width: min(1040px, 92vw);
+      max-height: 90svh;
+      margin: auto;
+      border-radius: var(--radius-card);
+      transform: translateY(16px);
+      transition: transform 380ms var(--ease-out);
+    }
+    .quick-view.drawer.is-open .drawer__panel {
+      transform: translateY(0);
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    const drawer = document.getElementById('QuickView');
+    if (!drawer || drawer.dataset.quickViewReady) return;
+    drawer.dataset.quickViewReady = 'true';
+
+    const panel = drawer.querySelector('.drawer__panel');
+    const body = drawer.querySelector('[data-quick-view-body]');
+    const titleEl = drawer.querySelector('[data-quick-view-title]');
+    const loadingHTML = body.innerHTML;
+    const cache = new Map();
+    let lastTrigger = null;
+    let requestId = 0;
+
+    const FOCUSABLE =
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+    const visible = (el) => el.offsetParent !== null;
+
+    /*
+     * theme.js arms its focus trap the moment the drawer opens, around the
+     * only control present then (the Close button), and it computes the
+     * focusable list once. After the product form arrives that trap would pin
+     * Tab to Close forever, so it is released and replaced with one that reads
+     * the focusables on every keypress. Stored on the same _releaseFocus hook
+     * so Drawers.close() tears it down exactly as it would its own.
+     */
+    const trap = (event) => {
+      if (event.key !== 'Tab') return;
+      const nodes = Array.from(panel.querySelectorAll(FOCUSABLE)).filter(visible);
+      if (!nodes.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const rearmTrap = () => {
+      if (typeof drawer._releaseFocus === 'function') drawer._releaseFocus();
+      panel.addEventListener('keydown', trap);
+      drawer._releaseFocus = () => panel.removeEventListener('keydown', trap);
+    };
+
+    const showError = () => {
+      body.innerHTML = '<p class="quick-view__error muted"></p>';
+      body.firstElementChild.textContent = (window.MasterTheme && MasterTheme.config.strings && MasterTheme.config.strings.error) || 'Something went wrong. Please try again.';
+    };
+
+    const load = async (url, title) => {
+      const id = ++requestId;
+      titleEl.textContent = title || '';
+      body.innerHTML = loadingHTML;
+      body.scrollTop = 0;
+      try {
+        const key = url.split('?')[0];
+        let html = cache.get(key);
+        if (!html) {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}view=quick-view`, { headers: { Accept: 'text/html' } });
+          if (!res.ok) throw new Error(String(res.status));
+          html = await res.text();
+          cache.set(key, html);
+        }
+        if (id !== requestId) return; // a newer card was opened meanwhile
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const section = doc.querySelector('.shopify-section') || doc.body;
+        // The reveal observer never sees injected nodes, so anything marked
+        // for scroll-reveal would stay at opacity 0. Show it outright.
+        section.querySelectorAll('[data-reveal], [data-reveal-group]').forEach((el) => {
+          el.removeAttribute('data-reveal');
+          el.removeAttribute('data-reveal-group');
+          el.classList.add('is-revealed');
+        });
+        body.replaceChildren(...Array.from(section.childNodes));
+        rearmTrap();
+      } catch (error) {
+        if (id === requestId) showError();
+      }
+    };
+
+    // The card button is a <drawer-toggle>; theme.js opens the drawer on the
+    // same click. This listener only starts the fetch and remembers the trigger
+    // so focus can go back to the RIGHT card on close (there are dozens of
+    // toggles pointing at this one drawer, theme.js would pick the first).
+    document.addEventListener(
+      'click',
+      (event) => {
+        const toggle = event.target.closest('drawer-toggle[data-quick-view-url]');
+        if (!toggle) return;
+        lastTrigger = toggle.querySelector('button') || toggle;
+        load(toggle.dataset.quickViewUrl, toggle.dataset.quickViewTitle);
+      },
+      true
+    );
+
+    // Adding to bag from the quick view hands over to the cart drawer.
+    document.addEventListener('cart:updated', (event) => {
+      if (!event.detail || event.detail.action !== 'add') return;
+      if (!drawer.classList.contains('is-open')) return;
+      const closer = drawer.querySelector('[data-drawer-close]');
+      if (closer) closer.click();
+    });
+
+    // On close: put focus back on the card that opened it, and clear the
+    // panel so the next open never flashes the previous product.
+    new MutationObserver(() => {
+      if (drawer.getAttribute('aria-hidden') !== 'true') return;
+      const trigger = lastTrigger;
+      lastTrigger = null;
+      if (trigger && document.contains(trigger)) {
+        setTimeout(() => trigger.focus({ preventScroll: true }), 0);
+      }
+      setTimeout(() => {
+        if (drawer.getAttribute('aria-hidden') === 'true') body.innerHTML = loadingHTML;
+      }, 400);
+    }).observe(drawer, { attributes: true, attributeFilter: ['aria-hidden'] });
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Quick view drawer",
+  "tag": "div",
+  "class": "quick-view-section",
+  "enabled_on": { "groups": ["footer"] },
+  "settings": []
+}
+{% endschema %}

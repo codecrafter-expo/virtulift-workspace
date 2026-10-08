@@ -1,0 +1,1 @@
+{"disclaimer": "NO PERSON HAS EVER BEEN CRIMINALLY CHARGED IN CONNECTION WITH THE LOSS OF THE TITAN.", "in": 0, "kenburns": true, "mute": true, "out": 17.56, "src": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\cards\\c8d.png", "type": "clip", "vo": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\build\\vo\\sv_c8d.mp3"}

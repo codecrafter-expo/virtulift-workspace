@@ -1,0 +1,418 @@
+{%- comment -%}
+  snippets/pdp-pack.liquid — True Classic style option cards + multi-colour pack
+  builder, for the Vuori PDP.
+
+  WHAT IT REPRODUCES (measured from trueclassictees.com's pdp-options-poc):
+    1. A stack of collapsible option CARDS. Collapsed, each card is one row:
+       label, the chosen value, and an "Edit" affordance. Open, it holds the
+       real control and the action word flips to "Done". One card open at a
+       time — opening one closes the rest.
+    2. Inside the Pack card: a quantity-tier row (Single / 2 / 3 / 4-Pack, each
+       with its own saving), a "Colors: ..." summary with a "+N More" expander,
+       preset pack tiles each with its own "Customize" sub-button, a Custom Pack
+       tile, and the "Your Bundle n / N" slot grid.
+    3. A slot editor that opens as a centred modal on desktop and a bottom
+       sheet on a phone, with size chips, colour swatches, and a confirm button
+       whose label is state-driven ("Select A Size" -> "Add To Bundle").
+
+  WHAT IS DELIBERATELY NOT COPIED: True Classic posts ONE line item — a
+  dedicated pack product's variant — with the component selections in a single
+  obfuscated `_bundleInfo` property that only their own systems can read. The
+  same one-line-item shape is used here (see assets/pdp-pack.js) but the
+  manifest is written in plain language: "Item 1: Black — L(12/14)" is visible
+  to the shopper in cart, checkout and on the order, and `_pack_items` carries
+  the component variant ids for fulfilment. Nothing is encoded.
+
+  PROGRESSIVE ENHANCEMENT — the important structural decision:
+  This snippet renders EMPTY card bodies. On boot, assets/pdp-pack.js MOVES the
+  section's existing [data-pdp-size] and [data-pdp-swatches] nodes into them.
+  It moves, never clones, and never leaves the [data-pdp-vuori] root, because
+  assets/pdp-vuori.js binds its change listeners to those very inputs and reads
+  them back by selector on every render(); a clone would desync and a removal
+  would permanently disable its Add to Bag. With JS off, <pdp-pack> stays
+  display:none and the shopper gets the untouched Vuori picker and form.
+
+  LIQUID SAFETY: image_url raises on a nil media object, and one raised filter
+  inside this <script type="application/json"> would print "Liquid error" into
+  the config and break JSON.parse for the whole builder. Every media reference
+  here is therefore resolved through a guarded assign first, never inline.
+
+  PARAMS:
+    product, section_id      (required)
+    colour_option, colour_index, size_option, size_index   from the section
+    show_size_chart          mirrors the section setting (adds the Size Guide link)
+  USE WHEN: sections/pdp-vuori.liquid, inside .pdp-v__options, AFTER the stock
+    swatches and size picker so the nodes exist to be moved.
+  RENDERS NOTHING unless the product carries custom.pack_config (schema
+    "pdp-pack/v1") — every other product keeps the untouched Vuori PDP.
+{%- endcomment -%}
+
+{%- liquid
+  assign cfg = product.metafields.custom.pack_config.value
+  assign pack_ok = false
+  if cfg and cfg.schema == 'pdp-pack/v1' and size_option and colour_option
+    assign pack_ok = true
+  endif
+-%}
+
+{%- if pack_ok -%}
+{%- liquid
+  assign uid = section_id
+  assign base_price = product.price_min
+  assign chart_id = 'PdpSizeChart-' | append: uid
+  assign chart_on = false
+  if show_size_chart and product.metafields.custom.pdp_enable_size_chart.value
+    assign chart_on = true
+  endif
+
+  assign hero = ''
+  if product.featured_media
+    assign hero = product.featured_media | image_url: width: 300
+  endif
+  assign hero_big = ''
+  if product.featured_media
+    assign hero_big = product.featured_media | image_url: width: 700
+  endif
+
+  comment
+    Colour -> image and colour -> hex, resolved exactly the way
+    snippets/pdp-swatches.liquid resolves them so the slot editor's swatches and
+    the preset chips are the same colour as the ones above them: the colour's
+    own variant image first, then product media whose alt names the colour,
+    then the hex table. Built as delimited strings because Liquid has no dicts.
+  endcomment
+  assign v_img_map = ''
+  for v in product.variants
+    if v.featured_media
+      assign vkey = '|' | append: v.options[colour_index] | append: '>'
+      unless v_img_map contains vkey
+        assign vimg = v.featured_media.preview_image | image_url: width: 240
+        assign v_img_map = v_img_map | append: vkey | append: vimg | append: '|'
+      endunless
+    endif
+  endfor
+  assign alt_img_map = ''
+  for m in product.media
+    if m.media_type == 'image' and m.alt != blank
+      assign alt_colour = m.alt | split: ' - ' | last | strip
+      assign akey = '|' | append: alt_colour | append: '>'
+      unless alt_img_map contains akey
+        assign aimg = m.preview_image | image_url: width: 240
+        assign alt_img_map = alt_img_map | append: akey | append: aimg | append: '|'
+      endunless
+    endif
+  endfor
+  capture hex_map
+    render 'swatch-colors'
+  endcapture
+-%}
+
+<pdp-pack
+  class="pk"
+  data-pdp-pack
+  data-section-id="{{ uid }}"
+  data-colour-position="{{ colour_index | plus: 1 }}"
+  data-size-position="{{ size_index | plus: 1 }}"
+  data-sheet-id="PkSlot-{{ uid }}"
+>
+  {%- comment -%} ---------- the card stack ---------- {%- endcomment -%}
+  <div class="pk__cards" data-pk-cards>
+
+    {%- comment -%}
+      SIZE. The <summary> is the collapsed row; [data-pk-body] is filled at boot
+      with the section's real [data-pdp-size] node. "Select" rather than a size
+      until one is chosen — the Vuori section deliberately starts with none.
+    {%- endcomment -%}
+    <details class="pk__card" data-pk-card="size">
+      <summary class="pk__summary">
+        <span class="pk__summary-main">
+          <span class="pk__summary-copy">
+            <span class="pk__label">{{ size_option.name }}</span>
+            <strong class="pk__value" data-pk-size-value>Select</strong>
+          </span>
+        </span>
+        <span class="pk__act" aria-hidden="true">Edit</span>
+      </summary>
+      <div class="pk__body" data-pk-body="size"></div>
+    </details>
+
+    {%- comment -%}
+      PACK. Holds the tier row in every mode. In Single mode it also holds the
+      section's real swatch row (moved in at boot); from 2 up, the swatch row is
+      hidden and the presets + bundle grid take over, because colour is then a
+      per-slot choice, not a product-level one. This is True Classic's own split
+      ("Singles — 28 colors" vs the preset tiles).
+    {%- endcomment -%}
+    <details class="pk__card pk__card--pack" data-pk-card="pack">
+      <summary class="pk__summary">
+        <span class="pk__summary-main">
+          <span class="pk__media" data-pk-summary-media>
+            {%- if hero != '' -%}
+              <img src="{{ hero }}" alt="" width="62" height="74" loading="lazy" decoding="async">
+            {%- endif -%}
+          </span>
+          <span class="pk__summary-copy">
+            <span class="pk__label" data-pk-tier-label>Pack</span>
+            <strong class="pk__value" data-pk-colors-summary>Choose your colours</strong>
+          </span>
+        </span>
+        <span class="pk__act" aria-hidden="true">Edit</span>
+      </summary>
+
+      <div class="pk__body">
+        <p class="pk__sub"><span>Quantity:</span><strong data-pk-qty>1</strong></p>
+
+        {%- comment -%} Quantity tiers. Single is always first; the rest come from the metafield. {%- endcomment -%}
+        <div class="pk__tiers" role="radiogroup" aria-label="Pack size" data-pk-tiers>
+          <label class="pk__tier" for="{{ uid }}-pk-t1">
+            <input class="visually-hidden" type="radio" id="{{ uid }}-pk-t1" name="pk-tier-{{ uid }}" value="1" data-pk-tier="1">
+            <span class="pk__tier-name">{{ cfg.single.label | default: 'Single' }}</span>
+            <small class="pk__tier-note">{{ cfg.single.note | default: '1 pair' }}</small>
+          </label>
+
+          {%- for t in cfg.tiers -%}
+            {%- liquid
+              assign tp = all_products[t.handle]
+              assign tprice = tp.price_min
+              assign tfull = base_price | times: t.qty
+              assign tsave = tfull | minus: tprice
+            -%}
+            {%- if tp != empty and tp.available -%}
+              <label class="pk__tier{% if t.best %} pk__tier--best{% endif %}" for="{{ uid }}-pk-t{{ t.qty }}">
+                {%- if t.best -%}<span class="pk__tier-badge">Best Value</span>{%- endif -%}
+                <input class="visually-hidden" type="radio" id="{{ uid }}-pk-t{{ t.qty }}" name="pk-tier-{{ uid }}" value="{{ t.qty }}" data-pk-tier="{{ t.qty }}">
+                <span class="pk__tier-name">{{ t.label }}</span>
+                {%- if tsave > 0 -%}<small class="pk__tier-note pk__tier-note--save">Save {{ tsave | money_without_trailing_zeros }}</small>{%- endif -%}
+              </label>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+
+        {%- comment -%} Single mode: the section's own swatch row is moved in here. {%- endcomment -%}
+        <div class="pk__single" data-pk-body="colour"></div>
+
+        {%- comment -%} Pack mode: colours line + "+N More", preset tiles, bundle grid. {%- endcomment -%}
+        <div class="pk__packonly" data-pk-packonly hidden>
+          <p class="pk__sub pk__sub--colors">
+            <span>Colors:</span>
+            <strong data-pk-colors-line aria-live="polite" aria-atomic="true"></strong>
+            <button type="button" class="pk__more" data-pk-colors-more aria-expanded="false" hidden></button>
+          </p>
+
+          <div class="pk__presets" data-pk-presets>
+            {%- for p in cfg.presets -%}
+              <div class="pk__preset" data-pk-preset-wrap="{{ p.id }}">
+                <button type="button" class="pk__preset-select" data-pk-preset="{{ p.id }}" aria-label="{{ p.label | escape }}">
+                  <span class="pk__preset-media" data-pk-preset-media="{{ p.id }}"></span>
+                </button>
+                <button type="button" class="pk__preset-act" data-pk-preset-edit="{{ p.id }}" aria-label="Customize: {{ p.label | escape }}">Customize</button>
+                {%- if p.badge != blank -%}<span class="pk__preset-badge">{{ p.badge }}</span>{%- endif -%}
+              </div>
+            {%- endfor -%}
+
+            {%- if cfg.custom_pack.enabled -%}
+              <div class="pk__preset pk__preset--custom" data-pk-preset-wrap="custom">
+                <button type="button" class="pk__preset-select" data-pk-preset="custom" aria-label="{{ cfg.custom_pack.label | default: 'Custom Pack' | escape }}">
+                  <span class="pk__preset-media pk__preset-media--custom" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  </span>
+                </button>
+                <span class="pk__preset-act pk__preset-act--static">{{ cfg.custom_pack.label | default: 'Custom Pack' }}</span>
+              </div>
+            {%- endif -%}
+          </div>
+
+          <div class="pk__bundle" data-pk-bundle>
+            <p class="pk__bundle-head">
+              <span class="pk__bundle-title">
+                Your Bundle
+                <span class="pk__bundle-sep" aria-hidden="true">|</span>
+                <em class="pk__bundle-cta">
+                  <span class="pk__hide-mobile">click to customize</span>
+                  <span class="pk__show-mobile">tap to customize</span>
+                </em>
+              </span>
+              <span class="pk__bundle-count" data-pk-count aria-live="polite">0 / 0</span>
+            </p>
+            <div class="pk__slots" data-pk-slots></div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  {%- comment -%}
+    PACK BUY BLOCK. Shown only from 2 up; the section's own .pdp-v__buy is
+    hidden then and restored in Single mode. Two separate blocks rather than one
+    shared button because assets/pdp-vuori.js rewrites the price node and strips
+    `disabled` from its Add to Bag on every render() — sharing would mean
+    fighting it on every colour change.
+  {%- endcomment -%}
+  <div class="pk__buy" data-pk-buy hidden>
+    <p class="pk__price">
+      <s class="pk__price-was" data-pk-compare></s>
+      <span class="pk__price-now" data-pk-total></span>
+      <span class="pk__price-unit" data-pk-unit></span>
+    </p>
+    <button
+      type="button"
+      class="pdp-btn pk__atc"
+      data-pk-atc
+      data-label-size="Select {{ size_option.name | downcase }}"
+      data-label-fill="Choose your colours"
+      data-label-add="Add to Bag"
+      data-label-adding="Adding…"
+    >Add to Bag</button>
+    <p class="pk__save" data-pk-save hidden></p>
+  </div>
+
+  {%- comment -%}
+    SLOT EDITOR. A native <dialog>: showModal() traps focus and handles Escape
+    for free, and the top layer means it opens correctly from inside the Size
+    Guide's own dialog. It is NOT on the .pdp-sheet shell — that shell is shaped
+    for the size guide and would have to be fought; pdp-pack.css styles this one
+    as a centred modal from 750px and a bottom sheet below.
+  {%- endcomment -%}
+  <dialog class="pk-sheet" id="PkSlot-{{ uid }}" data-pk-sheet aria-labelledby="PkSlotTitle-{{ uid }}">
+    <div class="pk-sheet__panel">
+      <button type="button" class="pk-sheet__close" data-pk-sheet-close aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <div class="pk-sheet__media">
+        <img data-pk-sheet-img src="{{ hero_big }}" alt="" width="350" height="438" loading="lazy" decoding="async">
+      </div>
+
+      <div class="pk-sheet__body">
+        <p class="pk-sheet__eyebrow" id="PkSlotTitle-{{ uid }}">
+          Item <span data-pk-sheet-index>1</span> of <span data-pk-sheet-total>2</span>
+        </p>
+
+        <div class="pk-sheet__row">
+          <span class="pdp-label">{{ size_option.name }}:</span>
+          <strong data-pk-sheet-size-value>Choose a {{ size_option.name | downcase }}.</strong>
+          {%- if chart_on -%}
+            <button type="button" class="pdp-textlink pk-sheet__guide" data-pdp-sheet-open="#{{ chart_id }}" aria-haspopup="dialog" aria-controls="{{ chart_id }}">Size Guide</button>
+          {%- endif -%}
+        </div>
+        <div class="pdp-chip-row pk-sheet__sizes" role="radiogroup" aria-label="{{ size_option.name | escape }}" data-pk-sheet-sizes>
+          {%- for value in size_option.values -%}
+            {%- assign sid = uid | append: '-pks-' | append: forloop.index -%}
+            <input class="pdp-chip-input visually-hidden" type="radio" id="{{ sid }}" name="pk-sheet-size-{{ uid }}" value="{{ value.name | escape }}" aria-label="{{ value.name | escape }}">
+            <label class="pdp-chip" for="{{ sid }}" data-option-value="{{ value.name | escape }}">{{ value.name | split: '(' | first | strip }}</label>
+          {%- endfor -%}
+        </div>
+
+        <div class="pk-sheet__row">
+          <span class="pdp-label">{{ colour_option.name }}:</span>
+          <strong data-pk-sheet-colour-value></strong>
+        </div>
+        <div class="pdp-swatch-row pk-sheet__colours" role="radiogroup" aria-label="{{ colour_option.name | escape }}" data-pk-sheet-colours>
+          {%- for value in colour_option.values -%}
+            {%- liquid
+              assign cname = value.name
+              assign key = '|' | append: cname | append: '>'
+              assign sw_img = ''
+              if v_img_map contains key
+                assign parts = v_img_map | split: key
+                assign sw_img = parts[1] | split: '|' | first
+              elsif alt_img_map contains key
+                assign parts = alt_img_map | split: key
+                assign sw_img = parts[1] | split: '|' | first
+              endif
+              assign sw_hex = ''
+              if value.swatch.color
+                assign sw_hex = value.swatch.color
+              else
+                assign sw_key = cname | downcase | strip | replace: '  ', ' '
+                assign sw_sep = '|' | append: sw_key | append: '>'
+                assign hx = hex_map | split: sw_sep
+                if hx.size > 1
+                  assign sw_hex = hx[1] | split: '|' | first | strip
+                endif
+              endif
+              assign cid = uid | append: '-pkc-' | append: forloop.index
+            -%}
+            <input
+              class="pdp-swatch"
+              type="radio"
+              id="{{ cid }}"
+              name="pk-sheet-colour-{{ uid }}"
+              value="{{ cname | escape }}"
+              aria-label="{{ cname | escape }}"
+              title="{{ cname | escape }}"
+              {% if sw_img != '' %}style="background-image:url({{ sw_img }});{% if sw_hex != '' %}background-color:{{ sw_hex }};{% endif %}"{% elsif sw_hex != '' %}style="background-color:{{ sw_hex }};"{% endif %}
+            >
+          {%- endfor -%}
+        </div>
+
+        <button
+          type="button"
+          class="pdp-btn pk-sheet__confirm"
+          data-pk-sheet-confirm
+          data-label-size="Select A Size"
+          data-label-colour="Select A Colour"
+          data-label-add="Add To Bundle"
+          data-label-save="Save"
+        >Add To Bundle</button>
+      </div>
+    </div>
+  </dialog>
+
+  {%- comment -%}
+    Config for assets/pdp-pack.js. Component availability is NOT duplicated here
+    — the script reads the section's own [data-pdp-variants] block, so there is
+    one source of truth for what is in stock. `tsep` carries the comma between
+    tiers instead of forloop.first, because an unavailable tier is skipped and
+    forloop.first would then emit a leading comma and break the JSON.
+  {%- endcomment -%}
+  <script type="application/json" data-pk-config>
+{
+  "unitPrice": {{ base_price }},
+  "sizes": [{% for value in size_option.values %}{"full":{{ value.name | json }},"short":{{ value.name | split: '(' | first | strip | json }}}{% unless forloop.last %},{% endunless %}{% endfor %}],
+  "colors": [{% assign csep = '' %}{% for value in colour_option.values %}{%- liquid
+      assign cname = value.name
+      assign key = '|' | append: cname | append: '>'
+      assign sw_img = ''
+      if v_img_map contains key
+        assign parts = v_img_map | split: key
+        assign sw_img = parts[1] | split: '|' | first
+      elsif alt_img_map contains key
+        assign parts = alt_img_map | split: key
+        assign sw_img = parts[1] | split: '|' | first
+      endif
+      assign sw_hex = ''
+      if value.swatch.color
+        assign sw_hex = value.swatch.color
+      else
+        assign sw_key = cname | downcase | strip | replace: '  ', ' '
+        assign sw_sep = '|' | append: sw_key | append: '>'
+        assign hx = hex_map | split: sw_sep
+        if hx.size > 1
+          assign sw_hex = hx[1] | split: '|' | first | strip
+        endif
+      endif
+    -%}{{ csep }}{"name":{{ cname | json }},"hex":{{ sw_hex | json }},"img":{{ sw_img | json }}}{% assign csep = ',' %}{% endfor %}],
+  "tiers": [{% assign tsep = '' %}{% for t in cfg.tiers %}{%- liquid
+      assign tp = all_products[t.handle]
+      assign timg = ''
+      if tp != empty and tp.featured_media
+        assign timg = tp.featured_media | image_url: width: 300
+      endif
+    -%}{% if tp != empty and tp.available %}{{ tsep }}{
+    "qty": {{ t.qty }},
+    "label": {{ t.label | json }},
+    "handle": {{ t.handle | json }},
+    "price": {{ tp.price_min }},
+    "compareAt": {{ base_price | times: t.qty }},
+    "default": {{ t.default | default: false | json }},
+    "image": {{ timg | json }},
+    "bySize": { {% assign vsep = '' %}{% for v in tp.variants %}{{ vsep }}{{ v.options[0] | json }}: {"id": {{ v.id }}, "available": {{ v.available | json }}}{% assign vsep = ',' %}{% endfor %} }
+  }{% assign tsep = ',' %}{% endif %}{% endfor %}],
+  "presets": [{% for p in cfg.presets %}{"id":{{ p.id | json }},"label":{{ p.label | json }},"badge":{{ p.badge | default: '' | json }},"colors":{{ p.colors | json }},"imageUrl":{{ p.image_url | default: '' | json }}}{% unless forloop.last %},{% endunless %}{% endfor %}],
+  "customPack": {{ cfg.custom_pack.enabled | default: false | json }},
+  "packSummaryImage": {{ hero | json }}
+}
+  </script>
+</pdp-pack>
+{%- endif -%}

@@ -1,0 +1,1093 @@
+/* hl-bag.css: Halara-style full-page bag (sections/hl-bag.liquid). Metrics: reference/audit/bag-diff.md
+   (iPhone 13 390px and 1440px desktop). Fonts: Mukta (body, same as Halara); Figtree 700 is the display face
+   (see --hl-display-font and docs/halara-cart-drawer/FONTS.md); DM Sans for CircularMedium.
+   The header is snippets/hl-header.liquid. */
+/* Round 13 / C55: this @import is the third serial round-trip on every bag load and must be deleted in the SAME
+   commit that adds the <link rel=preconnect>+<link rel=stylesheet> pair to layout/theme.liquid (LIQUID owns that
+   half). Deleting it first would leave the bag with no webfont at all, so it stays until the head links land. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500&family=Figtree:wght@700&family=Mukta:wght@300;400;500;700&display=swap');
+
+/* Round 16 (BLOCKER): the @font-face for NexaBold is GONE. Nexa is a licensed commercial face (Fontfabric) and
+   assets/NexaBold.woff2 is not in this theme, so the rule fetched a 404 on every bag load and registered a
+   FontFace with status "error". Everything painted in Figtree while getComputedStyle still reported "NexaBold",
+   which made the failure invisible to every check. The display face is now --hl-display-font below, and it names
+   only faces that actually load. To switch to a licensed NexaBold: upload the woff2, uncomment the block
+   directly below, and change the ONE --hl-display-font line. Full instructions: docs/halara-cart-drawer/FONTS.md.
+   The URL is relative on purpose: hl-bag.css is plain CSS, not .css.liquid, so `{{ 'x' | asset_url }}` would
+   ship verbatim. A relative URL resolves against this stylesheet's own URL, i.e. the theme /assets/ folder.
+
+@font-face {
+  font-family: 'NexaBold';
+  src: url('NexaBold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+*/
+
+html.hl-lock, html.hl-lock body { overflow: hidden; }
+
+/* Round 9 (a11y): screen-reader-only text. Used for the line-row price labels ("Price $40.46, was $54.95") and for
+   the polite live region assets/hl-bag.js appends to <body> and writes the new total into after every in-place
+   update. Not scoped to .hl-bag: the live region sits outside it, so the Section-Rendering swap cannot destroy it. */
+.hl-vh {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hl-bag {
+  --hl-bg: #F7F8FA;
+  --hl-text: #222222;
+  --hl-muted: #888888;
+  --hl-red: #E5585B;
+  --hl-line: #EEEEEE;
+  /* THE DISPLAY FACE - one line, one property, three elements (C24: Subtotal, the line sale price, More To Love).
+     Figtree 700 stands in for Halara's licensed NexaBold: a geometric sans with the same tall x-height and open
+     round bowls, already fetched by the @import above at exactly the 700 weight this face is used at, so it costs
+     no extra request AND it actually loads - unlike the NexaBold that used to head this list.
+     TO SWITCH TO A LICENSED NexaBold: upload assets/NexaBold.woff2, uncomment the @font-face above, and prepend
+     'NexaBold', to this one declaration. Nothing else in the theme has to change. See FONTS.md. */
+  --hl-display-font: 'Figtree', 'Mukta', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* C54: everything else. The ten rules that used to declare a bare 'Mukta', sans-serif fell straight to the
+     generic family whenever Mukta failed; they all point here now. Matches .hl-bag's own stack below. */
+  --hl-body-font: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+  --hl-circ-font: 'DM Sans', 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  display: block;
+  min-height: calc(100vh - 42px);
+  background: var(--hl-bg);
+  color: var(--hl-text);
+  font-family: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+  font-size: 12px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+.hl-bag *, .hl-bag *::before, .hl-bag *::after { box-sizing: border-box; }
+/* zero-specificity resets: component rules below always win (bag-diff items 1-2) */
+:where(.hl-bag) a { color: inherit; text-decoration: none; }
+:where(.hl-bag) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; letter-spacing: 0; text-transform: none; min-height: 0; min-width: 0; box-shadow: none; border-radius: 0; }
+:where(.hl-bag) :where(p, h1, h2, h3, dl, dd) { margin: 0; }
+:where(.hl-bag) :where(h1, h2, h3) { letter-spacing: normal; text-transform: none; }
+.hl-bag :focus-visible { outline: 2px solid #1A73E8; outline-offset: 2px; }
+.hl-red { color: var(--hl-red); }
+/* C49: the Price-Details money red is the server's own token, #B63132 - the same red as the tip figures.
+   #B40A0A was a fourth red that appears nowhere in the spec or the findings. Round 17: the three rail/sheet
+   rules that still carried it (.hl-rec__sale, .hl-rec__label, .hl-vs__offer) now take a §14.3 red each, so
+   #B40A0A no longer appears in this file at all. */
+.hl-price-red { color: #B63132; }
+[data-hl-bag-root] [hidden] { display: none !important; }
+.hl-chev { flex: none; }
+.hl-bag:not(.is-empty):not(:has(.hl-recs)) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+
+/* loading: a transparent layer blocks every tap (footer included) until the cart call returns (bag-diff item 56) */
+.hl-loader { display: none; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; background: transparent; }
+.hl-bag.is-loading .hl-loader { display: flex; }
+.hl-loader__mark { font: 700 20px/1 var(--hl-body-font); letter-spacing: .08em; color: #000; opacity: .14; animation: hl-pulse 1.2s ease-in-out infinite; }
+@keyframes hl-pulse { 50% { opacity: .05; } }
+.hl-line.is-busy { opacity: .5; }
+/* Round 14 (BLOCKER 1 + 2): the is-booting money mask is DELETED, and with it the 5s CSS reveal that raced the 8s
+   JS release. It existed to hide a total the bag was about to replace, because the bag rendered a cart other than
+   the one Shopify held. It now renders Shopify's cart, so every figure is correct at the instant it is painted and
+   there is nothing to hide; .is-loading above still blocks taps while a queued mutation lands. */
+
+/* layout */
+.hl-body { padding: 0 10px; }
+
+/* trust rotator */
+.hl-trust { height: 35px; overflow: hidden; }
+.hl-trust__track { transition: transform .3s ease; }
+.hl-trust__item {
+  width: 100%; height: 35px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: #244317 !important; font-size: 14px; font-weight: 500; line-height: normal; font-family: var(--hl-body-font);
+}
+.hl-trust__item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Coupon-claim card - card 2 of the five-item stack, between the rotator and the free-shipping row (C4/C6).
+   Same white 5px card as .hl-tip-row so the stack reads as one column; §6.5's rule that a met tier "changes
+   only the words - no colour, background, border or icon change" applies to the whole stack, so this card has
+   exactly one appearance. Round 20 gave it the discount's REAL allocated amount (Halara's reference never
+   printed money here - §7.2, couponAvailable false and couponCode null in all 48 captures - but Halara's cart
+   could not see its coupon and ours can), and round 21 gave it the campaign end date and REMOVE. It must
+   survive the empty state (§10.1), which is LIQUID's placement, not a CSS concern. */
+.hl-coupon-card {
+  display: flex; align-items: center; min-height: 37px; margin: 0 0 10px;
+  padding: 10px; background: #fff; border-radius: 5px;
+}
+.hl-coupon-card__icon { flex: none; margin-right: 9px; color: #B63132; }
+.hl-coupon-card__text { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; line-height: normal; color: #222; }
+/* Round 21: the campaign end date. A second line inside the same flex child, so the row still has one text
+   column and the card simply grows - no new flex item, no reflow of the icon or the control. */
+.hl-coupon-card__ends { display: block; margin-top: 2px; font-size: 11px; color: #6B6B6B; }
+/* Round 21: REMOVE. Same bare red text-link treatment as .hl-coupon-strip__add rather than a new colour -
+   it is the coupon family's one existing control style. Disabled while its mutation is in flight. */
+.hl-coupon-card__remove {
+  flex: none; margin-left: 9px; padding: 0; background: none; border: 0;
+  font: 500 12px/20px var(--hl-body-font); color: #B63132; cursor: pointer;
+}
+.hl-coupon-card__remove:disabled { opacity: .5; cursor: default; }
+.hl-coupon-card .hl-claim { margin-right: 0; }
+
+/* free-shipping row */
+.hl-tip-row {
+  display: flex; align-items: center; min-height: 37px; margin: 0 0 10px;
+  padding: 10px; background: #fff; border-radius: 5px;
+}
+.hl-tip-row__icon { flex: none; margin-right: 9px; }
+.hl-tip-row__text { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; line-height: normal; color: #222; }
+.hl-tip-row__text b, .hl-ship-amt { font-weight: 400; color: #B63132; }
+.hl-tip-row .hl-chev { width: 12px; height: 12px; margin-right: 10px; color: #999; }
+
+/* groups */
+.hl-group { background: #fff; border-radius: 5px; padding: 12px 10px; margin-top: 10px; }
+.hl-tip-row + .hl-groups > .hl-group:first-child { margin-top: 0; }
+.hl-group__head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+/* C24/C52: the group header is Mukta 700 (§14.2), not the display face. Stays at 14px - §14.2's 16px is the
+   card container's inherited size, not the header's own. C53: padding 5px 0, no 8px left inset on the link. */
+.hl-group__title { min-width: 0; font-family: var(--hl-body-font); font-size: 14px; font-weight: 700; line-height: normal; color: #333; }
+.hl-group__link {
+  white-space: nowrap; flex: none; display: inline-flex; align-items: center; gap: 0; padding: 5px 0;
+  font-size: 12px; font-weight: 700; line-height: 14px; color: #848484 !important;
+}
+.hl-group__link svg { width: 22px; height: 22px; margin: -4px -6px -4px 0; color: #333; }
+.hl-group__tip { padding: 5px 0; font-size: 12px; font-weight: 700; line-height: normal; color: #1F1F1F; }
+.hl-group--unavailable .hl-line { opacity: .55; }
+.hl-group--plain { padding-top: 0; }
+
+/* free gift (round 12). Tip MONEY figures are #B63132, the same as .hl-ship-amt above and the row icon - --hl-red
+   (#E5585B) is the line/price red and the two must not be mixed in one feature.
+   C56: the freeGift group's tip is the ONE documented exception (§6.3) - it is the only place in the whole cart
+   where the server sends a bgColor, {"color":"#ED8873","bgColor":"#FDF3F1"}, pink on blush. Measured separately
+   from the §14.3 tip red; do not "restore" it to #B63132 in a later parity pass. */
+.hl-group--gift .hl-group__title { display: inline-flex; align-items: center; gap: 6px; }
+.hl-group__icon { flex: none; color: #B63132; }
+.hl-group__tip--gift { margin: 5px -10px 0; padding: 7px 10px; background: #FDF3F1; color: #ED8873; }
+/* The award is one round trip behind first paint (5s CSS release, 8s JS release, 20s on a 429), so reserve the
+   group's height while the mutation is in flight: the sheet then changes its TEXT instead of jumping. */
+.hl-bag.is-gift-pending .hl-groups { min-height: 190px; }
+
+/* line */
+.hl-line { position: relative; display: flex; flex-wrap: wrap; gap: 10px; padding-top: 12px; }
+.hl-line__media { flex: none; width: 91px; height: 115px; border-radius: 5px; overflow: hidden; background: #F2F2F2; display: block; }
+.hl-line__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hl-line__info { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hl-line__title {
+  font-size: 12px; font-weight: 300; line-height: 14px; color: #212121 !important; padding-right: 30px;
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hl-line__trash { position: absolute; top: 0; right: 0; width: 18px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.hl-line__trash::after { content: ''; position: absolute; inset: -10px; }
+.hl-chip {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; height: 30px; margin-top: 10px;
+  padding: 0 10px; border-radius: 12px; background: #F8F8F8; color: #888; font-size: 12px; font-weight: 300; line-height: 20px; max-width: 100%;
+}
+.hl-chip > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-chip__caret { margin-left: 7px; flex: none; }
+.hl-dot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: #D9D9D9 center/cover; border: 1px solid rgba(0,0,0,.08); flex: none; }
+.hl-dot--sm { width: 10px; height: 10px; border: 1px solid #E6E6E6; }
+.hl-line__stock { margin-top: 6px; font-size: 12px; color: #E5585B; }
+.hl-line__bottom { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding-top: 8px; }
+.hl-line__price { display: flex; align-items: baseline; gap: 0; flex-wrap: wrap; }
+.hl-line__now { font-family: var(--hl-display-font); font-size: 16px; font-weight: 700; line-height: 19px; margin-right: 4px; color: #222; }
+.hl-line__now.hl-red { color: var(--hl-red); }
+.hl-line__was { font-size: 12px; color: #252A2B; }
+/* Round 16 (MAJOR): .hl-line__badge is DELETED. No Halara line item has a "N% OFF" chip - §2.5's price row holds
+   exactly two money elements, the sale price and the struck price (screens/tokens-01-bag-390px-dpr3.jpeg), and
+   §14.2 has no token for a third. It also rounded the percentage UP - it printed "35% OFF" where
+   (5495-3596)/5495 = 34.56% - so it over-claimed the saving. Do not reintroduce it. */
+.hl-line__soldout { font-size: 13px; font-weight: 700; color: #888; }
+.hl-line__remove-text { font-size: 12px; text-decoration: underline; color: #222; }
+.hl-stepper { display: flex; align-items: center; width: 75px; height: 25px; background: #fff; flex: none; }
+/* C51/C52: one size for the whole stepper (12px/300, §14.2) and #212121, the colour already used on
+   .hl-line__title and .hl-recs__title - the 13px override and the #222 drift were internal inconsistencies. */
+.hl-stepper__btn, .hl-stepper__val { width: 25px; height: 25px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 300; color: #212121; }
+.hl-stepper__btn[aria-disabled="true"] { color: #DDDDDD; cursor: default; }
+.hl-stepper__btn { position: relative; }
+.hl-stepper__btn::after { content: ''; position: absolute; inset: -9px; }
+
+/* empty */
+.hl-empty { text-align: center; padding: 53px 0; margin-top: -10px; }
+.hl-empty__art { display: block; margin: 0 auto 17px; }
+.hl-empty__title { margin-top: 12px; font-family: var(--hl-body-font); font-size: 15px; font-weight: 700; line-height: 36px; color: #222; }
+.hl-empty__text { margin: 0 auto; max-width: 136px; font-size: 14px; font-weight: 300; line-height: 16.8px; color: #6F6F6F; }
+.hl-empty__btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 43px; margin-top: 20px; padding: 13px 16px;
+  border: 1px solid var(--hl-primary, #14385C); border-radius: 4px; color: var(--hl-primary, #14385C) !important;
+  font-family: var(--hl-body-font); font-size: 13px; font-weight: 700; line-height: 1; background: #fff;
+}
+
+/* secure payment */
+.hl-pay { background: #fff; border-radius: 5px; padding: 12px 10px; margin-top: 10px; }
+.hl-pay__title { padding: 0 15px 0 10px; font-family: var(--hl-body-font); font-size: 14px; font-weight: 700; color: #252A2B; line-height: 31px; }
+.hl-pay__list { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; display: flex; flex-wrap: wrap; gap: 7px 8px; }
+.hl-pay__icon { width: 30px; height: 19px; display: block; }
+.hl-pay--summary { display: none; }
+
+/* More To Love */
+/* C57: 250px is Halara's own hardcoded clearance and already clears the 142.6px bar - the env() term is the
+   deviation D2 this build keeps (Halara has no safe-area handling at all, §2.7). Do not lower the 250px. */
+.hl-recs { padding: 0; }
+/* Mory, 2026-09-30: the 250px clearance moved from .hl-recs to .hl-promos. It exists so the fixed
+   checkout bar never covers the last thing on the page, and .hl-recs used to BE the last thing. The
+   promotional blocks now sit below it, so leaving the reserve on .hl-recs stranded 250px of blank
+   page between the cross-sell and the coupon - visible as a large empty band. Same number, same
+   env() term, just attached to whatever is now last. C57's note stands: do not lower the 250px. */
+.hl-promos { padding: 0 10px calc(250px + env(safe-area-inset-bottom)); }
+.hl-recs__title { font-family: var(--hl-display-font); text-align: center; font-size: 25px; font-weight: 700; line-height: 30px; color: #212121; margin: 15px 0; }
+.hl-recs__wrap { position: relative; }
+.hl-recs__track { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 0 13px; overscroll-behavior-x: contain; }
+.hl-recs__track::-webkit-scrollbar { display: none; }
+.hl-recs__nav { display: none !important; }
+.hl-rec { flex: 0 0 137px; width: 137px; min-width: 0; display: flex; flex-direction: column; color: #121212 !important; }
+.hl-rec__media { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; background: #ECECEC; overflow: hidden; }
+.hl-rec__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* C49 / round 17: the rail's fourth red #B40A0A is retired. §14.3 documents three and only three, and each of
+   these rules takes the one that matches its ROLE, not the one that looks closest.
+   .hl-rec__sale fires on product.compare_at_price > product.price - it marks a SALE PRICE - so it takes the
+   line/price red #E5585B (§14.3 "line-item sale price"), the same red .hl-line__stock and --hl-red already use. */
+.hl-rec__sale { position: absolute; top: 5px; left: 7px; padding: 2px 8px; border-radius: 20px; background: #fff; color: #E5585B; font: 500 12px/13px var(--hl-body-font); }
+.hl-rec__info { display: flex; flex-direction: column; min-width: 0; margin: 10px 0 0 6px; }
+.hl-rec__price { display: flex; gap: 5px; align-items: baseline; margin-bottom: 3px; line-height: 15px; }
+.hl-rec__price b { font-size: 14px; font-weight: 700; line-height: 15px; color: #121212; }
+.hl-rec__price s { font-size: 12px; font-weight: 400; line-height: 14px; color: #333; }
+/* .hl-rec__label prints s.recs_label - the OFFER's name, only on a card that is in the offer collection. That
+   is promotion chrome, not a price, so it takes the promotion red #B63132: the server-sent token §14.3 gives to
+   the tip money, the coupon strip, .hl-group__icon and the Claim pill fill. */
+.hl-rec__label { margin: -2px 0 7px; font-size: 12px; font-weight: 400; line-height: 14.4px; color: #B63132; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-rec__title { margin: -1px 0 10px; font-size: 12px; font-weight: 400; line-height: 14.4px; color: #121212; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-rec__swatches { position: relative; display: flex; align-items: center; height: 25px; margin-top: -2px; overflow: hidden; }
+.hl-rec__sw { flex: none; width: 24px; height: 24px; margin-right: 7px; border-radius: 50%; border: 1px solid #DDD; display: inline-flex; align-items: center; justify-content: center; }
+.hl-rec__sw.is-on { border-color: #121212; }
+.hl-rec__dot { display: block; width: 18px; height: 18px; border-radius: 50%; background: #D9D9D9 center / cover no-repeat; }
+.hl-rec__sw.is-on .hl-rec__dot { width: 16px; height: 16px; }
+/* C38: no nth-child hide. Nine swatches render into the fixed-width strip and .hl-rec__swatches' overflow:hidden
+   plus .hl-rec__fade clip them, exactly as Halara's does - the visible count is a function of card width, not a
+   number to enforce (§8, §1.9). C37 collapses the two responsive +N chips into one, so the pill now lives on the
+   base class and the --m / --d modifiers survive only as aliases for whichever one LIQUID ships. */
+.hl-rec__more {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 300;
+  line-height: 16.5px; color: #121212; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #DDD;
+  background: #F6F6F6; box-shadow: inset 0 0 0 2px #fff;
+}
+/* Belt-and-braces for the C37 handoff: if LIQUID has already collapsed the pair into one chip these two rules
+   never match, and if it has not, exactly one of the pair still shows at each breakpoint. */
+.hl-rec__swatches:has(.hl-rec__more--m) .hl-rec__more--d { display: none; }
+.hl-rec__fade { position: absolute; right: 0; top: 0; bottom: 0; width: 24px; background: linear-gradient(to right, rgba(255,255,255,0), var(--hl-bg)); pointer-events: none; }
+
+/* checkout bar (mobile) */
+.hl-foot {
+  /* z-index 11 is §14.2's measured value for div.indexPage_fixedBottom__ip6Gf; the 40 it replaces was never
+     measured. Nothing in the theme stacks between 11 and 40 EXCEPT .hl-mask, which was 35: the Price-Details
+     panel lives INSIDE this bar (Halara's lives inside its own z-index 999 modal instead, §2.7), so the mask has
+     to stay under the bar or it would dim and swallow the very panel it was opened for. The mask moves to 10
+     with it and the pair keeps the same order. Everything that must sit ABOVE the bar still does, at both the
+     old and the new value: .hl-loader 50, snippets/hl-bag-router's .hl-check-cart 55, .hl-sheet 70,
+     .hl-confirm / .hl-support 80, .hl-toast 90. */
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; background: #fff;
+  box-shadow: 0 -7px 18px 5px rgba(0,0,0,.05); padding: 0 12px env(safe-area-inset-bottom);
+}
+.hl-foot.is-open { border-radius: 10px 10px 0 0; }
+
+/* C6 - the bar's measured height is 142.6px (§14.2/§14.4), confirmed on screens/tokens-01-bag-390px-dpr3.jpeg:
+   the white background starts at device y=2104-2109 on a 1170x2532 DPR3 capture => 142.7 CSS px. It is not
+   declared as a height; it is the sum of three bands, so any state that drops a band still measures honestly:
+
+     coupon strip   0    -> 55.0   (glyphs measured at 18.3 from the bar top)
+     .hl-foot__note 55.0 -> 82.6   (12 padding-top + 15.6 line-height, border-box)
+     .hl-foot__row  82.6 -> 142.7  (5.7 + 45 button + 9.4)  => CHECKOUT top 88.3, bottom 133.3
+
+   Those three sum to 142.7 and reproduce every measured internal offset. The strip is given a FIXED 55px
+   because it has at least three natural heights (Claim pill / bare Add link / no control at all, §7.1) and
+   §2.7 warns that the reference's own clearance is a magic number nothing recomputes - pinning it here keeps
+   the bar one height in every band. Do not change .hl-bag's 150px reserve or .hl-recs' 250px: both already
+   clear 142.6 and the 250 is an exact reproduction of Halara's hardcoded number. */
+/* Round 21: min-height, not height. The measured 55px band is preserved exactly while the strip is one line,
+   but the progress band now carries a second line (the code and the campaign end date) and a fixed height
+   would clip it. */
+.hl-coupon-strip { display: flex; align-items: center; gap: 6px; min-height: 55px; }
+.hl-coupon-strip__icon { flex: none; color: #B63132; }
+.hl-coupon-strip__text { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; line-height: normal; color: #222; }
+.hl-coupon-strip__money { color: #B63132; }
+/* Round 21: the code and the campaign end date, under the nudge copy. Same second-line treatment as
+   .hl-coupon-card__ends so the two coupon surfaces read alike. */
+.hl-coupon-strip__meta { display: block; margin-top: 2px; font-size: 11px; color: #6B6B6B; }
+/* claimed-but-below-threshold state: btnBgColor null, btnColor set => bare red text link, no pill (§7.1) */
+.hl-coupon-strip__add { flex: none; margin-right: 6px; font: 500 12px/20px var(--hl-body-font); color: #B63132; cursor: pointer; }
+/* §2.7: the strip is dropped from the expanded Price-Details panel - it is not in the modal's copy of the bar */
+.hl-foot.is-open .hl-coupon-strip { display: none; }
+
+/* The Claim pill. Measured off the reference screenshot: the red box is 54.3 x 19.7 CSS with its right edge
+   18px from the viewport right - .hl-foot's own 12px padding plus the 6px margin below - and its corner radius
+   reads ~5px (the inset falls 7.3 -> 1.7 CSS over 5 device rows). §14.2's border-radius: 2.5px belongs to the
+   INNER label span, not the visible box. Fill sampled rgb(182,49,50), the server btnBgColor token exactly.
+   Round 16 (MINOR): the weight is §14.2's measured 700, not 500. The old 500 was an argument about what the
+   NAME "Mukta-Medium" implies as a weight; §14.2 measured the rendered font-weight directly and it is 700, and
+   500 set the label ~2px narrower than the measured 28.375px. The weight stays 700.
+   Round 17 (MINOR): "Mukta-Medium" is DELETED from the stack. §14.2 measured `Mukta-Medium, Mukta` on Halara, but
+   document.fonts here has no such family, so it never matched and the pill has always rendered as Mukta 700 -
+   the stack now says what actually loads. Re-add it only alongside a self-hosted Mukta-Medium face. */
+/* Round 22: the Claim controls reuse this pill verbatim rather than adding a second red button style.
+   They are <button>s, so the reset for border/font is spelled out here - .hl-claim was authored for a
+   <span> and inherited those from the document. */
+.hl-claim,
+.hl-coupon-card__claim,
+.hl-coupon-strip__claim {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; user-select: none; cursor: pointer;
+  min-width: 54px; height: 20px; margin-right: 6px; padding: 0 13px; border-radius: 5px; background: #B63132;
+}
+.hl-claim__label { font: 700 11px/20px var(--hl-body-font); color: #fff; border-radius: 2.5px; }
+.hl-coupon-card__claim, .hl-coupon-strip__claim {
+  border: 0; font: 700 11px/20px var(--hl-body-font); color: #fff; letter-spacing: .2px;
+}
+.hl-coupon-card__claim:disabled, .hl-coupon-strip__claim:disabled { opacity: .5; cursor: default; }
+.hl-coupon-card__claim { margin-right: 0; margin-left: 9px; }
+
+/* Round 22: the claimed state. The clock is the only element in the bag whose text is written by JS on an
+   interval; it is chrome, never money, and it carries no figure that appears in the totals. */
+.hl-coupon-card__timer { color: #222; }
+.hl-coupon-card__clock { font-weight: 700; color: #B63132; white-space: nowrap; }
+.hl-coupon-card [hidden], .hl-coupon-strip [hidden] { display: none !important; }
+
+/* Round 22: the gold campaign banner, structure taken from Halara's bag. Every value in it is a SETTING
+   describing the campaign, not a cart figure, which is why it is safe to render on an empty bag. */
+.hl-coupon-banner {
+  margin: 0 0 10px; padding: 9px 12px; border-radius: 5px;
+  background: linear-gradient(180deg, #F6E3B8 0%, #EBCE94 100%); color: #3B2A12;
+}
+.hl-coupon-banner__row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hl-coupon-banner__amt { font: 700 19px/24px var(--hl-body-font); color: #3B2A12; }
+.hl-coupon-banner__code { flex: none; display: inline-flex; flex-direction: column; align-items: center; }
+.hl-coupon-banner__code i { font: 400 9px/11px var(--hl-body-font); font-style: normal; letter-spacing: .6px; color: #6B5326; }
+.hl-coupon-banner__code b { display: inline-block; margin-top: 2px; padding: 2px 10px; border-radius: 10px; background: #1B1B1B; color: #fff; font: 700 11px/14px var(--hl-body-font); letter-spacing: .4px; }
+.hl-coupon-banner__cond { margin-top: 1px; font: 400 11px/15px var(--hl-body-font); color: #5A431C; }
+.hl-coupon-banner__ship { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(59,42,18,.28); font: 700 10px/13px var(--hl-body-font); letter-spacing: .3px; color: #3B2A12; }
+
+.hl-foot__note { padding-top: 12px; text-align: center; font-size: 12px; font-weight: 300; line-height: 15.6px; min-height: 27.6px; }
+.hl-foot__row { display: flex; align-items: center; padding: 5.7px 0 9.4px; gap: 6px; }
+.hl-foot__subtotal { display: inline-flex; align-items: center; gap: 0; font-family: var(--hl-display-font); font-size: 12px; font-weight: 700; height: 33px; color: #222; }
+.hl-foot__subtotal svg { width: 22px; height: 22px; transition: transform .2s; }
+.hl-foot.is-open .hl-foot__subtotal svg { transform: rotate(180deg); }
+.hl-foot__total { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; }
+.hl-foot__amount { font-size: 16px; font-weight: 700; line-height: 19px; color: #222; }
+.hl-foot__saved { font-size: 12px; font-weight: 300; line-height: 14px; color: #E55B5E; white-space: nowrap; }
+.hl-foot__checkout {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  width: 130px; height: 45px; margin: 0 5px; border-radius: 5px !important;
+  background: var(--hl-primary, #14385C) !important; color: var(--hl-primary-text, #fff) !important;
+  /* C24/C25: Mukta 700 at 16px (§14.2). The 130x45 geometry and the 17px right gap (12px bar padding + 5px
+     margin) are already exact - only the type size was short, and the display face never belonged here. */
+  font-family: var(--hl-body-font) !important; font-size: 16px !important; font-weight: 700 !important; letter-spacing: normal !important;
+}
+.hl-mask { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.39); }   /* one below .hl-foot's 11 */
+
+/* shipping protection toggle */
+.hl-protect { display: flex; align-items: center; gap: 10px; padding: 10px 0 0; cursor: pointer; font-size: 12px; }
+.hl-details .hl-protect { padding: 10px 12px 4px; }
+.hl-protect__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hl-protect__switch { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #D5D5D5; transition: background .2s; }
+.hl-protect__switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .2s; }
+.hl-protect__input:checked + .hl-protect__switch { background: var(--hl-primary, #14385C); }
+.hl-protect__input:checked + .hl-protect__switch::after { transform: translateX(14px); }
+.hl-protect__input:focus-visible + .hl-protect__switch { outline: 2px solid #1A73E8; outline-offset: 2px; }
+.hl-protect__text b { font-weight: 500; color: #222; }
+
+/* price details (mobile sheet inside the checkout bar) */
+.hl-details { position: relative; padding: 25px 3px 5px; }
+.hl-details__head h2 { text-align: center; font-family: var(--hl-body-font); font-size: 16px; font-weight: 700; color: #333; line-height: 22px; }
+.hl-details__head .hl-sheet__close { position: absolute; top: 20px; right: 0; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: #333; }
+.hl-details__list { margin: 12px 0 0; padding: 0 12px; display: grid; }
+.hl-details__list > div { display: flex; justify-content: space-between; align-items: center; min-height: 30px; }
+.hl-details__list dt { font-family: var(--hl-body-font); font-size: 13px; font-weight: 700; color: #222; }
+.hl-details__list dd { font-size: 13px; font-weight: 700; color: #222; }
+.hl-details__list dd.hl-price-red { color: #B63132; }   /* C49 */
+.hl-details__list dd s { color: #8D8D8D; }
+
+/* change-variant sheet (mobile) */
+.hl-sheet { position: fixed; inset: 0; z-index: 70; }
+.hl-sheet__mask { position: absolute; inset: 0; background: rgb(44,47,48); opacity: .6; }
+.hl-sheet__panel {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 80vh; height: 80dvh; display: flex; flex-direction: column;
+  background: #fff; border-radius: 5px 5px 0 0; padding: 16px 16px 0;
+  transform: translateY(100%); transition: transform .25s ease;
+}
+.hl-sheet.is-open .hl-sheet__panel { transform: none; }
+.hl-sheet .hl-sheet__close { position: absolute; top: 16px; right: 16px; z-index: 2; width: 25px; height: 25px; display: inline-flex; align-items: center; justify-content: center; color: #333; }
+.hl-vs { flex: 1; min-height: 0; display: grid; grid-template-columns: 97px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 10px; }
+.hl-vs__img { grid-column: 1; grid-row: 1; width: 97px; height: 112px; object-fit: cover; background: #F2F2F2; display: block; }
+.hl-vs__meta { grid-column: 2; grid-row: 1; min-width: 0; padding: 0 30px 0 0; }
+.hl-vs__title { max-width: 250px; font-size: 13px; line-height: 16px; color: #333; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* .hl-vs__offer is the same OFFER name again, in the change-variant sheet (assets/hl-bag.js:295 fills it from
+   p.offer and links it to the offer collection). Same role, same promotion red #B63132. §14.3's third red,
+   #E55B5E, is deliberately NOT used by any of these three: it belongs to the "Saved :" row alone. */
+.hl-vs__offer { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; height: 23px; padding: 4px 10px; border-radius: 12px; background: #F6F6F6; color: #B63132 !important; font-size: 13px; line-height: 15px; max-width: 100%; }
+.hl-vs__offer span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-vs__offer svg { flex: none; }
+.hl-vs__price { margin-top: 10px; display: flex; align-items: baseline; }
+.hl-vs__price b { font-size: 14px; font-weight: 700; color: #333; }
+.hl-vs__price s { margin-left: 5px; font-size: 13px; color: #333; }
+.hl-vs__scroll { grid-column: 1 / -1; grid-row: 2; overflow-y: auto; margin-top: 18px; overscroll-behavior: contain; }
+.hl-vs__opt { margin-bottom: 18px; }
+.hl-vs__opt-head { display: flex; align-items: baseline; margin-bottom: 12px; }
+.hl-vs__opt-name { font-family: var(--hl-circ-font); font-size: 15px; font-weight: 500; color: #333; }
+.hl-vs__opt-val { margin-left: 8px; font-size: 15px; color: #747474; }
+.hl-vs__details { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #222 !important; }
+.hl-vs__details svg { color: #515151; }
+.hl-vs__values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hl-vs__values.is-color { grid-template-columns: repeat(7, 32px); justify-content: space-between; row-gap: 12px; }
+.hl-vs__btn { height: 40px; padding: 0 4px !important; border: 1px solid #DDDDDD !important; border-radius: 2px !important; background: #fff; font-size: 12px; font-weight: 300; color: #333; }
+.hl-vs__btn.is-on { border-color: #000 !important; }
+.hl-vs__btn.is-na { color: #BBBBBB; background: linear-gradient(to top right, transparent calc(50% - .5px), #E5E5E5 50%, transparent calc(50% + .5px)); }
+.hl-vs__swatch { width: 32px; height: 32px; border-radius: 50% !important; padding: 0 !important; border: 1px solid transparent !important; display: inline-flex; align-items: center; justify-content: center; }
+.hl-vs__swatch span { display: block; width: 32px; height: 32px; border-radius: 50%; background: #D9D9D9 center/cover; border: 1px solid #DDD; }
+.hl-vs__swatch.is-on { border-color: #333 !important; }
+.hl-vs__swatch.is-on span { width: 26px; height: 26px; }
+.hl-vs__swatch.is-na span { opacity: .35; }
+.hl-vs__bar { grid-column: 1 / -1; grid-row: 3; margin: 0 -16px; padding: 10px 15px calc(15px + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -4px 10px rgba(0,0,0,.04); }
+.hl-vs__update {
+  width: 100%; height: 44px; border-radius: 5px !important;
+  background: var(--hl-primary, #14385C) !important; color: var(--hl-primary-text, #fff) !important;
+  font-family: var(--hl-body-font) !important; font-size: 15px !important; font-weight: 700 !important; line-height: 20px; letter-spacing: normal !important;
+}
+.hl-vs__update[disabled] { opacity: .45; cursor: default; }
+.hl-vs__msg { margin-top: 6px; font-size: 12px; color: var(--hl-red); text-align: center; }
+.hl-vs__msg:empty { display: none; }
+
+/* delete confirm */
+.hl-confirm { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.hl-confirm__box { width: 100%; max-width: 351px; background: #fff; border-radius: 10px; overflow: hidden; padding-top: 15px; }
+.hl-confirm__box p { padding: 15px 16px 25px; text-align: center; font-family: var(--hl-body-font); font-size: 15px; font-weight: 700; line-height: 18px; color: #222; }
+.hl-confirm__btns { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #C8C8C8; }
+.hl-confirm__btns button { height: 48px; font-family: var(--hl-body-font); font-size: 16px; font-weight: 700; color: #222; }
+.hl-confirm__btns button + button { border-left: 1px solid #C8C8C8 !important; }
+
+/* Customer Support sheet */
+.hl-support { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.hl-support__mask { position: absolute; inset: 0; background: rgb(44,47,48); opacity: .6; }
+.hl-support__box { position: relative; width: 278px; max-height: calc(100vh - 80px); overflow-y: auto; background: #fff; border-radius: 5px; padding: 30px 22px 20px; color: #244317; }
+.hl-support__close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: #999; }
+.hl-support__title { margin: 0 0 22px; text-align: center; font: 700 20px/1.2 var(--hl-body-font); color: #244317; }
+.hl-support__item { display: flex; gap: 7px; align-items: flex-start; padding: 12px 0 14px; }
+.hl-support__item .hl-ico { flex: none; margin-top: 1px; }
+.hl-support__item h3 { font: 700 17px/1.25 var(--hl-body-font); color: #244317; }
+.hl-support__item p { margin-top: 12px; font: 400 14px/1.35 var(--hl-body-font); color: #244317; }
+.hl-support__item a { display: inline-block; margin-top: 6px; font: 500 13px var(--hl-body-font); color: #244317 !important; text-decoration: underline !important; }
+
+/* toast */
+.hl-toast {
+  position: fixed; left: 50%; top: 224px; transform: translateX(-50%); z-index: 90; width: 219px; max-width: 86vw;
+  padding: 12px; border-radius: 5px; background: rgba(0,0,0,.7); color: #fff; text-align: center;
+  font: 700 13px/1.3 var(--hl-body-font);
+}
+
+/* ---------------- desktop ---------------- */
+@media (min-width: 990px) {
+  .hl-bag { min-height: calc(100vh - 114px); padding-bottom: 0 !important; }
+  .hl-layout {
+    max-width: 1400px; margin: 0 auto; padding: 40px 10px 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) 414px; column-gap: 20px; align-items: start;
+  }
+  .hl-bag.is-empty .hl-layout { grid-template-columns: minmax(0, 1fr); }
+  .hl-body { padding: 0; min-width: 0; }
+  .hl-pay--body { display: none; }
+  .hl-group { padding: 12px 20px 20px; }
+  .hl-empty__text { max-width: none; }
+
+  /* summary card */
+  .hl-foot {
+    position: sticky; top: 134px; left: auto; right: auto; bottom: auto; z-index: 1; display: flex; flex-direction: column;
+    margin: 0; padding: 8px 30px 20px; border-radius: 5px; box-shadow: none; transition: top .3s ease;
+  }
+  body.hl-hdr-up .hl-foot { top: 74px; }
+  /* The bar becomes a sticky summary card here, so the coupon strip is no longer holding a measured 55px band -
+     it sits at the head of the card and sizes to its copy. Desktop was never measured at any width (§2.8:
+     "nothing between 501 and 1441"), so this is a layout decision, not a reproduction. */
+  .hl-coupon-strip { order: 0; min-height: 0; padding: 4px 0 10px; }
+  .hl-coupon-strip .hl-claim, .hl-coupon-strip__add { margin-right: 0; }
+  [data-hl-bag-root] .hl-details[hidden] { display: block !important; }
+  .hl-details { order: 1; padding: 0; }
+  .hl-details__head { display: none; }
+  .hl-details__list { margin: 0; padding: 0 0 5px; border-bottom: 1px solid #ECECEC; }
+  .hl-details__list dt, .hl-details__list dd { font-weight: 300; }
+  .hl-foot__row { order: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0; padding: 10px 0 0; }
+  .hl-foot__subtotal { grid-column: 1; grid-row: 1; height: auto; padding-left: 5px; pointer-events: none; font: 700 13px/21px var(--hl-body-font); color: #252A2B; }
+  .hl-foot__subtotal svg { display: none; }
+  .hl-foot__total { display: contents; }
+  .hl-foot__amount { grid-column: 2; grid-row: 1; padding-right: 5px; font-size: 18px; line-height: 21px; color: #252A2B; }
+  .hl-foot__saved { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; margin-top: 5px; padding: 0 5px; font: 700 13px/15px var(--hl-body-font); color: #E55B5E; }
+  .hl-foot__checkout { grid-column: 1 / -1; grid-row: 3; width: 100%; height: 51px; margin: 15px 0 0; font-size: 16px !important; }
+  .hl-foot__note { order: 4; min-height: 0; padding: 10px 0 0; font-size: 16px; font-weight: 400; line-height: 20.8px; color: #212121; }
+  .hl-pay--summary { order: 5; display: block; margin: 25px -15px 0; padding: 0; }
+  .hl-pay--summary .hl-pay__title { font-size: 13px; line-height: 30px; padding: 0 15px 0 10px; }
+  .hl-mask { display: none !important; }
+
+  /* recommendations: full width, 4.2 cards visible */
+  .hl-recs { max-width: 1400px; margin: 0 auto; padding: 0 10px 250px; }
+  .hl-recs__title { font-size: 26px; line-height: 31px; }
+  .hl-recs__track { padding: 0; scroll-behavior: smooth; }
+  .hl-rec { flex: 0 0 calc((100% - 40px) / 4.23); width: auto; }
+  .hl-rec__info { margin: 15px 3px 0 0; }
+  .hl-rec__price b { font-size: 16px; }
+  .hl-rec__price s { font-size: 14px; }
+  .hl-rec__label, .hl-rec__title { font-size: 14px; line-height: 16px; }
+  .hl-rec__label { margin: 0 0 4px; }
+  .hl-rec__title { margin: 0 0 10px; }
+  /* C38: no nth-child override either - the strip clips by overflow at every width. Desktop drops the pill
+     chrome from the +N chip and uses the larger type; see the mobile block for the C37 handoff guard. */
+  .hl-rec__more {
+    display: inline-flex; width: auto; height: auto; margin-left: -3px; border: 0; border-radius: 0;
+    background: none; box-shadow: none; font-size: 14px; line-height: 20px;
+  }
+  .hl-rec__swatches:has(.hl-rec__more--d) .hl-rec__more--m { display: none; }
+  .hl-rec__more--d { display: inline-flex; }
+  .hl-rec__fade { display: none; }
+  .hl-recs__nav {
+    display: inline-flex !important; position: absolute; top: 0; z-index: 2; width: 50px; height: 48px; margin-top: calc((100% - 40px) / 4.23 * 1.25 / 2 - 24px);
+    align-items: center; justify-content: center; border-radius: 50% !important; background: rgba(255,255,255,.75) !important; color: #121212;
+  }
+  .hl-recs__nav--prev { left: 10px; }
+  .hl-recs__nav--next { right: 10px; }
+  .hl-recs__nav[disabled] { display: none !important; }
+
+  /* change-variant modal */
+  .hl-sheet__panel {
+    left: 50%; top: 50%; right: auto; bottom: auto; width: 866px; max-width: calc(100vw - 40px); height: 475px;
+    padding: 20px; border-radius: 5px; transform: translate(-50%, -50%) scale(.98); opacity: 0; transition: opacity .2s, transform .2s;
+  }
+  .hl-sheet.is-open .hl-sheet__panel { transform: translate(-50%, -50%); opacity: 1; }
+  .hl-sheet .hl-sheet__close { top: 16px; right: 16px; }
+  .hl-vs { grid-template-columns: 355px minmax(0, 1fr); column-gap: 20px; }
+  .hl-vs__img { grid-row: 1 / -1; width: 355px; height: 435px; }
+  .hl-vs__meta { grid-column: 2; }
+  .hl-vs__title { max-width: none; font-size: 16px; line-height: 20px; }
+  .hl-vs__price b { font-size: 16px; }
+  .hl-vs__scroll { grid-column: 2; }
+  .hl-vs__opt-name { font-size: 18px; }
+  .hl-vs__btn { height: 46px; font-size: 14px; }
+  .hl-vs__values.is-color { grid-template-columns: repeat(auto-fill, 32px); justify-content: start; gap: 12px 16px; }
+  .hl-vs__bar { grid-column: 2; margin: 0; padding: 12px 0 0; box-shadow: none; }
+
+  .hl-confirm__box { max-width: 400px; }
+  .hl-toast { top: 319px; width: 324px; }
+}
+
+
+/* "+ Add another" - a full-width action under its own row.
+   .hl-line is a flex row of media + info; flex-wrap plus a 100% basis drops this beneath both
+   without disturbing either. Outlined rather than filled so it reads as secondary to CHECKOUT. */
+.hl-line__again {
+  flex: 0 0 100%;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; margin-top: 10px; padding: 0 12px;
+  border: 1px solid #DCDCDC; border-radius: 18px; background: #FFF;
+  font-size: 12px; font-weight: 400; line-height: 1; color: #212121;
+  cursor: pointer; transition: border-color .15s ease, background .15s ease;
+}
+.hl-line__again:hover { border-color: #212121; background: #FAFAFA; }
+.hl-line__again:active { background: #F2F2F2; }
+.hl-line__again:focus-visible { outline: 2px solid #212121; outline-offset: 2px; }
+.hl-line__again-plus { font-size: 14px; line-height: 1; }
+.hl-line__again[aria-disabled="true"] { color: #DDD; border-color: #EEE; pointer-events: none; }
+
+/* The promotional blocks moved out of .hl-body (see sections/hl-bag.liquid), and .hl-body is what
+   gave them their side padding. Same 10px, so nothing changes but their position. */
+
+
+/* ============================================================================================
+   TIGHTENING PASS - hl-tighten-2026-09-30
+   Mory, 2026-09-30, from two screenshots. Phone only - it sits inside the same query as the rest of
+   the compaction so the desktop layout is not touched.
+
+   Measured on live before this block:
+     free-shipping progress track -> trust strip   26px   (12px bar padding + 14px bar margin)
+     product line                                 181px   (12 padding + 115 image row + 10 + 36 button)
+     "+ Add another"                              335px wide, i.e. the full column
+   ============================================================================================ */
+@media (max-width: 989px) {
+
+  /* 1. THE GAP UNDER THE PROGRESS BAR. 26 -> 14px. The bar's own bottom padding and its margin were
+     both sized for a card that stood alone; stacked against the trust strip they read as a hole. */
+  .hl-bsc-ship { padding-bottom: 6px !important; margin-bottom: 8px !important; }
+
+  /* 2. THE PRODUCT LINE. 181 -> ~142px, and it repeats once per item in the bag.
+     .hl-line__media had a FIXED 115px height and that, not the text, set the row: the info column's
+     own content needs 87px and its price row carries margin-top:auto, so it was absorbing the slack
+     to reach the bottom of an oversized picture. Both dimensions move together on the image's own
+     91:105 aspect (84x97), so nothing is letterboxed or cropped. */
+  .hl-line { padding-top: 9px !important; }
+  .hl-line__media { width: 84px !important; height: 97px !important; }
+  .hl-line__media img,
+  .hl-line__img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+
+  /* 3. "+ ADD ANOTHER" - narrower and shorter. It keeps flex-basis 100% so it still takes its own
+     row under the line, but max-width caps the pill and the auto margins centre it. It was a
+     full-width 36px bar, which read as the primary action on the row when it is a secondary one. */
+  /* NARROWING REVERTED, 2026-09-30, minutes after it went up. max-width on a `flex: 0 0 100%` item
+     clamps the item's HYPOTHETICAL main size, and the hypothetical main size is precisely what flex
+     line-breaking measures - so capping the pill at 190px also told the flex algorithm it only
+     needed 190px, it fitted on the row beside the picture and the text, and the line collapsed.
+     The pill is full width again, which is the known-good layout. Only the height comes down here;
+     the narrowing is being redone on the draft with a real line break, not a width cap. */
+  .hl-line__again { height: 30px !important; min-height: 30px !important; margin-top: 6px !important; }
+
+  /* ...and now narrower, 335 -> 190px, centred under the row.
+     The first attempt just put `max-width: 190px` on it and that broke the line: the button carries
+     `flex: 0 0 100%`, which is what makes it take a row of its own, but max-width clamps an item's
+     HYPOTHETICAL main size and the hypothetical main size is exactly what flex line-breaking
+     measures. Told it only needed 190px, the algorithm fitted it beside the picture and the text.
+     So the row break is made explicitly instead, and only then is the pill capped:
+       ::after is a zero-height full-width flex item that occupies a line by itself;
+       `order` puts it between the picture/text row and the button, so the button starts a new line
+       no matter what width it ends up being.
+     row-gap goes to 0 because there are two row gaps now instead of one; the button's own 6px
+     margin is the whole separation, so the line does not grow from the extra row. */
+  .hl-line { row-gap: 0 !important; column-gap: 10px !important; }
+  .hl-line::after { content: ""; flex: 0 0 100%; height: 0; order: 1; }
+  .hl-line__again { order: 2; max-width: 190px !important;
+                    margin-left: auto !important; margin-right: auto !important; }
+}
+
+/* ---------------------------------------------------------------------------
+   TRUE CLASSIC CART ROW - built to numbers measured from trueclassictees.com's
+   own cart (DOM + computed styles) at a 375px viewport, 2026-10-05:
+
+     .cart-item                    padding 0 15px, gap 5px, margin 15px 0
+     main image                    86 x 108, radius 10px, x=16
+     info column                   x=109
+     .cart-item__name              13.6px / 15.2px, w700, margin-bottom 2px
+     .cart-item__variant-title     12px / 18px, w400
+     .cart-item__price-wrapper     14px / 21px, right aligned
+     .cart-item__quantity          margin-top 10px; qty-wrapper margin-right 10px
+     summary h3                    14px / 21px, w400, margin-top 16px, h 21
+     .cart-item__component-item    h 39px
+     .cart-item__component-image   32 x 32, radius 4px
+     .cart-item__component-body    x=147  (6px gap)
+     .cart-item__component-title   13px / 19.5px, w400; colour span w700
+     text colour                   rgb(12, 10, 9)
+   --------------------------------------------------------------------------- */
+/* NO horizontal padding here. Their .cart-item carries `padding: 0 15px` because it sits
+   flush against the drawer edge; our card is already inside .hl-group, which supplies
+   `padding: 12px 10px`. Adding both pushed the info column to x=126 against their x=109 and
+   cost the product name 22px of width, which is what made a long title wrap to two lines. */
+.hl-tc { display: flex; gap: 5px; margin: 15px 0; color: rgb(12, 10, 9); align-items: flex-start; }
+.hl-tc__media { flex: none; width: 86px; }
+.hl-tc__img { width: 86px; height: 108px; object-fit: cover; border-radius: 10px; display: block; background: #EBEBEB; }
+.hl-tc__info { flex: 1; min-width: 0; padding-left: 2px; }
+
+/* On their row the struck price sits level with the VARIANT line, not with the title - the
+   two are on the same row. A fixed top padding reproduces that only while the title is one
+   line, which is true of every True Classic name but not of Celeste's longer ones. A
+   two-row grid anchors the prices to the variant whatever the title does; `display:contents`
+   lifts the name and variant out of their wrapper so both become grid items. */
+.hl-tc__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+.hl-tc__names { display: contents; }
+.hl-tc__name { grid-column: 1; grid-row: 1; }
+.hl-tc__variant { grid-column: 1; grid-row: 2; }
+.hl-tc__prices { grid-column: 2; grid-row: 2; align-self: start; }
+/* Row 3, spanning both columns and pinned right: keeps the chip's width off the price
+   column, which is what was starving the product name. */
+.hl-tc__discounts { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+/* Owner's call 2026-10-05: the name is ALWAYS one line, as every True Classic name is.
+   A title wider than the column is clipped with an ellipsis - that is the only CSS-only way
+   to hold one line. The real fix for the few titles that overflow is a shorter title; the
+   column is already slightly wider than theirs. */
+.hl-tc__name { display: block; font-size: 13.6px; line-height: 15.2px; font-weight: 700;
+               color: rgb(12, 10, 9); margin: 0 0 2px;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-tc__variant { display: block; font-size: 12px; line-height: 18px; font-weight: 400; color: rgb(12, 10, 9); }
+/* Measured on their row: struck 14/14 w400 rgb(55,55,55); final 14/14 w400 rgb(0,0,0) -
+   the final price is NOT bold - and the two sit 5px apart, the struck one level with the
+   variant line rather than with the title. */
+.hl-tc__prices { text-align: right; font-size: 14px; line-height: 14px; }
+.hl-tc__was { display: block; font-size: 14px; line-height: 14px; font-weight: 400;
+              color: rgb(55, 55, 55); text-decoration: line-through; margin: 0 0 5px; }
+.hl-tc__now { display: block; font-size: 14px; line-height: 14px; font-weight: 400; color: rgb(0, 0, 0); }
+.hl-tc__now--free { color: #B63132; font-weight: 700; }
+
+.hl-tc__qty { display: flex; align-items: center; margin-top: 10px; }
+.hl-tc__qty-wrap { margin-right: 10px; }
+/* Their select is 50 x 32 with a 1px rgb(230,230,230) edge at radius 5px, text 16/16. */
+.hl-tc__select { height: 32px; width: 50px; min-width: 50px; padding: 0 21.6px 0 8px;
+                 border: 1px solid rgb(230, 230, 230); border-radius: 5px; box-sizing: border-box;
+                 font-size: 16px; line-height: 16px; color: rgb(12, 10, 9); background-color: #FFF; appearance: none;
+                 background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 4 6 8.4 10.5 4' fill='none' stroke='%230C0A09' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+                 background-repeat: no-repeat; background-position: right 8px center; }
+/* Their Remove is small and grey: 12/12 w400 rgb(56,56,56), underlined, 10px right of the select. */
+.hl-tc__remove { font-size: 12px; line-height: 12px; font-weight: 400; color: rgb(56, 56, 56);
+                 text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+
+.hl-tc__components-wrap { margin-top: 16px; }
+.hl-tc__details > summary { list-style: none; cursor: pointer; }
+.hl-tc__details > summary::-webkit-details-marker { display: none; }
+.hl-tc__summary-text { display: flex; align-items: center; gap: 6px; height: 21px; margin: 0;
+                       font-size: 14px; line-height: 21px; font-weight: 400; color: rgb(12, 10, 9); }
+.hl-tc__chev { flex: none; transition: transform .18s ease; }
+.hl-tc__details[open] .hl-tc__chev { transform: rotate(180deg); }
+.hl-tc__details:not([open]) .hl-tc__t-hide { display: none; }
+.hl-tc__details[open] .hl-tc__t-show { display: none; }
+
+.hl-tc__components { list-style: none; margin: 6px 0 0; padding: 0; }
+.hl-tc__component { display: flex; align-items: center; gap: 6px; height: 39px; }
+.hl-tc__component-image { flex: none; width: 32px; height: 32px; border-radius: 4px; overflow: hidden; background: #EBEBEB; }
+.hl-tc__component-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hl-tc__component-body { min-width: 0; }
+.hl-tc__component-title { font-size: 13px; line-height: 19.5px; font-weight: 400; color: rgb(12, 10, 9); }
+.hl-tc__component-qty,
+.hl-tc__component-color { font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) { .hl-tc__chev { transition: none; } }
+
+/* The red dashed discount chip, from their .discounts__discount:
+   11px/11px w400, rgb(151,27,27), 1px dashed rgb(191,191,191), radius 2px, pad 3px 6px. */
+.hl-tc__discounts { list-style: none; margin: 4px -2px 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.hl-tc__discount { display: inline-flex; align-items: center; font-size: 11px; line-height: 11px; font-weight: 400;
+                   color: rgb(151, 27, 27); border: 1px dashed rgb(191, 191, 191); border-radius: 2px; padding: 3px 6px; }
+
+/* ---------------------------------------------------------------------------
+   COMPLETE YOUR FIT - True Classic's `cdcyf` component, measured from their cart
+   drawer at 375px on 2026-10-05:
+
+     .cdcyf                 flex column, gap 8px, padding 14px 18px 16px,
+                            border-top 1px solid rgb(229,224,213)
+     .cdcyf__header         flex, gap 8px, h 25   (heading left, arrows right)
+     .cdcyf__title          16px / 17.6px w700
+     .cdcyf__badge          bg rgb(224,83,31), #FFF, 10px/14px w700, pad 2px 7px, radius 4px
+     .cdcyf__arrows         flex, gap 8px
+     .cdcyf__arrow          60 x 25, bg rgba(255,255,255,.6), 1px solid rgb(219,219,219), radius 6px
+     .cdcyf__list           flex, gap 8px, overflow auto
+     .cdcyf__item           107 x 214, #FFF, 1px solid rgb(229,224,213), radius 10px
+     .cdcyf__media-wrapper  aspect-ratio 4/5, bg rgb(237,237,235), relative
+     quick add              36x36 box, inner button 28x28, bg rgb(65,65,65), radius 27px
+     h4                     12px/15px w700, pad 8px 8px 0, -webkit-line-clamp 2
+     .cdcyf__price          flex gap 4px, pad 2px 8px 8px, 12px/14.4px, rgb(102,102,102)
+     .cdcyf__price-final    w600;  .cdcyf__price-discount  w600, rgb(151,27,27), own line
+   --------------------------------------------------------------------------- */
+.hl-cyf { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 16px;
+          border-top: 1px solid rgb(229, 224, 213); color: rgb(12, 10, 9); }
+.hl-cyf__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 25px; }
+.hl-cyf__heading { display: flex; align-items: center; gap: 8px; }
+.hl-cyf__title { font-size: 16px; line-height: 17.6px; font-weight: 700; margin: 0; text-align: left; color: rgb(12, 10, 9); }
+.hl-cyf__badge { background: rgb(224, 83, 31); color: #FFF; font-size: 10px; line-height: 14px; font-weight: 700;
+                 padding: 2px 7px; border-radius: 4px; }
+.hl-cyf__arrows { display: flex; gap: 8px; flex: none; }
+.hl-cyf__arrow { width: 60px; height: 25px; display: inline-flex; align-items: center; justify-content: center;
+                 background: rgba(255, 255, 255, .6); border: 1px solid rgb(219, 219, 219); border-radius: 6px;
+                 color: rgb(12, 10, 9); cursor: pointer; padding: 0; }
+.hl-cyf__wrap { position: relative; }
+.hl-cyf__list { display: flex; gap: 8px; overflow-x: auto; list-style: none; margin: 0; padding: 0;
+                scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.hl-cyf__list::-webkit-scrollbar { display: none; }
+.hl-cyf__item { flex: none; width: 107px; background: #FFF; border: 1px solid rgb(229, 224, 213);
+                border-radius: 10px; overflow: hidden; }
+.hl-cyf__trigger { display: block; color: inherit; text-decoration: none; cursor: pointer; }
+.hl-cyf__media-wrapper { position: relative; aspect-ratio: 4 / 5; background: rgb(237, 237, 235); overflow: hidden; }
+.hl-cyf__media, .hl-cyf__media img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.hl-cyf__quick-add { position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; padding: 4px;
+                     display: flex; align-items: center; justify-content: center; }
+.hl-cyf__add { width: 28px; height: 28px; border-radius: 27px; background: rgb(65, 65, 65); color: #FFF;
+               display: flex; align-items: center; justify-content: center; }
+.hl-cyf__title-card { }
+/* Owner's call 2026-10-05: card titles are ONE line, never wrapping. True Classic clamp
+   theirs to two, but their names are short enough that it rarely shows. */
+h4.hl-cyf__title { font-size: 12px; line-height: 15px; font-weight: 700; margin: 0; padding: 8px 8px 0;
+                   color: rgb(12, 10, 9); display: block;
+                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h4.hl-cyf__title span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-cyf__price { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 8px;
+                 font-size: 12px; line-height: 14.4px; color: rgb(102, 102, 102); }
+.hl-cyf__price s { font-weight: 400; color: rgb(102, 102, 102); text-decoration: line-through; }
+.hl-cyf__price-final { font-weight: 600; color: rgb(102, 102, 102); }
+/* The offer label stays on ONE line. The card's usable width is 89px (107 less the 1px
+   borders and 8px of padding each side), and "Buy 2, Get 1 Free" needs ~95px at 12px - so
+   this row drops to 10.5px, where it measures 86.4px and fits with room to spare. 11px was
+   tried first and measured 90.5px - one pixel over, so it clipped.
+   The volume-ladder label ("Buy 2, 10% Off | Buy 3, 20% Off") needs 155px even at 10px and
+   cannot fit a 107px card at any readable size; it ellipsises rather than wrapping. The rail
+   is restricted to Buy 2 Get 1 Free products, so it should never appear. */
+.hl-cyf__price-discount { flex: 0 0 100%; min-width: 0; font-size: 10.5px; line-height: 14px;
+                          font-weight: 600; color: rgb(151, 27, 27);
+                          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------------------------------
+   THE SHELL - background, type scale and the shipping bar, measured from True
+   Classic's cart drawer at 375px, 2026-10-05:
+
+     body / drawer       Modernist, 16px/24px w400, colour rgb(12,10,9)
+     .drawer__inner      background #FFF  (no grey page, no cards)
+     cart-drawer-gwp     background #FFF, padding 15px
+     .gwp-bar__heading   15px/22.5px w700, colour #000, text-align CENTER,
+                         margin -25px 0 4px
+     .gwp-bar__content   height 10, background rgb(217,217,217), radius 100px
+     .gwp-bar__progress::after   background rgb(111,174,74)
+     .cart__contents__heading    14px/21px w700, margin 10px 18px
+     .cart-item          padding 0 15px, margin 15px 0
+
+   TYPEFACE: theirs is SK Modernist, a licensed commercial webfont served from
+   their own CDN - it cannot be copied here. Jost is the substitute: the same
+   geometric-sans genre, already loaded by this theme (so no extra request), and
+   it carries the 700 weight the headings need. Every size, weight, colour,
+   line-height and spacing below is theirs exactly.
+   --------------------------------------------------------------------------- */
+/* SK Modernist - True Classic's typeface, by Sean Kane. The $0+ download on the designer's
+   Gumroad is a DESKTOP/Regular-only licence; web embedding needs a paid Web License
+   ($25 / $37.50 / $50 by monthly pageview tier). The files are therefore NOT in this theme.
+
+   These @font-face rules are DELIBERATELY COMMENTED OUT. Live they produced 36 x 404 per
+   cart view: a declared-but-missing @font-face is re-requested for every element that asks
+   for that weight, and `font-display: swap` means the browser retries rather than giving up.
+   The rules below are correct as written - to switch the cart to SK Modernist, buy the Web
+   License, upload the three .woff2 files to the theme's assets, and delete the two comment
+   markers wrapping this block. Nothing else changes: every rule already names
+   "SK Modernist" first and falls through to Jost, the same geometric-sans genre, until then.
+     sk-modernist-light.woff2    (300)
+     sk-modernist-regular.woff2  (400)
+     sk-modernist-bold.woff2     (700) */
+/* --- uncomment from here once the files are uploaded ---
+@font-face { font-family: "SK Modernist"; font-style: normal; font-weight: 300; font-display: swap;
+             src: url("sk-modernist-light.woff2") format("woff2"); }
+@font-face { font-family: "SK Modernist"; font-style: normal; font-weight: 400; font-display: swap;
+             src: url("sk-modernist-regular.woff2") format("woff2"); }
+@font-face { font-family: "SK Modernist"; font-style: normal; font-weight: 700; font-display: swap;
+             src: url("sk-modernist-bold.woff2") format("woff2"); }
+    --- to here --- */
+
+.hl-bag, .hl-bag .hl-body {
+  background: #FFF; color: rgb(12, 10, 9);
+  font-family: "SK Modernist", Jost, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 16px; line-height: 24px; font-weight: 400;
+}
+.hl-hdr--bag .hl-hdr__drawer, .hl-hdr--bag .hl-hdr__wordmark {
+  font-family: "SK Modernist", Jost, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.hl-bag .hl-body { padding: 0; }
+
+/* Their groups are flat on white - no card, no radius, no grey page behind. */
+.hl-bag .hl-group { background: #FFF; border-radius: 0; padding: 0; margin: 0; box-shadow: none; }
+.hl-bag .hl-group__head { padding: 0 18px; }
+.hl-bag .hl-group__title { font-family: inherit; font-size: 14px; line-height: 21px; font-weight: 700;
+                           color: rgb(12, 10, 9); margin: 10px 0; }
+/* With the group's padding gone, the row carries their .cart-item padding itself. */
+.hl-bag .hl-tc { padding: 0 15px; }
+.hl-bag .hl-groups { background: #FFF; }
+
+/* Free shipping bar. */
+/* The original .hl-bsc-ship rule (and a longhand elsewhere) use !important, so padding and
+   margin have to be stated the same way to reach their flat 15px / 0. */
+.hl-bag .hl-bsc-ship { background: #FFF !important; border-radius: 0 !important;
+                       padding: 15px !important; margin: 0 !important; }
+.hl-bag .hl-bsc-ship, .hl-bag .hl-trust, .hl-bag .hl-group, .hl-bag .hl-groups { font-family: inherit; }
+.hl-bag .hl-bsc-ship p { font-size: 15px; line-height: 22.5px; font-weight: 700;
+                         color: #000; text-align: center; margin: 0 0 4px; }
+.hl-bag .hl-bsc-ship__track { height: 10px; background: rgb(217, 217, 217); border-radius: 100px; }
+.hl-bag .hl-bsc-ship__fill { background: rgb(111, 174, 74); border-radius: 100px; }
+
+/* The surfaces that sat on the old grey page. */
+.hl-bag .hl-trust { background: #FFF; }
+.hl-bag .hl-recs, .hl-bag .hl-promos, .hl-bag .hl-payout { background: #FFF; }
+.hl-bag .hl-foot { background: #FFF; }
+
+/* ---------------------------------------------------------------------------
+   DRAWER HEADER + FOOTER TOTALS - measured from True Classic's cart drawer, 375px.
+     .drawer__header   h46, bg rgb(250,250,250), padding 15px,
+                       border-bottom 1px solid rgb(219,219,219)
+     wordmark          70 x 15 at x=15, rgb(12,10,9)
+     .drawer__close    24 x 24, right
+     .drawer__footer   padding 15px
+     table             14px; th/td padding 2px 0; th left, td right
+     toggle            11.2px, rgb(102,102,102), underlined, margin-left 3px
+     red               rgb(151,27,27)
+     checkout          345 x 50, rgb(12,10,9), radius 5px, padding 15px 24px,
+                       uppercase, letter-spacing 0.64px
+   --------------------------------------------------------------------------- */
+.hl-hdr__drawer { display: flex; align-items: center; justify-content: space-between;
+                  height: 46px; padding: 15px; box-sizing: border-box;
+                  background: rgb(250, 250, 250); border-bottom: 1px solid rgb(219, 219, 219); }
+.hl-hdr__wordmark { font-size: 17px; line-height: 15px; font-weight: 700; letter-spacing: .02em;
+                    color: rgb(12, 10, 9); text-decoration: none; white-space: nowrap; }
+.hl-hdr__drawer-close { width: 24px; height: 24px; display: inline-flex; align-items: center;
+                        justify-content: center; background: none; border: 0; padding: 0;
+                        color: rgb(12, 10, 9); cursor: pointer; }
+
+.hl-sum { margin: 0 0 10px; }
+.hl-sum__table { width: 100%; border-collapse: collapse; font-size: 14px; color: rgb(12, 10, 9); }
+.hl-sum__table th { padding: 2px 0; text-align: left; font-weight: 400; }
+.hl-sum__table td { padding: 2px 0; text-align: right; }
+.hl-sum__table.is-collapsed [data-hl-sum-row] { display: none; }
+.hl-sum__red { color: rgb(151, 27, 27); }
+.hl-sum__now { padding-left: 5px; color: rgb(151, 27, 27); }
+.hl-sum__table s { color: rgb(12, 10, 9); text-decoration: line-through; }
+.hl-sum__toggle { margin-left: 3px; padding: 0; background: none; border: 0; cursor: pointer;
+                  font-size: 11.2px; line-height: normal; color: rgb(102, 102, 102);
+                  text-decoration: underline; }
+/* Their `.cart-summary .expected-shipping__text` is colour rgb(69,133,30), weight 700. */
+.hl-sum__ship { display: inline-flex; align-items: center; gap: 6px;
+                color: rgb(69, 133, 30); font-weight: 700; }
+.hl-sum__ship svg { flex: none; }
+.hl-sum__ship-date { font-weight: 700; }
+/* Store credit. Their line is the same green as the delivery row above it, on BOTH
+   the label and the amount, and it wraps to two lines at phone width rather than
+   shrinking - so no nowrap here. */
+.hl-sum__credit { color: rgb(69, 133, 30); font-weight: 700; }
+.hl-sum__credit-note { display: block; margin-top: 2px; color: #707070;
+                       font-weight: 400; font-size: 11px; line-height: 1.35; }
+
+/* Shipping protection, to their footer line:
+     name  13.6/13.6 w400 rgb(102,102,102);  price right, same;
+     sub   9.6/9.6 w400 rgb(102,102,102);    block margin-top -5px
+     optout 12.8/19.2 w400 rgb(102,102,102), underlined, CENTRED, margin-top 10px */
+.hl-sum__protect { margin: -5px 0 0; }
+.hl-sum__protect-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hl-sum__protect-name,
+.hl-sum__protect-price { font-size: 13.6px; line-height: 13.6px; font-weight: 400; color: rgb(102, 102, 102); }
+.hl-sum__protect-sub { display: block; margin-top: 8px; font-size: 9.6px; line-height: 9.6px;
+                       font-weight: 400; color: rgb(102, 102, 102); }
+/* The (i) button and its sheet. Banner / centred heading / headed blocks / policy footer,
+   the shape of theirs; the words are settings. */
+.hl-sum__protect-info { display: inline-flex; align-items: center; vertical-align: middle;
+                        margin-left: 4px; padding: 0; background: none; border: 0;
+                        color: rgb(102, 102, 102); cursor: pointer; }
+.hl-pinfo { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; }
+.hl-pinfo[hidden] { display: none; }
+.hl-pinfo__mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+.hl-pinfo__panel { position: relative; width: calc(100% - 30px); max-width: 345px; max-height: 80vh;
+                   display: flex; flex-direction: column; background: #FFF; border-radius: 8px; overflow: hidden; }
+.hl-pinfo__banner { position: relative; display: flex; align-items: center; min-height: 64px;
+                    padding: 14px 44px 14px 16px; background: rgb(34, 38, 45); color: #FFF; }
+.hl-pinfo__banner-title { font-size: 20px; line-height: 22px; font-weight: 700; }
+.hl-pinfo__close { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px;
+                   display: inline-flex; align-items: center; justify-content: center;
+                   border-radius: 50%; background: rgb(12, 10, 9); color: #FFF; border: 0; cursor: pointer; }
+.hl-pinfo__body { padding: 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.hl-pinfo__title { margin: 0 0 12px; font-size: 14px; line-height: 20px; font-weight: 700;
+                   text-align: center; color: rgb(12, 10, 9); }
+.hl-pinfo__intro { margin: 0 0 14px; font-size: 13.6px; line-height: 20px; color: rgb(12, 10, 9); }
+.hl-pinfo__block { margin: 0 0 14px; }
+.hl-pinfo__h { margin: 0 0 2px; font-size: 13.6px; line-height: 20px; font-weight: 700; color: rgb(12, 10, 9); }
+.hl-pinfo__p { margin: 0; font-size: 13.6px; line-height: 20px; color: rgb(12, 10, 9); }
+.hl-pinfo__foot { display: flex; align-items: center; justify-content: center; gap: 8px;
+                  padding: 10px 16px 14px; font-size: 11px; line-height: 16px; color: rgb(102, 102, 102); }
+.hl-pinfo__foot a { color: rgb(102, 102, 102); text-decoration: none; }
+
+.hl-sum__optout { display: block; width: 100%; margin: 10px 0 0; padding: 0; background: none; border: 0;
+                  font-size: 12.8px; line-height: 19.2px; font-weight: 400; color: rgb(102, 102, 102);
+                  text-decoration: underline; text-align: center; cursor: pointer; }
+
+.hl-foot__ctas { margin: 12px 0 0; }
+/* Three classes deep on purpose: sections/hl-bag.liquid carries an inline <style> block that
+   renders AFTER this stylesheet, so a two-class selector loses the tie and the button kept
+   the theme's navy instead of their rgb(12,10,9). Same reason for the footer padding. */
+.hl-bag .hl-foot { padding: 15px; }
+.hl-bag .hl-foot__ctas .hl-foot__checkout { width: 100%; height: 50px; min-height: 50px; display: flex;
+  align-items: center; justify-content: center; margin: 0; padding: 15px 24px; box-sizing: border-box;
+  /* The original .hl-foot__checkout rule marks background, font-weight and letter-spacing
+     !important, which beats any specificity - so these three have to match it. */
+  background: rgb(12, 10, 9) !important; color: #FFF; border: 0; border-radius: 5px;
+  font-size: 16px; line-height: 16px; font-weight: 400 !important; text-transform: uppercase;
+  letter-spacing: 0.64px !important; text-decoration: none; }
+
+/* Owner's call 2026-10-05: no Secure Payment block. True Classic's drawer carries no
+   payment badges at all - not in the body and not in the desktop summary card. */
+.hl-payout, .hl-bag .hl-pay { display: none !important; }
+
+/* ---------------------------------------------------------------------------
+   Bottom clearance, measured rather than reserved.
+   Before: .hl-promos carried padding-bottom 250px while empty, and .hl-bag another
+   150px - 400px of empty scroll under Complete Your Fit against a 238px footer.
+   Now the page reserves exactly the footer's height plus 16px, and --hl-foot-h is
+   set by measureFoot() on every render, so it tracks the protection line, the
+   delivery row and the opt-out link appearing and disappearing.
+   --------------------------------------------------------------------------- */
+.hl-bag .hl-promos { padding-bottom: 0; }
+.hl-bag { padding-bottom: calc(var(--hl-foot-h, 160px) + 16px + env(safe-area-inset-bottom)) !important; }
+
+/* --------------------------------------------------------------------------- PHASE 17
+   The chip for an offer the line is eligible for but has NOT earned yet. It carries its own
+   modifier so the two states can be told apart in CSS alone; it is styled identically to the
+   earned chip on purpose, because the instruction was that the offer read the same whatever
+   the quantity. To make "not yet earned" visually distinct, override THIS rule only - the
+   markup already separates them and no Liquid has to change:
+
+     .hl-tc__discount--avail { color: rgb(102,102,102); border-color: rgb(205,205,205); }
+   --------------------------------------------------------------------------- */
+.hl-tc__discount--avail { color: rgb(151, 27, 27); border: 1px dashed rgb(191, 191, 191); }
+
+/* --------------------------------------------------------------------------- PHASE 18
+   QUANTITY SELECT - re-measured from True Classic's drawer at 375px, 2026-10-05.
+
+   The 50 x 32 box, the 1px rgb(230,230,230) edge, the 5px radius and the
+   0 21.6px 0 8px padding were already right. The chevron was not: theirs is a FILLED
+   glyph on a 48-unit viewBox, rendered 20 x 20, with its right edge 3px from the
+   select's - not a 12px stroked one sitting 8px in. Their path is reused verbatim.
+
+   They draw it as a real <svg> with pointer-events:none inside a position:relative
+   wrapper. A background-image is the same picture with no markup change, and a
+   background is not a click target either, so the behaviour matches too.
+   --------------------------------------------------------------------------- */
+.hl-bag .hl-tc__select {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%230C0A09' d='M24 32a2 2 0 0 1-1.41-.59l-12-12a2 2 0 0 1 2.82-2.82L24 27.17l10.59-10.58a2 2 0 0 1 2.82 2.82l-12 12A2 2 0 0 1 24 32z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 20px 20px;
+  background-position: right 3px center;
+
+  /* The box was rendering 50 x 56, not 50 x 32, and this is why. base.css carries a
+     blanket form-control rule:
+
+       .input, input[type='text'], ..., textarea, select { min-height: var(--button-height) }
+
+     --button-height is 56px. That is NOT a specificity fight - `.hl-tc__select` (0,1,0)
+     already outranks a bare `select` (0,0,1). It is an UNSET property: the component rule
+     only ever set `height`, so base.css's min-height was the only one declared, and
+     min-height beats height. Setting it here is the whole fix; no !important needed.
+     Same file, same shape as the known base.css input[type=text] trap. */
+  min-height: 32px;
+}
+
+/* --------------------------------------------------------------------------- PHASE 18
+   CARD TITLES - two lines, which is what True Classic do and what was asked for here.
+   Reverses the one-line call from Round 14.
+
+   Their h4 measures 38px tall even for a ONE-line title ("Classic Polo"): 8px top
+   padding plus two 15px lines. The box reserves both lines whether or not the second
+   is used, so every card's price row sits on the same baseline and the rail stays
+   even. min-height does that without forcing a height on a title that wraps.
+   --------------------------------------------------------------------------- */
+.hl-bag h4.hl-cyf__title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 38px;          /* 8px padding-top + 2 x 15px line-height */
+  box-sizing: border-box;
+}
+.hl-bag h4.hl-cyf__title span {
+  display: inline;           /* was block+nowrap for the one-line clamp; it would
+                                defeat the two-line box it now sits in */
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* --------------------------------------------------------------------------- PHASE 27
+   TWO cards across the rail, whatever the viewport.
+
+   `flex: none; width: 107px` put ~3.5 cards on a 375px screen, and with these product
+   names that is a wall of text in the busiest part of the bag. The basis below makes two
+   cards plus the single 8px gap between them fill the rail exactly - so the second card
+   always lands flush with the right edge rather than being half-cut.
+
+   Deliberately NO peek of a third card: the owner asked for two. Discoverability rests on
+   the < > arrows, which Phase 20 fixed to step one card and to disable themselves when the
+   rail does not overflow - with 4 cards at this width it always does.
+   --------------------------------------------------------------------------- */
+.hl-bag .hl-cyf__item {
+  flex: 0 0 calc((100% - 8px) / 2);
+  width: auto;
+  max-width: none;
+}

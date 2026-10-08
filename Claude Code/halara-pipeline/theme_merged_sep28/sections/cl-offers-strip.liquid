@@ -1,0 +1,184 @@
+{%- comment -%}
+  sections/cl-offers-strip.liquid — "Exclusive Offers" ticket rail for collection pages.
+
+  A heading with a live count and one Claim control, then a horizontally scrollable rail of
+  coupon TICKETS: a tinted value stub, a dashed perforation with punched notches, the condition,
+  a progress bar toward the threshold, and a tap-to-copy code chip.
+
+  WHY EVERY TICKET HAS A PROGRESS BAR.
+  On a collection page the shopper almost never already qualifies. A tile that only says
+  "$50 off orders over $199" is an advert; the same tile showing a half-filled bar and
+  "Add $103.12 more" is a nudge with a next action. assets/cl-offers.js writes both from /cart.js
+  and repaints on every cart change.
+
+  WHY ONE CLAIM CONTROL FOR MANY TICKETS.
+  The reference site shows several tiles carrying the SAME code, because its backend expands one
+  code into a threshold ladder, and its Claim claims the page's whole benefit in one call. Shopify
+  has neither: a cart holds exactly ONE discount code and each code is one flat rule. So the
+  tickets advertise the ladder and Claim attaches the single best code the cart qualifies for,
+  upgrading it as the cart crosses the next threshold.
+
+  THE HONESTY GUARD LIVES IN THE JS, NOT HERE.
+  Every code on this store is ORDER class and does not combine with product discounts, so on a
+  volume-break cart an attached coupon can be worth $0. cl-offers.js verifies the allocation after
+  attaching and, if the coupon earned nothing, removes it and says the cart's existing offer is
+  worth more. Do not add a "claimed" state to this markup that bypasses that check.
+
+  Pair with snippets/cl-ship-ring.liquid, which shares the same controller and one cart read.
+{%- endcomment -%}
+
+{{ 'cl-offers.css' | asset_url | stylesheet_tag }}
+
+{%- liquid
+  assign offer_blocks = section.blocks | where: 'type', 'offer'
+-%}
+
+{%- if offer_blocks.size > 0 -%}
+  <script>
+    window.CL_OFFERS = window.CL_OFFERS || {};
+    window.CL_OFFERS.offers = [
+      {%- for block in offer_blocks -%}
+        {
+          "code": {{ block.settings.code | strip | upcase | json }},
+          "amount": {{ block.settings.amount | default: 0 | json }},
+          "min": {{ block.settings.min_spend | default: 0 | json }},
+          "label": {{ block.settings.amount_label | default: '' | json }}
+        }{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    ];
+    window.CL_OFFERS.bagUrl = {{ section.settings.bag_url | default: '/cart?view=halara' | json }};
+    window.CL_OFFERS.debug = {{ section.settings.debug | default: false | json }};
+    window.CL_OFFERS.copy = Object.assign({}, window.CL_OFFERS.copy || {}, {
+      claim: {{ section.settings.claim_label | default: 'Claim' | json }},
+      claimed: {{ section.settings.claimed_label | default: 'Claimed' | json }},
+      tileMet: {{ section.settings.tile_met | default: 'Ready to use' | json }},
+      tileGap: {{ section.settings.tile_gap | default: 'Add [a] more' | json }},
+      copied: {{ section.settings.copied_label | default: 'Copied' | json }},
+      toastClaimed: {{ section.settings.toast_claimed | default: 'Offer claimed — [a] off at checkout.' | json }},
+      toastNotYet: {{ section.settings.toast_not_yet | default: 'Add [a] more to unlock this offer.' | json }},
+      toastBeaten: {{ section.settings.toast_beaten | default: "Your cart's current offer already saves more — keeping that one." | json }},
+      toastError: {{ section.settings.toast_error | default: 'Could not claim that offer. Please try again.' | json }},
+      toastCopied: {{ section.settings.toast_copied | default: 'Code [a] copied.' | json }},
+      noteApplied: {{ section.settings.note_applied | default: 'Saving [a] at checkout.' | json }},
+      noteBeaten: {{ section.settings.note_beaten | default: "Your cart's current offer is already worth more, so it's being used instead." | json }}
+    });
+  </script>
+
+  <section class="cl-offers" data-cl-offers {{ section.shopify_attributes }}>
+    <div class="cl-offers__head">
+      <h2 class="cl-offers__title">{{ section.settings.heading | default: 'Exclusive Offers' | escape }}</h2>
+      <span class="cl-offers__count">{{ offer_blocks.size }}</span>
+      <span class="cl-offers__spacer"></span>
+      <button type="button" class="cl-offers__claim" data-cl-claim data-state="idle">
+        <span class="cl-offers__claim-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+               stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="M20 12a2 2 0 0 1 0-4V6a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v2a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2a2 2 0 0 1 0-4Z"/>
+          </svg>
+        </span>
+        <span data-cl-claim-text>{{ section.settings.claim_label | default: 'Claim' | escape }}</span>
+      </button>
+    </div>
+
+    <div class="cl-offers__rail" role="list">
+      {%- for block in offer_blocks -%}
+        {%- liquid
+          assign lbl = block.settings.amount_label | default: '$0 OFF' | strip
+          assign lbl_parts = lbl | split: ' '
+          assign stub_value = lbl_parts | first
+          assign stub_suffix = lbl | remove_first: stub_value | strip | default: 'Off'
+        -%}
+        <div class="cl-ticket"
+             role="listitem"
+             data-cl-tile
+             data-code="{{ block.settings.code | strip | upcase | escape }}"
+             data-min="{{ block.settings.min_spend | default: 0 }}"
+             data-met="0"
+             data-claimed="0"
+             {{ block.shopify_attributes }}>
+
+          <span class="cl-ticket__stamp" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+                 stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 13 4 4L19 7"/></svg>
+            {{- section.settings.claimed_label | default: 'Claimed' | escape -}}
+          </span>
+
+          <div class="cl-ticket__stub">
+            <span class="cl-ticket__amt">{{ stub_value | escape }}</span>
+            <span class="cl-ticket__off">{{ stub_suffix | escape }}</span>
+          </div>
+
+          <div class="cl-ticket__body">
+            <span class="cl-ticket__cond">{{ block.settings.condition | default: '' | escape }}</span>
+            <div class="cl-ticket__meter" aria-hidden="true">
+              <span class="cl-ticket__fill" data-cl-fill></span>
+            </div>
+            <span class="cl-ticket__gap" data-cl-gap></span>
+            {%- if block.settings.show_code and block.settings.code != blank -%}
+              <button type="button" class="cl-ticket__code"
+                      data-cl-copy="{{ block.settings.code | strip | upcase | escape }}"
+                      aria-label="Copy code {{ block.settings.code | strip | upcase | escape }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <rect x="9" y="9" width="12" height="12" rx="2"/>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"/>
+                </svg>
+                <span data-cl-copy-text>{{ block.settings.code | strip | upcase | escape }}</span>
+              </button>
+            {%- endif -%}
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+
+    <p class="cl-offers__note" data-cl-note></p>
+  </section>
+
+  <script src="{{ 'cl-offers.js' | asset_url }}" defer></script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Exclusive offers strip",
+  "tag": "div",
+  "class": "cl-offers-section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Exclusive Offers" },
+    { "type": "text", "id": "claim_label", "label": "Claim label", "default": "Claim" },
+    { "type": "text", "id": "claimed_label", "label": "Claimed label", "default": "Claimed" },
+    { "type": "text", "id": "bag_url", "label": "Bag URL", "default": "/cart?view=halara" },
+    { "type": "header", "content": "Ticket copy" },
+    { "type": "text", "id": "tile_met", "label": "Threshold met", "default": "Ready to use" },
+    { "type": "text", "id": "tile_gap", "label": "Still needed", "default": "Add [a] more", "info": "[a] is replaced with the remaining spend." },
+    { "type": "text", "id": "copied_label", "label": "Copied", "default": "Copied" },
+    { "type": "header", "content": "Messages" },
+    { "type": "text", "id": "toast_claimed", "label": "Claimed", "default": "Offer claimed — [a] off at checkout.", "info": "[a] is the verified saving. Only shown when the coupon actually allocated money." },
+    { "type": "text", "id": "toast_not_yet", "label": "Threshold not met", "default": "Add [a] more to unlock this offer." },
+    { "type": "text", "id": "toast_beaten", "label": "Beaten by an automatic discount", "default": "Your cart's current offer already saves more — keeping that one.", "info": "Shown when the coupon attached but Shopify gave it $0 because a product discount on the cart is larger and the two cannot combine." },
+    { "type": "text", "id": "toast_error", "label": "Error", "default": "Could not claim that offer. Please try again." },
+    { "type": "text", "id": "toast_copied", "label": "Code copied", "default": "Code [a] copied." },
+    { "type": "text", "id": "note_applied", "label": "Note — applied", "default": "Saving [a] at checkout." },
+    { "type": "text", "id": "note_beaten", "label": "Note — beaten", "default": "Your cart's current offer is already worth more, so it's being used instead." },
+    { "type": "header", "content": "Developer" },
+    { "type": "checkbox", "id": "debug", "label": "Console logging", "default": false }
+  ],
+  "blocks": [
+    {
+      "type": "offer",
+      "name": "Offer ticket",
+      "settings": [
+        { "type": "text", "id": "amount_label", "label": "Value", "default": "$50 OFF", "info": "First word fills the ticket stub, the rest sits under it — e.g. \"$50 OFF\" or \"20% OFF\"." },
+        { "type": "text", "id": "condition", "label": "Condition", "default": "Orders over $199" },
+        { "type": "number", "id": "amount", "label": "Value in dollars", "default": 50, "info": "Used only to rank offers — the real discount is whatever the code is set to in Shopify." },
+        { "type": "number", "id": "min_spend", "label": "Minimum spend in dollars", "default": 199 },
+        { "type": "text", "id": "code", "label": "Discount code", "info": "Must exist in Shopify > Discounts, spelled exactly." },
+        { "type": "checkbox", "id": "show_code", "label": "Show a tap-to-copy code chip", "default": true }
+      ]
+    }
+  ],
+  "max_blocks": 6,
+  "presets": [
+    { "name": "Exclusive offers strip", "blocks": [ { "type": "offer" }, { "type": "offer" } ] }
+  ]
+}
+{% endschema %}

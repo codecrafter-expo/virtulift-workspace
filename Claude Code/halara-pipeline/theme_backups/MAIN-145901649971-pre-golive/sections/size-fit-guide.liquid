@@ -1,0 +1,884 @@
+{% comment %}
+  WHAT: Fit confidence block built around a real size chart (in inches,
+  server rendered so it is complete with JavaScript disabled), an optional
+  inches or centimetres toggle, a set of labelled 1-to-5 fit scales
+  (compression, rise, stretch, or whatever the merchant defines), a portrait
+  model photo with a height and size reference, short fit notes with icons,
+  and a how-to-measure callout.
+
+  USE WHEN: fit anxiety is a real purchase blocker, on a product page right
+  after the fabric story, or as the whole content of a standalone
+  /pages/size-guide page.
+  DO NOT USE WHEN: the product has no real size run or the merchant has no
+  actual measurements to publish, an empty chart is worse than none, add the
+  size_row blocks before this section goes live.
+  KEY SETTINGS: Layout side_by_side runs the model photo beside the chart on
+  desktop, stacked keeps everything in one column, better for a narrow PDP
+  slot. Unit toggle only affects size_row blocks, values that are a single
+  number or an "a to b" range convert to centimetres client side, anything
+  else is left as written in inches rather than breaking.
+  REQUIRES: at least one size_row block for the chart to render. Fit scale
+  and fit note blocks are optional but the preset ships a complete, real,
+  publishable set of both plus five size rows, XS through XL.
+{% endcomment %}
+
+{%- liquid
+  assign size_rows = section.blocks | where: 'type', 'size_row'
+  assign fit_scales = section.blocks | where: 'type', 'fit_scale'
+  assign fit_notes = section.blocks | where: 'type', 'fit_note'
+
+  comment
+    The US column used to be a hardcoded <th> that rendered whether or not any
+    row had a US size in it, so a chart filled in with real bust, waist, hip and
+    inseam measurements still showed a column headed "US" with nothing under it,
+    which reads as missing data rather than as a column that does not apply.
+    It now appears only when at least one row actually carries a US size.
+
+    Funnel fix (2026-09-17): the measurement columns follow the same rule. The
+    leggings rows no longer set a bust value, and the hardcoded "Bust (in)"
+    heading was left over empty cells; a column shows only when at least one
+    row carries a value for it.
+  endcomment
+  comment
+    Funnel fix (2026-09-17): this chart is typed into whichever template holds the section, and
+    templates/product.json is shared by ~91 active products, so a leggings waist/hip/inseam chart
+    was rendering on products with no size run at all (a single-variant digital membership). The
+    section-level "Show only on this product" scopes it. Blank means show, exactly as before, so
+    the other product templates and /pages/size-guide (where there is no product at all) are
+    unchanged until someone sets it.
+  endcomment
+  assign fit_only_product = section.settings.only_product
+  assign fit_scope_show = true
+  if fit_only_product != blank and fit_only_product.id != product.id
+    assign fit_scope_show = false
+  endif
+
+  assign has_us_sizes = false
+  assign has_bust = false
+  assign has_waist = false
+  assign has_hip = false
+  assign has_inseam = false
+  for block in size_rows
+    if block.settings.us_size != blank
+      assign has_us_sizes = true
+    endif
+    if block.settings.bust_in != blank
+      assign has_bust = true
+    endif
+    if block.settings.waist_in != blank
+      assign has_waist = true
+    endif
+    if block.settings.hip_in != blank
+      assign has_hip = true
+    endif
+    if block.settings.inseam_in != blank
+      assign has_inseam = true
+    endif
+  endfor
+-%}
+
+{%- if fit_scope_show -%}
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <div
+    class="fit-guide fit-guide--{{ section.settings.layout }}{% if section.settings.model_image == blank %} fit-guide--no-media-image{% endif %}"
+    data-reveal-group
+  >
+    {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="fit-guide__header" data-reveal>
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="fit-guide__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="fit-guide__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="fit-guide__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="fit-guide__layout">
+      {%- if section.settings.model_image != blank or section.settings.model_note != blank -%}
+        <div class="fit-guide__media" data-reveal>
+          {%- if section.settings.model_image != blank -%}
+            {% render 'image', image: section.settings.model_image, ratio: 'portrait', width: 900, sizes: '(min-width: 750px) 34vw, 100vw', class: 'fit-guide__media-image' %}
+          {%- endif -%}
+          {%- if section.settings.model_note != blank -%}
+            <p class="fit-guide__media-note label muted">{{ section.settings.model_note }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div class="fit-guide__content" data-reveal>
+        {%- if size_rows.size > 0 -%}
+          <fit-guide-units class="fit-guide__chart">
+            {%- if section.settings.unit_toggle -%}
+              <div class="fit-guide__chart-head">
+                <div class="fit-guide__toggle" role="group" aria-label="Measurement units">
+                  <button type="button" class="fit-guide__toggle-btn is-active" data-unit-btn="in" aria-pressed="true">In</button>
+                  <button type="button" class="fit-guide__toggle-btn" data-unit-btn="cm" aria-pressed="false">Cm</button>
+                </div>
+                <p class="visually-hidden" role="status" aria-live="polite" data-fit-guide-status></p>
+              </div>
+            {%- endif -%}
+
+            <div
+              class="fit-guide__scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Size chart"
+            >
+              <table class="fit-guide__table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="fit-guide__size-head">Size</th>
+                    {%- if has_us_sizes -%}<th scope="col">US</th>{%- endif -%}
+                    {%- if has_bust -%}<th scope="col">Bust <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>{%- endif -%}
+                    {%- if has_waist -%}<th scope="col">Waist <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>{%- endif -%}
+                    {%- if has_hip -%}<th scope="col">Hip <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>{%- endif -%}
+                    {%- if has_inseam -%}<th scope="col">Inseam <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>{%- endif -%}
+                  </tr>
+                </thead>
+                <tbody>
+                  {%- for block in size_rows -%}
+                    <tr {{ block.shopify_attributes }}>
+                      <th scope="row" class="fit-guide__size-cell">{{ block.settings.size_label }}</th>
+                      {%- if has_us_sizes -%}<td>{{ block.settings.us_size }}</td>{%- endif -%}
+                      {%- if has_bust -%}<td data-fit-guide-measurement data-inches="{{ block.settings.bust_in | escape }}">{{ block.settings.bust_in }}</td>{%- endif -%}
+                      {%- if has_waist -%}<td data-fit-guide-measurement data-inches="{{ block.settings.waist_in | escape }}">{{ block.settings.waist_in }}</td>{%- endif -%}
+                      {%- if has_hip -%}<td data-fit-guide-measurement data-inches="{{ block.settings.hip_in | escape }}">{{ block.settings.hip_in }}</td>{%- endif -%}
+                      {%- if has_inseam -%}<td data-fit-guide-measurement data-inches="{{ block.settings.inseam_in | escape }}">{{ block.settings.inseam_in }}</td>{%- endif -%}
+                    </tr>
+                  {%- endfor -%}
+                </tbody>
+              </table>
+            </div>
+          </fit-guide-units>
+        {%- endif -%}
+
+        {%- if fit_scales.size > 0 -%}
+          <div class="fit-guide__scales">
+            {%- for block in fit_scales -%}
+              {%- liquid
+                assign scale_position = block.settings.position | minus: 1 | times: 25
+              -%}
+              <div class="fit-guide__scale" {{ block.shopify_attributes }}>
+                {%- if block.settings.label != blank -%}
+                  <p class="fit-guide__scale-label label">{{ block.settings.label }}</p>
+                {%- endif -%}
+                <div class="fit-guide__scale-track" style="--scale-position: {{ scale_position }}%;">
+                  <div class="fit-guide__scale-fill"></div>
+                  <div class="fit-guide__scale-marker"></div>
+                </div>
+                <div class="fit-guide__scale-ends text-xs muted">
+                  <span>{{ block.settings.low_label }}</span>
+                  <span>{{ block.settings.high_label }}</span>
+                </div>
+              </div>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if fit_notes.size > 0 -%}
+          <div class="fit-guide__notes">
+            {%- for block in fit_notes -%}
+              <div class="fit-guide__note" {{ block.shopify_attributes }}>
+                <span class="fit-guide__note-icon">
+                  {% render 'icon', icon: block.settings.icon, size: 18 %}
+                </span>
+                <p class="fit-guide__note-text muted">{{ block.settings.text }}</p>
+              </div>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if section.settings.measure_guide_heading != blank or section.settings.measure_guide_body != blank -%}
+          <div class="fit-guide__measure">
+            {%- if section.settings.measure_guide_heading != blank -%}
+              <h3 class="fit-guide__measure-heading h5">{{ section.settings.measure_guide_heading }}</h3>
+            {%- endif -%}
+            {%- if section.settings.measure_guide_body != blank -%}
+              <div class="fit-guide__measure-body rte muted">{{ section.settings.measure_guide_body }}</div>
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+
+        {%- if section.settings.cta_text != blank -%}
+          <div class="fit-guide__cta">
+            <a href="{{ section.settings.cta_link | default: '#' }}" class="button button--secondary">
+              {{ section.settings.cta_text }}
+            </a>
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</div>
+{%- endif -%}
+
+{% stylesheet %}
+  .fit-guide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+  }
+
+  .fit-guide__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .fit-guide__layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  @media screen and (min-width: 750px) {
+    .fit-guide--side_by_side .fit-guide__layout {
+      display: grid;
+      grid-template-columns: 34% minmax(0, 1fr);
+      align-items: start;
+      gap: var(--space-10);
+    }
+  }
+
+  /* The 34% track exists to hold the portrait model photo. With no photo set it
+     reserved a third of the row for a one-line note and squeezed the chart to
+     402px at 768, pushing Hip and Inseam out of view. Only that band is
+     corrected: from 990px up the chart already had room for every column, so
+     the split is left exactly as it was. Nothing is removed either way, the note
+     simply spans the row above the chart as it already does when stacked. */
+  @media screen and (min-width: 750px) and (max-width: 989px) {
+    .fit-guide--side_by_side.fit-guide--no-media-image .fit-guide__layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+  }
+
+  /* Just above 990px the 34% track still left the chart 12px short of its own
+     min-width and clipped Inseam. 34% becomes a maximum rather than a fixed
+     size, so the note column yields those few pixels when the chart needs them
+     and is untouched at the widths where there is room for both. */
+  @media screen and (min-width: 990px) {
+    .fit-guide--side_by_side.fit-guide--no-media-image .fit-guide__layout {
+      grid-template-columns: minmax(0, 34%) minmax(35rem, 1fr);
+    }
+  }
+
+  .fit-guide__media {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .fit-guide__media-image {
+    border-radius: var(--radius-media);
+  }
+
+  .fit-guide__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .fit-guide__chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-block-end: var(--space-4);
+  }
+
+  .fit-guide__toggle {
+    display: inline-flex;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+    overflow: hidden;
+  }
+
+  .fit-guide__toggle-btn {
+    /* A segmented control at 45x36 is under the 44px floor on both axes.
+       Padding, not font size, closes the gap so the labels stay legible. */
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    font-family: var(--font-accent);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    background-color: transparent;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .fit-guide__toggle-btn + .fit-guide__toggle-btn {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  .fit-guide__toggle-btn.is-active {
+    color: var(--color-accent-label);
+    background-color: var(--color-accent);
+  }
+
+  /*
+   * Keyboard focusable region (tabindex="0" + role="region" in the markup) so
+   * arrow keys reach the Hip and Inseam columns on a narrow screen.
+   *
+   * The two background layers are the scroll affordance. The opaque cover
+   * gradient is attached `local` so it travels with the chart and swallows the
+   * fixed `scroll` shadow once the last column is on screen: the hint shows
+   * only while there is more chart to the right, with no JS.
+   */
+  .fit-guide__scroll {
+    overflow-x: auto;
+    border-radius: var(--radius-button);
+    border: 1px solid var(--color-border);
+    background:
+      linear-gradient(to left, var(--color-background), rgb(var(--color-background-rgb) / 0)) right center / 2.5rem
+        100% no-repeat local,
+      radial-gradient(farthest-side at 100% 50%, rgb(var(--color-text-rgb) / 0.3), rgb(var(--color-text-rgb) / 0))
+        right center / 1.1rem 100% no-repeat scroll;
+  }
+
+  .fit-guide__scroll:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .fit-guide__table {
+    min-width: 560px;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .fit-guide__table th,
+  .fit-guide__table td {
+    padding: var(--space-5);
+    text-align: center;
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+  }
+
+  .fit-guide__table thead th {
+    font-family: var(--font-accent);
+    font-size: var(--label-size);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
+    color: var(--color-text-muted);
+  }
+
+  .fit-guide__unit {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--color-text-muted);
+  }
+
+  /* Pinned so the size a row belongs to stays on screen while the measurement
+     columns scroll. Opaque background, or the scrolling columns show through. */
+  .fit-guide__size-head,
+  .fit-guide__size-cell {
+    text-align: left;
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--color-background);
+  }
+
+  /* The divider marks the edge of a pinned column against columns scrolling
+     under it. Below 750px the chart fits and nothing scrolls, so there is no
+     pinned edge to mark and the rule was just a stray line down the table. */
+  @media screen and (min-width: 750px) and (max-width: 989px) {
+    .fit-guide__size-head,
+    .fit-guide__size-cell {
+      box-shadow: 1px 0 0 var(--color-border);
+    }
+  }
+
+  .fit-guide__table tbody tr:last-child th,
+  .fit-guide__table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .fit-guide__scales {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .fit-guide__scale {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .fit-guide__scale-track {
+    position: relative;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(var(--color-text-rgb) / 0.12);
+  }
+
+  .fit-guide__scale-fill {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: var(--scale-position, 0%);
+    border-radius: inherit;
+    background-color: rgb(var(--color-accent-rgb) / 0.35);
+  }
+
+  .fit-guide__scale-marker {
+    position: absolute;
+    top: 50%;
+    left: var(--scale-position, 0%);
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    border: 2px solid var(--color-background);
+    transform: translate(-50%, -50%);
+  }
+
+  .fit-guide__scale-ends {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .fit-guide__notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .fit-guide__note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .fit-guide__note-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-pill);
+    color: var(--color-accent);
+    background-color: rgb(var(--color-accent-rgb) / 0.1);
+  }
+
+  .fit-guide__note-text {
+    min-width: 0;
+  }
+
+  .fit-guide__measure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+  }
+
+  .fit-guide__cta {
+    margin-block-start: var(--space-2);
+  }
+
+  /*
+   * On a phone the chart was a 560px table in a 278-348px column, so Hip and
+   * Inseam sat off screen behind a horizontal scroll and the shopper had to
+   * swipe to compare the two measurements they most often check together.
+   * Measured at 320: lifting the 560px floor and tightening the padding brings
+   * the whole table to 278px with every column on screen and rows 41px tall,
+   * so nothing is hidden and nothing is cut. The desktop layout is untouched.
+   */
+  @media screen and (max-width: 749px) {
+    .fit-guide__table {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .fit-guide__table th,
+    .fit-guide__table td {
+      padding: var(--space-3) 4px;
+      font-size: 12px;
+    }
+
+    .fit-guide__table thead th {
+      font-size: 10px;
+      letter-spacing: 0.02em;
+      line-height: 1.3;
+    }
+
+    .fit-guide__size-head,
+    .fit-guide__size-cell {
+      /* Nothing scrolls any more, so the size column has nothing to pin to. */
+      position: static;
+      padding-inline-start: var(--space-2);
+    }
+
+    /* The affordance is for a scroller, and there is no longer one to hint at. */
+    .fit-guide__scroll {
+      background: none;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('fit-guide-units')) {
+    /*
+     * Progressive enhancement only. The inch values are already the
+     * server-rendered content of every [data-fit-guide-measurement] cell,
+     * so the chart is complete and correct with this script never running.
+     * All queries are scoped to `this`, the custom element instance, so two
+     * size-fit-guide sections on one page (a PDP and its size guide link
+     * target, for example) never read or write each other's cells.
+     */
+    class FitGuideUnits extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.buttons = Array.from(this.querySelectorAll('[data-unit-btn]'));
+        this.cells = Array.from(this.querySelectorAll('[data-fit-guide-measurement]'));
+        this.unitLabels = Array.from(this.querySelectorAll('[data-fit-guide-unit-label]'));
+        this.status = this.querySelector('[data-fit-guide-status]');
+
+        this.buttons.forEach((button) => {
+          button.addEventListener('click', () => this.setUnit(button.dataset.unitBtn), { signal });
+        });
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      setUnit(unit) {
+        this.buttons.forEach((button) => {
+          const active = button.dataset.unitBtn === unit;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        this.cells.forEach((cell) => {
+          const raw = cell.dataset.inches || '';
+          cell.textContent = unit === 'cm' ? this.toCentimetres(raw) : raw;
+        });
+
+        this.unitLabels.forEach((label) => {
+          label.textContent = unit === 'cm' ? '(cm)' : '(in)';
+        });
+
+        if (this.status) {
+          this.status.textContent =
+            unit === 'cm' ? 'Showing measurements in centimetres.' : 'Showing measurements in inches.';
+        }
+      }
+
+      // Converts a plain number ("27.5") or an "a to b" range ("26 to 28").
+      // Anything else, including blank values, non numeric text, or a
+      // format nobody anticipated, is returned unchanged rather than
+      // breaking the chart.
+      toCentimetres(raw) {
+        const rangeMatch = raw.match(/^(\d+(?:\.\d+)?)\s*(?:to|-)\s*(\d+(?:\.\d+)?)$/i);
+        if (rangeMatch) {
+          const low = this.round(parseFloat(rangeMatch[1]) * 2.54);
+          const high = this.round(parseFloat(rangeMatch[2]) * 2.54);
+          return low + ' to ' + high;
+        }
+
+        const singleMatch = raw.match(/^(\d+(?:\.\d+)?)$/);
+        if (singleMatch) {
+          return String(this.round(parseFloat(singleMatch[1]) * 2.54));
+        }
+
+        return raw;
+      }
+
+      round(value) {
+        return Math.round(value * 2) / 2;
+      }
+    }
+
+    customElements.define('fit-guide-units', FitGuideUnits);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Size and fit guide",
+  "tag": "section",
+  "max_blocks": 16,
+  "settings": [
+    {
+      "type": "product",
+      "id": "only_product",
+      "label": "Show only on this product"
+    },
+    {
+      "type": "paragraph",
+      "content": "The size rows below are typed in, so they only describe one product's size run. A product template can be shared by many products, so pick a product above to show this section only there. Leave it blank to show it wherever the section is placed, including size-guide pages that have no product."
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Fit guide"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Find your fit"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Every body moves differently. Use the chart below, then check the scales for compression, rise and stretch before you buy."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "side_by_side", "label": "Side by side" },
+        { "value": "stacked", "label": "Stacked" }
+      ],
+      "default": "side_by_side"
+    },
+    {
+      "type": "image_picker",
+      "id": "model_image",
+      "label": "Model image"
+    },
+    {
+      "type": "text",
+      "id": "model_note",
+      "label": "Model note",
+      "info": "Name a height and the size worn, for example: Elena is 5 feet 9 inches and wears a size S.",
+      "default": "Elena is 5 feet 9 inches and wears a size S."
+    },
+    {
+      "type": "checkbox",
+      "id": "unit_toggle",
+      "label": "Show inches / centimetres toggle",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "measure_guide_heading",
+      "label": "Measuring guide heading",
+      "default": "How to measure"
+    },
+    {
+      "type": "richtext",
+      "id": "measure_guide_body",
+      "label": "Measuring guide body",
+      "default": "<p>Measure bust at the fullest point, waist at the narrowest point above the navel, and hip at the widest point. Keep the tape snug but not tight, and measure over light clothing for the most accurate read.</p>"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label",
+      "default": "Still unsure? Contact us"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "Button link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "size_row",
+      "name": "Size row",
+      "settings": [
+        {
+          "type": "text",
+          "id": "size_label",
+          "label": "Size label",
+          "default": "M"
+        },
+        {
+          "type": "text",
+          "id": "us_size",
+          "label": "US size",
+          "default": "8 to 10"
+        },
+        {
+          "type": "text",
+          "id": "bust_in",
+          "label": "Bust, inches",
+          "info": "A plain number or an \"a to b\" range, for example 36 to 37.",
+          "default": "36 to 37"
+        },
+        {
+          "type": "text",
+          "id": "waist_in",
+          "label": "Waist, inches",
+          "default": "28 to 29"
+        },
+        {
+          "type": "text",
+          "id": "hip_in",
+          "label": "Hip, inches",
+          "default": "38 to 39"
+        },
+        {
+          "type": "text",
+          "id": "inseam_in",
+          "label": "Inseam, inches",
+          "default": "28"
+        }
+      ]
+    },
+    {
+      "type": "fit_scale",
+      "name": "Fit scale",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Compression"
+        },
+        {
+          "type": "text",
+          "id": "low_label",
+          "label": "Low end label",
+          "default": "Light"
+        },
+        {
+          "type": "text",
+          "id": "high_label",
+          "label": "High end label",
+          "default": "Firm"
+        },
+        {
+          "type": "range",
+          "id": "position",
+          "label": "Position",
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "default": 3
+        }
+      ]
+    },
+    {
+      "type": "fit_note",
+      "name": "Fit note",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "info", "label": "Info" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "alert", "label": "Alert" },
+            { "value": "users", "label": "Users" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "award", "label": "Award" },
+            { "value": "clock", "label": "Clock" }
+          ],
+          "default": "info"
+        },
+        {
+          "type": "textarea",
+          "id": "text",
+          "label": "Text",
+          "default": "Between sizes, size down for a closer fit or size up for more room through the hip."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Size and fit guide",
+      "blocks": [
+        { "type": "size_row", "settings": { "size_label": "XS", "us_size": "0 to 2", "bust_in": "31 to 32", "waist_in": "23 to 24", "hip_in": "33 to 34", "inseam_in": "27" } },
+        { "type": "size_row", "settings": { "size_label": "S", "us_size": "4 to 6", "bust_in": "34 to 35", "waist_in": "26 to 27", "hip_in": "36 to 37", "inseam_in": "27.5" } },
+        { "type": "size_row", "settings": { "size_label": "M", "us_size": "8 to 10", "bust_in": "36 to 37", "waist_in": "28 to 29", "hip_in": "38 to 39", "inseam_in": "28" } },
+        { "type": "size_row", "settings": { "size_label": "L", "us_size": "12 to 14", "bust_in": "39 to 40", "waist_in": "31 to 32", "hip_in": "41 to 42", "inseam_in": "28.5" } },
+        { "type": "size_row", "settings": { "size_label": "XL", "us_size": "16 to 18", "bust_in": "42 to 43", "waist_in": "34 to 35", "hip_in": "44 to 45", "inseam_in": "29" } },
+        { "type": "fit_scale", "settings": { "label": "Compression", "low_label": "Light", "high_label": "Firm", "position": 3 } },
+        { "type": "fit_scale", "settings": { "label": "Rise", "low_label": "Mid", "high_label": "High", "position": 4 } },
+        { "type": "fit_scale", "settings": { "label": "Stretch", "low_label": "Structured", "high_label": "Second-skin", "position": 4 } },
+        { "type": "fit_note", "settings": { "icon": "users", "text": "Our fit model is 5 feet 9 inches and wears a size S throughout this page." } },
+        { "type": "fit_note", "settings": { "icon": "info", "text": "Between sizes, size down for a firmer, more compression fit through the waistband, or size up for a softer, more relaxed hold." } },
+        { "type": "fit_note", "settings": { "icon": "check-circle", "text": "Fabric holds its four-way stretch and recovery through 200-plus wears, so the chart above stays accurate wash after wash." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

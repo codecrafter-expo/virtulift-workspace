@@ -1,0 +1,508 @@
+{% doc %}
+  Renders a product card.
+
+  Behaviour is driven by the Product cards group in theme settings so every grid
+  in the theme stays consistent: image ratio, hover image, rating, swatches,
+  quick add, badges and savings format are all global decisions.
+
+  Quick add only appears when the product has exactly one variant. Anything with
+  options needs a choice made, so those cards link through to the product page
+  instead of silently adding the wrong thing.
+
+  @param {object} product - The product to render
+  @param {boolean} [show_quick_add] - Override the theme setting
+  @param {boolean} [show_rating] - Override the theme setting
+  @param {boolean} [eager] - Load the image eagerly. Use for the first row only.
+  @param {string} [sizes] - The image sizes attribute
+  @param {string} [class] - Extra class names
+
+  @example
+  {% render 'product-card', product: product %}
+  {% render 'product-card', product: product, eager: forloop.first, sizes: '(min-width: 750px) 25vw, 50vw' %}
+{% enddoc %}
+
+{%- liquid
+  assign ratio = settings.card_image_ratio
+  assign quick_add = show_quick_add
+  if quick_add == blank
+    assign quick_add = settings.card_show_quick_add
+  endif
+  assign rating_on = show_rating
+  if rating_on == blank
+    assign rating_on = settings.card_show_rating
+  endif
+
+  assign variant = product.selected_or_first_available_variant
+  assign second_image = product.images[1]
+
+  assign is_bestseller = false
+  assign is_new = false
+  if settings.badge_bestseller_tag != blank and product.tags contains settings.badge_bestseller_tag
+    assign is_bestseller = true
+  endif
+  if settings.badge_new_tag != blank and product.tags contains settings.badge_new_tag
+    assign is_new = true
+  endif
+
+  assign on_sale = false
+  if product.compare_at_price > product.price
+    assign on_sale = true
+  endif
+
+  assign card_sizes = sizes | default: '(min-width: 750px) 33vw, 50vw'
+-%}
+
+<div class="product-card {{ class }}" data-reveal>
+  <div class="product-card__media-wrap">
+    <a class="product-card__media-link" href="{{ product.url }}" tabindex="-1" aria-hidden="true">
+      {% render 'image',
+        image: product.featured_image,
+        ratio: ratio,
+        width: 900,
+        sizes: card_sizes,
+        eager: eager,
+        zoom: settings.motion_image_hover_zoom,
+        class: 'product-card__media',
+        placeholder: 'product-1'
+      %}
+
+      {%- if settings.card_show_secondary_image and second_image -%}
+        {% render 'image',
+          image: second_image,
+          ratio: ratio,
+          width: 900,
+          sizes: card_sizes,
+          class: 'product-card__media product-card__media--hover media__hover'
+        %}
+      {%- endif -%}
+    </a>
+
+    <div class="badge-stack">
+      {%- if product.available == false and settings.badge_show_sold_out -%}
+        <span class="badge badge--sold-out">{{ 'products.product.sold_out' | t }}</span>
+      {%- elsif on_sale and settings.badge_show_sale -%}
+        {%- liquid
+          assign saved = product.compare_at_price | minus: product.price
+          assign percent = saved | times: 100.0 | divided_by: product.compare_at_price | round
+        -%}
+        <span class="badge badge--sale">
+          {%- if settings.card_savings_format == 'amount' -%}
+            {%- assign saved_money = saved | money -%}
+            {{ 'products.product.sale_badge' | t: amount: saved_money }}
+          {%- else -%}
+            {%- assign percent_label = percent | append: '%' -%}
+            {{ 'products.product.sale_badge' | t: amount: percent_label }}
+          {%- endif -%}
+        </span>
+      {%- endif -%}
+
+      {%- if is_bestseller -%}
+        <span class="badge">{{ 'products.product.bestseller_badge' | t }}</span>
+      {%- elsif is_new -%}
+        <span class="badge badge--outline">{{ 'products.product.new_badge' | t }}</span>
+      {%- endif -%}
+
+      {%- if product.available and product.selling_plan_groups.size > 0 -%}
+        <span class="badge badge--outline">{{ 'products.product.subscription_badge' | t }}</span>
+      {%- endif -%}
+    </div>
+
+    {%- if quick_add and product.available -%}
+      <div class="product-card__quick-add">
+        {%- if product.variants.size == 1 -%}
+          <quick-add data-variant-id="{{ variant.id }}">
+            <button
+              type="button"
+              class="button button--small button--full button--hover-{{ settings.button_hover }}"
+              aria-label="{{ 'products.product.quick_add' | t }}: {{ product.title | escape }}"
+            >
+              <span class="button__text">{{ 'products.product.quick_add' | t }}</span>
+              <span class="button__spinner"><span class="spinner"></span></span>
+            </button>
+          </quick-add>
+        {%- elsif product.variants.size <= 40 -%}
+          {%- comment -%}
+            Multi-variant quick add opens an inline picker rather than
+            silently adding the wrong variant or forcing a trip to the PDP.
+            Capped at 40 variants: past that a popover stops being a faster
+            path than the PDP anyway, so it falls back to the plain link.
+          {%- endcomment -%}
+          <quick-add-picker class="product-card__quick-add-picker">
+            <button
+              type="button"
+              class="button button--small button--full button--secondary"
+              data-quick-add-picker-toggle
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-label="{{ 'products.product.quick_add' | t }}: {{ product.title | escape }}"
+            >
+              <span class="button__text">{{ 'products.product.quick_add' | t }}</span>
+            </button>
+
+            <div class="product-card__quick-add-popover" data-quick-add-picker-panel hidden>
+              {%- comment -%}
+                A hand-built minimal JSON, not `product.variants | json`: the
+                full object carries title/sku/image/etc per variant, which
+                adds up fast across a whole grid of multi-variant products.
+                Only id/availability/options are needed to find a match.
+              {%- endcomment -%}
+              {%- capture variants_json -%}
+                [{%- for v in product.variants -%}{"id":{{ v.id }},"available":{{ v.available | json }},"options":{{ v.options | json }}}{% unless forloop.last %},{% endunless %}{%- endfor -%}]
+              {%- endcapture -%}
+              <script type="application/json" data-quick-add-variants>{{ variants_json }}</script>
+
+              {%- for option in product.options_with_values -%}
+                <label class="product-card__quick-add-option">
+                  <span class="visually-hidden">{{ option.name }}</span>
+                  <select data-quick-add-option>
+                    {%- for value in option.values -%}
+                      <option value="{{ value | escape }}">{{ value }}</option>
+                    {%- endfor -%}
+                  </select>
+                </label>
+              {%- endfor -%}
+
+              <button type="button" class="button button--small button--full" data-quick-add-picker-submit>
+                <span class="button__text">{{ 'products.product.add_to_cart' | t }}</span>
+                <span class="button__spinner"><span class="spinner"></span></span>
+              </button>
+
+              <p class="product-card__quick-add-error text-xs" data-quick-add-picker-error hidden></p>
+            </div>
+          </quick-add-picker>
+        {%- else -%}
+          <a
+            href="{{ product.url }}"
+            class="button button--small button--full button--secondary"
+          >
+            {{ 'products.product.select_options' | t }}
+          </a>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  </div>
+
+  <div class="product-card__info">
+    {%- if settings.card_show_vendor and product.vendor != blank -%}
+      <span class="product-card__vendor label muted">{{ product.vendor }}</span>
+    {%- endif -%}
+
+    <h3 class="product-card__title">
+      <a href="{{ product.url }}">{{ product.title }}</a>
+    </h3>
+
+    {%- if rating_on -%}
+      {% render 'rating', product: product, show_count: true, class: 'product-card__rating' %}
+    {%- endif -%}
+
+    {% render 'price', product: product, show_savings: settings.card_show_savings %}
+
+    {%- if settings.card_show_swatches -%}
+      {%- liquid
+        assign swatch_option = null
+        for option in product.options_with_values
+          assign name = option.name | downcase
+          if name contains 'color' or name contains 'colour'
+            assign swatch_option = option
+            break
+          endif
+        endfor
+      -%}
+      {%- if swatch_option -%}
+        <ul class="product-card__swatches" aria-label="{{ swatch_option.name }}">
+          {%- for value in swatch_option.values limit: 6 -%}
+            <li
+              class="product-card__swatch"
+              title="{{ value | escape }}"
+              style="
+                {% if value.swatch.color %}--swatch: {{ value.swatch.color }};{% endif %}
+                {% if value.swatch.image %}--swatch-image: url({{ value.swatch.image | image_url: width: 60 }});{% endif %}
+              "
+            >
+              <span class="visually-hidden">{{ value }}</span>
+            </li>
+          {%- endfor -%}
+          {%- if swatch_option.values.size > 6 -%}
+            <li class="product-card__swatch-more">+{{ swatch_option.values.size | minus: 6 }}</li>
+          {%- endif -%}
+        </ul>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .product-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .product-card__media-wrap {
+    position: relative;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+  }
+
+  .product-card__media-link {
+    display: block;
+    position: relative;
+  }
+
+  .product-card__media--hover {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+  }
+
+  /*
+   * The generic `.media:hover .media__hover` rule in base.css cannot reach this
+   * one: the hover image is a SIBLING of the first image, not a descendant, and
+   * it carries `.media__hover` on the same element as `.media`. Left to that
+   * rule alone the secondary image stays at opacity 0 forever and
+   * `card_show_secondary_image` silently does nothing. Swapping on card hover is
+   * also the better behaviour, since the whole card is the hit target.
+   */
+  @media (hover: hover) {
+    .product-card:hover .product-card__media--hover {
+      opacity: 1;
+    }
+  }
+
+  .product-card__info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .product-card__vendor {
+    color: var(--color-text-muted);
+  }
+
+  .product-card__title {
+    font-size: var(--text-md);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-transform: none;
+    font-family: var(--font-body);
+  }
+
+  .product-card__title a {
+    text-decoration: none;
+  }
+
+  /* Makes the whole card clickable without nesting interactive elements. */
+  .product-card__title a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  .product-card__quick-add {
+    position: absolute;
+    inset-inline: var(--space-2);
+    bottom: var(--space-2);
+    z-index: 2;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity var(--transition-base),
+      transform var(--transition-base);
+  }
+
+  .product-card:hover .product-card__quick-add,
+  .product-card:focus-within .product-card__quick-add {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Touch devices never get hover, so the button is always available there. */
+  @media (hover: none) {
+    .product-card__quick-add {
+      position: static;
+      opacity: 1;
+      transform: none;
+      margin-block-start: var(--space-2);
+    }
+  }
+
+  .product-card__swatches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .product-card__swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--swatch, rgb(var(--color-text-rgb) / 0.15));
+    background-image: var(--swatch-image, none);
+    background-size: cover;
+    box-shadow: inset 0 0 0 1px rgb(var(--color-text-rgb) / 0.18);
+  }
+
+  .product-card__swatch-more {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .product-card__quick-add-picker {
+    position: relative;
+    display: block;
+  }
+
+  .product-card__quick-add-popover {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(100% + var(--space-2));
+    z-index: 3;
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .product-card__quick-add-option {
+    display: block;
+  }
+
+  .product-card__quick-add-option select {
+    width: 100%;
+    min-height: 40px;
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+  }
+
+  .product-card__quick-add-error {
+    margin: 0;
+    color: var(--color-sale);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    /**
+     * Multi-variant quick add. Opens an inline popover instead of adding a
+     * variant nobody chose, or forcing a trip to the PDP for a choice that
+     * fits in two selects. Adds via the same window.MasterTheme.cart.add()
+     * every other quick-add element in the theme already uses.
+     */
+    class QuickAddPicker extends HTMLElement {
+      connectedCallback() {
+        this.toggle = this.querySelector('[data-quick-add-picker-toggle]');
+        this.panel = this.querySelector('[data-quick-add-picker-panel]');
+        this.submit = this.querySelector('[data-quick-add-picker-submit]');
+        this.errorEl = this.querySelector('[data-quick-add-picker-error]');
+        this.selects = Array.from(this.querySelectorAll('[data-quick-add-option]'));
+
+        if (!this.toggle || !this.panel) return;
+
+        const dataEl = this.querySelector('[data-quick-add-variants]');
+        try {
+          this.variants = dataEl ? JSON.parse(dataEl.textContent) : [];
+        } catch (error) {
+          this.variants = [];
+        }
+
+        this._onToggleClick = (event) => {
+          event.stopPropagation();
+          this.panel.hidden ? this.open() : this.close();
+        };
+        this.toggle.addEventListener('click', this._onToggleClick);
+
+        this._onDocClick = (event) => {
+          if (!this.contains(event.target)) this.close();
+        };
+        this._onKeydown = (event) => {
+          if (event.key === 'Escape' && !this.panel.hidden) {
+            this.close();
+            this.toggle.focus();
+          }
+        };
+
+        this._onSelectChange = () => this.validate();
+        this.selects.forEach((select) => select.addEventListener('change', this._onSelectChange));
+
+        this._onSubmitClick = () => this.add();
+        if (this.submit) this.submit.addEventListener('click', this._onSubmitClick);
+
+        this.validate();
+      }
+
+      disconnectedCallback() {
+        document.removeEventListener('click', this._onDocClick);
+        document.removeEventListener('keydown', this._onKeydown);
+      }
+
+      open() {
+        this.panel.hidden = false;
+        this.toggle.setAttribute('aria-expanded', 'true');
+        document.addEventListener('click', this._onDocClick);
+        document.addEventListener('keydown', this._onKeydown);
+        if (this.selects[0]) this.selects[0].focus();
+      }
+
+      close() {
+        this.panel.hidden = true;
+        this.toggle.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', this._onDocClick);
+        document.removeEventListener('keydown', this._onKeydown);
+      }
+
+      findVariant() {
+        const chosen = this.selects.map((select) => select.value);
+        return this.variants.find((variant) =>
+          variant.options.every((option, index) => option === chosen[index])
+        );
+      }
+
+      validate() {
+        const variant = this.findVariant();
+        const blocked = !variant || !variant.available;
+        if (this.submit) this.submit.disabled = blocked;
+        if (this.errorEl) {
+          this.errorEl.hidden = !blocked;
+          if (blocked) {
+            const strings = (window.MasterTheme && window.MasterTheme.config && window.MasterTheme.config.strings) || {};
+            this.errorEl.textContent = variant
+              ? strings.soldOut || 'Sold out'
+              : strings.unavailable || 'Unavailable';
+          }
+        }
+        return variant;
+      }
+
+      async add() {
+        const variant = this.validate();
+        if (!variant || !variant.available || !window.MasterTheme) return;
+
+        this.submit.setAttribute('aria-busy', 'true');
+        try {
+          await window.MasterTheme.cart.add({ id: variant.id, quantity: 1 });
+          this.close();
+        } catch (error) {
+          /* CartStore already surfaces a toast/error via the cart:error event. */
+        } finally {
+          this.submit.removeAttribute('aria-busy');
+        }
+      }
+    }
+
+    if (!customElements.get('quick-add-picker')) {
+      customElements.define('quick-add-picker', QuickAddPicker);
+    }
+  })();
+{% endjavascript %}

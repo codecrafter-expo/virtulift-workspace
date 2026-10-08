@@ -1,0 +1,122 @@
+{% comment %}
+  WHAT: The static page section, title plus the page's rich text body.
+  Narrow width and readable by default.
+
+  USE WHEN: always present on page.*.json templates, every page template in
+  this theme includes it. Shopify will NOT even list a page.<name>.json
+  template in the admin Theme template dropdown unless the template
+  contains this section.
+  DO NOT USE WHEN: never place this anywhere else, and never remove it
+  from a page template or that template disappears from the admin picker.
+  KEY SETTINGS: Content width (narrow for readable body copy, wide for
+  landing-style pages) and Show title (landing pages typically turn this
+  off).
+  REQUIRES: nothing. Self-hides entirely when Show title is off and
+  page.content is blank, so it never stamps an empty padded band at the
+  top of a landing page with no body text.
+{% endcomment %}
+
+{%- liquid
+  assign render_page_main = false
+  if section.settings.show_title
+    assign render_page_main = true
+  endif
+  if page.content != blank
+    assign render_page_main = true
+  endif
+-%}
+
+{%- if render_page_main -%}
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div
+    class="page page--{{ section.settings.content_width }} page--{{ section.settings.alignment }}"
+    data-reveal-group
+  >
+    {%- if section.settings.show_title -%}
+      <h1 class="page__title h1 balance">{{ page.title }}</h1>
+    {%- endif -%}
+
+    {%- if page.content != blank -%}
+      <div class="page__content rte">
+        {{ page.content }}
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+{%- endif -%}
+
+{% stylesheet %}
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .page--narrow {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    width: 100%;
+  }
+
+  .page--center {
+    text-align: center;
+  }
+
+  .page--center .page__content {
+    margin-inline: auto;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Page",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "content_width",
+      "label": "Content width",
+      "options": [
+        { "value": "narrow", "label": "Narrow (readable)" },
+        { "value": "wide", "label": "Wide" }
+      ],
+      "default": "narrow"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_title",
+      "label": "Show title",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "alignment",
+      "label": "Alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    }
+  ]
+}
+{% endschema %}

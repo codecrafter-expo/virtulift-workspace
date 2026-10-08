@@ -1,0 +1,754 @@
+{%- comment -%}
+  clx-qty-break.liquid — PDP quantity break (Buy 2 Get 1 Free / Buy 1)
+  ---------------------------------------------------------------------------
+  Rebuilt from the Silixwear PDP (app.rapibundle.com "prestige bars" layout),
+  restyled onto the Celeste tokens read off MAIN: #244317 action green,
+  #333 text, #DDD rules, #B40A0A sale, 12px cards, Figtree 800 buttons.
+
+  HOW THE OFFER IS ACTUALLY GRANTED
+    Native automatic BXGY 1466095829043 "Buy 2, Get 1 Free", ACTIVE, no end
+    date, gated SOLELY on membership of the MANUAL collection
+    `buy-2-get-1-free` (300378325043). Nothing here grants a discount — this
+    snippet only puts 3 units in the cart so that discount can fire. Verified
+    live 2026-10-05: 3 mixed variants -> $149.70 charged $99.80.
+    If the product is pulled from that collection this widget must come down
+    with it, so the bundle tier renders ONLY when the product is in it.
+
+  HOW THE ADD WORKS
+    snippets/hl-bag-router.liquid intercepts the PDP form and posts
+    `new FormData(form)` to /cart/add.js. So we never add to cart ourselves:
+    we just shape that form. Hidden inputs carry `form="pdp-product-form-<sid>"`
+    (same trick the section's quantity_selector block already uses), and for
+    the 3-pack we disable the native name="id" input and emit items[0..2][id].
+    One add, one request, the router's own error/bar/badge handling intact.
+
+  PARAMS
+    qb_section_id     required. section.id
+    qb_product        optional. defaults to the global `product`
+    qb_free_ship      optional. free-shipping threshold in cents (default 7500)
+    qb_heading        optional. header rule text
+    qb_flag           optional. "most popular" pill text
+    qb_handles        optional. comma-separated handle allowlist. Defaults to the
+                      two PDPs this was commissioned for. 245 ACTIVE PRODUCTS
+                      share templates/product.buy-2-get-1-free.json, so without
+                      this the widget would appear on all of them.
+    qb_all_eligible   optional. true ignores qb_handles and shows the widget on
+                      every product in the buy-2-get-1-free collection (100 as of
+                      2026-10-05). The rollout switch.
+
+  NOT INCLUDED, DELIBERATELY
+    Silixwear runs a "SAVINGS EXPIRE IN 28:42" countdown. The Celeste BXGY has
+    endsAt: null — there is no deadline, so a countdown would be a false claim.
+    Give the discount a real end date and it can be switched on here.
+{%- endcomment -%}
+
+{%- liquid
+  assign qb_p = qb_product | default: product
+  assign qb_sid = qb_section_id
+  assign qb_ship_min = qb_free_ship | default: 7500
+  assign qb_v = qb_p.selected_or_first_available_variant
+  assign qb_unit = qb_v.price
+  assign qb_unit_cmp = qb_v.compare_at_price
+
+  comment
+    The bundle tier is gated on the same collection the discount is gated on,
+    so the page can never promise an offer the cart will not honour.
+  endcomment
+  assign qb_eligible = false
+  for c in qb_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign qb_eligible = true
+      break
+    endif
+  endfor
+
+  comment
+    Scope gate. The template is shared by 245 products; only the allowlisted
+    PDPs render anything at all unless qb_all_eligible flips it to every
+    collection member. A product that is allowlisted but has fallen out of the
+    collection renders nothing rather than a lone, pointless "Buy 1" card.
+  endcomment
+  assign qb_allow = qb_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign qb_allow_list = qb_allow | split: ','
+  assign qb_in_scope = false
+  if qb_all_eligible
+    assign qb_in_scope = true
+  else
+    for h in qb_allow_list
+      assign h_clean = h | strip
+      if h_clean == qb_p.handle
+        assign qb_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign qb_show = false
+  if qb_in_scope and qb_eligible
+    assign qb_show = true
+  endif
+
+  assign qb_pay_for = 2
+  assign qb_get = 3
+  assign qb_total = qb_unit | times: qb_pay_for
+  assign qb_was = qb_unit | times: qb_get
+  assign qb_save = qb_was | minus: qb_total
+  assign qb_each = qb_total | divided_by: 3.0 | round
+  assign qb_ships_free = false
+  if qb_total >= qb_ship_min
+    assign qb_ships_free = true
+  endif
+  assign qb_img = qb_p.featured_image | default: qb_v.image
+-%}
+
+{%- if qb_show and qb_p and qb_v -%}
+<div class="clx-qb"
+     id="clx-qb-{{ qb_sid }}"
+     data-clx-qb
+     data-section-id="{{ qb_sid }}"
+     data-form-id="pdp-product-form-{{ qb_sid }}"
+     data-unit-price="{{ qb_unit }}"
+     data-unit-compare="{{ qb_unit_cmp | default: 0 }}"
+     data-ship-min="{{ qb_ship_min }}"
+     data-money-format="{{ shop.money_format | escape }}">
+
+  <div class="clx-qb__head"><span>{{ qb_heading | default: 'Choose your offer' }}</span></div>
+
+  <div class="clx-qb__bars" role="radiogroup" aria-label="{{ qb_heading | default: 'Choose your offer' }}">
+
+    {%- comment -%} Tier A — 3 units, pay for 2. Pre-selected: the anchor. {%- endcomment -%}
+    <div class="clx-qb__bar is-selected" data-qb-bar data-qty="3">
+      <input class="clx-qb__input" type="radio" name="clx-qb-tier-{{ qb_sid }}"
+             id="clx-qb-t3-{{ qb_sid }}" value="3" checked data-qb-radio>
+      <label class="clx-qb__card" for="clx-qb-t3-{{ qb_sid }}">
+        <span class="clx-qb__flag">{{ qb_flag | default: 'MOST POPULAR' }}</span>
+        <span class="clx-qb__main">
+          <span class="clx-qb__radio" aria-hidden="true"></span>
+          {%- if qb_img -%}
+            <img class="clx-qb__thumb" src="{{ qb_img | image_url: width: 96 }}" alt="" width="48" height="48" loading="lazy" decoding="async">
+          {%- endif -%}
+          <span class="clx-qb__info">
+            <span class="clx-qb__titles">
+              <span class="clx-qb__title">Buy 2, Get 1 Free</span>
+              <span class="clx-qb__tag" data-qb-save>Save {{ qb_save | money }}</span>
+            </span>
+            <span class="clx-qb__sub">
+              <span data-qb-sub>3 pairs &middot; {{ qb_each | money }} each</span>
+              {%- if qb_ships_free %}<span class="clx-qb__ship" data-qb-ship>Free shipping</span>{% endif -%}
+            </span>
+          </span>
+          <span class="clx-qb__price">
+            <span class="clx-qb__now" data-qb-now>{{ qb_total | money }}</span>
+            <span class="clx-qb__was" data-qb-was>{{ qb_was | money }}</span>
+          </span>
+        </span>
+      </label>
+
+      {%- comment -%}
+        Per-unit pickers live OUTSIDE the <label> so using a dropdown cannot
+        re-toggle the radio. #1 mirrors the main picker above (one source of
+        truth, no two-way sync to go wrong); #2 and #3 are independently
+        choosable, which is what makes a 3-pack actually buyable.
+      {%- endcomment -%}
+      <div class="clx-qb__units" data-qb-units>
+        <div class="clx-qb__unit">
+          <span class="clx-qb__no">#1</span>
+          <span class="clx-qb__mirror" data-qb-mirror>
+            <span class="clx-qb__mirror-text" data-qb-mirror-text>Choose your size above</span>
+          </span>
+        </div>
+        {%- for i in (2..3) -%}
+        <div class="clx-qb__unit" data-qb-unit="{{ i | minus: 1 }}">
+          <span class="clx-qb__no">#{{ i }}</span>
+          {%- comment -%}
+            One line per item, the way Silixwear does it. A native <select> is not
+            usable here: on iOS it takes over the screen as a plain TEXT list, so the
+            shopper picks "Deep Woodland Green" without ever seeing green. These are
+            custom listboxes with the swatch drawn in the button AND beside every
+            option. The <select> stays as the value store so all the variant-resolution
+            logic below has exactly one implementation.
+          {%- endcomment -%}
+          <span class="clx-qb__row">
+            {%- for opt in qb_p.options_with_values -%}
+            {%- assign opt_l = opt.name | downcase -%}
+            {%- assign is_color = false -%}
+            {%- if opt_l contains 'color' or opt_l contains 'colour' -%}{%- assign is_color = true -%}{%- endif -%}
+            <span class="clx-qb__dd{% if is_color %} clx-qb__dd--color{% endif %}"
+                  data-qb-dd data-qb-ddaxis="{{ forloop.index0 }}">
+              <button type="button" class="clx-qb__dd-btn" aria-haspopup="listbox" aria-expanded="false"
+                      aria-label="Item {{ i }} {{ opt.name }}">
+                {%- if is_color %}<span class="clx-qb__dd-sw" aria-hidden="true"></span>{% endif -%}
+                <span class="clx-qb__dd-txt"></span>
+                <span class="clx-qb__dd-chev" aria-hidden="true"></span>
+              </button>
+              <span class="clx-qb__dd-panel" role="listbox" hidden
+                    aria-label="Item {{ i }} {{ opt.name }}"></span>
+              <select class="clx-qb__sr" id="clx-qb-u{{ i }}-o{{ forloop.index0 }}-{{ qb_sid }}"
+                      tabindex="-1" aria-hidden="true"
+                      data-qb-axis="{{ forloop.index0 }}"{% if is_color %} data-qb-coloraxis{% endif %}
+                      autocomplete="off"></select>
+            </span>
+            {%- endfor -%}
+          </span>
+        </div>
+        {%- endfor -%}
+        <p class="clx-qb__warn" data-qb-warn hidden role="alert"></p>
+      </div>
+    </div>
+
+    {%- comment -%} Tier B — single. Listed last and untinted: the decoy. {%- endcomment -%}
+    <div class="clx-qb__bar" data-qb-bar data-qty="1">
+      <input class="clx-qb__input" type="radio" name="clx-qb-tier-{{ qb_sid }}"
+             id="clx-qb-t1-{{ qb_sid }}" value="1" data-qb-radio>
+      <label class="clx-qb__card" for="clx-qb-t1-{{ qb_sid }}">
+        <span class="clx-qb__main">
+          <span class="clx-qb__radio" aria-hidden="true"></span>
+          {%- if qb_img -%}
+            <img class="clx-qb__thumb" src="{{ qb_img | image_url: width: 96 }}" alt="" width="48" height="48" loading="lazy" decoding="async">
+          {%- endif -%}
+          <span class="clx-qb__info">
+            <span class="clx-qb__titles"><span class="clx-qb__title">Buy 1</span></span>
+            <span class="clx-qb__sub"><span data-qb-sub1>1 pair</span></span>
+          </span>
+          <span class="clx-qb__price">
+            <span class="clx-qb__now" data-qb-now1>{{ qb_unit | money }}</span>
+            {%- if qb_unit_cmp > qb_unit -%}
+              <span class="clx-qb__was" data-qb-was1>{{ qb_unit_cmp | money }}</span>
+            {%- else -%}
+              <span class="clx-qb__was" data-qb-was1 hidden></span>
+            {%- endif -%}
+          </span>
+        </span>
+      </label>
+    </div>
+
+  </div>
+
+  {%- comment -%} items[] inputs are written here by JS, bound to the product form. {%- endcomment -%}
+  <div class="clx-qb__io" data-qb-io hidden></div>
+</div>
+
+<style>
+  #clx-qb-{{ qb_sid }}{container-type:inline-size;container-name:clxqb;--clx-qb-green:#244317;--clx-qb-ink:#121212;--clx-qb-text:#333;--clx-qb-mute:#666;--clx-qb-rule:#DDD;--clx-qb-sale:#B40A0A;margin:4px 0 18px}
+  #clx-qb-{{ qb_sid }} *{box-sizing:border-box}
+  #clx-qb-{{ qb_sid }} .clx-qb__head{display:flex;align-items:center;gap:12px;margin:0 0 12px;color:var(--clx-qb-ink);font-family:"DM Sans",Mukta,sans-serif;font-size:15px;font-weight:700;line-height:1.2}
+  #clx-qb-{{ qb_sid }} .clx-qb__head::before,
+  #clx-qb-{{ qb_sid }} .clx-qb__head::after{content:"";flex:1 1 auto;height:1px;background:var(--clx-qb-rule)}
+  #clx-qb-{{ qb_sid }} .clx-qb__bars{display:flex;flex-direction:column;gap:10px}
+  #clx-qb-{{ qb_sid }} .clx-qb__bar{position:relative;border-radius:12px}
+  #clx-qb-{{ qb_sid }} .clx-qb__input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+  #clx-qb-{{ qb_sid }} .clx-qb__card{display:block;position:relative;cursor:pointer;border-radius:12px;background:rgba(36,67,23,.04);box-shadow:inset 0 0 0 1px var(--clx-qb-rule);padding:14px 14px;transition:box-shadow .15s ease,background .15s ease}
+  #clx-qb-{{ qb_sid }} .clx-qb__bar.is-selected .clx-qb__card{background:#fff;box-shadow:inset 0 0 0 2px var(--clx-qb-green)}
+  #clx-qb-{{ qb_sid }} .clx-qb__input:focus-visible+.clx-qb__card{outline:2px solid var(--clx-qb-green);outline-offset:2px}
+  #clx-qb-{{ qb_sid }} .clx-qb__flag{position:absolute;top:0;right:12px;transform:translateY(-50%);background:var(--clx-qb-green);color:#fff;font-family:Figtree,"DM Sans",sans-serif;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1;padding:5px 8px;border-radius:999px;white-space:nowrap}
+  #clx-qb-{{ qb_sid }} .clx-qb__main{display:flex;align-items:center;gap:12px}
+  #clx-qb-{{ qb_sid }} .clx-qb__radio{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1.5px var(--clx-qb-rule);transition:box-shadow .15s ease}
+  #clx-qb-{{ qb_sid }} .clx-qb__bar.is-selected .clx-qb__radio{box-shadow:inset 0 0 0 6px var(--clx-qb-green)}
+  #clx-qb-{{ qb_sid }} .clx-qb__thumb{flex:0 0 auto;width:48px;height:48px;border-radius:6px;object-fit:cover;background:#F6F6F6}
+  #clx-qb-{{ qb_sid }} .clx-qb__info{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+  #clx-qb-{{ qb_sid }} .clx-qb__titles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #clx-qb-{{ qb_sid }} .clx-qb__title{font-family:Figtree,"DM Sans",sans-serif;font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.01em;color:var(--clx-qb-ink);line-height:1.2}
+  #clx-qb-{{ qb_sid }} .clx-qb__tag{background:var(--clx-qb-green);color:#fff;font-family:Mukta,sans-serif;font-size:11px;font-weight:600;line-height:1;padding:4px 7px;border-radius:4px;white-space:nowrap}
+  #clx-qb-{{ qb_sid }} .clx-qb__sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:Mukta,sans-serif;font-size:13px;font-weight:400;color:var(--clx-qb-mute);line-height:1.35}
+  #clx-qb-{{ qb_sid }} .clx-qb__ship{position:relative;padding-left:14px;color:var(--clx-qb-green);font-weight:600}
+  #clx-qb-{{ qb_sid }} .clx-qb__ship::before{content:"";position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--clx-qb-green)}
+  #clx-qb-{{ qb_sid }} .clx-qb__price{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+  #clx-qb-{{ qb_sid }} .clx-qb__now{font-family:"DM Sans",Mukta,sans-serif;font-size:17px;font-weight:700;color:var(--clx-qb-ink);line-height:1.2}
+  #clx-qb-{{ qb_sid }} .clx-qb__was{font-family:Mukta,sans-serif;font-size:13px;font-weight:400;color:var(--clx-qb-sale);text-decoration:line-through;line-height:1.2}
+  #clx-qb-{{ qb_sid }} .clx-qb__was[hidden]{display:none}
+  #clx-qb-{{ qb_sid }} .clx-qb__units{display:none;padding:0 14px 14px;margin-top:-4px}
+  #clx-qb-{{ qb_sid }} .clx-qb__bar.is-selected .clx-qb__units{display:block}
+  #clx-qb-{{ qb_sid }} .clx-qb__unit{display:flex;align-items:center;gap:10px;padding-top:10px;margin-top:10px;border-top:1px solid var(--clx-qb-rule)}
+  #clx-qb-{{ qb_sid }} .clx-qb__no{flex:0 0 auto;width:24px;font-family:Mukta,sans-serif;font-size:13px;font-weight:600;color:var(--clx-qb-mute)}
+  #clx-qb-{{ qb_sid }} .clx-qb__mirror{flex:1 1 auto;min-width:0;font-family:Mukta,sans-serif;font-size:13px;color:var(--clx-qb-text)}
+  #clx-qb-{{ qb_sid }} .clx-qb__mirror-text{display:inline-block;padding:7px 10px;border-radius:6px;background:#F6F6F6;box-shadow:inset 0 0 0 1px var(--clx-qb-rule);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #clx-qb-{{ qb_sid }} .clx-qb__mirror.is-empty .clx-qb__mirror-text{color:var(--clx-qb-sale);box-shadow:inset 0 0 0 1px currentColor;background:#fff}
+  #clx-qb-{{ qb_sid }} .clx-qb__row{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd{position:relative;flex:1 1 0;min-width:0}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd--color{flex:1.45 1 0}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-btn{width:100%;min-height:38px;display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--clx-qb-rule);border-radius:6px;background:#fff;font-family:Mukta,sans-serif;font-size:13px;font-weight:400;color:var(--clx-qb-text);line-height:1.2;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-sw{flex:0 0 auto;width:18px;height:18px;border-radius:4px;border:1px solid #D8D8D8;background-size:cover;background-position:center}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-txt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-chev{flex:0 0 auto;width:9px;height:6px;background:var(--clx-qb-text);clip-path:polygon(0 0,100% 0,50% 100%)}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd.is-open .clx-qb__dd-btn{border-color:var(--clx-qb-green);box-shadow:inset 0 0 0 1px var(--clx-qb-green)}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-btn:focus-visible{outline:2px solid var(--clx-qb-green);outline-offset:1px}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-panel{position:absolute;z-index:60;top:calc(100% + 4px);left:0;min-width:100%;max-height:236px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;padding:4px;background:#fff;border:1px solid var(--clx-qb-rule);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd--color .clx-qb__dd-panel{min-width:184px}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd:last-child .clx-qb__dd-panel{left:auto;right:0}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd.is-up .clx-qb__dd-panel{top:auto;bottom:calc(100% + 4px)}
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-panel[hidden]{display:none}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border:0;border-radius:6px;background:none;font-family:Mukta,sans-serif;font-size:13px;font-weight:400;color:var(--clx-qb-text);line-height:1.25;text-align:left;white-space:nowrap;cursor:pointer}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt:hover{background:#F6F6F6}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt[aria-selected="true"]{font-weight:700;background:rgba(36,67,23,.08)}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt-sw{flex:0 0 auto;width:18px;height:18px;border-radius:4px;border:1px solid #D8D8D8;background-size:cover;background-position:center}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt-txt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt--oos{opacity:.45}
+  #clx-qb-{{ qb_sid }} .clx-qb__opt--oos .clx-qb__opt-txt{text-decoration:line-through}
+  #clx-qb-{{ qb_sid }} .clx-qb__warn{margin:10px 0 0;font-family:Mukta,sans-serif;font-size:13px;color:var(--clx-qb-sale)}
+  #clx-qb-{{ qb_sid }} .clx-qb__warn[hidden]{display:none}
+  #clx-qb-{{ qb_sid }} .clx-qb__sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (max-width:600px){
+    #clx-qb-{{ qb_sid }} .clx-qb__card{padding:12px 12px}
+    #clx-qb-{{ qb_sid }} .clx-qb__main{gap:10px}
+    #clx-qb-{{ qb_sid }} .clx-qb__thumb{width:42px;height:42px}
+    #clx-qb-{{ qb_sid }} .clx-qb__title{font-size:14px}
+    #clx-qb-{{ qb_sid }} .clx-qb__now{font-size:16px}
+    #clx-qb-{{ qb_sid }} .clx-qb__sub{font-size:12px;gap:6px}
+    #clx-qb-{{ qb_sid }} .clx-qb__units{padding:0 12px 12px}
+  }
+  /* Keyed on the widget, not the viewport: the PDP info column is ~303px at a
+     768px viewport but ~328px at 360px, so the tablet column is NARROWER than
+     the phone one and a media query would get this exactly backwards. */
+  @container clxqb (max-width:360px){
+    #clx-qb-{{ qb_sid }} .clx-qb__row{gap:4px}
+    #clx-qb-{{ qb_sid }} .clx-qb__dd-btn{padding:6px;gap:4px;font-size:12px}
+    #clx-qb-{{ qb_sid }} .clx-qb__dd-sw{width:16px;height:16px}
+  }
+</style>
+
+<script>
+(function () {
+  var SID = {{ qb_sid | json }};
+
+  /* This block renders inside the section's block loop, but the section emits
+     ProductJson/ProductOptionsJson AFTER that loop closes. Running now would
+     find no variants, so wait for the parse to finish. */
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
+    else fn();
+  };
+
+  ready(function boot () {
+  var ROOT = document.getElementById('clx-qb-' + SID);
+  if (!ROOT || ROOT.dataset.clxQbInit) return;
+  ROOT.dataset.clxQbInit = '1';
+
+  var FORM_ID = ROOT.getAttribute('data-form-id');
+  var SHIP_MIN = parseInt(ROOT.getAttribute('data-ship-min'), 10) || 0;
+  var MONEY_FMT = ROOT.getAttribute('data-money-format') || '${{amount}}';
+  var IO = ROOT.querySelector('[data-qb-io]');
+  var WARN = ROOT.querySelector('[data-qb-warn]');
+
+  /* ---------- variant source -------------------------------------------- */
+  var json = function (id) {
+    var el = document.getElementById(id + '-' + SID);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  };
+  var VARIANTS = json('ProductJson') || [];
+  var OPTS = json('ProductOptionsJson') || [];
+  var AXES = OPTS.length || 3;
+
+  /* The section merges custom.pdp_variant_matrix to get past Liquid's 250-variant
+     cap. On 2026-10-05 that metafield on ultrasculpt-everyday-legging-b2g1f-49-95
+     held 270 ids belonging to a DIFFERENT product (Sculpt High-Rise, $34.95) with
+     zero overlap — so a blind merge here would let the shopper add another
+     product's variant. Only trust it when it demonstrably describes THIS product. */
+  (function mergeMatrix () {
+    var m = json('ProductMatrixJson');
+    if (!m || !m.v || !m.v.length || !m.o) return;
+    var have = Object.create(null), i;
+    for (i = 0; i < VARIANTS.length; i++) have[VARIANTS[i].id] = 1;
+    var overlap = 0;
+    for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+    if (overlap < Math.min(VARIANTS.length, m.v.length) * 0.5) return;   // not this product
+    var names = m.n || [], dicts = m.o || [];
+    for (i = 0; i < m.v.length; i++) {
+      var row = m.v[i];
+      if (have[row[0]]) continue;
+      var opts = [], j;
+      for (j = 0; j < names.length; j++) {
+        var d = dicts[j] || [], ix = row[1 + j];
+        opts.push(ix >= 0 && ix < d.length ? d[ix] : null);
+      }
+      var p = 1 + names.length;
+      VARIANTS.push({
+        id: row[0], title: opts.filter(Boolean).join(' / '), available: row[p + 2] === 1,
+        price: row[p], compare_at_price: row[p + 1], options: opts
+      });
+    }
+  }());
+
+  if (!VARIANTS.length) { ROOT.hidden = true; return; }
+
+  var optsOf = function (v) {
+    if (v.options && v.options.length) return v.options;
+    return [v.option1, v.option2, v.option3].slice(0, AXES);
+  };
+  var byId = Object.create(null);
+  VARIANTS.forEach(function (v) { byId[String(v.id)] = v; });
+
+  /* Values per axis, in the product's own order. */
+  var VALUES = [];
+  (function () {
+    for (var a = 0; a < AXES; a++) {
+      var seen = Object.create(null), list = [];
+      for (var i = 0; i < VARIANTS.length; i++) {
+        var val = optsOf(VARIANTS[i])[a];
+        if (val != null && !seen[val]) { seen[val] = 1; list.push(val); }
+      }
+      VALUES.push(list);
+    }
+  }());
+
+  var find = function (combo) {
+    var best = null;
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var o = optsOf(VARIANTS[i]), ok = true;
+      for (var a = 0; a < AXES; a++) { if (o[a] !== combo[a]) { ok = false; break; } }
+      if (!ok) continue;
+      if (VARIANTS[i].available) return VARIANTS[i];
+      if (!best) best = VARIANTS[i];
+    }
+    return best;
+  };
+  var existsWith = function (combo, axis, value) {
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var o = optsOf(VARIANTS[i]);
+      if (o[axis] !== value || !VARIANTS[i].available) continue;
+      var ok = true;
+      for (var a = 0; a < AXES; a++) {
+        if (a === axis || combo[a] == null) continue;
+        if (o[a] !== combo[a]) { ok = false; break; }
+      }
+      if (ok) return true;
+    }
+    return false;
+  };
+
+  /* ---------- money ------------------------------------------------------ */
+  var money = function (cents) {
+    var n = (Math.round(cents) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var noDec = String(Math.round(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return MONEY_FMT
+      .replace(/\{\{\s*amount\s*\}\}/g, n)
+      .replace(/\{\{\s*amount_with_comma_separator\s*\}\}/g, n.replace(/,/g, '.').replace(/\.(\d{2})$/, ',$1'))
+      .replace(/\{\{\s*amount_no_decimals\s*\}\}/g, noDec)
+      .replace(/\{\{\s*amount_no_decimals_with_comma_separator\s*\}\}/g, noDec.replace(/,/g, '.'));
+  };
+
+  /* ---------- the main picker above is unit #1 --------------------------- */
+  var nativeId = function () { return document.getElementById('pdp-variant-id-' + SID); };
+  var mainVariant = function () {
+    /* Only trust the form's variant once the shopper has actually chosen a size —
+       the section pre-fills it, and the size gate is what enforces the choice. */
+    var sizeAxis = -1, a;
+    for (a = 0; a < OPTS.length; a++) if (String(OPTS[a]).toLowerCase() === 'size') sizeAxis = a;
+    var active = document.querySelectorAll(
+      '.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + SID + '"].active');
+    var chosen = Object.create(null);
+    for (var i = 0; i < active.length; i++) {
+      chosen[parseInt(active[i].getAttribute('data-option-position'), 10) - 1] =
+        active[i].getAttribute('data-option-value');
+    }
+    if (sizeAxis >= 0 && !chosen[sizeAxis]) return null;      // no size yet
+    var el = nativeId();
+    var v = el && byId[String(el.value)];
+    return v || null;
+  };
+
+  /* ---------- state ------------------------------------------------------ */
+  var tier = function () {
+    var r = ROOT.querySelector('[data-qb-radio]:checked');
+    return r ? parseInt(r.value, 10) : 1;
+  };
+  var unitRows = [].slice.call(ROOT.querySelectorAll('[data-qb-unit]'));   // #2, #3
+  var state = unitRows.map(function () { return { combo: null, touched: false }; });
+
+  var defaultCombo = function () {
+    var v = mainVariant() || VARIANTS.filter(function (x) { return x.available; })[0] || VARIANTS[0];
+    return optsOf(v).slice(0, AXES);
+  };
+
+  /* Colour chips come from the PDP's own swatch grid, so they can never drift from
+     the main picker: the section renders .pdp-swatch-inner with the resolved hex (or
+     a swatch image) already inline, and marks unavailable colours .is-soldout. */
+  var COLOR_AXIS = (function () {
+    for (var i = 0; i < OPTS.length; i++) {
+      var n = String(OPTS[i] || '').toLowerCase();
+      if (n.indexOf('color') !== -1 || n.indexOf('colour') !== -1) return i;
+    }
+    return -1;
+  }());
+  var SWATCH = (function () {
+    var map = Object.create(null), any = false;
+    document.querySelectorAll(
+      '.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value]'
+    ).forEach(function (btn) {
+      var inner = btn.querySelector('.pdp-swatch-inner');
+      if (!inner) return;
+      var cs = getComputedStyle(inner);
+      map[btn.getAttribute('data-option-value')] = {
+        bg: cs.backgroundColor,
+        img: cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '',
+        oos: btn.classList.contains('is-soldout')
+      };
+      any = true;
+    });
+    return any ? map : null;
+  }());
+
+  var paintDropdowns = function (idx) {
+    var row = unitRows[idx], combo = state[idx].combo;
+    row.querySelectorAll('[data-qb-dd]').forEach(function (dd) {
+      var axis = parseInt(dd.getAttribute('data-qb-ddaxis'), 10);
+      var isColor = axis === COLOR_AXIS && !!SWATCH;
+      var cur = combo[axis];
+
+      var txt = dd.querySelector('.clx-qb__dd-txt');
+      if (txt) txt.textContent = cur || '';
+      var btnSw = dd.querySelector('.clx-qb__dd-sw');
+      if (btnSw) {
+        var sw = (SWATCH && SWATCH[cur]) || null;
+        btnSw.style.backgroundImage = sw && sw.img ? sw.img : '';
+        btnSw.style.backgroundColor = sw && !sw.img ? sw.bg : (sw ? '' : '#D9D9D9');
+      }
+
+      var panel = dd.querySelector('.clx-qb__dd-panel');
+      if (!panel) return;
+      var frag = document.createDocumentFragment();
+      VALUES[axis].forEach(function (val) {
+        var buyable = existsWith(combo, axis, val);
+        var o = document.createElement('button');
+        o.type = 'button';
+        o.className = 'clx-qb__opt' + (buyable ? '' : ' clx-qb__opt--oos');
+        o.setAttribute('role', 'option');
+        o.setAttribute('aria-selected', val === cur ? 'true' : 'false');
+        o.setAttribute('data-qb-opt', val);
+        if (isColor) {
+          var c = SWATCH[val] || { bg: '#D9D9D9', img: '' };
+          var i = document.createElement('span');
+          i.className = 'clx-qb__opt-sw';
+          if (c.img) { i.style.backgroundImage = c.img; } else { i.style.backgroundColor = c.bg; }
+          o.appendChild(i);
+        }
+        var t = document.createElement('span');
+        t.className = 'clx-qb__opt-txt';
+        t.textContent = val + (buyable ? '' : ' — unavailable');
+        o.appendChild(t);
+        frag.appendChild(o);
+      });
+      panel.textContent = '';
+      panel.appendChild(frag);
+    });
+  };
+
+  var repaint = function (idx) {
+    var row = unitRows[idx], combo = state[idx].combo;
+    row.querySelectorAll('[data-qb-axis]').forEach(function (sel) {
+      var a = parseInt(sel.getAttribute('data-qb-axis'), 10);
+      var frag = document.createDocumentFragment();
+      VALUES[a].forEach(function (val) {
+        var o = document.createElement('option');
+        o.value = val;
+        o.textContent = val;
+        if (!existsWith(combo, a, val)) o.disabled = true;
+        if (combo[a] === val) o.selected = true;
+        frag.appendChild(o);
+      });
+      sel.textContent = '';
+      sel.appendChild(frag);
+    });
+    paintDropdowns(idx);
+  };
+
+  /* Keep a combo buyable: after a change, pull the other axes to something real. */
+  var settle = function (combo, pinned) {
+    if (find(combo) && find(combo).available) return combo;
+    for (var a = 0; a < AXES; a++) {
+      if (a === pinned) continue;
+      if (existsWith(combo, a, combo[a])) continue;
+      for (var i = 0; i < VALUES[a].length; i++) {
+        if (existsWith(combo, a, VALUES[a][i])) { combo[a] = VALUES[a][i]; break; }
+      }
+    }
+    return combo;
+  };
+
+  /* ---------- form wiring ------------------------------------------------ */
+  var setNativeDisabled = function (off) {
+    var el = nativeId();
+    if (el) el.disabled = !!off;
+  };
+
+  var sync = function () {
+    var q = tier();
+    IO.textContent = '';
+    WARN.hidden = true;
+
+    if (q === 1) { setNativeDisabled(false); return; }     // native single add
+
+    var first = mainVariant();
+    if (!first) {
+      /* No size chosen yet. Leave the form exactly as the theme built it so the
+         section's own "Please Select Size" gate is what the shopper meets. */
+      setNativeDisabled(false);
+      return;
+    }
+
+    var ids = [first.id];
+    for (var i = 0; i < state.length; i++) {
+      var v = find(state[i].combo);
+      if (!v) { setNativeDisabled(false); WARN.textContent = 'That combination is unavailable — please pick another.'; WARN.hidden = false; return; }
+      ids.push(v.id);
+    }
+
+    ids.forEach(function (id, i) {
+      [['id', id], ['quantity', 1]].forEach(function (pair) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'items[' + i + '][' + pair[0] + ']';
+        input.value = pair[1];
+        input.setAttribute('form', FORM_ID);
+        IO.appendChild(input);
+      });
+    });
+    setNativeDisabled(true);
+  };
+
+  /* ---------- live copy -------------------------------------------------- */
+  var refreshCopy = function () {
+    /* Before a size is chosen there is no selected variant, but the card must
+       still show the product's own price and compare-at — fall back to what
+       Liquid rendered rather than blanking the strikethrough. */
+    var v = mainVariant();
+    var unit = v ? v.price : parseInt(ROOT.getAttribute('data-unit-price'), 10);
+    var cmp = v ? v.compare_at_price : (parseInt(ROOT.getAttribute('data-unit-compare'), 10) || null);
+    var total = unit * 2, was = unit * 3;
+
+    var set = function (sel, txt) { var el = ROOT.querySelector(sel); if (el) el.textContent = txt; };
+    set('[data-qb-now]', money(total));
+    set('[data-qb-was]', money(was));
+    set('[data-qb-save]', 'Save ' + money(was - total));
+    set('[data-qb-sub]', '3 pairs · ' + money(Math.round(total / 3)) + ' each');
+    var ship = ROOT.querySelector('[data-qb-ship]');
+    if (ship) ship.hidden = total < SHIP_MIN;
+
+    set('[data-qb-now1]', money(unit));
+    var was1 = ROOT.querySelector('[data-qb-was1]');
+    if (was1) {
+      if (cmp && cmp > unit) { was1.textContent = money(cmp); was1.hidden = false; }
+      else { was1.hidden = true; }
+    }
+
+    var mir = ROOT.querySelector('[data-qb-mirror]');
+    var mirT = ROOT.querySelector('[data-qb-mirror-text]');
+    if (mir && mirT) {
+      if (v) { mirT.textContent = optsOf(v).filter(Boolean).join(' · '); mir.classList.remove('is-empty'); }
+      else { mirT.textContent = 'Choose your size above'; mir.classList.add('is-empty'); }
+    }
+  };
+
+  /* ---------- events ----------------------------------------------------- */
+  ROOT.addEventListener('change', function (e) {
+    var radio = e.target.closest('[data-qb-radio]');
+    if (radio) {
+      ROOT.querySelectorAll('[data-qb-bar]').forEach(function (b) {
+        b.classList.toggle('is-selected', b.contains(radio));
+      });
+      sync();
+      return;
+    }
+    var sel = e.target.closest('[data-qb-axis]');
+    if (sel) {
+      var row = sel.closest('[data-qb-unit]');
+      var idx = unitRows.indexOf(row);
+      if (idx < 0) return;
+      var a = parseInt(sel.getAttribute('data-qb-axis'), 10);
+      state[idx].touched = true;
+      state[idx].combo[a] = sel.value;
+      state[idx].combo = settle(state[idx].combo, a);
+      repaint(idx);
+      sync();
+    }
+  });
+
+  /* The listbox writes through to that unit's <select> and fires its change event,
+     so tier/settle/sync below stays the single implementation. */
+  var closeAll = function (except) {
+    ROOT.querySelectorAll('[data-qb-dd].is-open').forEach(function (dd) {
+      if (dd === except) return;
+      dd.classList.remove('is-open', 'is-up');
+      dd.querySelector('.clx-qb__dd-panel').hidden = true;
+      dd.querySelector('.clx-qb__dd-btn').setAttribute('aria-expanded', 'false');
+    });
+  };
+  ROOT.addEventListener('click', function (e) {
+    var opt = e.target.closest && e.target.closest('[data-qb-opt]');
+    if (opt) {
+      e.preventDefault();
+      var dd0 = opt.closest('[data-qb-dd]');
+      var sel = dd0.querySelector('[data-qb-axis]');
+      closeAll();
+      sel.value = opt.getAttribute('data-qb-opt');
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      dd0.querySelector('.clx-qb__dd-btn').focus();
+      return;
+    }
+    var btn = e.target.closest && e.target.closest('.clx-qb__dd-btn');
+    if (!btn) return;
+    e.preventDefault();
+    var dd = btn.closest('[data-qb-dd]');
+    var open = !dd.classList.contains('is-open');
+    closeAll(dd);
+    dd.classList.toggle('is-open', open);
+    dd.querySelector('.clx-qb__dd-panel').hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      /* A 236px panel opening downward near the foot of a phone screen falls off it.
+         Measure the real space and flip up when below is the worse side. */
+      var panel = dd.querySelector('.clx-qb__dd-panel');
+      var r = btn.getBoundingClientRect();
+      var below = window.innerHeight - r.bottom - 12;
+      var above = r.top - 12;
+      var up = below < 180 && above > below;
+      dd.classList.toggle('is-up', up);
+      panel.style.maxHeight = Math.max(120, Math.min(236, up ? above : below)) + 'px';
+      var cur = dd.querySelector('.clx-qb__opt[aria-selected="true"]');
+      if (cur) cur.scrollIntoView({ block: 'nearest' });
+    } else {
+      dd.classList.remove('is-up');
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!ROOT.contains(e.target)) closeAll();
+  });
+  ROOT.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAll();
+  });
+
+  /* The main picker is unit #1 — follow it. The section updates the hidden id
+     synchronously in its own click handler, so a macrotask later is enough. */
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    if (!e.target.closest('.pdp-option-selector[data-section-id="' + SID + '"]')) return;
+    setTimeout(function () {
+      refreshCopy();
+      for (var i = 0; i < state.length; i++) {
+        if (state[i].touched) continue;
+        state[i].combo = defaultCombo();
+        repaint(i);
+      }
+      sync();
+    }, 0);
+  });
+
+  /* Last word before the bag router reads FormData. pointerdown beats click;
+     keydown covers keyboard activation. */
+  var preflight = function (e) {
+    var t = e.target.closest && e.target.closest(
+      '#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID));
+    if (t) sync();
+  };
+  window.addEventListener('pointerdown', preflight, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') preflight(e);
+  }, true);
+
+  /* ---------- boot ------------------------------------------------------- */
+  for (var i = 0; i < state.length; i++) { state[i].combo = defaultCombo(); repaint(i); }
+  refreshCopy();
+  sync();
+  });
+}());
+</script>
+{%- endif -%}

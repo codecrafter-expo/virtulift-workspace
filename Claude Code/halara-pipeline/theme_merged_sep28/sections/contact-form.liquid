@@ -1,0 +1,236 @@
+{% comment %}
+  WHAT: Shopify's built-in 'contact' form type, with an optional richtext side
+  panel for address or hours.
+
+  USE WHEN: a wholesale, support, stockist or general contact page needs a
+  working message form to the store's contact email.
+  DO NOT USE WHEN: an email capture / newsletter signup is wanted instead, use
+  newsletter.liquid, this form does not add anyone to a marketing list.
+  KEY SETTINGS: Layout (form-only vs split) turns on the side content panel.
+  Show phone field adds an optional phone input.
+  REQUIRES: nothing structurally, side content only renders in split layout
+  and has default address/hours copy to replace with the client's real info.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="contact-form contact-form--{{ section.settings.layout }}" data-reveal-group>
+    <div class="contact-form__main">
+      {%- if section.settings.heading != blank -%}
+        {%- comment -%}
+          h2, not h1. A contact form is a section that sits on wholesale,
+          support and stockist pages alongside a hero that already owns the h1.
+        {%- endcomment -%}
+        <h2 class="contact-form__heading h2">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+      {%- if section.settings.subheading != blank -%}
+        <p class="contact-form__subheading muted">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {% form 'contact' %}
+        {%- if form.posted_successfully? -%}
+          <p class="contact-form__success" role="status" data-reveal>
+            {% render 'icon', icon: 'check-circle' %}
+            {{ 'contact.form.success' | t }}
+          </p>
+        {%- else -%}
+          {%- if form.errors -%}
+            <div class="contact-form__errors" role="alert">
+              {%- for field in form.errors -%}
+                <p class="field__error">{{ form.errors.messages[field] }}</p>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          <div class="stack">
+            <div class="field">
+              <label class="field__label" for="ContactName-{{ section.id }}">{{ 'contact.form.name' | t }}</label>
+              <input
+                type="text"
+                class="input"
+                id="ContactName-{{ section.id }}"
+                name="contact[name]"
+                value="{{ form.name }}"
+                autocomplete="name"
+              >
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="ContactEmail-{{ section.id }}">{{ 'contact.form.email' | t }}</label>
+              <input
+                type="email"
+                class="input"
+                id="ContactEmail-{{ section.id }}"
+                name="contact[email]"
+                value="{{ form.email }}"
+                autocomplete="email"
+                required
+              >
+            </div>
+
+            {%- if section.settings.show_phone_field -%}
+              <div class="field">
+                <label class="field__label" for="ContactPhone-{{ section.id }}">{{ 'contact.form.phone' | t }}</label>
+                <input
+                  type="tel"
+                  class="input"
+                  id="ContactPhone-{{ section.id }}"
+                  name="contact[phone]"
+                  value="{{ form.phone }}"
+                  autocomplete="tel"
+                >
+              </div>
+            {%- endif -%}
+
+            <div class="field">
+              <label class="field__label" for="ContactMessage-{{ section.id }}">{{ 'contact.form.message' | t }}</label>
+              <textarea
+                class="input"
+                id="ContactMessage-{{ section.id }}"
+                name="contact[body]"
+                required
+              >{{ form.body }}</textarea>
+            </div>
+
+            <button type="submit" class="button button--large">
+              {{ section.settings.button_text }}
+            </button>
+          </div>
+        {%- endif -%}
+      {% endform %}
+    </div>
+
+    {%- if section.settings.layout == 'split' and section.settings.side_content != blank -%}
+      <div class="contact-form__side surface-soft card--padded card">
+        <div class="rte">{{ section.settings.side_content }}</div>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .contact-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .contact-form--split {
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  @media screen and (min-width: 750px) {
+    .contact-form--split {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+
+  .contact-form--form-only .contact-form__main {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    width: 100%;
+  }
+
+  .contact-form__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .contact-form__heading {
+    margin: 0;
+  }
+
+  .contact-form__errors {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .contact-form__success {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-success);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .contact-form__side {
+    display: flex;
+    flex-direction: column;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Contact form",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Contact us"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "We typically reply within one business day."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_phone_field",
+      "label": "Show phone field",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "Button text",
+      "default": "Send"
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "form-only", "label": "Form only" },
+        { "value": "split", "label": "Form with side content" }
+      ],
+      "default": "form-only"
+    },
+    {
+      "type": "richtext",
+      "id": "side_content",
+      "label": "Side content",
+      "default": "<p>123 Main Street<br>Los Angeles, CA</p><p>Mon to Fri, 9am to 5pm</p>"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "presets": [
+    {
+      "name": "Contact form"
+    }
+  ]
+}
+{% endschema %}

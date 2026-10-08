@@ -1,0 +1,64 @@
+{% comment %}
+  gs-price.liquid
+  Purpose : Price markup shared by the buy box, product cards and quick add.
+            Every value sits in its own data-gs-price-* node so
+            GS.updatePrice(root, variant) in assets/gs-ui.js can rewrite it on
+            variant change without re-rendering.
+  Owner   : UI
+  Events  : none (assets/gs-purchase.js updates it on gs:variant:change)
+
+  Params
+    price            (number, required) price in cents
+    compare_at_price (number) compare-at price in cents; sale styling when > price
+    show_percent     (boolean) show "-N%" pill when on sale
+    show_from        (boolean) prefix "From" (cards with varying prices)
+    size             (string) 'sm' | 'md' (default) | 'lg'
+    class            (string) extra classes on the root
+    regular_label    (string) sr-only prefix for a regular price, default "Regular price"
+    sale_label       (string) sr-only prefix for a sale price, default "Sale price"
+    from_label       (string) default "From"
+
+  Markup contract (do not rename, purchase JS depends on it)
+    [data-gs-price]           root; class gs-price--sale when on sale
+    [data-gs-price-amount]    current price text
+    [data-gs-price-compare]   compare-at <s>, [hidden] when not on sale
+    [data-gs-price-percent]   "-N%" pill, [hidden] when not on sale or show_percent is false
+{% endcomment %}
+
+{%- liquid
+  assign gs_price_value = price | default: 0
+  assign gs_compare_value = compare_at_price | default: 0
+  assign gs_on_sale = false
+  if gs_compare_value > gs_price_value
+    assign gs_on_sale = true
+  endif
+  assign gs_percent = 0
+  if gs_on_sale
+    assign gs_saved = gs_compare_value | minus: gs_price_value
+    assign gs_percent = gs_saved | times: 100.0 | divided_by: gs_compare_value | round
+  endif
+  assign gs_price_size = size | default: 'md'
+  assign gs_regular_label = regular_label | default: 'Regular price'
+  assign gs_sale_label = sale_label | default: 'Sale price'
+  assign gs_from_label = from_label | default: 'From'
+-%}
+<div
+  class="gs-price gs-price--{{ gs_price_size }}{% if gs_on_sale %} gs-price--sale{% endif %}{% if class != blank %} {{ class }}{% endif %}"
+  data-gs-price
+  data-gs-price-show-percent="{% if show_percent %}true{% else %}false{% endif %}"
+  data-gs-price-regular-label="{{ gs_regular_label | escape }}"
+  data-gs-price-sale-label="{{ gs_sale_label | escape }}"
+>
+  {%- if show_from -%}
+    <span class="gs-price__from" data-gs-price-from>{{ gs_from_label }}</span>
+  {%- endif -%}
+  <span class="gs-price__amount" data-gs-price-amount data-gs-price-current>
+    <span class="gs-sr-only" data-gs-price-sr>{% if gs_on_sale %}{{ gs_sale_label }}{% else %}{{ gs_regular_label }}{% endif %}</span>
+    <span data-gs-price-amount-text>{{ gs_price_value | money_without_trailing_zeros }}</span>
+  </span>
+  <s class="gs-price__compare" data-gs-price-compare {% unless gs_on_sale %}hidden{% endunless %}>
+    <span class="gs-sr-only">{{ gs_regular_label }}</span>
+    <span data-gs-price-compare-text>{{ gs_compare_value | money_without_trailing_zeros }}</span>
+  </s>
+  <span class="gs-price__percent" data-gs-price-percent {% unless gs_on_sale and show_percent %}hidden{% endunless %}>-{{ gs_percent }}%</span>
+</div>

@@ -1,0 +1,1294 @@
+{%- comment -%}
+  clx-qty-break.liquid - PDP volume tiers, driven by the product's REAL offer
+  ---------------------------------------------------------------------------
+  Renders the volume-tiers markup the theme already ships
+  (snippets/product-volume-tiers.liquid), so the theme's compiled CSS styles it
+  natively. It cannot be rendered by the theme's own snippet directly, because
+  that one reads its tiers off a `block` object and a custom_liquid block has
+  none.
+
+  WHERE THE TIERS COME FROM
+  The offer is read from COLLECTION MEMBERSHIP, because that is what the live
+  discounts are actually gated on. It is deliberately NOT read from the
+  custom.offer_* metafields: those carry marketing copy that disagrees with the
+  discounts on this store - products carry offer labels for collections with no
+  discount behind them - and the whole point of this component is that the
+  price on the card is the price in the cart.
+
+  Verified against the live discounts 2026-10-07:
+
+    collection                rule                                   products
+    buy-2-get-1-free          3 charged as 2 (Function 1468850700339)     107
+    offer-volume-break        -10% at qty2, -20% at qty3                  106
+    tc-ladder-leggings-core   -14.95/-29.90/-44.85/-74.75 off the set       1
+    offer-2for59-3495         -5.45 off EACH at qty2                        3
+    offer-2for59-3995         -10.45 off EACH at qty2                       1
+    offer-2for69-3995         -5.45 off EACH at qty2                        1
+    offer-2for69-4495         -10.45 off EACH at qty2                       1
+
+  A product in none of them renders nothing, so the snippet is safe to call
+  from a shared template. Membership is checked in the order above and the
+  FIRST match wins, so a product in two offers shows one coherent ladder
+  instead of two competing ones. (None overlap today - checked.)
+
+  WHO OWNS THE NUMBERS
+  This file does, in its own JS. The theme's VolumeTiers element was written
+  for percent-off tiers only and cannot express "3 charged as 2" or "$5.45 off
+  each", so the variant:change event is no longer dispatched at it and every
+  figure - total, compare total, per-unit, percent saved, free-shipping line -
+  is recomputed here from the rule on each radio. Selection styling is pure CSS
+  (:has(input:checked)), so nothing visual depends on theme.js either.
+
+  WHAT THIS FILE ADDS on top of the theme's markup, each marked PORT: below
+    1  Colours. The theme's own --color-* are the PURPLE layer, repointed at
+       the landing page's --hlp-* palette.
+    2  A quantity hook, because VolumeTiers.quantityInput finds neither of the
+       fields it looks for on this PDP.
+    3  Pricing recomputed per rule (above), replacing the variant:change bridge.
+    4  A colour picker, and with it a switch from a quantity-based add to an
+       items[] add so each unit can be a different colour.
+
+  DESIGN
+    - The TOTAL is the hero: it is the number the cart will charge, so leading
+      with a per-unit price invites a surprise at checkout.
+    - The strike is the compare-at TOTAL. A per-unit compare beside a basket
+      total reads as a price going up.
+    - Benefits and the colour picker appear ONLY on the selected tier. An
+      unselected tier stays two calm lines.
+    - The single unit is listed FIRST and the deepest tier is pre-selected: the
+      eye reads the plain option, then lands on the one already chosen, so the
+      upgrade arrives as the default rather than as an upsell.
+    - Free shipping is COMPUTED per tier against the live threshold, never
+      asserted. A tier that misses it says how far short it is.
+
+  PARAMS
+    qb_section_id   required. section.id
+    qb_product      optional. defaults to the global `product`
+    qb_heading      optional. group heading
+    qb_free_ship    optional. free-shipping threshold in cents (default 7500)
+    qb_handles      optional. comma-separated handle allowlist. Omitted = every
+                    product that has a verified offer.
+    qb_deny         optional. extra handles to exclude, added to the built-in
+                    denylist (see HARD EXCLUSIONS below). Never shortens it.
+
+  NEVER RENDERS ON
+    ultrasculpt-high-rise-pocket-legging-packs, or any product whose template
+    suffix contains "pack" - those pages ship their own pack selector. See
+    HARD EXCLUSIONS in the Liquid below.
+{%- endcomment -%}
+
+{%- liquid
+  assign qb_p = qb_product | default: product
+  assign qb_sid = qb_section_id
+  assign variant = qb_p.selected_or_first_available_variant
+  assign base_price = variant.price
+
+  comment
+    Savings are measured against compare-at, so the single tier carries a real
+    discount too. Without one it falls back to the price and shows no saving.
+  endcomment
+  assign compare_unit = variant.compare_at_price | default: 0
+  if compare_unit < base_price
+    assign compare_unit = base_price
+  endif
+
+  # Standard shipping is $4.99 below this and $0.00 at or above it (General
+  # profile, Domestic zone, read off the live rate table 2026-10-06). Shopify
+  # tests the POST-DISCOUNT total, so a code can push a tier back under it.
+  assign qb_ship_min = qb_free_ship | default: 7500
+
+  # ---- which offer is this product actually in? -------------------------
+  # collection ~ family ~ "qty|kind|value,qty|kind|value"
+  # kind: bxgy = value units free | pct = value% off the line
+  #       set  = value cents off the set | each = value cents off every unit
+  assign offer_table = 'buy-2-get-1-free~b2g1f~3|bxgy|1;;offer-volume-break~volume-break~2|pct|10,3|pct|20;;tc-ladder-leggings-core~tc-ladder~2|set|1495,3|set|2990,4|set|4485,6|set|7475;;offer-2for59-3495~2for59~2|each|545;;offer-2for59-3995~2for59~2|each|1045;;offer-2for69-3995~2for69~2|each|545;;offer-2for69-4495~2for69~2|each|1045' | split: ';;'
+
+  assign qb_family = ''
+  assign qb_tiers = ''
+  for row in offer_table
+    if qb_family != ''
+      break
+    endif
+    assign parts = row | split: '~'
+    for c in qb_p.collections
+      if c.handle == parts[0]
+        assign qb_family = parts[1]
+        assign qb_tiers = parts[2] | split: ','
+        break
+      endif
+    endfor
+  endfor
+
+  comment
+    HANDLE FALLBACK - six products that would otherwise show nothing.
+
+    Liquid's product.collections lists only collections PUBLISHED to the Online
+    Store channel. Checked 2026-10-07: buy-2-get-1-free and offer-volume-break
+    are published, so the loop above finds them, but the four offer-2for* and
+    tc-ladder-leggings-core have NO publications at all. Their six products
+    carry a real, active discount that the loop simply cannot see.
+
+    Publishing those collections would fix it in one move - and would also put
+    five thin collection pages on the storefront for Google to index, which the
+    brand-SERP work is actively trying to reduce. So the products are named.
+
+    DRIFT IS CAUGHT: tools/render_offer_preview.py asserts this list still
+    matches those collections exactly, so adding a product to offer-2for59-3495
+    and forgetting this line fails that script instead of quietly showing the
+    shopper no offer.
+  endcomment
+  if qb_family == ''
+    assign handle_table = 'hl-high-waisted-back-side-pocket-slight-flare-work-pants~2for59~2|each|545;;hl-mid-rise-button-zipper-side-pocket-corduroy-casual-pants~2for59~2|each|545;;hl-everyday-leggings-high-rise-full-length-side-pocket~2for59~2|each|545;;hl-flex-high-waisted-side-zipper-pocket-work-flare-pants-10-566~2for59~2|each|1045;;hl-ultrasculpt-high-waisted-tummy-control-color-block-stripes-yoga-baggy-pants-with-pockets-10-944~2for69~2|each|545;;hl-high-waisted-multiple-pockets-wide-leg-washed-stretchy-knit-casual-jeans~2for69~2|each|1045' | split: ';;'
+    for row in handle_table
+      assign hp = row | split: '~'
+      if hp[0] == qb_p.handle
+        assign qb_family = hp[1]
+        assign qb_tiers = hp[2] | split: ','
+        break
+      endif
+    endfor
+  endif
+
+  comment
+    Optional allowlist, for a staged rollout. Omitted, every product with a
+    verified offer renders - which is what "on every page with this offer"
+    means. A product allowlisted but in no offer collection still renders
+    nothing, because there would be no discount behind the tiers.
+  endcomment
+  assign qb_in_scope = true
+  if qb_handles != blank
+    assign qb_in_scope = false
+    assign qb_allow_list = qb_handles | split: ','
+    for h in qb_allow_list
+      assign h_clean = h | strip
+      if h_clean == qb_p.handle
+        assign qb_in_scope = true
+        break
+      endif
+    endfor
+  endif
+
+  comment
+    HARD EXCLUSIONS, checked last so nothing can re-enable them.
+
+    ultrasculpt-high-rise-pocket-legging-packs is the unlisted pack-selector
+    PDP (template product.tc-pack.json). It ships its OWN pack selector, and it
+    IS a member of buy-2-get-1-free - so without this guard the generalised
+    snippet would match it and stack a second, competing quantity component on
+    top of the first. Owner's instruction 2026-10-07: never touch that page.
+
+    The template test generalises it: any product on a *pack* template owns its
+    own selector, so a future pack page is excluded the day it is created
+    rather than the day someone notices.
+  endcomment
+  assign qb_deny_all = 'ultrasculpt-high-rise-pocket-legging-packs'
+  if qb_deny != blank
+    assign qb_deny_all = qb_deny_all | append: ',' | append: qb_deny
+  endif
+  assign qb_denied = false
+  assign qb_deny_list = qb_deny_all | split: ','
+  for h in qb_deny_list
+    assign h_clean = h | strip
+    if h_clean == qb_p.handle
+      assign qb_denied = true
+      break
+    endif
+  endfor
+  assign qb_ts = qb_p.template_suffix | default: '' | downcase
+  if qb_ts contains 'pack'
+    assign qb_denied = true
+  endif
+
+  assign qb_show = false
+  if qb_family != '' and qb_in_scope and qb_denied == false
+    assign qb_show = true
+  endif
+
+  # PORT: the component reads these from locales; this theme has no
+  # products.product.volume.* keys, so they are stated in the "[]" shape.
+  assign each_template = '[] each'
+  assign save_template = 'Save []'
+
+  comment
+    "pair" reads wrong on a dress, and this snippet now runs on 220 products
+    across dresses, tanks, shorts and jeans. Derive the noun from what the
+    product is.
+  endcomment
+  assign type_blob = qb_p.product_type | append: ' ' | append: qb_p.title | downcase
+  assign noun_1 = 'item'
+  assign noun_n = 'items'
+  if type_blob contains 'legging' or type_blob contains 'pant' or type_blob contains 'short' or type_blob contains 'jean' or type_blob contains 'trouser' or type_blob contains 'jogger' or type_blob contains 'tight'
+    assign noun_1 = 'pair'
+    assign noun_n = 'pairs'
+  endif
+
+  # Which option axis is the colour, so the picker can vary it and inherit the rest.
+  assign colour_pos = 0
+  for opt in qb_p.options_with_values
+    assign opt_l = opt.name | downcase
+    if opt_l contains 'color' or opt_l contains 'colour'
+      assign colour_pos = opt.position
+    endif
+  endfor
+-%}
+
+{%- if qb_show and qb_p and variant -%}
+<div class="clx-qb-host" id="clx-qb-{{ qb_sid }}" data-clx-qb>
+
+  {%- comment -%}
+    PORT: the quantity field VolumeTiers.quantityInput looks for. Its own getter
+    finds [data-product-quantity] input first, so nothing in theme.js changes.
+    The form attribute binds it to the real PDP form. It is DISABLED while a
+    colour-picked tier is selected, because that add goes out as items[]; on a
+    product with no colour axis it carries the tier quantity instead.
+  {%- endcomment -%}
+  <div data-product-quantity hidden>
+    <input type="hidden" name="quantity" value="1" form="pdp-product-form-{{ qb_sid }}">
+  </div>
+  <div class="clx-qb__io" data-qb-io hidden></div>
+
+  <volume-tiers
+    class="volume-tiers"
+    data-section="{{ qb_sid }}"
+    data-base-price="{{ base_price }}"
+    data-compare-price="{{ compare_unit }}"
+    data-savings-format="percent"
+    data-each-template="{{ each_template | escape }}"
+    data-save-template="{{ save_template | escape }}"
+    data-form-id="pdp-product-form-{{ qb_sid }}"
+    data-colour-pos="{{ colour_pos }}"
+    data-ship-min="{{ qb_ship_min }}"
+    data-family="{{ qb_family }}"
+    data-noun="{{ noun_1 }}"
+  >
+    <p class="volume-tiers__heading label">{{ qb_heading | default: 'Choose your offer' }}<span class="clx-qb__value" data-qb-tiername></span></p>
+
+    <div class="volume-tiers__list" role="radiogroup" aria-label="{{ qb_heading | default: 'Choose your offer' | escape }}">
+
+      {%- comment -%}
+        One unit FIRST. Read first, chosen second: the plain option sets the
+        reference price, and the eye then lands on the tier that is already
+        selected. The upgrade reads as the default rather than as an upsell.
+      {%- endcomment -%}
+      {%- liquid
+        assign saved_1 = compare_unit | minus: base_price
+        assign percent_1 = 0
+        if saved_1 > 0
+          assign percent_1 = saved_1 | times: 100.0 | divided_by: compare_unit | round: 2 | floor | divided_by: 5 | times: 5
+        endif
+        assign ships_free_1 = false
+        if base_price >= qb_ship_min
+          assign ships_free_1 = true
+        endif
+        assign ship_gap_1 = qb_ship_min | minus: base_price
+        assign input_id_1 = qb_sid | append: '-tier-1'
+      -%}
+      <label class="volume-tier" for="{{ input_id_1 }}">
+        <input type="radio" id="{{ input_id_1 }}" name="{{ qb_sid }}-volume"
+               class="visually-hidden" value="1" data-discount="0" data-total="{{ base_price }}"
+               data-kind="none" data-val="0" data-label="One {{ noun_1 | escape }}">
+
+        <span class="volume-tier__radio" aria-hidden="true"></span>
+
+        <span class="volume-tier__body">
+          <span class="volume-tier__title">One {{ noun_1 }}</span>
+          <span class="volume-tier__meta">1 {{ noun_1 }}</span>
+        </span>
+
+        <span class="volume-tier__pricing">
+          <span class="clx-qb__per" data-tier-total>{{ base_price | money }}</span>
+          <s class="clx-qb__was" data-tier-compare{% if compare_unit <= base_price %} hidden{% endif %}>{{ compare_unit | money }}</s>
+        </span>
+
+        <span class="volume-tier__savings" data-tier-savings hidden></span>
+
+        <span class="clx-qb__benefits">
+          <b{% if percent_1 <= 0 %} hidden{% endif %}>Save {{ percent_1 }}%</b>
+          {%- if ships_free_1 -%}
+            <span class="clx-qb__ship is-free">Free shipping</span>
+          {%- else -%}
+            <span class="clx-qb__ship">{{ ship_gap_1 | money }} to free shipping</span>
+          {%- endif -%}
+        </span>
+      </label>
+
+      {%- comment -%}
+        Then the offer's own tiers, deepest last and pre-selected. Each carries
+        its rule as data-kind/data-val so the JS can reprice it when the shopper
+        switches variant, without this file knowing which offer it renders.
+      {%- endcomment -%}
+      {%- for t in qb_tiers -%}
+        {%- liquid
+          assign tp = t | split: '|'
+          assign q = tp[0] | plus: 0
+          assign kind = tp[1]
+          assign val = tp[2] | plus: 0
+          assign line_total = base_price | times: q
+
+          case kind
+            when 'bxgy'
+              assign paid = q | minus: val
+              assign tier_total = base_price | times: paid
+              assign tier_label = 'Buy ' | append: paid | append: ', Get ' | append: val | append: ' Free'
+            when 'pct'
+              assign off = line_total | times: val | divided_by: 100.0 | round
+              assign tier_total = line_total | minus: off
+              assign tier_label = 'Buy ' | append: q | append: ', Save ' | append: val | append: '%'
+            when 'set'
+              assign tier_total = line_total | minus: val
+              assign tier_label = q | append: '-Pack'
+            when 'each'
+              assign tier_total = base_price | minus: val | times: q
+              # Format the number into its OWN variable first. Chaining
+              # money_without_trailing_zeros onto the appended string applies it
+              # to "2 for 6900", which renders as "$0.02".
+              assign tier_money = tier_total | money_without_trailing_zeros
+              assign tier_label = q | append: ' for ' | append: tier_money
+            else
+              assign tier_total = line_total
+              assign tier_label = q | append: '-Pack'
+          endcase
+
+          assign cmp_total = compare_unit | times: q
+          assign saved_t = cmp_total | minus: tier_total
+          assign pct_t = 0
+          if saved_t > 0
+            assign pct_t = saved_t | times: 100.0 | divided_by: cmp_total | round: 2 | floor | divided_by: 5 | times: 5
+          endif
+          assign per_t = tier_total | times: 1.0 | divided_by: q | round
+          assign ships_free_t = false
+          if tier_total >= qb_ship_min
+            assign ships_free_t = true
+          endif
+          assign ship_gap_t = qb_ship_min | minus: tier_total
+          assign input_id_t = qb_sid | append: '-tier-' | append: q
+        -%}
+        <label class="volume-tier{% if forloop.last %} volume-tier--flagged{% endif %}" for="{{ input_id_t }}">
+          <input type="radio" id="{{ input_id_t }}" name="{{ qb_sid }}-volume"
+                 class="visually-hidden" value="{{ q }}" data-discount="0"
+                 data-total="{{ tier_total }}" data-kind="{{ kind }}" data-val="{{ val }}"
+                 data-label="{{ tier_label | escape }}"{% if forloop.last %} checked{% endif %}>
+
+          <span class="volume-tier__radio" aria-hidden="true"></span>
+
+          <span class="volume-tier__body">
+            <span class="volume-tier__title">{{ tier_label }}</span>
+            <span class="volume-tier__meta">{{ q }} {{ noun_n }} &middot; <span data-tier-unit>{{ per_t | money }} each</span></span>
+          </span>
+
+          <span class="volume-tier__pricing">
+            <span class="clx-qb__per" data-tier-total>{{ tier_total | money }}</span>
+            <s class="clx-qb__was" data-tier-compare{% if cmp_total <= tier_total %} hidden{% endif %}>{{ cmp_total | money }}</s>
+          </span>
+
+          {%- if forloop.last -%}
+          <span class="volume-tier__badge badge badge--accent">Best value</span>
+          {%- endif -%}
+
+          <span class="volume-tier__savings" data-tier-savings hidden></span>
+
+          <span class="clx-qb__benefits">
+            <b{% if pct_t <= 0 %} hidden{% endif %}>Save {{ pct_t }}%</b>
+            {%- if ships_free_t -%}
+              <span class="clx-qb__ship is-free">Free shipping</span>
+            {%- else -%}
+              <span class="clx-qb__ship">{{ ship_gap_t | money }} to free shipping</span>
+            {%- endif -%}
+          </span>
+
+          {%- comment -%}
+            The colour picker, sized to THIS tier. Several of one thing is a
+            wardrobe, not a bulk buy, and letting them be different colours is
+            what makes it feel like one.
+          {%- endcomment -%}
+          {%- if colour_pos > 0 -%}
+          <span class="clx-qb__pick" data-qb-pick data-qb-qty="{{ q }}">
+            <span class="clx-qb__pick-head">
+              <b>Pick your {{ q }} colours</b>
+              <span class="clx-qb__pick-note" data-qb-fit></span>
+            </span>
+            {%- for i in (1..q) -%}
+            <span class="clx-qb__slot" data-qb-slot="{{ forloop.index0 }}">
+              <span class="clx-qb__slot-n">{{ i }}</span>
+              <span class="clx-qb__dd" data-qb-dd>
+                <button type="button" class="clx-qb__dd-btn" aria-haspopup="listbox"
+                        aria-expanded="false" aria-label="Colour for {{ noun_1 }} {{ i }}">
+                  <span class="clx-qb__dd-sw" aria-hidden="true"></span>
+                  <span class="clx-qb__dd-txt"></span>
+                  <span class="clx-qb__dd-chev" aria-hidden="true"></span>
+                </button>
+                <span class="clx-qb__dd-panel" role="listbox" hidden
+                      aria-label="Colour for {{ noun_1 }} {{ i }}"></span>
+              </span>
+            </span>
+            {%- endfor -%}
+            <p class="clx-qb__warn" data-qb-warn hidden role="alert"></p>
+          </span>
+          {%- endif -%}
+        </label>
+      {%- endfor -%}
+
+    </div>
+  </volume-tiers>
+</div>
+
+<style>
+  /* PORT: colours only. Every .volume-tier* rule is the theme's own, already
+     compiled into compiled_assets/styles.css - none are restated here. What IS
+     restated is what they resolve to: the theme's --color-* tokens are the
+     purple layer (#6a4c93 accent, #e1daea border, #a8305b sale, 2px radius), so
+     the component would render purple. These point the same names at the
+     landing page's --hlp-* palette, with the measured live values as fallbacks. */
+  #clx-qb-{{ qb_sid }} {
+    --color-accent: var(--hlp-green, #244317);
+    --color-accent-rgb: 36 67 23;
+    --color-border: var(--hlp-line, #dddddd);
+    --color-text: var(--hlp-text, #333333);
+    --color-text-rgb: 51 51 51;
+    --color-text-muted: var(--hlp-muted, #747474);
+    --color-sale: var(--hlp-red, #b40a0a);
+    --color-background: #ffffff;
+    --color-badge-text: #ffffff;
+    --color-badge-background: var(--hlp-green, #244317);
+    --font-accent: var(--hlp-nexa, 'Figtree', 'DM Sans', sans-serif);
+    --radius-card: 12px;
+
+    display: block;
+    /* The info column is a flex container that does not stretch its children. */
+    width: 100%;
+    margin: 32px 0 0;
+    font-family: var(--hlp-body, 'Mukta', sans-serif);
+    color: var(--color-text);
+  }
+  #clx-qb-{{ qb_sid }} .volume-tiers { width: 100%; }
+
+  /* ---- the PDP's own control language, measured off the live page ------- *
+     option control  .pdp-size-btn            0.8px solid #DDDDDD, radius 2px
+     ...selected     .pdp-size-btn.active     0.8px solid #000 + inset 1px #000
+     heading row     .pdp-option-heading-row  flex, baseline, gap 6px, mb 12px
+     control grid    .pdp-option-button-grid  gap 11px
+     offer chip      .pdp-promo-pill          #F6F6F6, coloured text, radius 12px
+     Choosing an offer should feel like the step after choosing a size.        */
+  #clx-qb-{{ qb_sid }} .volume-tiers__heading {
+    display: flex !important; align-items: baseline !important;
+    gap: 6px !important; margin-bottom: 12px !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__value {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 15px !important; font-weight: 400 !important;
+    color: var(--hlp-muted, #747474) !important;
+    text-transform: none !important; letter-spacing: normal !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tiers__list { gap: 11px !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier {
+    border: 0.8px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 2px !important;
+    background: #ffffff !important;
+    padding: 14px 16px !important;
+    column-gap: 12px !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:hover { border-color: #aaaaaa !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) {
+    border-color: #000000 !important;
+    box-shadow: inset 0 0 0 1px #000000 !important;
+    background: #ffffff !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier--flagged {
+    margin-block-start: 10px !important;
+    padding-block-start: 18px !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__radio {
+    width: 18px !important; height: 18px !important;
+    border: 1px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 999px !important; box-shadow: none !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__radio {
+    border-color: #000000 !important;
+    box-shadow: inset 0 0 0 4px #000000 !important;
+  }
+  /* Out of flow, so the component's three-column grid stays intact. */
+  #clx-qb-{{ qb_sid }} .volume-tier__badge {
+    position: absolute !important; top: 0 !important; left: 14px !important;
+    right: auto !important; transform: translateY(-50%) !important;
+    box-shadow: none !important;
+    background: var(--hlp-pill, #f6f6f6) !important;
+    color: var(--hlp-green, #244317) !important;
+    border: 0.8px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 12px !important; padding: 1px 10px !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__badge { box-shadow: none !important; }
+
+  /* ---- typography, matched to this PDP's own blocks --------------------- *
+     .pdp-option-heading  DM Sans 15/600 #333   .pdp-compare-price Mukta 14/400 #747474
+     !important throughout because the parity layer sets
+     `.shopify-section.shopdev * { font-family: var(--hlp-body) }` and the
+     section sets `.pdp-info-panel span { font-size: 11.5px !important }`.      */
+  #clx-qb-{{ qb_sid }} .volume-tiers__heading {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 15px !important; font-weight: 600 !important;
+    letter-spacing: normal !important; text-transform: none !important;
+    line-height: 1.5 !important; color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__title {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 15px !important; font-weight: 600 !important;
+    color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__meta {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 14px !important; font-weight: 400 !important;
+    color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__badge {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 12px !important; font-weight: 600 !important;
+    letter-spacing: normal !important; text-transform: none !important;
+  }
+
+  /* ---- hierarchy: the per-pair price is the hero ------------------------ */
+  #clx-qb-{{ qb_sid }} .volume-tier__pricing {
+    display: grid !important; justify-items: end !important; gap: 0 !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__per {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 18px !important; font-weight: 600 !important;
+    line-height: 1.25 !important; color: var(--hlp-text, #333333) !important;
+    white-space: nowrap;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__was {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 13px !important; font-weight: 400 !important;
+    line-height: 1.3 !important; color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #clx-qb-{{ qb_sid }} .volume-tier__savings { display: none !important; }
+
+  /* ---- benefits + picker: revealed on selection only -------------------- *
+     This is the de-clutter. An unselected card is two calm lines; the card the
+     shopper has chosen is the only one that argues for itself. Green is the Add
+     to Bag colour, so "what you get" and "buy" share one accent.              */
+  #clx-qb-{{ qb_sid }} .clx-qb__benefits {
+    display: none; grid-column: 1 / -1; align-items: center; gap: 8px;
+    margin-top: 11px; padding-top: 10px;
+    border-top: 0.8px solid var(--hlp-line, #dddddd);
+    font-family: var(--hlp-body, 'Mukta', sans-serif);
+    font-size: 13px; line-height: 1.4; color: var(--hlp-muted, #747474);
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .clx-qb__benefits { display: flex; }
+  #clx-qb-{{ qb_sid }} .clx-qb__benefits b { font-weight: 700 !important; color: var(--hlp-green, #244317) !important; }
+  #clx-qb-{{ qb_sid }} .clx-qb__ship.is-free {
+    position: relative; padding-left: 17px; font-weight: 600;
+    color: var(--hlp-green, #244317);
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__ship.is-free::before {
+    content: ""; position: absolute; left: 0; top: 50%;
+    width: 9px; height: 5px; margin-top: -4px;
+    border-left: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__benefits b + .clx-qb__ship { position: relative; padding-left: 17px; }
+  #clx-qb-{{ qb_sid }} .clx-qb__benefits b + .clx-qb__ship:not(.is-free)::before {
+    content: "\00b7"; position: absolute; left: 5px; top: 50%;
+    transform: translateY(-50%); color: var(--hlp-line, #dddddd);
+  }
+
+  /* ---- the three-colour picker ----------------------------------------- */
+  #clx-qb-{{ qb_sid }} .clx-qb__pick {
+    display: none; grid-column: 1 / -1; flex-direction: column; gap: 7px;
+    margin-top: 11px; padding-top: 11px;
+    border-top: 0.8px solid var(--hlp-line, #dddddd);
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .clx-qb__pick { display: flex; }
+  #clx-qb-{{ qb_sid }} .clx-qb__pick-head {
+    display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 2px;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__pick-head b {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 14px !important; font-weight: 600 !important;
+    color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__pick-note {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 13px !important; color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__slot { display: flex; align-items: center; gap: 9px; }
+  #clx-qb-{{ qb_sid }} .clx-qb__slot-n {
+    flex: 0 0 auto; width: 16px;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 13px !important; font-weight: 600 !important;
+    color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd { position: relative; flex: 1 1 auto; min-width: 0; }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-btn {
+    width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px; background: #fff; cursor: pointer; text-align: left;
+    border: 0.8px solid var(--hlp-line, #dddddd); border-radius: 2px;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 14px !important; font-weight: 400 !important;
+    color: var(--hlp-text, #333333) !important; line-height: 1.2 !important;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd.is-open .clx-qb__dd-btn { border-color: #000; box-shadow: inset 0 0 0 1px #000; }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-btn:focus-visible { outline: 2px solid var(--hlp-green, #244317); outline-offset: 1px; }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-sw {
+    flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid var(--hlp-line, #dddddd);
+    background-size: cover; background-position: center;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-chev {
+    flex: 0 0 auto; width: 9px; height: 6px;
+    background: var(--hlp-text, #333); clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-panel {
+    position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; right: 0;
+    max-height: 244px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: flex; flex-direction: column; padding: 4px; background: #fff;
+    border: 0.8px solid var(--hlp-line, #dddddd); border-radius: 2px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .16);
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd.is-up .clx-qb__dd-panel { top: auto; bottom: calc(100% + 4px); }
+  #clx-qb-{{ qb_sid }} .clx-qb__dd-panel[hidden] { display: none; }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt {
+    display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px;
+    border: 0; border-radius: 2px; background: none; cursor: pointer; text-align: left;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 14px !important; font-weight: 400 !important;
+    color: var(--hlp-text, #333333) !important; line-height: 1.25 !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt:hover { background: var(--hlp-pill, #f6f6f6); }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt[aria-selected="true"] { font-weight: 700 !important; background: var(--hlp-pill, #f6f6f6); }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt-sw {
+    flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid var(--hlp-line, #dddddd);
+    background-size: cover; background-position: center;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt--oos { opacity: .45; }
+  #clx-qb-{{ qb_sid }} .clx-qb__opt--oos .clx-qb__opt-txt { text-decoration: line-through; }
+  #clx-qb-{{ qb_sid }} .clx-qb__warn {
+    margin: 2px 0 0;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 13px !important; color: var(--hlp-red, #b40a0a) !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__warn[hidden] { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #clx-qb-{{ qb_sid }} .volume-tier, #clx-qb-{{ qb_sid }} .volume-tier__radio { transition: none; }
+  }
+  /* ======================================================================
+     BOLD OFFER (cl 2026-10-06)
+     The build above chose restraint on purpose - "an unselected card is two
+     calm lines". The owner's report is that shoppers scroll past the offer
+     without registering it, so this block inverts that one decision and
+     nothing else: the chosen tier is carried by CONTRAST against a muted
+     sibling, in the brand's own green rather than black.
+     Appended last; every rule above is !important and scoped to this id, so
+     source order is what decides.
+     ====================================================================== */
+
+  /* The module needs an edge, or it reads as more form fields. */
+  #clx-qb-{{ qb_sid }} .volume-tiers {
+    border: 1px solid #E4E4E4 !important;
+    border-top: 3px solid #244317 !important;
+    border-radius: 3px !important;
+    padding: 16px 14px !important;
+    background: #FFFFFF !important;
+  }
+
+  #clx-qb-{{ qb_sid }} .volume-tiers__heading {
+    font-size: 19px !important;
+    font-weight: 700 !important;
+    color: #121212 !important;
+    margin-bottom: 14px !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+  }
+
+  /* the live tier name, as a badge rather than grey running text */
+  #clx-qb-{{ qb_sid }} .clx-qb__value {
+    background: #244317 !important;
+    color: #FFFFFF !important;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    padding: 4px 8px !important;
+    border-radius: 2px !important;
+    line-height: 1.3 !important;
+  }
+
+  /* UN#clx-qb-{{ qb_sid }}ECTED recedes - this is what makes the chosen one loud. */
+  #clx-qb-{{ qb_sid }} .volume-tier { border-color: #E6E6E6 !important; background: #FCFCFC !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier__title { font-size: 16px !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier:not(:has(input:checked)) .volume-tier__title { color: #6B6B6B !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier:not(:has(input:checked)) .clx-qb__per { color: #6B6B6B !important; }
+
+  /* #clx-qb-{{ qb_sid }}ECTED - green, not black. */
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) {
+    border-color: #244317 !important;
+    box-shadow: inset 0 0 0 1.5px #244317, 0 2px 12px rgba(36, 67, 23, 0.10) !important;
+    background: #FCFDFB !important;
+  }
+  /* 16px, not larger: the title column is only 122px of a 328px row, and
+     "Buy 2, Get 1 Free" at 17px wrapped as "Buy 2, Get 1 / Free" - a break in
+     the middle of the phrase, which looks like a bug rather than a layout.
+     The hierarchy is carried by colour and weight instead, and the row is
+     rebalanced below to give the words the width they need. */
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__title {
+    color: #244317 !important;
+    font-weight: 700 !important;
+    font-size: 16px !important;
+    line-height: 1.25 !important;
+  }
+
+  /* Reclaim width from the price column and the gutter so the offer name fits
+     on one line. 22px was costing the title 12px it could not spare. */
+  #clx-qb-{{ qb_sid }} .volume-tier { column-gap: 10px !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__radio {
+    border-color: #244317 !important;
+    background: #244317 !important;
+  }
+
+  /* the per-pair number is the argument - let it be the biggest thing in the row */
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .clx-qb__per {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    color: #121212 !important;
+  }
+
+  #clx-qb-{{ qb_sid }} .volume-tier__badge {
+    background: #244317 !important;
+    color: #FFFFFF !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.08em !important;
+    padding: 4px 9px !important;
+    border-radius: 2px !important;
+  }
+
+  /* "Save N%" is Liquid arithmetic on the real prices, not a stored claim -
+     so it is safe to make it the loudest small thing on the card. */
+  #clx-qb-{{ qb_sid }} .clx-qb__benefits b {
+    background: #E8F0E4 !important;
+    color: #244317 !important;
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    padding: 4px 9px !important;
+    border-radius: 2px !important;
+  }
+
+</style>
+
+<script>
+(function () {
+  var SID = {{ qb_sid | json }};
+
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
+    else fn();
+  };
+
+  ready(function () {
+    var HOST = document.getElementById('clx-qb-' + SID);
+    if (!HOST || HOST.dataset.clxQbInit) return;
+    HOST.dataset.clxQbInit = '1';
+
+    var EL = HOST.querySelector('volume-tiers');
+    if (!EL) return;
+
+    var $  = function (s, c) { return (c || document).querySelector(s); };
+    var $$ = function (s, c) { return [].slice.call((c || document).querySelectorAll(s)); };
+
+    var FORM_ID   = EL.getAttribute('data-form-id');
+    var COLOUR_POS = parseInt(EL.getAttribute('data-colour-pos'), 10) || 0;
+    var SHIP_MIN  = parseInt(EL.getAttribute('data-ship-min'), 10) || 7500;
+    var BASE      = parseInt(EL.getAttribute('data-base-price'), 10) || 0;
+    var IO        = $('[data-qb-io]', HOST);
+
+    /* ---------------- variant data ---------------- */
+    var json = function (id) {
+      var el = document.getElementById(id + '-' + SID);
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    };
+    var VARIANTS = json('ProductJson') || [];
+    var OPTS = json('ProductOptionsJson') || [];
+    var AXES = OPTS.length || 3;
+
+    /* The section merges custom.pdp_variant_matrix to see past Liquid's 250
+       cap. That metafield has been cross-wired to a DIFFERENT product before,
+       so only trust it when it demonstrably describes this one. */
+    (function () {
+      var m = json('ProductMatrixJson');
+      if (!m || !m.v || !m.v.length || !m.o) return;
+      var have = Object.create(null), i;
+      for (i = 0; i < VARIANTS.length; i++) have[VARIANTS[i].id] = 1;
+      var overlap = 0;
+      for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+      if (overlap < Math.min(VARIANTS.length, m.v.length) * 0.5) return;
+      var names = m.n || [], dicts = m.o || [];
+      for (i = 0; i < m.v.length; i++) {
+        var row = m.v[i];
+        if (have[row[0]]) continue;
+        var opts = [], j;
+        for (j = 0; j < names.length; j++) {
+          var d = dicts[j] || [], ix = row[1 + j];
+          opts.push(ix >= 0 && ix < d.length ? d[ix] : null);
+        }
+        var p = 1 + names.length;
+        VARIANTS.push({ id: row[0], available: row[p + 2] === 1, price: row[p],
+                        compare_at_price: row[p + 1], options: opts });
+      }
+    }());
+
+    var optsOf = function (v) {
+      if (v.options && v.options.length) return v.options;
+      return [v.option1, v.option2, v.option3].slice(0, AXES);
+    };
+
+    var CIDX = COLOUR_POS - 1;                       // colour axis index
+    var COLOURS = (function () {
+      if (CIDX < 0) return [];
+      var seen = Object.create(null), out = [];
+      VARIANTS.forEach(function (v) {
+        var c = optsOf(v)[CIDX];
+        if (c != null && !seen[c]) { seen[c] = 1; out.push(c); }
+      });
+      return out;
+    }());
+
+    /* Swatch colours come from the PDP's own grid, so they can never drift from
+       the main picker and no hex map is duplicated here. */
+    var SWATCH = (function () {
+      var map = Object.create(null), any = false;
+      $$('.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value]').forEach(function (btn) {
+        var inner = btn.querySelector('.pdp-swatch-inner');
+        if (!inner) return;
+        var cs = getComputedStyle(inner);
+        map[btn.getAttribute('data-option-value')] = {
+          bg: cs.backgroundColor,
+          img: cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '',
+        };
+        any = true;
+      });
+      return any ? map : null;
+    }());
+
+    /* ---------------- the main picker supplies size + length ---------------- */
+    var mainCombo = function () {
+      var chosen = [];
+      $$('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + SID + '"].active')
+        .forEach(function (b) {
+          chosen[parseInt(b.getAttribute('data-option-position'), 10) - 1] = b.getAttribute('data-option-value');
+        });
+      return chosen;
+    };
+    var sizeAxis = (function () {
+      for (var a = 0; a < OPTS.length; a++) if (String(OPTS[a]).toLowerCase() === 'size') return a;
+      return -1;
+    }());
+    var sizeChosen = function () {
+      if (sizeAxis < 0) return true;
+      return !!mainCombo()[sizeAxis];
+    };
+
+    var findVariant = function (combo) {
+      var best = null;
+      for (var i = 0; i < VARIANTS.length; i++) {
+        var o = optsOf(VARIANTS[i]), ok = true;
+        for (var a = 0; a < AXES; a++) {
+          if (combo[a] == null) continue;
+          if (o[a] !== combo[a]) { ok = false; break; }
+        }
+        if (!ok) continue;
+        if (VARIANTS[i].available) return VARIANTS[i];
+        if (!best) best = VARIANTS[i];
+      }
+      return best;
+    };
+    var colourBuyable = function (colour) {
+      var c = mainCombo().slice();
+      c[CIDX] = colour;
+      var v = findVariant(c);
+      return !!(v && v.available);
+    };
+
+    /* ---------------- pricing ----------------
+       THIS FILE owns every number on the card. The theme's VolumeTiers element
+       only understands percent-off tiers, so it cannot express "3 charged as 2"
+       or "$5.45 off each" - the two commonest offers on this store. Each radio
+       carries its rule as data-kind/data-val and the maths below mirrors the
+       Liquid exactly, so a variant switch reprices without a round trip and
+       without this file knowing which offer it is rendering. */
+    var RULE = function (unit, qty, kind, val) {
+      if (kind === 'bxgy') return unit * (qty - val);            // val units free
+      if (kind === 'pct')  return Math.round(unit * qty * (1 - val / 100));
+      if (kind === 'set')  return unit * qty - val;              // val cents off the set
+      if (kind === 'each') return (unit - val) * qty;            // val cents off each
+      return unit * qty;
+    };
+
+    /* Matches the `| money` output this store renders: $1,234.56 */
+    var fmt = function (c) {
+      var s = (Math.round(c) / 100).toFixed(2).split('.');
+      return '$' + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + s[1];
+    };
+    /* floorToFive, as the Liquid does, so the headline figure understates
+       rather than overstates what the cart will take off. */
+    var pctOff = function (was, now) {
+      if (!(was > now) || was <= 0) return 0;
+      return Math.floor((was - now) * 100 / was / 5) * 5;
+    };
+
+    var PRICE = Object.create(null);
+    VARIANTS.forEach(function (v) {
+      PRICE[String(v.id)] = { price: v.price, compare_at_price: v.compare_at_price || 0 };
+    });
+    var nativeId = function () { return document.getElementById('pdp-variant-id-' + SID); };
+
+    var repriceAll = function () {
+      var idEl = nativeId();
+      var v = idEl ? PRICE[String(idEl.value)] : null;
+      var unit = v ? v.price : BASE;
+      var cmpU = v && v.compare_at_price > unit ? v.compare_at_price : unit;
+
+      $$('input[type="radio"]', EL).forEach(function (r) {
+        var lbl = r.closest('label');
+        if (!lbl) return;
+        var qn   = parseInt(r.value, 10) || 1;
+        var kind = r.getAttribute('data-kind') || 'none';
+        var val  = parseInt(r.getAttribute('data-val'), 10) || 0;
+
+        var total = qn <= 1 ? unit : RULE(unit, qn, kind, val);
+        var cmpT  = cmpU * qn;
+        r.dataset.total = String(total);
+
+        var tEl = $('[data-tier-total]', lbl);
+        if (tEl) tEl.textContent = fmt(total);
+
+        var cEl = $('[data-tier-compare]', lbl);
+        if (cEl) { cEl.textContent = fmt(cmpT); cEl.hidden = cmpT <= total; }
+
+        var uEl = $('[data-tier-unit]', lbl);
+        if (uEl) uEl.textContent = fmt(Math.round(total / qn)) + ' each';
+
+        var pct = pctOff(cmpT, total);
+        var bEl = $('.clx-qb__benefits b', lbl);
+        if (bEl) {
+          bEl.textContent = 'Save ' + pct + '%';
+          bEl.hidden = pct <= 0;
+        }
+
+        /* Computed, never asserted. Shopify tests the POST-DISCOUNT total, so a
+           tier that clears $75 only on paper says how far short it really is. */
+        var sEl = $('.clx-qb__ship', lbl);
+        if (sEl) {
+          if (total >= SHIP_MIN) {
+            sEl.className = 'clx-qb__ship is-free';
+            sEl.textContent = 'Free shipping';
+          } else {
+            sEl.className = 'clx-qb__ship';
+            sEl.textContent = fmt(SHIP_MIN - total) + ' to free shipping';
+          }
+        }
+      });
+    };
+
+    /* ---------------- slot state, one group per tier ----------------
+       Every tier carries its own picker sized to its own quantity, so the flat
+       slot list of the two-tier build becomes one group per tier. State is keyed
+       by quantity, so switching tiers and switching back keeps the colours the
+       shopper already chose. */
+    var GROUP = $$('[data-qb-pick]', HOST).map(function (p) {
+      return {
+        qty: parseInt(p.getAttribute('data-qb-qty'), 10) || 1,
+        el: p,
+        slots: $$('[data-qb-slot]', p),
+        warn: $('[data-qb-warn]', p),
+        fit: $('[data-qb-fit]', p),
+      };
+    });
+    var STATE = Object.create(null);
+    GROUP.forEach(function (g) {
+      STATE[g.qty] = g.slots.map(function () { return { colour: null, touched: false }; });
+    });
+    var groupOfSlot = function (slot) {
+      for (var i = 0; i < GROUP.length; i++) if (GROUP[i].slots.indexOf(slot) >= 0) return GROUP[i];
+      return null;
+    };
+
+    var seedSlots = function () {
+      var main = mainCombo()[CIDX] || COLOURS[0];
+      GROUP.forEach(function (g) {
+        STATE[g.qty].forEach(function (s) { if (!s.touched) s.colour = main; });
+      });
+    };
+
+    var paint = function () {
+      if (!GROUP.length) return;
+      var c = mainCombo(), bits = [];
+      for (var a = 0; a < AXES; a++) { if (a !== CIDX && c[a]) bits.push(c[a]); }
+      var note = bits.length ? 'all in ' + bits.join(' · ') : '';
+
+      GROUP.forEach(function (g) {
+        if (g.fit) g.fit.textContent = note;
+        g.slots.forEach(function (slot, i) {
+          var cur = STATE[g.qty][i].colour;
+          var sw = (SWATCH && SWATCH[cur]) || null;
+          var btnSw = $('.clx-qb__dd-sw', slot);
+          if (btnSw) {
+            btnSw.style.backgroundImage = sw && sw.img ? sw.img : '';
+            btnSw.style.backgroundColor = sw && !sw.img ? sw.bg : (sw ? '' : '#D9D9D9');
+          }
+          var txt = $('.clx-qb__dd-txt', slot);
+          if (txt) txt.textContent = cur || 'Choose a colour';
+
+          var panel = $('.clx-qb__dd-panel', slot);
+          if (!panel) return;
+          var frag = document.createDocumentFragment();
+          COLOURS.forEach(function (val) {
+            var ok = colourBuyable(val);
+            var o = document.createElement('button');
+            o.type = 'button';
+            o.className = 'clx-qb__opt' + (ok ? '' : ' clx-qb__opt--oos');
+            o.setAttribute('role', 'option');
+            o.setAttribute('aria-selected', val === cur ? 'true' : 'false');
+            o.setAttribute('data-qb-opt', val);
+            var c2 = (SWATCH && SWATCH[val]) || { bg: '#D9D9D9', img: '' };
+            var ic = document.createElement('span');
+            ic.className = 'clx-qb__opt-sw';
+            if (c2.img) { ic.style.backgroundImage = c2.img; } else { ic.style.backgroundColor = c2.bg; }
+            o.appendChild(ic);
+            var t = document.createElement('span');
+            t.className = 'clx-qb__opt-txt';
+            t.textContent = val + (ok ? '' : ' — sold out');
+            o.appendChild(t);
+            frag.appendChild(o);
+          });
+          panel.textContent = '';
+          panel.appendChild(frag);
+        });
+      });
+    };
+
+    /* ---------------- cart wiring ----------------
+       A colour-picked tier goes out as N items[] lines so the N colours are N
+       real variants. Verified live: mixed variants of the same product all count
+       toward the BXGY, and Shopify splits the line 2 paid + 1 free. The quantity
+       input is DISABLED for that tier so the form cannot post `quantity` and
+       `items[]` at once. On a product with NO colour axis there is no picker, so
+       the same tier instead carries its quantity on that input. */
+    var qtyInput = function () { return $('[data-product-quantity] input', HOST); };
+    var tierQty = function () {
+      var r = $('input[type="radio"]:checked', EL);
+      return r ? (parseInt(r.value, 10) || 1) : 1;
+    };
+    var activePick = function () {
+      var r = $('input[type="radio"]:checked', EL);
+      var lbl = r && r.closest('label');
+      if (!lbl) return null;
+      var el = $('[data-qb-pick]', lbl);
+      if (!el) return null;
+      for (var i = 0; i < GROUP.length; i++) if (GROUP[i].el === el) return GROUP[i];
+      return null;
+    };
+
+    var sync = function () {
+      IO.textContent = '';
+      GROUP.forEach(function (g) { if (g.warn) g.warn.hidden = true; });
+
+      var q = qtyInput(), nid = nativeId(), qty = tierQty(), g = activePick();
+      var release = function (n) {
+        if (q) { q.disabled = false; q.value = String(n); }
+        if (nid) nid.disabled = false;
+      };
+
+      if (qty <= 1) { release(1); return; }
+      /* No picker on this product: the tier is a plain multi-quantity add. */
+      if (!g) { release(qty); return; }
+      /* No size chosen yet: leave the form exactly as the theme built it, so the
+         section's own "Please Select Size" gate is what the shopper meets. */
+      if (!sizeChosen()) { release(1); return; }
+
+      var st = STATE[g.qty] || [], base = mainCombo(), ids = [];
+      for (var i = 0; i < st.length; i++) {
+        var combo = base.slice();
+        combo[CIDX] = st[i].colour;
+        var v = findVariant(combo);
+        if (!v) {
+          release(1);
+          if (g.warn) {
+            g.warn.textContent = 'That colour is not available in this size - please pick another.';
+            g.warn.hidden = false;
+          }
+          return;
+        }
+        ids.push(v.id);
+      }
+      ids.forEach(function (id, i) {
+        [['id', id], ['quantity', 1]].forEach(function (pair) {
+          var input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'items[' + i + '][' + pair[0] + ']';
+          input.value = pair[1];
+          input.setAttribute('form', FORM_ID);
+          IO.appendChild(input);
+        });
+      });
+      if (q) q.disabled = true;
+      if (nid) nid.disabled = true;
+    };
+
+    /* ---------------- listbox behaviour ---------------- */
+    var closeAll = function (except) {
+      $$('[data-qb-dd].is-open', HOST).forEach(function (dd) {
+        if (dd === except) return;
+        dd.classList.remove('is-open', 'is-up');
+        $('.clx-qb__dd-panel', dd).hidden = true;
+        $('.clx-qb__dd-btn', dd).setAttribute('aria-expanded', 'false');
+      });
+    };
+    HOST.addEventListener('click', function (e) {
+      var opt = e.target.closest && e.target.closest('[data-qb-opt]');
+      if (opt) {
+        e.preventDefault();
+        var slot = opt.closest('[data-qb-slot]');
+        var g = slot && groupOfSlot(slot);
+        if (!g) return;
+        var idx = g.slots.indexOf(slot);
+        if (idx < 0) return;
+        STATE[g.qty][idx].colour = opt.getAttribute('data-qb-opt');
+        STATE[g.qty][idx].touched = true;
+        closeAll();
+        paint();
+        sync();
+        $('.clx-qb__dd-btn', slot).focus();
+        return;
+      }
+      var btn = e.target.closest && e.target.closest('.clx-qb__dd-btn');
+      if (!btn) return;
+      e.preventDefault();
+      var dd = btn.closest('[data-qb-dd]');
+      var open = !dd.classList.contains('is-open');
+      closeAll(dd);
+      dd.classList.toggle('is-open', open);
+      var panel = $('.clx-qb__dd-panel', dd);
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) {
+        /* A 244px panel opening downward near the foot of a phone screen falls
+           off it. Measure the real space and flip up when below is worse. */
+        var r = btn.getBoundingClientRect();
+        var below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+        var up = below < 190 && above > below;
+        dd.classList.toggle('is-up', up);
+        panel.style.maxHeight = Math.max(130, Math.min(244, up ? above : below)) + 'px';
+        var cur = $('.clx-qb__opt[aria-selected="true"]', panel);
+        if (cur) cur.scrollIntoView({ block: 'nearest' });
+      } else {
+        dd.classList.remove('is-up');
+      }
+    });
+    document.addEventListener('click', function (e) { if (!HOST.contains(e.target)) closeAll(); });
+    HOST.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+
+    /* ---------------- tier + variant changes ---------------- */
+    var nameEl = $('[data-qb-tiername]', HOST);
+    var syncName = function () {
+      var r = $('input[type="radio"]:checked', EL);
+      if (!r || !nameEl) return;
+      var lab = r.getAttribute('data-label');
+      if (!lab) {
+        var t = $('.volume-tier__title', r.closest('label'));
+        lab = t ? t.textContent.trim() : '';
+      }
+      nameEl.textContent = lab;
+    };
+    EL.addEventListener('change', function (e) {
+      if (e.target.matches('input[type="radio"]')) { syncName(); repriceAll(); sync(); }
+    });
+
+    /* The theme rewrites a hidden variant id inside its own click handler, so
+       read it back on the next macrotask and reprice from it. The old build
+       dispatched `variant:change` at VolumeTiers here; it no longer can, because
+       that element cannot price a bxgy or per-unit rule. */
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest) return;
+      if (!e.target.closest('.pdp-option-selector[data-section-id="' + SID + '"]')) return;
+      setTimeout(function () {
+        repriceAll();
+        seedSlots();
+        paint();
+        sync();
+      }, 0);
+    });
+
+    /* Last word before hl-bag-router reads FormData. */
+    var preflight = function (e) {
+      var t = e.target.closest && e.target.closest(
+        '#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID));
+      if (t) sync();
+    };
+    window.addEventListener('pointerdown', preflight, true);
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') preflight(e);
+    }, true);
+
+    seedSlots();
+    paint();
+    syncName();
+    repriceAll();
+    sync();
+    /* If <volume-tiers> upgrades after us it rewrites the figures on connect, so
+       restate them once the element definition has had its turn. */
+    setTimeout(repriceAll, 0);
+  });
+}());
+</script>
+
+{%- comment -%}
+  cl 2026-10-06. The above-fold offer bar is `a.pdp-promo-pill`, whose href is
+  /collections/buy-2-get-1-free - so the single loudest element on the page was sending
+  shoppers AWAY from the product they were looking at. Here it scrolls to this module
+  instead, which is the control that actually turns the offer into a bigger basket.
+
+  This lives in clx-qty-break on purpose: the snippet only renders on the PDPs that HAVE
+  an offer module, so everywhere else the link keeps its original destination. With JS
+  off it also keeps it. preventDefault only ever fires when the target is really present.
+{%- endcomment -%}
+<script>
+(function () {
+  var host = document.getElementById('clx-qb-{{ qb_sid }}');
+  if (!host) return;
+  document.addEventListener('click', function (e) {
+    var pill = e.target && e.target.closest && e.target.closest('.pdp-promo-pill');
+    if (!pill || !document.body.contains(host)) return;
+    e.preventDefault();
+    host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Nudge the eye to where it landed, once, without moving anything.
+    host.classList.add('clx-qb--pinged');
+    setTimeout(function () { host.classList.remove('clx-qb--pinged'); }, 1400);
+  }, false);
+})();
+</script>
+<style>
+  #clx-qb-{{ qb_sid }}.clx-qb--pinged .volume-tiers {
+    animation: clxQbPing 1.4s ease-out 1;
+  }
+  @keyframes clxQbPing {
+    0%   { box-shadow: 0 0 0 0 rgba(36, 67, 23, 0.00); }
+    25%  { box-shadow: 0 0 0 4px rgba(36, 67, 23, 0.18); }
+    100% { box-shadow: 0 0 0 0 rgba(36, 67, 23, 0.00); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #clx-qb-{{ qb_sid }}.clx-qb--pinged .volume-tiers { animation: none; }
+  }
+</style>
+{%- endif -%}

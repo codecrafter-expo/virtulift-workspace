@@ -1,0 +1,163 @@
+{%- comment -%}
+  amz-source-panel
+  Provenance + the remaining Amazon surfaces: listing facts, the bullet list,
+  the A+ / brand-story image strip, the listing videos, and the full variant
+  matrix with a deep link per child ASIN.
+{%- endcomment -%}
+
+{%- liquid
+  assign m = product.metafields.amz
+  assign media = product.metafields.amz_media
+  assign matrix = m.variant_matrix.value
+  assign bullets = m.about_this_item.value
+  assign videos = media.videos.value
+-%}
+
+{%- if m.asin != blank -%}
+  <section class="amz-src" aria-labelledby="amz-src-h-{{ section.id }}">
+    <div class="amz-src__inner">
+      <h2 class="amz-src__h" id="amz-src-h-{{ section.id }}">{{ section.settings.heading }}</h2>
+
+      <ul class="amz-src__facts" role="list">
+        {%- if m.asin %}<li><span>ASIN</span><strong>{{ m.asin.value }}</strong></li>{% endif -%}
+        {%- if m.parent_asin %}<li><span>Parent ASIN</span><strong>{{ m.parent_asin.value }}</strong></li>{% endif -%}
+        {%- if m.price %}<li><span>Amazon price</span><strong>${{ m.price.value }}</strong></li>{% endif -%}
+        {%- if m.unit_price %}<li><span>Per count</span><strong>${{ m.unit_price.value }}</strong></li>{% endif -%}
+        {%- if m.rating %}<li><span>Rating</span><strong>{{ m.rating.value }} / 5</strong></li>{% endif -%}
+        {%- if m.review_count %}<li><span>Ratings</span><strong>{{ m.review_count.value }}</strong></li>{% endif -%}
+        {%- if m.availability %}<li><span>Availability</span><strong>{{ m.availability.value }}</strong></li>{% endif -%}
+        {%- if m.sold_by %}<li><span>Seller</span><strong>{{ m.sold_by.value | remove: 'Sold by ' }}</strong></li>{% endif -%}
+        {%- if m.variant_count %}<li><span>Variants</span><strong>{{ m.variant_count.value }}</strong></li>{% endif -%}
+        {%- if m.scraped_at %}<li><span>Scraped</span><strong>{{ m.scraped_at.value | date: '%b %d, %Y' }}</strong></li>{% endif -%}
+      </ul>
+
+      {%- if m.best_sellers_rank != blank -%}
+        <p class="amz-src__bsr">{{ m.best_sellers_rank.value | strip_newlines }}</p>
+      {%- endif -%}
+
+      {%- if bullets != blank and section.settings.show_bullets -%}
+        <h3 class="amz-src__sub">{{ section.settings.bullets_heading }}</h3>
+        <ul class="amz-src__bullets">
+          {%- for b in bullets -%}<li>{{ b }}</li>{%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if section.settings.show_aplus -%}
+        {%- assign aplus_count = 0 -%}
+        <h3 class="amz-src__sub">{{ section.settings.aplus_heading }}</h3>
+        <ul class="amz-src__aplus" role="list">
+          {%- for md in product.media -%}
+            {%- if md.alt == blank -%}{%- continue -%}{%- endif -%}
+            {%- unless md.alt contains 'A+' or md.alt contains 'CAMPSNAIL' or md.alt contains 'Sweatpants' or md.alt contains 'Fleece' -%}
+              {%- continue -%}
+            {%- endunless -%}
+            {%- assign aplus_count = aplus_count | plus: 1 -%}
+            <li>
+              <img src="{{ md | image_url: width: 420 }}" alt="{{ md.alt | escape }}"
+                   width="210" height="260" loading="lazy">
+            </li>
+          {%- endfor -%}
+        </ul>
+        {%- if aplus_count == 0 -%}
+          <p class="amz-src__empty">No A+ modules captured for this listing.</p>
+        {%- endif -%}
+      {%- endif -%}
+
+      {%- if videos != blank and section.settings.show_videos -%}
+        <h3 class="amz-src__sub">{{ section.settings.videos_heading }}</h3>
+        <ul class="amz-src__videos" role="list">
+          {%- for v in videos -%}
+            <li>
+              <strong>{{ v.title }}</strong>
+              {%- if v.duration %} <span>({{ v.duration }}s)</span>{% endif -%}
+              {%- if v.url %} &middot; <a href="{{ v.url }}" rel="nofollow noopener" target="_blank">HLS stream</a>{% endif -%}
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if matrix != blank and section.settings.show_matrix -%}
+        <details class="amz-src__matrix">
+          <summary>{{ section.settings.matrix_heading }} ({{ matrix.size }})</summary>
+          <div class="amz-src__tableWrap">
+            <table class="amz-src__table">
+              <thead>
+                <tr><th>ASIN</th><th>Team Name</th><th>Size</th><th>Colour</th></tr>
+              </thead>
+              <tbody>
+                {%- for row in matrix -%}
+                  <tr>
+                    <td>
+                      <a href="https://www.amazon.com/dp/{{ row.asin }}" rel="nofollow noopener" target="_blank">{{ row.asin }}</a>
+                    </td>
+                    <td>{{ row.team_name }}</td>
+                    <td>{{ row.size_name }}</td>
+                    <td>{{ row.color_name }}</td>
+                  </tr>
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      {%- endif -%}
+
+      {%- if m.source_url != blank and section.settings.show_source_link -%}
+        <p class="amz-src__link">
+          <a href="{{ m.source_url.value }}" rel="nofollow noopener" target="_blank">View source listing on Amazon &rarr;</a>
+        </p>
+      {%- endif -%}
+    </div>
+  </section>
+
+  <style>
+    .amz-src { padding: 2rem 0; border-top: 1px solid rgba(0,0,0,.08); }
+    .amz-src__inner { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .amz-src__h { font-size: 1.15rem; font-weight: 600; margin: 0 0 1rem; }
+    .amz-src__sub { font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; opacity: .55; margin: 1.6rem 0 .7rem; }
+    .amz-src__facts { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .amz-src__facts li { border: 1px solid rgba(0,0,0,.1); border-radius: 8px; padding: .5rem .65rem; }
+    .amz-src__facts span { display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .06em; opacity: .5; }
+    .amz-src__facts strong { font-size: .88rem; }
+    .amz-src__bsr { margin: 1rem 0 0; font-size: .78rem; opacity: .7; }
+    .amz-src__bullets { margin: 0; padding-left: 1.1rem; font-size: .84rem; line-height: 1.6; }
+    .amz-src__bullets li { margin-bottom: .4rem; }
+    .amz-src__aplus { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .amz-src__aplus img { width: 100%; height: auto; border-radius: 8px; display: block; background: #f4f4f4; }
+    .amz-src__videos { list-style: none; margin: 0; padding: 0; font-size: .82rem; }
+    .amz-src__videos li { padding: .3rem 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+    .amz-src__videos span { opacity: .55; }
+    .amz-src__matrix { margin-top: 1.6rem; border: 1px solid rgba(0,0,0,.1); border-radius: 10px; }
+    .amz-src__matrix summary { cursor: pointer; padding: .6rem .8rem; font-size: .82rem; font-weight: 500; }
+    .amz-src__tableWrap { max-height: 420px; overflow: auto; }
+    .amz-src__table { width: 100%; border-collapse: collapse; font-size: .76rem; }
+    .amz-src__table th, .amz-src__table td { text-align: left; padding: .34rem .8rem; border-top: 1px solid rgba(0,0,0,.07); }
+    .amz-src__table th { position: sticky; top: 0; background: #fff; opacity: .6; font-weight: 500; }
+    .amz-src__empty { font-size: .78rem; opacity: .55; margin: 0; }
+    .amz-src__link { margin: 1.4rem 0 0; font-size: .82rem; }
+    @media (prefers-color-scheme: dark) {
+      .amz-src { border-top-color: rgba(255,255,255,.12); }
+      .amz-src__facts li, .amz-src__matrix { border-color: rgba(255,255,255,.14); }
+      .amz-src__table th { background: #111; }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon source panel",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Source listing data" },
+    { "type": "text", "id": "bullets_heading", "label": "Bullets heading", "default": "About this item" },
+    { "type": "text", "id": "aplus_heading", "label": "A+ heading", "default": "A+ / brand story modules" },
+    { "type": "text", "id": "videos_heading", "label": "Videos heading", "default": "Listing videos" },
+    { "type": "text", "id": "matrix_heading", "label": "Matrix heading", "default": "Full variant matrix" },
+    { "type": "checkbox", "id": "show_bullets", "label": "Show bullets", "default": true },
+    { "type": "checkbox", "id": "show_aplus", "label": "Show A+ modules", "default": true },
+    { "type": "checkbox", "id": "show_videos", "label": "Show videos", "default": true },
+    { "type": "checkbox", "id": "show_matrix", "label": "Show variant matrix", "default": true },
+    { "type": "checkbox", "id": "show_source_link", "label": "Show source link", "default": true }
+  ],
+  "presets": [{ "name": "Amazon source panel" }]
+}
+{% endschema %}

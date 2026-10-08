@@ -1,0 +1,57 @@
+{%- comment -%}
+  snippets/hl-checkout-state.liquid — the State row of the Order Confirmation address form.
+
+  WHY A SELECT AND NOT A TEXT BOX. /cart/shipping_rates.json refuses to price an address whose
+  province it cannot resolve, and answers 422:
+      province ''      {"province":["Select a state"]}
+      province 'Ill'   {"province":["State is not a valid state in United States"]}
+  assets/hl-review.js renders those words verbatim, which is correct behaviour and is exactly what
+  a shopper reported seeing: they typed "Illonois", so the Shipping Method card could only say the
+  state was invalid. The note in that file already says it - "The State field on this page is free
+  text, so a typo is the ordinary case, not the exotic one". This closes that: the value can only
+  ever be a code Shopify already accepts, so the rates call cannot fail on the province and a
+  shipping method always appears.
+
+  Values are the two-letter codes rather than the names, because Shopify resolves those without
+  ambiguity and the saved address then reads "Chicago, IL 60616" like every other US address.
+
+  Keeps data-hl-input="province" so the existing reader in sections/hl-review.liquid
+  (`root.querySelector('[data-hl-input="' + k + '"]').value`) is untouched - a select answers
+  .value the same way an input does.
+
+  Params: sid (section id), label, required, value (a code to preselect).
+{%- endcomment -%}
+{%- liquid
+  assign f_id = 'hl-co-province-' | append: sid
+  assign f_err = f_id | append: '-err'
+  assign sel = value | default: '' | strip | upcase
+  assign codes = 'AL,AK,AZ,AR,CA,CO,CT,DE,DC,FL,GA,HI,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY,AS,GU,MP,PR,VI,AA,AE,AP' | split: ','
+  assign names = 'Alabama,Alaska,Arizona,Arkansas,California,Colorado,Connecticut,Delaware,Washington DC,Florida,Georgia,Hawaii,Idaho,Illinois,Indiana,Iowa,Kansas,Kentucky,Louisiana,Maine,Maryland,Massachusetts,Michigan,Minnesota,Mississippi,Missouri,Montana,Nebraska,Nevada,New Hampshire,New Jersey,New Mexico,New York,North Carolina,North Dakota,Ohio,Oklahoma,Oregon,Pennsylvania,Rhode Island,South Carolina,South Dakota,Tennessee,Texas,Utah,Vermont,Virginia,Washington,West Virginia,Wisconsin,Wyoming,American Samoa,Guam,Northern Mariana Islands,Puerto Rico,U.S. Virgin Islands,Armed Forces Americas,Armed Forces Europe,Armed Forces Pacific' | split: ','
+-%}
+<div class="hl-f hl-f--pick hl-f--state" data-hl-field="province">
+  <div class="hl-f__row">
+    <select class="hl-f__input hl-f__select" id="{{ f_id }}" data-hl-input="province" name="province"
+      autocomplete="address-level1" aria-describedby="{{ f_err }}">
+      <option value="">{{ 'Select a state' }}</option>
+      {%- for code in codes -%}
+        <option value="{{ code }}"{% if sel == code %} selected{% endif %}>{{ names[forloop.index0] }}</option>
+      {%- endfor -%}
+    </select>
+    <label class="hl-f__label" for="{{ f_id }}">{% if required %}<span class="hl-co-req" aria-hidden="true">*</span>{% endif %}{{ label | default: 'State' }}</label>
+    <span class="hl-f__caret" aria-hidden="true"></span>
+  </div>
+  <p class="hl-f__err" id="{{ f_err }}" data-hl-err role="alert" hidden></p>
+</div>
+{%- unless hl_state_css -%}
+  {%- assign hl_state_css = true -%}
+  <style>
+    /* Sits in the same underline row as the text fields; .hl-f--pick already keeps the label up. */
+    .hl-f--state .hl-f__row{position:relative}
+    .hl-f__select{appearance:none;-webkit-appearance:none;background:transparent;border:0;outline:none;
+      width:100%;padding-right:20px;cursor:pointer}
+    .hl-f__select:focus{outline:none}
+    .hl-f--state .hl-f__caret{position:absolute;right:2px;top:50%;width:7px;height:7px;pointer-events:none;
+      border-right:1.5px solid #8a8a8a;border-bottom:1.5px solid #8a8a8a;
+      transform:translateY(-70%) rotate(45deg)}
+  </style>
+{%- endunless -%}

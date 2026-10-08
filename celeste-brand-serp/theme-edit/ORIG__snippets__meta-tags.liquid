@@ -1,0 +1,243 @@
+{% comment %}
+  Head meta: page title, meta description, Open Graph tags, Twitter Card
+  tags, and JSON-LD structured data for products, collections, articles and
+  breadcrumbs.
+
+  The structured data block matters commercially, not just for SEO hygiene:
+  it is what puts price, availability and star ratings directly into Google
+  search results.
+{% endcomment %}
+
+{%- liquid
+  assign share_title = page_title
+  assign share_kind = 'website'
+  assign share_url = canonical_url
+  assign share_summary = page_description | default: shop.description | default: shop.name
+  assign share_media = blank
+
+  case request.page_type
+    when 'product'
+      assign share_kind = 'product'
+      if product.featured_media
+        assign share_media = product.featured_media.preview_image
+      endif
+    when 'article'
+      assign share_kind = 'article'
+      if article.image
+        assign share_media = article.image
+      endif
+    when 'collection'
+      if collection.image
+        assign share_media = collection.image
+      endif
+    when 'password'
+      assign share_url = shop.url
+  endcase
+
+  if share_media == blank and settings.share_image
+    assign share_media = settings.share_image
+  endif
+-%}
+
+{%- comment -%}
+  current_tags is joined into its own variable before it ever reaches a `t:`
+  call. Piping a filter directly onto a translation argument
+  (`t: tags: current_tags | join: ', '`) filters the translated string
+  instead of the argument that was meant to feed it — exactly the kind of
+  construct a strict Liquid parser flags on upload.
+{%- endcomment -%}
+{%- if current_tags -%}
+  {%- assign tag_summary = current_tags | join: ', ' -%}
+{%- endif -%}
+
+{%- comment -%}
+  A pipe rather than a dash, because this separator is user-visible copy
+  that lands in the browser tab and in search-result snippets — worth a
+  deliberate choice, not whatever a template happened to ship with. Every
+  optional segment strips its own leading and trailing space so the tag
+  renders as one line rather than the indented block the surrounding markup
+  would otherwise produce.
+{%- endcomment -%}
+<title>
+  {{- page_title -}}
+  {%- if current_tags %} | {{ 'general.meta.tags' | t: tags: tag_summary }}{% endif -%}
+  {%- if current_page != 1 %} | {{ 'general.meta.page' | t: page: current_page }}{% endif -%}
+  {%- unless page_title contains shop.name %} | {{ shop.name }}{% endunless -%}
+</title>
+
+{%- if page_description -%}
+  <meta name="description" content="{{ page_description | escape }}">
+{%- endif -%}
+
+<meta property="og:site_name" content="{{ shop.name }}">
+<meta property="og:type" content="{{ share_kind }}">
+<meta property="og:url" content="{{ share_url }}">
+<meta property="og:title" content="{{ share_title | escape }}">
+<meta property="og:description" content="{{ share_summary | escape }}">
+
+{%- if share_media != blank -%}
+  <meta property="og:image" content="http:{{ share_media | image_url: width: 1200 }}">
+  <meta property="og:image:secure_url" content="https:{{ share_media | image_url: width: 1200 }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="{{ 1200 | divided_by: share_media.aspect_ratio | round }}">
+  <meta property="og:image:alt" content="{{ share_media.alt | escape }}">
+{%- endif -%}
+
+{%- if request.page_type == 'product' -%}
+  <meta property="og:price:amount" content="{{ product.price | divided_by: 100.0 }}">
+  <meta property="og:price:currency" content="{{ cart.currency.iso_code }}">
+{%- endif -%}
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ share_title | escape }}">
+<meta name="twitter:description" content="{{ share_summary | escape }}">
+
+{%- comment -%} ---------- Structured data (original to this theme) ---------- {%- endcomment -%}
+
+{%- if request.page_type == 'product' -%}
+  {%- liquid
+    assign rating_value = product.metafields.reviews.rating.value.rating
+    assign rating_count = product.metafields.reviews.rating_count.value
+  -%}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org/",
+      "@type": "Product",
+      "name": {{ product.title | strip_html | json }},
+      "url": {{ shop.url | append: product.url | json }},
+      {% if product.featured_media -%}
+        "image": [{{ product.featured_media | image_url: width: 1920 | prepend: "https:" | json }}],
+      {%- endif %}
+      "description": {{ product.description | strip_html | json }},
+      {% if product.selected_or_first_available_variant.sku != blank -%}
+        "sku": {{ product.selected_or_first_available_variant.sku | json }},
+      {%- endif %}
+      "brand": {
+        "@type": "Brand",
+        "name": {{ product.vendor | json }}
+      },
+      {% if rating_value and rating_count and rating_count > 0 -%}
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": {{ rating_value | json }},
+          "reviewCount": {{ rating_count | json }}
+        },
+      {%- endif %}
+      "offers": [
+        {%- for variant in product.variants limit: 50 -%}
+          {
+            "@type": "Offer",
+            "name": {{ variant.title | json }},
+            "availability": "https://schema.org/{% if variant.available %}InStock{% else %}OutOfStock{% endif %}",
+            "price": {{ variant.price | divided_by: 100.0 | json }},
+            "priceCurrency": {{ cart.currency.iso_code | json }},
+            "url": {{ shop.url | append: variant.url | json }}
+            {%- if variant.sku != blank %},
+              "sku": {{ variant.sku | json }}
+            {%- endif %}
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      ]
+    }
+  </script>
+{%- endif -%}
+
+{%- if request.page_type == 'article' -%}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": {{ article.title | json }},
+      "articleBody": {{ article.content | strip_html | json }},
+      {% if article.image -%}
+        "image": [{{ article.image | image_url: width: 1920 | prepend: "https:" | json }}],
+      {%- endif %}
+      "datePublished": {{ article.published_at | date: '%Y-%m-%dT%H:%M:%SZ' | json }},
+      "author": { "@type": "Person", "name": {{ article.author | json }} },
+      "publisher": { "@type": "Organization", "name": {{ shop.name | json }} },
+      "mainEntityOfPage": { "@type": "WebPage", "@id": {{ shop.url | append: article.url | json }} }
+    }
+  </script>
+{%- endif -%}
+
+{%- if request.page_type == 'index' -%}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": {{ shop.name | json }},
+      "url": {{ shop.url | json }},
+      {% if settings.brand_logo -%}
+        "logo": {{ settings.brand_logo | image_url: width: 500 | prepend: "https:" | json }},
+      {%- endif %}
+      "sameAs": [
+        {{ settings.social_instagram_link | json }},
+        {{ settings.social_tiktok_link | json }},
+        {{ settings.social_facebook_link | json }},
+        {{ settings.social_youtube_link | json }},
+        {{ settings.social_x_link | json }},
+        {{ settings.social_pinterest_link | json }}
+      ]
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": {{ shop.name | json }},
+      "url": {{ shop.url | json }},
+      {%- comment -%}
+        The braces in the schema.org placeholder are concatenated rather than
+        written inline, so no Liquid string literal ever contains a brace that
+        a parser could mistake for a tag delimiter.
+      {%- endcomment -%}
+      {%- assign brace_open = '{' -%}
+      {%- assign brace_close = '}' -%}
+      {%- assign search_target = shop.url | append: routes.search_url | append: '?q=' | append: brace_open | append: 'search_term_string' | append: brace_close -%}
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": {{ search_target | json }},
+        "query-input": "required name=search_term_string"
+      }
+    }
+  </script>
+{%- endif -%}
+
+{%- if request.page_type == 'product' or request.page_type == 'collection' or request.page_type == 'article' -%}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": {{ 'general.breadcrumbs.home' | t | json }},
+          "item": {{ shop.url | json }}
+        }
+        {%- if request.page_type == 'product' -%},
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": {{ product.title | json }},
+            "item": {{ shop.url | append: product.url | json }}
+          }
+        {%- elsif request.page_type == 'collection' -%},
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": {{ collection.title | json }},
+            "item": {{ shop.url | append: collection.url | json }}
+          }
+        {%- elsif request.page_type == 'article' -%},
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": {{ article.title | json }},
+            "item": {{ shop.url | append: article.url | json }}
+          }
+        {%- endif -%}
+      ]
+    }
+  </script>
+{%- endif -%}

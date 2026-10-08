@@ -1,0 +1,353 @@
+/* --- Jost 500, self-hosted (SIL OFL, see JOST-LICENSE.txt) -----------------
+   Only the wordmark weight ships here. The theme already loads Jost 400 from
+   Shopify's font CDN as its heading font, under this same family name, so the
+   UI labels resolve to that face and a second 400 file would be dead weight.
+   Why 500 and not 400 or 700: LV's wordmark stems measure 4px on a 23px cap
+   (0.174). Jost 500 is 0.171. 400 is 0.121, 700 is 0.246. -------------------- */
+@font-face{
+  font-family:"Jost";font-style:normal;font-weight:500;font-display:swap;
+  src:url("jost-latin-500-normal.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* ==========================================================================
+   Celeste L'Amour header - LV-structure rebuild
+   Mobile-first. Namespaced .cl-* so nothing here touches the theme's own
+   .header / .drawer / .icon-button rules. Spec: _header-kit/HEADER_SPEC.md
+   ========================================================================== */
+
+:root{
+  --cl-plum:#2D1B3D;
+  --cl-mark-plum:#34153D;
+  --cl-rose:#E0567A;
+  --cl-ink:#1A1A1A;
+  --cl-ink-invert:#F8F8F8;
+  --cl-hairline:rgba(26,26,26,.22);
+  --cl-bg:#FFFFFF;
+
+  --cl-font-ui:"Jost","Futura","Century Gothic","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --cl-ui-size:15px;
+  --cl-ui-track:.4px;
+
+  --cl-header-h:88px;
+  --cl-header-h-mobile:56px;
+  --cl-inset:clamp(16px,5vw,80px);
+  --cl-icon-box:32px;
+  --cl-icon-glyph:16px;
+  --cl-pill-h:48px;
+  --cl-pill-r:24px;
+
+  --cl-wordmark-size:33px;   /* Jost cap ratio .700 -> 23.1px cap = LV's 23px */
+  --cl-wordmark-track:.05em;
+  --cl-wordmark-weight:500;
+}
+
+/* --- section wrapper: the element that sticks ------------------------------
+   Shopify renders header-group sections as direct children of <body>, and a
+   sticky element can only travel inside its parent's box, so stickiness has
+   to live on the section wrapper, not on <header>. celeste-header.js sets the
+   state classes. The hide transform goes on <header> (a child) so the drawers,
+   which are position:fixed siblings of <header>, never sit under a transformed
+   ancestor - that would silently turn their fixed positioning into absolute. */
+.cl-header-section{position:relative;z-index:50;}
+.cl-header-section.is-sticky{position:sticky;top:0;}
+/* Which pages get any of these classes at all is the JS's call: home page
+   only by default (section setting "Sticky header on"). Elsewhere the wrapper
+   stays a plain position:relative block and scrolls away. */
+/* Transparent-over-hero is desktop only. On a phone the home header sits in
+   normal flow above the hero, white, exactly as LV's mobile header does (and as
+   the owner asked): the JS never adds is-transparent below 768px. The top
+   offset is the marquee's height, measured by theme.js, so the bar overlays
+   the hero and not the ticker. */
+@media (min-width:768px){
+  .cl-header-section.is-transparent{position:absolute;left:0;right:0;top:var(--announcement-height,0px);}
+  .cl-header-section.is-transparent.is-stuck{position:fixed;top:0;}
+}
+/* The wrapper keeps its box while the bar has slid away; let clicks through it. */
+.cl-header-section.is-sticky,
+.cl-header-section.is-transparent{pointer-events:none;}
+.cl-header-section.is-sticky > *,
+.cl-header-section.is-transparent > *{pointer-events:auto;}
+
+/* --- shell ---------------------------------------------------------------- */
+.cl-header{
+  position:relative;
+  background:var(--cl-bg);
+  color:var(--cl-ink);
+  font-family:var(--cl-font-ui);
+  font-size:var(--cl-ui-size);
+  font-weight:400;
+  letter-spacing:var(--cl-ui-track);
+  -webkit-font-smoothing:antialiased;
+  transition:transform .28s ease,background-color .2s ease,color .2s ease;
+}
+.cl-header *,.cl-header *::before,.cl-header *::after{box-sizing:border-box;}
+.cl-header.is-hidden{transform:translateY(-100%);}
+.cl-header-section.is-stuck .cl-header{box-shadow:0 1px 0 var(--cl-hairline);}
+
+@media (min-width:768px){
+  .cl-header-section.is-transparent .cl-header--transparent{background:transparent;color:var(--cl-ink-invert);}
+  /* legibility scrim so inverted ink keeps >= 4.5:1 over arbitrary hero imagery */
+  .cl-header-section.is-transparent .cl-header--transparent::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(0,0,0,.35),rgba(0,0,0,0));
+  }
+  .cl-header-section.is-transparent.is-stuck .cl-header--transparent{background:var(--cl-bg);color:var(--cl-ink);}
+  .cl-header-section.is-transparent.is-stuck .cl-header--transparent::before{display:none;}
+}
+
+/* --- phone home page: the icon ROW alone sticks ----------------------------
+   celeste-header.js puts .is-mobile-home on the wrapper below 768px on the
+   home page (unless the "keep the search bar sticky too" setting is on), and
+   .is-stuck once the wrapper's top passes the viewport top. The row then
+   leaves the flow and pins to the top edge, full viewport width; the wrapper
+   takes the row's height as padding (--cl-row-h, set from row.offsetHeight
+   by the JS) so the search pill below does not jump up. The pill stays in
+   flow and scrolls away with the page - the owner asked that the mobile
+   search bar is NOT sticky. Show-on-scroll-up (.is-hidden on <header>) moves
+   the ROW here, not <header>: <header> keeps transform:none so the pill's
+   predictive-search dropdown and the row's own fixed positioning are never
+   under a transformed ancestor. The drawers are siblings of <header>, not
+   children of the row, so fixing or transforming the row cannot touch them
+   (they sit at z-index 60, above the row's 51). */
+@media (max-width:767px){
+  .cl-header-section.is-mobile-home.is-stuck{padding-top:var(--cl-row-h,56px);}
+  .cl-header-section.is-mobile-home.is-stuck .cl-header__row{
+    position:fixed;top:0;left:0;right:0;z-index:51;
+    background:var(--cl-bg);
+    box-shadow:0 1px 0 var(--cl-hairline);
+    transition:transform .28s ease;
+  }
+  /* the hairline belongs under the pinned row, not under the in-flow pill */
+  .cl-header-section.is-mobile-home.is-stuck .cl-header{box-shadow:none;}
+  .cl-header-section.is-mobile-home .cl-header.is-hidden{transform:none;}
+  .cl-header-section.is-mobile-home.is-stuck .cl-header.is-hidden .cl-header__row{transform:translateY(-100%);}
+  /* Once the row is pinned the search pill has scrolled off screen, so the
+     magnifier (hidden while the pill is visible) comes back into the row;
+     it opens the same search drawer as on every other page. */
+  .cl-header-section.is-mobile-home.is-stuck drawer-toggle.cl-hide-mobile{display:inline-flex;}
+}
+
+/* --- row ------------------------------------------------------------------ */
+.cl-header__row{
+  position:relative;
+  display:flex;align-items:center;justify-content:space-between;
+  height:var(--cl-header-h-mobile);
+  padding-inline:16px;
+}
+.cl-header__cluster{display:flex;align-items:center;gap:4px;}
+.cl-header__cluster--left{gap:0;}
+
+/* --- buttons -------------------------------------------------------------- */
+.cl-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:44px;min-height:44px;               /* WCAG tap target on mobile */
+  padding:0;margin:0;border:0;background:none;
+  color:inherit;font:inherit;letter-spacing:inherit;
+  text-decoration:none;cursor:pointer;
+}
+.cl-btn:focus-visible{outline:2px solid var(--cl-rose);outline-offset:2px;border-radius:2px;}
+.cl-btn--icon{width:44px;}
+.cl-btn--text{padding-inline:8px;display:none;}   /* Contact: shown from 1024px */
+.cl-btn__label{display:none;}
+.cl-icon{display:block;flex:none;width:var(--cl-icon-glyph);height:var(--cl-icon-glyph);}
+/* <drawer-toggle> is an inline custom element; lay it out like its button */
+drawer-toggle.cl-toggle{display:inline-flex;}
+
+/* bag + count: a badge on the glyph on mobile (LV mobile pattern) */
+.cl-btn--bag{position:relative;}
+.cl-bag__count{
+  position:absolute;top:6px;right:4px;
+  min-width:16px;height:16px;padding:0 4px;
+  display:grid;place-items:center;
+  border-radius:9px;background:var(--cl-rose);color:#fff;
+  font-size:10px;line-height:1;letter-spacing:0;font-weight:500;
+}
+/* theme.js CartBadge toggles .is-empty; the section setting decides if empty hides */
+.cl-header--hide-zero .cl-bag__count.is-empty{display:none;}
+
+/* --- brand ---------------------------------------------------------------- */
+.cl-header__brand{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;align-items:center;
+}
+.cl-brand{display:inline-flex;align-items:center;gap:12px;color:inherit;text-decoration:none;}
+.cl-brand:focus-visible{outline:2px solid var(--cl-rose);outline-offset:6px;}
+.cl-brand__mark{display:block;line-height:0;}
+.cl-mark{display:block;height:28px;width:auto;}
+.cl-brand__wordmark{display:none;}                       /* mobile: mark only */
+
+/* --- mobile search pill (the LV signature) --------------------------------
+   Input selectors are two classes deep on purpose: base.css styles
+   input[type=search] (a type+attribute selector, 0,1,1) with a filled box,
+   border and padding, and a single class (0,1,0) loses to it regardless of
+   load order. */
+.cl-header__searchbar{position:relative;padding:3px 16px 8px;}   /* 56 + 59 = 115px block, LV's */
+.cl-search{display:block;position:relative;}
+.cl-pill{
+  display:flex;align-items:center;gap:8px;
+  height:var(--cl-pill-h);
+  padding:0 8px 0 20px;
+  border:1px solid var(--cl-hairline);
+  border-radius:var(--cl-pill-r);
+  background:transparent;
+}
+.cl-pill .cl-pill__input{
+  flex:1 1 auto;min-width:0;
+  border:0;background:none;color:inherit;
+  font-family:inherit;font-size:15px;letter-spacing:var(--cl-ui-track);
+  padding:0;min-height:0;height:100%;border-radius:0;box-shadow:none;-webkit-appearance:none;appearance:none;
+}
+.cl-pill .cl-pill__input::placeholder{color:currentColor;opacity:.55;}
+.cl-pill .cl-pill__input:focus{outline:none;box-shadow:none;}
+.cl-pill:focus-within{border-color:var(--cl-rose);}
+.cl-pill__submit{
+  flex:none;display:grid;place-items:center;width:36px;height:36px;
+  border:0;background:none;color:inherit;cursor:pointer;
+}
+.cl-pill__submit:focus-visible{outline:2px solid var(--cl-rose);outline-offset:2px;border-radius:50%;}
+
+/* predictive results: theme.js adds .is-open on <predictive-search> when it has results */
+.cl-search__results{margin-top:20px;}
+.cl-search:not(.is-open) .cl-search__results{display:none;}
+.cl-pill-search .cl-search__results{
+  position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;margin:0;
+  padding:12px 16px;
+  background:var(--cl-bg);color:var(--cl-ink);
+  border:1px solid var(--cl-hairline);border-radius:12px;
+  max-height:60svh;overflow-y:auto;overscroll-behavior:contain;
+  box-shadow:0 12px 32px rgba(26,26,26,.12);
+}
+
+.cl-show-mobile{display:block;}
+/* drawer-toggle.cl-hide-mobile is needed too: drawer-toggle.cl-toggle above
+   is type+class (0,1,1) and beat the bare class (0,1,0), so the home page's
+   search magnifier was still visible on phones next to the pill. */
+.cl-hide-mobile,drawer-toggle.cl-hide-mobile{display:none;}
+
+/* --- menu drawer: the theme's .drawer mechanics, LV's geometry ------------ */
+.cl-menu-drawer .drawer__panel{
+  width:min(384px,88vw);                       /* LV measured 384px */
+  height:100%;max-height:100svh;
+  padding:0 0 32px;
+  background:var(--cl-bg);color:var(--cl-ink);
+  font-family:var(--cl-font-ui);font-size:var(--cl-ui-size);letter-spacing:var(--cl-ui-track);
+  overflow-y:auto;overscroll-behavior:contain;
+}
+.cl-drawer__head{display:flex;align-items:center;height:56px;padding-inline:12px;flex:none;}
+.cl-drawer__head .cl-btn__label{display:inline;}
+.cl-drawer__list{list-style:none;margin:0;padding:8px 0;}
+.cl-drawer__link{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;padding:14px 24px;color:inherit;text-decoration:none;font-size:18px;
+  cursor:pointer;
+}
+.cl-drawer__group summary::-webkit-details-marker{display:none;}
+.cl-drawer__group summary{list-style:none;}
+.cl-drawer__group[open] > summary .cl-icon{transform:rotate(90deg);}
+.cl-drawer__sublist{list-style:none;margin:0;padding:0 0 8px;}
+.cl-drawer__sublink{display:block;padding:10px 24px 10px 40px;color:inherit;text-decoration:none;font-size:16px;opacity:.8;}
+.cl-drawer__link:focus-visible,.cl-drawer__sublink:focus-visible{outline:2px solid var(--cl-rose);outline-offset:-2px;}
+
+/* --- desktop search: a full-width panel below the header ------------------ */
+.cl-search-drawer .drawer__overlay{top:var(--header-height,88px);}
+.cl-search-drawer .drawer__panel{
+  width:100%;
+  margin:var(--header-height,88px) 0 0;
+  max-height:calc(100svh - var(--header-height,88px));
+  padding:24px var(--cl-inset) 32px;
+  background:var(--cl-bg);color:var(--cl-ink);
+  font-family:var(--cl-font-ui);font-size:var(--cl-ui-size);letter-spacing:var(--cl-ui-track);
+  border-bottom:1px solid var(--cl-hairline);
+  /* slide fully clear of the viewport, including the header-height margin,
+     or the bottom of the panel peeks out during the close transition */
+  transform:translateY(calc(-100% - var(--header-height,88px)));
+  overflow-y:auto;overscroll-behavior:contain;
+}
+.cl-search-drawer.drawer.is-open .drawer__panel{transform:translateY(0);}
+.cl-search-drawer__form{
+  display:flex;align-items:center;gap:12px;
+  border-bottom:1px solid var(--cl-hairline);padding-bottom:12px;
+}
+.cl-search-drawer__form .cl-search-drawer__input{
+  flex:1;min-width:0;border:0;background:none;color:inherit;
+  font-family:var(--cl-font-ui);font-size:20px;letter-spacing:var(--cl-ui-track);
+  padding:0;min-height:0;border-radius:0;
+}
+.cl-search-drawer__form .cl-search-drawer__input:focus{outline:none;box-shadow:none;}
+.cl-search-drawer__form:focus-within{border-bottom-color:var(--cl-rose);}
+
+/* ==========================================================================
+   Tablet - 768px and up: desktop row, wordmark at 22px, icons only
+   ========================================================================== */
+@media (min-width:768px){
+  .cl-header__row{height:var(--cl-header-h);padding-inline:var(--cl-inset);}
+  .cl-show-mobile{display:none;}
+  .cl-hide-mobile,drawer-toggle.cl-hide-mobile{display:inline-flex;}
+  .cl-btn--text{display:none;}          /* Contact stays hidden until 1024px */
+  .cl-header__searchbar{display:none;}
+
+  .cl-brand__mark{display:none;}
+  .cl-brand__wordmark{
+    display:block;
+    text-transform:uppercase;
+    white-space:nowrap;
+    font-size:22px;                     /* cap 15.4px */
+    letter-spacing:.05em;
+    line-height:1;
+    font-weight:var(--cl-wordmark-weight);
+  }
+
+  .cl-btn{min-width:0;min-height:0;height:var(--cl-icon-box);}
+  .cl-btn--icon{width:var(--cl-icon-box);}
+  .cl-header__cluster--left{gap:32px;}
+  .cl-header__cluster--right{gap:4px;}
+
+  /* desktop: count sits BESIDE the glyph, LV-style - not a badge */
+  .cl-btn--bag{width:48px;justify-content:flex-start;gap:2px;padding-left:8px;}
+  .cl-bag__count{
+    position:static;background:none;color:inherit;
+    min-width:0;height:auto;padding:0;font-size:13px;font-weight:400;
+    align-self:flex-start;margin-top:8px;
+  }
+}
+
+/* ==========================================================================
+   Desktop - 1024px and up: labels return, Contact returns, wordmark 28px
+   ========================================================================== */
+@media (min-width:1024px){
+  .cl-btn__label{display:inline;}
+  .cl-btn--text{display:inline-flex;}
+  .cl-brand__wordmark{font-size:28px;letter-spacing:.05em;}   /* cap 19.6px */
+}
+
+@media (min-width:1200px){
+  .cl-brand__wordmark{font-size:var(--cl-wordmark-size);letter-spacing:var(--cl-wordmark-track);}  /* cap 23px = LV */
+}
+
+/* ==========================================================================
+   Motion / print
+   ========================================================================== */
+@media (prefers-reduced-motion:reduce){
+  .cl-header,.cl-header__row{transition:none;}
+}
+@media print{
+  .cl-header-section{position:static;}
+  .cl-header__searchbar,.cl-header__cluster{display:none;}
+}
+
+/* ==========================================================================
+   Funnel fix L2 (2026-09-17): the bag glyph and its count badge are one tap
+   target. The glyph and the badge let taps through to the link, so the tap
+   always belongs to a[data-cart-toggle] (theme.js opens the drawer; the
+   Halara bag router keys off the same link). The link's hit area reaches the
+   full row height and, on a phone, the 16px right padding to the screen edge:
+   at 390px that strip (x 374-390) was a dead area beside the bag.
+   ========================================================================== */
+.cl-btn--bag .cl-icon,
+.cl-btn--bag svg,
+.cl-bag__count{pointer-events:none;}
+.cl-btn--bag::after{content:"";position:absolute;top:-6px;right:0;bottom:-6px;left:0;}
+@media (max-width:767px){
+  .cl-btn--bag::after{right:-16px;}
+}

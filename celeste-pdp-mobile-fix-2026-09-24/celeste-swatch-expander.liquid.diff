@@ -1,0 +1,23 @@
+--- _original/sections/celeste-swatch-expander.liquid	2026-09-24 17:14:52.811828200 -0400
++++ sections/celeste-swatch-expander.liquid	2026-09-24 17:14:52.612276300 -0400
+@@ -232,6 +232,20 @@
+   }
+   window.addEventListener('orientationchange', function () { setTimeout(applySwipeStrip, 400); });
+ 
++  /* 2026-09-24: applySwipeStrip used to run only on load + 3 timers + orientationchange.
++     It lives in the theme-global scripts.js, which does NOT re-run when the Shopify theme
++     editor re-renders a single section, and there was no resize listener - so a
++     desktop-width load later narrowed to mobile, or any editor settings change, left the
++     fresh grid without .clx-gallery-fallback and (before the CSS fix) with no hero at
++     all. Re-apply on both. */
++  var _clxStripTimer = null;
++  window.addEventListener('resize', function () {
++    clearTimeout(_clxStripTimer);
++    _clxStripTimer = setTimeout(applySwipeStrip, 150);
++  });
++  document.addEventListener('shopify:section:load', function () { schedule(); });
++  document.addEventListener('shopify:section:select', function () { applySwipeStrip(); });
++
+   /* Thumbnail taps scroll the strip to that image (the old carousel's .cl-active
+      toggling does nothing in strip mode). */
+   document.addEventListener('click', function (e) {

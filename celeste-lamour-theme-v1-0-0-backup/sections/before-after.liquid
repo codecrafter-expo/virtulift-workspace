@@ -1,0 +1,428 @@
+{% comment %}
+  WHAT: Draggable before/after image comparison slider, one <compare-slider>
+  per block so several comparisons can stack in a single section.
+
+  USE WHEN: the client has real before and after photography (skin, home,
+  product condition, results over time) worth letting a shopper drag through.
+  DO NOT USE WHEN: no genuine before/after photo pair exists, never simulate
+  one, use icon-benefits.liquid or review-highlights.liquid to make the same
+  claim in words instead.
+  KEY SETTINGS: Image ratio and starting_position (where the divider opens by
+  default). Label style (badge/bar) changes how "Before"/"After" are marked.
+  REQUIRES: real before_image and after_image uploads on every block. The
+  preset ships one block with no images, which renders an empty slider frame,
+  upload photography before publishing.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+  "
+>
+  <div class="before-after before-after--label-{{ section.settings.label_style }}" data-reveal-group>
+    {% if section.settings.heading != blank or section.settings.subheading != blank %}
+      <div class="before-after__header">
+        {% if section.settings.heading != blank %}
+          <h2 class="before-after__heading h2 balance">{{ section.settings.heading }}</h2>
+        {% endif %}
+        {% if section.settings.subheading != blank %}
+          <p class="before-after__subheading text-lg muted">{{ section.settings.subheading }}</p>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="before-after__grid{% if section.blocks.size > 1 %} before-after__grid--multi{% endif %}">
+      {% for block in section.blocks %}
+        {% liquid
+          assign before_image = block.settings.before_image
+          assign after_image = block.settings.after_image
+          assign before_label = block.settings.before_label
+          assign after_label = block.settings.after_label
+        %}
+        <compare-slider
+          class="compare-slider before-after__item"
+          data-start="{{ section.settings.starting_position }}"
+          style="--start: {{ section.settings.starting_position }}%;"
+          data-reveal
+          {{ block.shopify_attributes }}
+        >
+          <div class="compare-slider__frame media media--{{ section.settings.image_ratio }}">
+            {% if after_image != blank %}
+              <img
+                class="compare-slider__image compare-slider__image--after"
+                src="{{ after_image | image_url: width: 1200 }}"
+                srcset="{{ after_image | image_url: width: 600 }} 600w, {{ after_image | image_url: width: 1200 }} 1200w"
+                sizes="(min-width: 750px) 50vw, 100vw"
+                alt="{{ after_label | default: 'After' | escape }}"
+                loading="lazy"
+                width="{{ after_image.width }}"
+                height="{{ after_image.height }}"
+              >
+            {% endif %}
+
+            <div class="compare-slider__before-wrap">
+              {% if before_image != blank %}
+                <img
+                  class="compare-slider__image compare-slider__image--before"
+                  src="{{ before_image | image_url: width: 1200 }}"
+                  srcset="{{ before_image | image_url: width: 600 }} 600w, {{ before_image | image_url: width: 1200 }} 1200w"
+                  sizes="(min-width: 750px) 50vw, 100vw"
+                  alt="{{ before_label | default: 'Before' | escape }}"
+                  loading="lazy"
+                  width="{{ before_image.width }}"
+                  height="{{ before_image.height }}"
+                >
+              {% endif %}
+            </div>
+
+            {% if before_label != blank %}
+              <span class="compare-slider__label compare-slider__label--before">{{ before_label }}</span>
+            {% endif %}
+            {% if after_label != blank %}
+              <span class="compare-slider__label compare-slider__label--after">{{ after_label }}</span>
+            {% endif %}
+
+            <div class="compare-slider__divider">
+              <div
+                class="compare-slider__handle"
+                data-compare-handle
+                role="slider"
+                tabindex="0"
+                aria-label="Drag to compare {{ before_label | default: 'before' }} and {{ after_label | default: 'after' }}"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="{{ section.settings.starting_position }}"
+                aria-orientation="horizontal"
+              >
+                {% render 'icon', icon: 'chevron-left', size: 12 %}
+                {% render 'icon', icon: 'chevron-right', size: 12 %}
+              </div>
+            </div>
+          </div>
+        </compare-slider>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .before-after {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .before-after__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+  }
+
+  .before-after__grid {
+    display: grid;
+    gap: var(--grid-gap);
+    grid-template-columns: 1fr;
+  }
+
+  @media screen and (min-width: 750px) {
+    .before-after__grid--multi {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .compare-slider {
+    display: block;
+  }
+
+  .compare-slider__frame {
+    position: relative;
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+  }
+
+  .compare-slider__image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  .compare-slider__before-wrap {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 calc(100% - var(--start, 50%)) 0 0);
+  }
+
+  .compare-slider__label {
+    position: absolute;
+    top: var(--space-3);
+    z-index: 1;
+    font-family: var(--font-accent);
+    font-size: var(--label-size);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    background-color: rgb(0 0 0 / 0.55);
+    color: #fff;
+    pointer-events: none;
+  }
+
+  .compare-slider__label--before {
+    inset-inline-start: var(--space-3);
+  }
+
+  .compare-slider__label--after {
+    inset-inline-end: var(--space-3);
+  }
+
+  .before-after--label-bar .compare-slider__label {
+    top: auto;
+    bottom: 0;
+    border-radius: 0;
+    text-align: center;
+    padding-block: var(--space-2);
+    background: linear-gradient(to top, rgb(0 0 0 / 0.6), transparent);
+  }
+
+  .before-after--label-bar .compare-slider__label--before {
+    inset-inline-start: 0;
+    inset-inline-end: 50%;
+  }
+
+  .before-after--label-bar .compare-slider__label--after {
+    inset-inline-start: 50%;
+    inset-inline-end: 0;
+  }
+
+  .compare-slider__divider {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--start, 50%);
+    width: 3px;
+    background-color: #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .compare-slider__handle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    /* Deliberately theme-independent: this chip sits on arbitrary
+       photography, so it must stay legible whatever the colour scheme. */
+    background-color: #fff;
+    color: #111;
+    box-shadow: var(--shadow-md);
+    cursor: ew-resize;
+    pointer-events: auto;
+  }
+
+  .compare-slider__handle:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('compare-slider')) {
+    class CompareSlider extends HTMLElement {
+      connectedCallback() {
+        this.frame = this.querySelector('.compare-slider__frame');
+        this.handle = this.querySelector('[data-compare-handle]');
+        if (!this.frame || !this.handle) return;
+
+        this.value = parseFloat(this.dataset.start) || 50;
+        this.dragging = false;
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
+        this.onPointerDown = (event) => {
+          this.dragging = true;
+          if (this.frame.setPointerCapture) {
+            try {
+              this.frame.setPointerCapture(event.pointerId);
+            } catch (error) {
+              /* Pointer capture is best-effort. */
+            }
+          }
+          this.setFromClientX(event.clientX);
+        };
+        this.onPointerMove = (event) => {
+          if (!this.dragging) return;
+          this.setFromClientX(event.clientX);
+        };
+        this.onPointerUp = () => {
+          this.dragging = false;
+        };
+
+        this.frame.addEventListener('pointerdown', this.onPointerDown, { signal });
+        this.frame.addEventListener('pointermove', this.onPointerMove, { signal });
+        this.frame.addEventListener('pointerup', this.onPointerUp, { signal });
+        this.frame.addEventListener('pointercancel', this.onPointerUp, { signal });
+
+        this.handle.addEventListener(
+          'keydown',
+          (event) => {
+            const step = event.shiftKey ? 10 : 4;
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              this.setValue(this.value - step);
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              this.setValue(this.value + step);
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              this.setValue(0);
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              this.setValue(100);
+            }
+          },
+          { signal }
+        );
+
+        this.setValue(this.value);
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+
+      setFromClientX(clientX) {
+        const rect = this.frame.getBoundingClientRect();
+        if (!rect.width) return;
+        const percent = ((clientX - rect.left) / rect.width) * 100;
+        this.setValue(percent);
+      }
+
+      setValue(percent) {
+        this.value = Math.min(100, Math.max(0, percent));
+        this.style.setProperty('--start', this.value + '%');
+        this.handle.setAttribute('aria-valuenow', String(Math.round(this.value)));
+      }
+    }
+    customElements.define('compare-slider', CompareSlider);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Before / after",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "See the difference for yourself"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Drag the slider to compare before and after."
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "options": [
+        { "value": "square", "label": "Square" },
+        { "value": "portrait", "label": "Portrait" },
+        { "value": "landscape", "label": "Landscape" },
+        { "value": "wide", "label": "Wide" }
+      ],
+      "default": "square"
+    },
+    {
+      "type": "range",
+      "id": "starting_position",
+      "label": "Starting position",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "default": 50
+    },
+    {
+      "type": "select",
+      "id": "label_style",
+      "label": "Label style",
+      "options": [
+        { "value": "badge", "label": "Badge" },
+        { "value": "bar", "label": "Bar" }
+      ],
+      "default": "badge"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "comparison",
+      "name": "Comparison",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "before_image",
+          "label": "Before image"
+        },
+        {
+          "type": "image_picker",
+          "id": "after_image",
+          "label": "After image"
+        },
+        {
+          "type": "text",
+          "id": "before_label",
+          "label": "Before label",
+          "default": "Before"
+        },
+        {
+          "type": "text",
+          "id": "after_label",
+          "label": "After label",
+          "default": "After"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Before / after",
+      "blocks": [{ "type": "comparison" }]
+    }
+  ]
+}
+{% endschema %}

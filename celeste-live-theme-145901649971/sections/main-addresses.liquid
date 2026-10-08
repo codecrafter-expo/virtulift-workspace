@@ -1,0 +1,456 @@
+{% comment %}
+  WHAT: Address book, saved addresses with inline edit/delete plus an
+  add-new form. Uses the customer_address form type and the
+  country_option_tags global for a real country/province selector, kept
+  in sync by a small custom element.
+
+  USE WHEN: always present on templates/customers/addresses.json.
+  DO NOT USE WHEN: never placed anywhere else, and never duplicated.
+  KEY SETTINGS: color_scheme and padding_block, that is the whole schema.
+  REQUIRES: a logged-in customer, renders fine at zero saved addresses.
+  Delete asks for confirmation via data-confirm-message before it
+  submits. The country/province selector depends on Shopify's
+  country_option_tags data, not a section setting.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="customer-addresses" data-reveal-group>
+    <div class="customer-addresses__header">
+      <h1 class="h2">{{ 'customer.addresses.title' | t }}</h1>
+      <a href="{{ routes.account_url }}" class="button--link text-sm">{{ 'customer.account.return' | t }}</a>
+    </div>
+
+    <details class="customer-addresses__card customer-addresses__card--new">
+      <summary class="customer-addresses__summary">
+        <span class="customer-addresses__summary-title">
+          {% render 'icon', icon: 'plus', size: 16 %}
+          {{ 'customer.addresses.add_new' | t }}
+        </span>
+      </summary>
+
+      <div class="customer-addresses__form-wrap">
+        {% form 'customer_address', customer.new_address %}
+          {%- if form.errors -%}
+            <div class="customer-addresses__errors" role="alert">
+              {%- for field in form.errors -%}
+                <p class="field__error">{{ form.errors.messages[field] }}</p>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          <div class="stack">
+            <div class="customer-addresses__row">
+              <div class="field">
+                <label class="field__label" for="AddressFirstName-New-{{ section.id }}">{{ 'customer.register.first_name' | t }}</label>
+                <input type="text" class="input" id="AddressFirstName-New-{{ section.id }}" name="address[first_name]" value="{{ form.first_name }}" autocomplete="given-name">
+              </div>
+              <div class="field">
+                <label class="field__label" for="AddressLastName-New-{{ section.id }}">{{ 'customer.register.last_name' | t }}</label>
+                <input type="text" class="input" id="AddressLastName-New-{{ section.id }}" name="address[last_name]" value="{{ form.last_name }}" autocomplete="family-name">
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="AddressCompany-New-{{ section.id }}">{{ 'customer.addresses.company' | t }}</label>
+              <input type="text" class="input" id="AddressCompany-New-{{ section.id }}" name="address[company]" value="{{ form.company }}" autocomplete="organization">
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="AddressLine1-New-{{ section.id }}">{{ 'customer.addresses.address1' | t }}</label>
+              <input type="text" class="input" id="AddressLine1-New-{{ section.id }}" name="address[address1]" value="{{ form.address1 }}" autocomplete="address-line1" required>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="AddressLine2-New-{{ section.id }}">{{ 'customer.addresses.address2' | t }}</label>
+              <input type="text" class="input" id="AddressLine2-New-{{ section.id }}" name="address[address2]" value="{{ form.address2 }}" autocomplete="address-line2">
+            </div>
+
+            <div class="customer-addresses__row">
+              <div class="field">
+                <label class="field__label" for="AddressCity-New-{{ section.id }}">{{ 'customer.addresses.city' | t }}</label>
+                <input type="text" class="input" id="AddressCity-New-{{ section.id }}" name="address[city]" value="{{ form.city }}" autocomplete="address-level2" required>
+              </div>
+              <div class="field">
+                <label class="field__label" for="AddressZip-New-{{ section.id }}">{{ 'customer.addresses.zip' | t }}</label>
+                <input type="text" class="input" id="AddressZip-New-{{ section.id }}" name="address[zip]" value="{{ form.zip }}" autocomplete="postal-code" required>
+              </div>
+            </div>
+
+            <address-fields class="customer-addresses__row" data-default-country="{{ form.country }}" data-default-province="{{ form.province }}">
+              <div class="field">
+                <label class="field__label" for="AddressCountry-New-{{ section.id }}">{{ 'customer.addresses.country' | t }}</label>
+                <select class="input" id="AddressCountry-New-{{ section.id }}" name="address[country]" autocomplete="country" data-address-country>
+                  {{ country_option_tags }}
+                </select>
+              </div>
+              <div class="field" data-address-province-wrapper hidden>
+                <label class="field__label" for="AddressProvince-New-{{ section.id }}">{{ 'customer.addresses.province' | t }}</label>
+                <select class="input" id="AddressProvince-New-{{ section.id }}" name="address[province]" autocomplete="address-level1" data-address-province></select>
+              </div>
+            </address-fields>
+
+            <div class="field">
+              <label class="field__label" for="AddressPhone-New-{{ section.id }}">{{ 'customer.addresses.phone' | t }}</label>
+              <input type="tel" class="input" id="AddressPhone-New-{{ section.id }}" name="address[phone]" value="{{ form.phone }}" autocomplete="tel">
+            </div>
+
+            <label class="customer-addresses__default-toggle text-sm">
+              <input type="checkbox" name="address[default]" value="1">
+              {{ 'customer.addresses.default' | t }}
+            </label>
+
+            <button type="submit" class="button">{{ 'customer.addresses.add_new' | t }}</button>
+          </div>
+        {% endform %}
+      </div>
+    </details>
+
+    {%- if customer.addresses.size > 0 -%}
+      <ul class="customer-addresses__list">
+        {%- for address in customer.addresses -%}
+          {%- liquid
+            assign is_default = false
+            if customer.default_address and address.id == customer.default_address.id
+              assign is_default = true
+            endif
+          -%}
+          <li class="customer-addresses__item">
+            <details class="customer-addresses__card">
+              <summary class="customer-addresses__summary">
+                <span class="customer-addresses__preview rte">{{ address | format_address }}</span>
+                {%- if is_default -%}
+                  <span class="badge badge--soft customer-addresses__default-badge">{{ 'customer.addresses.default' | t }}</span>
+                {%- endif -%}
+                {% render 'icon', icon: 'chevron-down', class: 'customer-addresses__toggle-icon' %}
+              </summary>
+
+              <div class="customer-addresses__form-wrap">
+                {% form 'customer_address', address %}
+                  {%- if form.errors -%}
+                    <div class="customer-addresses__errors" role="alert">
+                      {%- for field in form.errors -%}
+                        <p class="field__error">{{ form.errors.messages[field] }}</p>
+                      {%- endfor -%}
+                    </div>
+                  {%- endif -%}
+
+                  <div class="stack">
+                    <div class="customer-addresses__row">
+                      <div class="field">
+                        <label class="field__label" for="AddressFirstName-{{ address.id }}-{{ section.id }}">{{ 'customer.register.first_name' | t }}</label>
+                        <input type="text" class="input" id="AddressFirstName-{{ address.id }}-{{ section.id }}" name="address[first_name]" value="{{ form.first_name }}" autocomplete="given-name">
+                      </div>
+                      <div class="field">
+                        <label class="field__label" for="AddressLastName-{{ address.id }}-{{ section.id }}">{{ 'customer.register.last_name' | t }}</label>
+                        <input type="text" class="input" id="AddressLastName-{{ address.id }}-{{ section.id }}" name="address[last_name]" value="{{ form.last_name }}" autocomplete="family-name">
+                      </div>
+                    </div>
+
+                    <div class="field">
+                      <label class="field__label" for="AddressCompany-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.company' | t }}</label>
+                      <input type="text" class="input" id="AddressCompany-{{ address.id }}-{{ section.id }}" name="address[company]" value="{{ form.company }}" autocomplete="organization">
+                    </div>
+
+                    <div class="field">
+                      <label class="field__label" for="AddressLine1-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.address1' | t }}</label>
+                      <input type="text" class="input" id="AddressLine1-{{ address.id }}-{{ section.id }}" name="address[address1]" value="{{ form.address1 }}" autocomplete="address-line1" required>
+                    </div>
+
+                    <div class="field">
+                      <label class="field__label" for="AddressLine2-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.address2' | t }}</label>
+                      <input type="text" class="input" id="AddressLine2-{{ address.id }}-{{ section.id }}" name="address[address2]" value="{{ form.address2 }}" autocomplete="address-line2">
+                    </div>
+
+                    <div class="customer-addresses__row">
+                      <div class="field">
+                        <label class="field__label" for="AddressCity-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.city' | t }}</label>
+                        <input type="text" class="input" id="AddressCity-{{ address.id }}-{{ section.id }}" name="address[city]" value="{{ form.city }}" autocomplete="address-level2" required>
+                      </div>
+                      <div class="field">
+                        <label class="field__label" for="AddressZip-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.zip' | t }}</label>
+                        <input type="text" class="input" id="AddressZip-{{ address.id }}-{{ section.id }}" name="address[zip]" value="{{ form.zip }}" autocomplete="postal-code" required>
+                      </div>
+                    </div>
+
+                    <address-fields class="customer-addresses__row" data-default-country="{{ form.country }}" data-default-province="{{ form.province }}">
+                      <div class="field">
+                        <label class="field__label" for="AddressCountry-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.country' | t }}</label>
+                        <select class="input" id="AddressCountry-{{ address.id }}-{{ section.id }}" name="address[country]" autocomplete="country" data-address-country>
+                          {{ country_option_tags }}
+                        </select>
+                      </div>
+                      <div class="field" data-address-province-wrapper hidden>
+                        <label class="field__label" for="AddressProvince-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.province' | t }}</label>
+                        <select class="input" id="AddressProvince-{{ address.id }}-{{ section.id }}" name="address[province]" autocomplete="address-level1" data-address-province></select>
+                      </div>
+                    </address-fields>
+
+                    <div class="field">
+                      <label class="field__label" for="AddressPhone-{{ address.id }}-{{ section.id }}">{{ 'customer.addresses.phone' | t }}</label>
+                      <input type="tel" class="input" id="AddressPhone-{{ address.id }}-{{ section.id }}" name="address[phone]" value="{{ form.phone }}" autocomplete="tel">
+                    </div>
+
+                    <label class="customer-addresses__default-toggle text-sm">
+                      <input type="checkbox" name="address[default]" value="1" {% if is_default %}checked{% endif %}>
+                      {{ 'customer.addresses.default' | t }}
+                    </label>
+
+                    <div class="customer-addresses__actions">
+                      <button type="submit" class="button button--small">{{ 'customer.addresses.edit' | t }}</button>
+                    </div>
+                  </div>
+                {% endform %}
+
+                <address-delete-form>
+                  {% form 'customer_address', address %}
+                    <input type="hidden" name="_method" value="delete">
+                    <button
+                      type="submit"
+                      class="button button--secondary button--small"
+                      data-confirm-message="{{ 'customer.addresses.delete' | t }}?"
+                    >
+                      {{ 'customer.addresses.delete' | t }}
+                    </button>
+                  {% endform %}
+                </address-delete-form>
+              </div>
+            </details>
+          </li>
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .customer-addresses {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    width: 100%;
+  }
+
+  .customer-addresses__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .customer-addresses__header h1 {
+    margin: 0;
+  }
+
+  .customer-addresses__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .customer-addresses__card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .customer-addresses__summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .customer-addresses__summary-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .customer-addresses__preview {
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+    font-weight: 400;
+  }
+
+  .customer-addresses__default-badge {
+    flex-shrink: 0;
+  }
+
+  .customer-addresses__toggle-icon {
+    flex-shrink: 0;
+    transition: transform var(--transition-base);
+  }
+
+  .customer-addresses__card[open] .customer-addresses__toggle-icon {
+    transform: rotate(180deg);
+  }
+
+  .customer-addresses__form-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-5) var(--space-4) var(--space-5);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .customer-addresses__errors {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .customer-addresses__row {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .customer-addresses__default-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .customer-addresses__default-toggle input {
+    width: 1.1em;
+    height: 1.1em;
+    accent-color: var(--color-accent);
+  }
+
+  .customer-addresses__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .field[hidden] {
+    display: none;
+  }
+
+  address-delete-form {
+    display: block;
+  }
+
+  @media screen and (min-width: 500px) {
+    .customer-addresses__row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('address-fields')) {
+    class AddressFields extends HTMLElement {
+      connectedCallback() {
+        this.countrySelect = this.querySelector('[data-address-country]');
+        this.provinceSelect = this.querySelector('[data-address-province]');
+        this.provinceWrapper = this.querySelector('[data-address-province-wrapper]');
+        if (!this.countrySelect || !this.provinceSelect) return;
+
+        const defaultCountry = this.dataset.defaultCountry || '';
+        const defaultProvince = this.dataset.defaultProvince || '';
+
+        if (defaultCountry) {
+          this.countrySelect.value = defaultCountry;
+        }
+
+        this.listeners = new AbortController();
+        this.countrySelect.addEventListener('change', () => this.updateProvinces(''), {
+          signal: this.listeners.signal,
+        });
+        this.updateProvinces(defaultProvince);
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+
+      updateProvinces(selected) {
+        const option = this.countrySelect.options[this.countrySelect.selectedIndex];
+        let provinces = [];
+        if (option) {
+          try {
+            provinces = JSON.parse(option.getAttribute('data-provinces') || '[]');
+          } catch (error) {
+            provinces = [];
+          }
+        }
+
+        this.provinceSelect.innerHTML = '';
+
+        if (provinces.length) {
+          provinces.forEach((pair) => {
+            const optionEl = document.createElement('option');
+            optionEl.value = pair[0];
+            optionEl.textContent = pair[1];
+            this.provinceSelect.appendChild(optionEl);
+          });
+          if (selected) this.provinceSelect.value = selected;
+          if (this.provinceWrapper) this.provinceWrapper.hidden = false;
+        } else if (this.provinceWrapper) {
+          this.provinceWrapper.hidden = true;
+        }
+      }
+    }
+
+    customElements.define('address-fields', AddressFields);
+  }
+
+  if (!customElements.get('address-delete-form')) {
+    class AddressDeleteForm extends HTMLElement {
+      connectedCallback() {
+        this.listeners = new AbortController();
+        this.addEventListener(
+          'submit',
+          (event) => {
+            const button = event.submitter;
+            const message = button && button.dataset.confirmMessage;
+            if (message && !window.confirm(message)) {
+              event.preventDefault();
+            }
+          },
+          { signal: this.listeners.signal }
+        );
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+    }
+
+    customElements.define('address-delete-form', AddressDeleteForm);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Customer addresses",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

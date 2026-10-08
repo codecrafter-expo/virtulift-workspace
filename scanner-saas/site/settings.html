@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var _s=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
+<title>Settings — Flipiz</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%232E5BFF%27/><text x=%2750%27 y=%2770%27 font-size=%2754%27 text-anchor=%27middle%27 fill=%27white%27>&#9670;</text></svg>">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="wrap-narrow" style="max-width:640px">
+  <nav class="nav">
+    <a class="brand" href="dashboard.html"><span class="brand-mark" aria-hidden="true">◆</span> Flipiz</a>
+    <div class="nav-links"><a href="dashboard.html">← Dashboard</a></div>
+  </nav>
+
+  <div class="tool-header"><h1>Settings</h1><p>Appearance, access and your account.</p></div>
+
+  <!-- Appearance -->
+  <div class="set-group">
+    <h3>Appearance</h3>
+    <p class="desc">Switch between the dark and light theme. Applies everywhere.</p>
+    <div class="set-row">
+      <div class="lbl">Theme</div>
+      <div class="theme-seg" id="theme-seg">
+        <button type="button" data-theme-val="dark">Dark</button>
+        <button type="button" data-theme-val="light">Light</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Access / payment -->
+  <div class="set-group">
+    <h3>Access</h3>
+    <p class="desc">Control whether people must pay before using the Flipiz analyzer and tools.</p>
+    <div class="set-row">
+      <div class="lbl">Require payment to use the tools
+        <small>Off = the analyzer and every tool are open to anyone (no paywall).</small>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="paywall-toggle">
+        <span class="track"></span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Account -->
+  <div class="set-group">
+    <h3>Account</h3>
+    <div class="set-row">
+      <div class="lbl">Signed in as <small id="acct-email">—</small></div>
+    </div>
+    <div class="set-row">
+      <div class="lbl">Plan <small id="acct-plan">—</small></div>
+      <button class="btn btn-ghost btn-sm" id="cancel-btn" onclick="cancelSub()">Cancel subscription</button>
+    </div>
+    <div class="set-row">
+      <div class="lbl">Sign out <small>Ends this session on this device.</small></div>
+      <button class="btn btn-ghost btn-sm" onclick="signOut()">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+  const S = getSettings();
+
+  // theme control
+  function paintTheme() {
+    const t = getSettings().theme;
+    document.querySelectorAll("#theme-seg button").forEach(b =>
+      b.classList.toggle("on", b.dataset.themeVal === t));
+  }
+  document.querySelectorAll("#theme-seg button").forEach(b =>
+    b.addEventListener("click", () => { setSettings({ theme: b.dataset.themeVal }); paintTheme(); }));
+  paintTheme();
+
+  // paywall toggle
+  const pw = document.getElementById("paywall-toggle");
+  pw.checked = getSettings().paywall !== false;
+  pw.addEventListener("change", () => setSettings({ paywall: pw.checked }));
+
+  // account
+  const u = getUser();
+  document.getElementById("acct-email").textContent = u && u.email ? u.email : "not signed in";
+  document.getElementById("acct-plan").textContent =
+    u && u.active ? ((u.plan || "trial") + (u.trialEnds && Date.now() < u.trialEnds ? " · trial" : "")) : "none";
+  if (!u || !u.active) document.getElementById("cancel-btn").style.display = "none";
+
+  function cancelSub() {
+    const x = getUser(); if (!x) return;
+    x.active = false; delete x.trialEnds; setUser(x);
+    location.reload();
+  }
+
+  renderAccountMenu();
+</script>
+</body>
+</html>

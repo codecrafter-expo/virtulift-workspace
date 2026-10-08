@@ -1,0 +1,1296 @@
+{%- comment -%}
+  clx-pack.liquid - PDP pack selector (Singles / 3-Pack / 6-Pack)
+  ---------------------------------------------------------------------------
+  Ported from the True Classic PDP quantity section
+  (https://www.trueclassictees.com/products/black-triblend-long-sleeve),
+  restyled onto Celeste tokens and re-pointed at Celeste's cart model.
+
+  WHAT TRUE CLASSIC DOES, AND WHY WE DO NOT COPY IT LITERALLY
+  -----------------------------------------------------------
+  On True Classic every tier is a SEPARATE SHOPIFY PRODUCT, and picking a tier
+  swaps the whole PDP (each label carries its own spinner while it loads):
+      Singles -> product 4262218235976  black-triblend-long-sleeve
+      3-Pack  -> product 7118644412488  classic-long-sleeve-crew-neck-tee-3-pack
+      6-Pack  -> product 7120966877256  the-staple-long-sleeve-6-pack
+  Every curated colour pack is ALSO its own product (all-white-long-sleeve-crew-3-pack,
+  stealth-long-sleeve-crew-3-pack, ...), which is why each tile can carry a
+  merchandised flat-lay photo and its own price/compare-at. Their Length toggle
+  (Regular/Tall) is a third product swap. Size is the only real Shopify variant.
+  That model needs dozens of pack products and a pack catalogue to maintain.
+
+  Celeste grants the same ladder with ONE product plus the existing automatic
+  BXGY "Buy 2, Get 1 Free" (1466095829043), gated on the manual collection
+  `buy-2-get-1-free`. Verified against the live cart 2026-10-05:
+
+      units  UltraSculpt $49.90       Sculpt Scrunch $39.95    discount
+        1    $49.90                   $39.95                   -
+        3    $149.70 -> $99.80        $119.85 -> $79.90        BXGY x1
+        6    $299.40 -> $199.60       $239.70 -> $159.80       BXGY x2
+
+  So 1 / 3 / 6 is exactly True Classic's shape and needs NO new discount.
+  4 is deliberately absent: it pays the same discount as 3 for one more unit,
+  so it is strictly worse per unit ($37.42 vs $33.27) - a trap tier.
+
+  PER-UNIT HONESTY: 3 and 6 land on the SAME per-unit price, because the BXGY
+  simply fires twice. The 6-Pack's real pitch is the absolute saving (two free
+  pairs), not a deeper unit price. Nothing here claims otherwise.
+
+  HOW THE ADD WORKS (inherited from clx-qty-break, proven live 2026-10-05)
+  ------------------------------------------------------------------------
+  `snippets/hl-bag-router.liquid` intercepts the PDP form and posts
+  `new FormData(form)` to /cart/add.js, so this snippet NEVER adds to cart - it
+  shapes that form. For a pack it disables the native name="id" input (FormData
+  skips a disabled field) and writes hidden items[N][id] / items[N][quantity]
+  inputs carrying form="pdp-product-form-<sid>". One request, one add, the
+  router's error handling and bag refresh intact.
+
+  SCOPE: double-gated - an explicit handle allowlist AND membership of the
+  `buy-2-get-1-free` collection, because that collection is the only thing
+  granting the discount. A product that leaves the collection loses the widget
+  rather than advertising an offer the cart will not honour.
+
+  GOTCHA FOUND 2026-10-05: inside a `custom_liquid` block setting, section-level
+  {% assign %} variables are NOT in scope - `selected_product` resolves to nil,
+  so passing it in is a no-op and the snippet runs on the global `product`.
+  Confirmed with a render probe on a dev theme. Pass nothing; let `product` win.
+
+  Params:
+    pk_section_id   (required) section.id
+    pk_handles      csv handle allowlist (default: the two commissioned PDPs)
+    pk_all_eligible true -> every member of the buy-2-get-1-free collection
+    pk_free_ship    free-shipping threshold in cents (default 7500)
+    pk_unit_noun    per-unit noun for the price row (default 'legging')
+    pk_product      optional product override (nil-safe)
+{%- endcomment -%}
+
+{%- liquid
+  assign pk_p = pk_product | default: product
+  assign pk_sid = pk_section_id
+  assign pk_ship_min = pk_free_ship | default: 7500
+  assign pk_noun = pk_unit_noun | default: 'legging'
+  assign pk_v = pk_p.selected_or_first_available_variant
+  assign pk_unit = pk_v.price
+  assign pk_unit_cmp = pk_v.compare_at_price
+
+  comment
+    Gate 1 - the discount's own collection. Never promise what the cart will not honour.
+  endcomment
+  assign pk_eligible = false
+  for c in pk_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign pk_eligible = true
+      break
+    endif
+  endfor
+
+  comment
+    Gate 2 - scope. 245 active products share templates/product.buy-2-get-1-free.json.
+  endcomment
+  assign pk_allow = pk_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign pk_allow_list = pk_allow | split: ','
+  assign pk_in_scope = false
+  if pk_all_eligible
+    assign pk_in_scope = true
+  else
+    for h in pk_allow_list
+      assign h_clean = h | strip
+      if h_clean == pk_p.handle
+        assign pk_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign pk_show = false
+  if pk_in_scope and pk_eligible
+    assign pk_show = true
+  endif
+-%}
+
+{%- if pk_show and pk_p and pk_v -%}
+{%- liquid
+  comment
+    ---- option axes. Colour drives the pack tiles; Length and Size stay per-unit.
+  endcomment
+  assign pk_colour_ix = -1
+  for opt in pk_p.options_with_values
+    assign oname = opt.name | downcase
+    if oname contains 'color' or oname contains 'colour'
+      assign pk_colour_ix = forloop.index0
+    endif
+  endfor
+  assign pk_colours = pk_p.options_with_values[pk_colour_ix].values
+  assign pk_colour_count = pk_colours.size
+
+  comment
+    ---- tier maths ----
+    3-Pack: the BXGY pays for 2 of every 3. Derived from the live unit price, never
+    hardcoded in dollars, so a variant price edit cannot desync it from the cart.
+
+    6-Pack: if `custom.pack_six_price` is set on the product, THAT is the price - it is
+    written by tools/set_pack_price.py in the same run that creates the matching
+    "6-Pack Bundle" automatic discount, so the two cannot drift apart. With no
+    metafield the BXGY alone governs and six units are simply two BXGY applications.
+  endcomment
+  assign pk3_total = pk_unit | times: 2
+  assign pk3_was = pk_unit | times: 3
+  assign pk3_save = pk3_was | minus: pk3_total
+
+  assign pk6_was = pk_unit | times: 6
+  assign pk_six_mf = pk_p.metafields.custom.pack_six_price.value
+  if pk_six_mf
+    assign pk6_total = pk_six_mf | times: 100 | round
+  else
+    assign pk6_total = pk_unit | times: 4
+  endif
+  assign pk6_save = pk6_was | minus: pk6_total
+  assign pk_each = pk3_total | divided_by: 3.0 | round
+
+  comment
+    ---- promo code line ----
+    Rendered ONLY when pk_code is set. Clear it the moment the promo ends, or the page
+    advertises a code the cart will not honour.
+
+    FALLSALE is an ORDER-class discount (customerGets.items = all), which is the only
+    way it can stack: Shopify applies at most one PRODUCT-class discount per line, so a
+    product-class code would compete with "6-Pack Bundle" and silently do nothing.
+    Shopify FLOORS the code's cents (20% of $159.99 = $31.998 -> it takes $31.99), which
+    is why the 6-pack lands on $128.00 and not $127.99. The JS mirrors that floor.
+  endcomment
+  assign pk_code = pk_promo_code | default: 'FALLSALE'
+  assign pk_code_pct = pk_promo_pct | default: 20
+-%}
+
+<div class="clx-pk"
+     id="clx-pk-{{ pk_sid }}"
+     data-clx-pk
+     data-section-id="{{ pk_sid }}"
+     data-form-id="pdp-product-form-{{ pk_sid }}"
+     data-unit-price="{{ pk_unit }}"
+     data-unit-compare="{{ pk_unit_cmp | default: 0 }}"
+     data-ship-min="{{ pk_ship_min }}"
+     data-colour-axis="{{ pk_colour_ix }}"
+     data-noun="{{ pk_noun }}"
+     data-six-price="{{ pk6_total }}"
+     data-code="{{ pk_code | escape }}"
+     data-code-pct="{{ pk_code_pct }}"
+     data-money-format="{{ shop.money_format | escape }}">
+
+  {%- comment -%} ---- tier row, in True Classic's order: 6 / 3 / Singles ---- {%- endcomment -%}
+  <p class="clx-pk__qty">
+    <span>Quantity:</span> <strong data-pk-qty-label>Single</strong>
+  </p>
+
+  <div class="clx-pk__tiers" role="radiogroup" aria-label="Quantity">
+    <label class="clx-pk__tier clx-pk__tier--best">
+      <span class="clx-pk__tierbadge">BEST DEAL</span>
+      <input type="radio" name="clx-pk-tier-{{ pk_sid }}" value="6"
+             id="clx-pk-t6-{{ pk_sid }}" data-pk-tier class="clx-pk__radio">
+      <span class="clx-pk__tier-name">6-Pack</span>
+      <small class="clx-pk__tier-save" data-pk-save6>Save {{ pk6_save | money_without_trailing_zeros }}</small>
+    </label>
+
+    <label class="clx-pk__tier">
+      <input type="radio" name="clx-pk-tier-{{ pk_sid }}" value="3"
+             id="clx-pk-t3-{{ pk_sid }}" data-pk-tier class="clx-pk__radio">
+      <span class="clx-pk__tier-name">3-Pack</span>
+      <small class="clx-pk__tier-save" data-pk-save3>Save {{ pk3_save | money_without_trailing_zeros }}</small>
+    </label>
+
+    <label class="clx-pk__tier">
+      <input type="radio" name="clx-pk-tier-{{ pk_sid }}" value="1"
+             id="clx-pk-t1-{{ pk_sid }}" data-pk-tier class="clx-pk__radio" checked>
+      <span class="clx-pk__tier-name">Singles</span>
+      <small class="clx-pk__tier-sub">{{ pk_colour_count }} colors</small>
+    </label>
+  </div>
+
+  {%- comment -%}
+    ---- everything below is pack-only ----
+    NB the class is __packwrap, not __pack: __pack is each TILE, and a collision
+    here made querySelectorAll('.clx-pk__pack') return the container as a 7th tile.
+  {%- endcomment -%}
+  <div class="clx-pk__packwrap" data-pk-pack hidden>
+
+    {%- comment -%} True Classic's #color-display / #toggle-colors ---- {%- endcomment -%}
+    <p class="clx-pk__colors">
+      <span>Colors:</span>
+      <strong data-pk-colour-display aria-live="polite"></strong>
+      {%- comment -%} __moretxt, not __more: __more is the black +N tile bar. {%- endcomment -%}
+      <button type="button" class="clx-pk__moretxt" data-pk-colour-toggle aria-expanded="false" hidden></button>
+    </p>
+
+    {%- comment -%} ---- curated pack tiles: True Classic's <product-colors> ---- {%- endcomment -%}
+    <div class="clx-pk__presets" data-pk-presets role="radiogroup" aria-label="Pack options"></div>
+
+    {%- comment -%}
+      ---- per-unit rows: True Classic's <t-custom-pack> slots, inline ----
+      One line per item, custom listboxes - NOT <select>. A native select on iOS
+      takes over the screen as a plain TEXT list, so the shopper picks
+      "Deep Woodland Green" having never seen green. Unit 1 mirrors the main
+      picker above (one source of truth); units 2..N get their own controls.
+      A swatch GRID was tried on the predecessor widget and rejected: 29 colours
+      wrapped to 4 rows and made each item ~200px tall. One line per item is 49px
+      at every width.
+    {%- endcomment -%}
+    <div class="clx-pk__units" data-pk-units hidden></div>
+
+    <p class="clx-pk__warn" data-pk-warn hidden role="alert"></p>
+  </div>
+
+  {%- comment -%}
+    ---- price row ----
+    True Classic's .pdp-price-and-discount, in the dual-price shape amz-pack-selector
+    settled on: per-unit left in the deal colour, payable total right with the struck
+    was-price beside it, baseline aligned, no card.
+  {%- endcomment -%}
+  <div class="clx-pk__price">
+    <p class="clx-pk__peru" data-pk-each hidden>
+      <span class="clx-pk__unit-num" data-pk-each-val>{{ pk_each | money }}</span><span class="clx-pk__unit-suffix">/{{ pk_noun }}</span>
+    </p>
+    <p class="clx-pk__total">
+      <s class="clx-pk__was" data-pk-was hidden></s>
+      <span class="clx-pk__total-num" data-pk-now>{{ pk_unit | money }}</span>
+    </p>
+  </div>
+  {%- comment -%}
+    ---- promo code row: True Classic's "$128 Getting 20% OFF with FALLSALE [check]" ----
+    The figure is what the cart actually charges with the code on, not a guess: it is
+    computed with the same floor Shopify uses. The tick only appears once /cart.js
+    reports the code as applicable, so it can never claim a discount the cart refused.
+  {%- endcomment -%}
+  {%- if pk_code != blank -%}
+  <div class="clx-pk__promo" data-pk-promo hidden>
+    <span class="clx-pk__promo-price" data-pk-promo-price></span>
+    <span class="clx-pk__promo-txt">
+      <span data-pk-promo-lead>Get</span> {{ pk_code_pct }}% OFF with <strong>{{ pk_code }}</strong>
+    </span>
+    <button type="button" class="clx-pk__promo-btn" data-pk-promo-apply>Apply Code</button>
+    <span class="clx-pk__promo-ok" data-pk-promo-ok hidden aria-label="Code applied">&#10003;</span>
+  </div>
+  {%- endif -%}
+
+  <p class="clx-pk__ship" data-pk-ship hidden>Ships free</p>
+
+  {%- comment -%} items[] inputs are written here by JS, bound to the product form. {%- endcomment -%}
+  <div class="clx-pk__io" data-pk-io hidden></div>
+
+  <script type="application/json" data-pk-config>
+    {
+      "colours": {{ pk_colours | json }},
+      "images": { {%- assign sep = '' -%}
+        {%- for cname in pk_colours -%}
+          {%- assign hit = '' -%}
+          {%- for m in pk_p.media -%}
+            {%- if hit == '' and m.alt == cname and m.preview_image -%}
+              {%- assign hit = m.preview_image | image_url: width: 180 -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if hit != '' -%}{{ sep }}{{ cname | json }}:{{ hit | json }}{%- assign sep = ',' -%}{%- endif -%}
+        {%- endfor -%} },
+      "fallbackImage": {{ pk_p.featured_image | image_url: width: 180 | json }},
+      "presets": {{ pk_p.metafields.custom.pack_config.value.presets | default: pk_p.metafields.pack.presets.value | json }},
+      "tiers": [
+        {"qty":1,"total":{{ pk_unit }},"was":{{ pk_unit_cmp | default: 0 }},"save":0},
+        {"qty":3,"total":{{ pk3_total }},"was":{{ pk3_was }},"save":{{ pk3_save }}},
+        {"qty":6,"total":{{ pk6_total }},"was":{{ pk6_was }},"save":{{ pk6_save }}}
+      ]
+    }
+  </script>
+</div>
+
+<style>
+  /* Celeste live tokens: white, #333 text, #DDD rules, #244317 green.
+     Sized for the PDP info column, which is ~303px on this theme. */
+  .clx-pk { margin: 14px 0 0; font-size: 14px; line-height: 1.35; color: #333; }
+  .clx-pk *, .clx-pk *::before, .clx-pk *::after { box-sizing: border-box; }
+
+  /* The live theme sets `display` on buttons/paragraphs with enough specificity to
+     beat the UA's [hidden] rule, so the attribute alone does NOT hide anything here
+     - the "+N More" toggle rendered while carrying hidden="". Everything in this
+     widget is shown/hidden by that attribute, so it has to win outright. */
+  .clx-pk[hidden], .clx-pk [hidden] { display: none !important; }
+
+  .clx-pk__qty { margin: 0 0 7px; font-size: 13.5px; color: #555; }
+  .clx-pk__qty strong { color: #111; font-weight: 700; }
+
+  /* ---- tier row ---- */
+  .clx-pk__tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .clx-pk__tier {
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1px; min-height: 54px; padding: 9px 4px 7px;
+    border: 1.5px solid #DDD; border-radius: 6px; background: #fff; cursor: pointer;
+    text-align: center; transition: border-color .12s ease, box-shadow .12s ease;
+  }
+  .clx-pk__tier:hover { border-color: #BBB; }
+  .clx-pk__radio { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .clx-pk__tier:has(.clx-pk__radio:checked) { border-color: #111; box-shadow: inset 0 0 0 1px #111; }
+  .clx-pk__tier:has(.clx-pk__radio:focus-visible) { outline: 2px solid #244317; outline-offset: 2px; }
+  .clx-pk__tier-name { font-size: 13.5px; font-weight: 700; color: #111; }
+  .clx-pk__tier-save { font-size: 11px; font-weight: 600; color: #C0392B; }
+  .clx-pk__tier-sub { font-size: 11px; color: #777; }
+  /* __tierbadge, not __badge: __badge is the "Top Seller" pill on a pack TILE, and
+     sharing the class let the tile rules silently restyle this one. */
+  .clx-pk__tierbadge {
+    position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+    background: #244317; color: #fff; font-size: 8.5px; font-weight: 800;
+    letter-spacing: .04em; padding: 2px 6px; border-radius: 3px; white-space: nowrap;
+  }
+  .clx-pk__tier--best { margin-top: 8px; }
+
+  /* ---- colours line ---- */
+  .clx-pk__colors { margin: 14px 0 7px; font-size: 13.5px; color: #555; }
+  .clx-pk__colors strong { color: #111; font-weight: 700; }
+  /* The live theme gives bare <button>s a border, background and block display, so
+     this inline text toggle has to opt out of all three explicitly. */
+  .clx-pk__moretxt {
+    display: inline !important; border: 0 !important; background: none !important;
+    box-shadow: none !important; margin: 0 !important; padding: 0 0 0 4px !important;
+    width: auto !important; min-width: 0 !important; min-height: 0 !important;
+    font: inherit; font-size: 12.5px; line-height: inherit; letter-spacing: normal;
+    text-transform: none; color: #5f5f68; text-decoration: underline; cursor: pointer;
+  }
+
+  /* ---- preset tiles ----
+     Lifted from sections/amz-pack-selector.liquid (theme 145885134899), which
+     already solved this layout against the real True Classic buy box: a four-column
+     GRID, not a scroller, with a 26px column reserved for the + control so it never
+     sits on top of a tile. */
+  .clx-pk__presets {
+    display: grid; gap: 7px; align-items: stretch;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) 26px;
+  }
+  .clx-pk__presets[data-expanded="true"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .clx-pk__presets[data-expanded="true"] .clx-pk__more { display: none; }
+  .clx-pk__presets .clx-pk__pack[data-hidden="true"] { display: none; }
+
+  .clx-pk__pack { position: relative; min-width: 0; cursor: pointer; }
+  .clx-pk__pack input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  /* No overflow:hidden here - the badge sits at top:-7px and the card would clip it
+     ("TOP SELLER" rendered as "OP SELLE"). The shot rounds its own top corners. */
+  .clx-pk__pack-card {
+    position: relative; display: grid; gap: 0; justify-items: stretch; height: 100%;
+    border: 1.5px solid #E1E1E4; border-radius: 8px;
+    background: #fff; text-align: center;
+  }
+  .clx-pk__pack input:checked + .clx-pk__pack-card {
+    border-color: #161618; box-shadow: inset 0 0 0 1px #161618;
+  }
+  .clx-pk__pack input:focus-visible + .clx-pk__pack-card { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #161618; }
+  .clx-pk__shot {
+    display: flex; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: #F2F2F2;
+    align-items: center; justify-content: center;
+    border-radius: 6px 6px 0 0;
+  }
+  .clx-pk__edit { border-radius: 0 0 6px 6px; }
+  .clx-pk__shot img {
+    display: block; flex: 1 1 0; min-width: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 32%;
+  }
+  .clx-pk__shot--plus { font-size: 20px; font-weight: 300; color: #5f5f68; background: #fff; }
+  .clx-pk__edit {
+    display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%;
+    border: 0; border-top: 1px solid #ECECEC; background: #fff; padding: 3px 1px;
+    font: inherit; font-size: 8.5px; font-weight: 700; color: #161618; cursor: pointer;
+    letter-spacing: -.01em; line-height: 1.1;
+  }
+  .clx-pk__edit:hover { background: #F2F2F2; }
+  .clx-pk__edit svg { width: 8px; height: 8px; flex: none; }
+  .clx-pk__badge {
+    position: absolute; top: -7px; left: 50%; transform: translateX(-50%); z-index: 2;
+    padding: 2px 5px; border-radius: 999px; background: #0f6a31; color: #fff;
+    font-size: 7.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .clx-pk__more {
+    align-self: stretch; width: 26px; padding: 0; border: 0; border-radius: 6px;
+    background: #161618; color: #fff; font: 700 16px/1 inherit; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .clx-pk__more:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #161618; }
+
+  /* ---- per-unit rows ---- */
+  .clx-pk__units { margin-top: 12px; border-top: 1px solid #EEE; padding-top: 10px; }
+  .clx-pk__unit { display: flex; align-items: center; gap: 6px; padding: 5px 0; min-height: 49px; }
+  .clx-pk__unit + .clx-pk__unit { border-top: 1px solid #F2F2F2; }
+  .clx-pk__n { flex: none; width: 15px; font-size: 11.5px; font-weight: 700; color: #999; }
+  .clx-pk__ctrls { display: flex; flex: 1 1 auto; gap: 5px; min-width: 0; }
+  .clx-pk__mirror {
+    display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0;
+    font-size: 12px; color: #666;
+  }
+  .clx-pk__mirror-sw { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 1px solid #CCC; background-size: cover; }
+  .clx-pk__mirror-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* custom listbox: a native <select> on iOS renders a full-screen TEXT list,
+     so the shopper would pick a colour having never seen it. */
+  .clx-pk__dd { position: relative; flex: 1 1 0; min-width: 0; }
+  .clx-pk__dd--color { flex: 1.5 1 0; }
+  .clx-pk__dd-btn {
+    display: flex; align-items: center; gap: 4px; width: 100%; min-height: 30px;
+    padding: 4px 16px 4px 5px; border: 1px solid #DDD; border-radius: 4px; background: #fff;
+    font: inherit; font-size: 11.5px; color: #333; cursor: pointer; text-align: left;
+  }
+  .clx-pk__dd-btn::after {
+    content: ""; position: absolute; right: 6px; top: 50%; width: 5px; height: 5px;
+    border-right: 1.3px solid #777; border-bottom: 1.3px solid #777;
+    transform: translateY(-70%) rotate(45deg); pointer-events: none;
+  }
+  .clx-pk__dd-sw { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 1px solid #CCC; background-size: cover; }
+  .clx-pk__dd-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clx-pk__dd-panel {
+    position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 3px);
+    max-height: 210px; overflow-y: auto; background: #fff; border: 1px solid #CCC;
+    border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.14); padding: 3px; display: none;
+  }
+  .clx-pk__dd.is-open .clx-pk__dd-panel { display: block; }
+  .clx-pk__dd.is-up .clx-pk__dd-panel { top: auto; bottom: calc(100% + 3px); }
+  .clx-pk__opt {
+    display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 5px;
+    border: 0; background: none; font: inherit; font-size: 12px; color: #333;
+    cursor: pointer; text-align: left; border-radius: 3px;
+  }
+  .clx-pk__opt:hover { background: #F3F3F3; }
+  .clx-pk__opt[aria-selected="true"] { background: #F0F0F0; font-weight: 600; }
+  .clx-pk__opt--oos { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
+  .clx-pk__opt-sw { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #CCC; background-size: cover; }
+
+  .clx-pk__warn { margin: 8px 0 0; font-size: 12px; color: #C0392B; }
+
+  /* ---- price row: per-unit left, payable total right, baseline aligned ---- */
+  .clx-pk__price {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; margin: 14px 0 0;
+  }
+  /* __peru, not __unit: __unit is a per-pair ROW (display:flex; min-height:49px),
+     and sharing the class made the price line inherit both. */
+  .clx-pk__peru, .clx-pk__total { margin: 0; }
+  .clx-pk__unit-num { font-size: 24px; font-weight: 700; line-height: 1; color: #0f6a31; }
+  .clx-pk__unit-suffix { font-size: 13px; font-weight: 500; color: #5f5f68; }
+  .clx-pk__total-num { font-size: 18px; font-weight: 700; line-height: 1; color: #161618; }
+  .clx-pk__was { margin-right: 7px; font-size: 14px; font-weight: 500; color: #9a9a9a; }
+  /* ---- promo code row ---- */
+  .clx-pk__promo {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    margin: 9px 0 0; padding: 7px 9px; border-radius: 6px; background: #F1F7F2;
+  }
+  .clx-pk__promo-price { font-size: 16px; font-weight: 800; color: #C0392B; flex: none; }
+  .clx-pk__promo-txt { font-size: 12px; color: #333; flex: 1 1 auto; min-width: 0; line-height: 1.25; }
+  .clx-pk__promo-txt strong { font-weight: 800; letter-spacing: .01em; }
+  .clx-pk__promo-btn {
+    flex: none; border: 1px solid #0f6a31; background: #0f6a31; color: #fff;
+    border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 11px; font-weight: 700;
+    cursor: pointer; line-height: 1.2;
+  }
+  .clx-pk__promo-btn:hover { background: #0b5326; border-color: #0b5326; }
+  .clx-pk__promo-btn:disabled { opacity: .55; cursor: default; }
+  .clx-pk__promo-ok { flex: none; font-size: 15px; font-weight: 800; color: #0f6a31; }
+
+  .clx-pk__ship { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: #0f6a31; }
+  .clx-pk__ship[hidden], .clx-pk__peru[hidden], .clx-pk__was[hidden] { display: none !important; }
+</style>
+
+<script>
+(function () {
+  var SID = {{ pk_sid | json }};
+
+  /* This block renders inside the section's block loop, but the section emits
+     ProductJson further down the document - so never read it before DOM ready. */
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else fn();
+  };
+
+  ready(function boot () {
+  var ROOT = document.getElementById('clx-pk-' + SID);
+  if (!ROOT || ROOT.dataset.clxPkInit) return;
+  ROOT.dataset.clxPkInit = '1';
+
+  var FORM_ID  = ROOT.getAttribute('data-form-id');
+  var SHIP_MIN = parseInt(ROOT.getAttribute('data-ship-min'), 10) || 0;
+  var MONEY_FMT = ROOT.getAttribute('data-money-format') || '${{amount}}';
+  var NOUN = ROOT.getAttribute('data-noun') || 'unit';
+  var IO   = ROOT.querySelector('[data-pk-io]');
+  var WARN = ROOT.querySelector('[data-pk-warn]');
+  var PACK = ROOT.querySelector('[data-pk-pack]');
+  var UNITS_BOX = ROOT.querySelector('[data-pk-units]');
+  var PRESETS_BOX = ROOT.querySelector('[data-pk-presets]');
+
+  /* Locale-aware root ("/" or "/en-gb/"), so /discount/ and /cart.js resolve correctly. */
+  var root = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+
+  var SIX_PRICE = parseInt(ROOT.getAttribute('data-six-price'), 10) || 0;
+  var PROMO = {
+    el: ROOT.querySelector('[data-pk-promo]'),
+    code: ROOT.getAttribute('data-code') || '',
+    pct: parseFloat(ROOT.getAttribute('data-code-pct')) || 0
+  };
+
+  var CFG = {};
+  try { CFG = JSON.parse(ROOT.querySelector('[data-pk-config]').textContent); } catch (e) { CFG = {}; }
+
+  /* ---------- variant source (same contract as clx-qty-break) ------------ */
+  var json = function (id) {
+    var el = document.getElementById(id + '-' + SID);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  };
+  var VARIANTS = json('ProductJson') || [];
+  var OPTS = json('ProductOptionsJson') || [];
+  var AXES = OPTS.length || 3;
+
+  /* The section merges custom.pdp_variant_matrix to get past Liquid's
+     250-variant cap. That metafield has been cross-wired to another product
+     before (fixed 2026-10-05), so only trust it when it demonstrably describes
+     THIS product. */
+  (function mergeMatrix () {
+    var m = json('ProductMatrixJson');
+    if (!m || !m.v || !m.v.length || !m.o) return;
+    var have = Object.create(null), i;
+    for (i = 0; i < VARIANTS.length; i++) have[VARIANTS[i].id] = 1;
+    var overlap = 0;
+    for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+    if (overlap < Math.min(VARIANTS.length, m.v.length) * 0.5) return;
+    var names = m.n || [], dicts = m.o || [];
+    for (i = 0; i < m.v.length; i++) {
+      var row = m.v[i];
+      if (have[row[0]]) continue;
+      var opts = [], j;
+      for (j = 0; j < names.length; j++) {
+        var d = dicts[j] || [], ix = row[1 + j];
+        opts.push(ix >= 0 && ix < d.length ? d[ix] : null);
+      }
+      var p = 1 + names.length;
+      VARIANTS.push({
+        id: row[0], title: opts.filter(Boolean).join(' / '), available: row[p + 2] === 1,
+        price: row[p], compare_at_price: row[p + 1], options: opts
+      });
+    }
+  }());
+
+  if (!VARIANTS.length) { ROOT.hidden = true; return; }
+
+  var optsOf = function (v) { return (v.options || String(v.title || '').split(' / ')).slice(0, AXES); };
+  var byId = Object.create(null);
+  VARIANTS.forEach(function (v) { byId[String(v.id)] = v; });
+
+  var VALUES = [];
+  (function () {
+    for (var a = 0; a < AXES; a++) {
+      var seen = Object.create(null), list = [];
+      VARIANTS.forEach(function (v) {
+        var x = optsOf(v)[a];
+        if (x != null && !seen[x]) { seen[x] = 1; list.push(x); }
+      });
+      VALUES.push(list);
+    }
+  }());
+
+  var find = function (combo) {
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var o = optsOf(VARIANTS[i]), ok = true;
+      for (var a = 0; a < AXES; a++) if (o[a] !== combo[a]) { ok = false; break; }
+      if (ok) return VARIANTS[i];
+    }
+    return null;
+  };
+  var existsWith = function (combo, axis, value) {
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var v = VARIANTS[i], o = optsOf(v);
+      if (!v.available) continue;
+      if (o[axis] !== value) continue;
+      var ok = true;
+      for (var a = 0; a < AXES; a++) {
+        if (a === axis) continue;
+        if (o[a] !== combo[a]) { ok = false; break; }
+      }
+      if (ok) return true;
+    }
+    return false;
+  };
+  /* Keep a combo buyable: after a change, pull the other axes to something real. */
+  var settle = function (combo, pinned) {
+    var v = find(combo);
+    if (v && v.available) return combo;
+    for (var a = 0; a < AXES; a++) {
+      if (a === pinned) continue;
+      if (existsWith(combo, a, combo[a])) continue;
+      for (var i = 0; i < VALUES[a].length; i++) {
+        var t = combo.slice(); t[a] = VALUES[a][i];
+        if (find(t) && find(t).available) { combo = t; break; }
+      }
+    }
+    return combo;
+  };
+
+  /* ---------- money ------------------------------------------------------ */
+  var money = function (cents) {
+    var n = (cents / 100), s;
+    s = n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    if (/\.00$/.test(s) && /no_decimals/.test(MONEY_FMT)) s = s.slice(0, -3);
+    return '$' + s;
+  };
+  var moneyShort = function (cents) {
+    var s = money(cents);
+    return s.replace(/\.00$/, '');
+  };
+
+  /* ---------- the main picker above is unit #1 --------------------------- */
+  var COLOR_AXIS = parseInt(ROOT.getAttribute('data-colour-axis'), 10);
+  if (isNaN(COLOR_AXIS) || COLOR_AXIS < 0) {
+    COLOR_AXIS = (function () {
+      for (var i = 0; i < OPTS.length; i++) {
+        var n = String(OPTS[i] || '').toLowerCase();
+        if (n.indexOf('color') !== -1 || n.indexOf('colour') !== -1) return i;
+      }
+      return 0;
+    }());
+  }
+  var nativeId = function () { return document.getElementById('pdp-variant-id-' + SID); };
+  var mainVariant = function () {
+    /* Only trust the form's variant once the shopper has actually chosen a size -
+       the section pre-fills it, and the size gate is what enforces the choice.
+       Without this the widget would silently pack three XS pairs for a shopper who
+       never picked a size, sailing straight past "Please Select Size". */
+    var sizeAxis = -1, a;
+    for (a = 0; a < OPTS.length; a++) if (String(OPTS[a]).toLowerCase() === 'size') sizeAxis = a;
+    var active = document.querySelectorAll(
+      '.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + SID + '"].active');
+    var chosen = Object.create(null);
+    for (var i = 0; i < active.length; i++) {
+      chosen[parseInt(active[i].getAttribute('data-option-position'), 10) - 1] =
+        active[i].getAttribute('data-option-value');
+    }
+    if (sizeAxis >= 0 && !chosen[sizeAxis]) return null;      // no size yet
+    var el = nativeId();
+    var v = el && byId[String(el.value)];
+    return v || null;
+  };
+
+  /* Colour chips come from the PDP's own swatch grid, so they can never drift
+     from the main picker and no hex map is duplicated here. */
+  var SWATCH = (function () {
+    var map = Object.create(null), any = false;
+    document.querySelectorAll(
+      '.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value]'
+    ).forEach(function (btn) {
+      var inner = btn.querySelector('.pdp-swatch-inner');
+      if (!inner) return;
+      var cs = getComputedStyle(inner);
+      map[btn.getAttribute('data-option-value')] = {
+        bg: cs.backgroundColor,
+        img: cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '',
+        oos: btn.classList.contains('is-soldout')
+      };
+      any = true;
+    });
+    return any ? map : null;
+  }());
+  var swatchOf = function (name) { return (SWATCH && SWATCH[name]) || null; };
+
+  /* Drive the main picker from slot #1, so the gallery and the headline price
+     follow the pack's lead colour - True Classic's mental model ("this pack is
+     these colours"). Guarded so the theme's own change event cannot loop back. */
+  var pushingMain = false;
+  var pushMainColour = function (name) {
+    if (!name || pushingMain) return;
+    var cur = mainVariant();
+    if (cur && optsOf(cur)[COLOR_AXIS] === name) return;
+    var sel = '.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value="'
+            + String(name).replace(/"/g, '\\"') + '"]';
+    var btn = document.querySelector(sel);
+    if (!btn) return;
+    pushingMain = true;
+    try { btn.click(); } catch (e) {}
+    setTimeout(function () { pushingMain = false; }, 0);
+  };
+
+  /* ---------- presets ---------------------------------------------------- */
+  var COLOURS = (CFG.colours && CFG.colours.length) ? CFG.colours : VALUES[COLOR_AXIS];
+  var IMAGES = CFG.images || {};
+  var imgFor = function (name) { return IMAGES[name] || CFG.fallbackImage || ''; };
+  var cycle = function (list, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(list[i % list.length]);
+    return out;
+  };
+
+  /* Curated combos come from custom.pack_config.presets when an operator has set
+     them; otherwise they are derived from the product's own colour order, so a
+     new product needs no data entry to get a sensible set of tiles. */
+  var PRESETS = (function () {
+    var raw = CFG.presets;
+    if (raw && typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
+    if (Array.isArray(raw) && raw.length) {
+      return raw.map(function (p, i) {
+        var cs = (p.colours || p.colors || []).filter(function (c) { return COLOURS.indexOf(c) !== -1; });
+        return cs.length ? { id: 'p' + i, colours: cs, badge: p.badge || (i === 0 ? 'Top Seller' : '') } : null;
+      }).filter(Boolean);
+    }
+    var C = COLOURS, out = [];
+    if (C.length) out.push({ id: 'p0', colours: [C[0]], badge: 'Top Seller' });
+    if (C.length >= 3) out.push({ id: 'p1', colours: [C[0], C[1], C[2]], badge: '' });
+    if (C.length >= 6) out.push({ id: 'p2', colours: [C[3], C[4], C[5]], badge: '' });
+    if (C.length >= 9) out.push({ id: 'p3', colours: [C[6], C[7], C[8]], badge: '' });
+    if (C.length >= 12) out.push({ id: 'p4', colours: [C[9], C[10], C[11]], badge: '' });
+    return out;
+  }());
+  var presetById = function (id) {
+    for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === id) return PRESETS[i];
+    return null;
+  };
+
+  /* ---------- state ------------------------------------------------------ */
+  var state = {
+    qty: 1,
+    preset: PRESETS.length ? PRESETS[0].id : 'custom',
+    slots: [],                 /* only used when preset === 'custom' */
+    coloursExpanded: false,
+    moreShown: false
+  };
+
+  var defaultCombo = function () {
+    var v = mainVariant() || VARIANTS.filter(function (x) { return x.available; })[0] || VARIANTS[0];
+    return optsOf(v).slice(0, AXES);
+  };
+  var padSlots = function (slots, n) {
+    var out = [], base = defaultCombo();
+    for (var i = 0; i < n; i++) out.push(slots[i] ? slots[i].slice() : base.slice());
+    return out;
+  };
+  /* The combos actually in play, whichever mode we are in. */
+  var effectiveSlots = function () {
+    var n = state.qty;
+    if (state.preset === 'custom') return padSlots(state.slots, n);
+    var p = presetById(state.preset) || PRESETS[0];
+    var base = defaultCombo();
+    if (!p) return padSlots([], n);
+    return cycle(p.colours, n).map(function (colour) {
+      var c = base.slice();
+      c[COLOR_AXIS] = colour;
+      return settle(c, COLOR_AXIS);
+    });
+  };
+  /* Switching to hand-editing: freeze whatever the preset currently shows. */
+  var goCustom = function () {
+    if (state.preset === 'custom') return;
+    state.slots = effectiveSlots();
+    state.preset = 'custom';
+    var r = PRESETS_BOX.querySelector('[data-pk-preset][value="custom"]');
+    if (r) r.checked = true;
+  };
+
+  /* A hand-built pack is frozen at the moment the shopper starts editing it, so a
+     size chosen AFTERWARDS would not reach pairs 2..N - a 6-pack picked before the
+     size would ship five XS. Carry the main size down to every slot that was still
+     following it, leaving deliberate per-pair overrides alone. */
+  var SIZE_AXIS = (function () {
+    for (var i = 0; i < OPTS.length; i++) {
+      if (String(OPTS[i] || '').toLowerCase().indexOf('size') !== -1) return i;
+    }
+    return -1;
+  }());
+  var lastMainSize = null;
+  var followMainSize = function () {
+    if (SIZE_AXIS < 0) return;
+    var v = mainVariant();
+    var now = v ? optsOf(v)[SIZE_AXIS] : null;
+    if (!now) return;
+    if (lastMainSize !== null && now !== lastMainSize && state.slots.length) {
+      state.slots = state.slots.map(function (c, i) {
+        if (i === 0) return c;                      // slot 1 IS the main picker
+        if (c[SIZE_AXIS] !== lastMainSize) return c; // deliberately overridden
+        var t = c.slice(); t[SIZE_AXIS] = now;
+        return settle(t, SIZE_AXIS);
+      });
+    }
+    lastMainSize = now;
+  };
+
+  var colourSummary = function (slots) {
+    var seen = Object.create(null), names = [];
+    slots.forEach(function (c) {
+      var x = c[COLOR_AXIS];
+      if (x && !seen[x]) { seen[x] = 1; names.push(x); }
+    });
+    return names;
+  };
+
+  /* ---------- preset tiles ----------------------------------------------- */
+  var PENCIL = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">'
+             + '<path d="M11.5 2.5l2 2L6 12l-3 1 1-3 7.5-7.5z"/></svg>';
+  /* True Classic shows its top four tiles with no sideways scrolling and hides the
+     rest behind the + control. The collapsed grid keeps a 26px column for that
+     control so it never sits on top of a tile. (Inherited from amz-pack-selector.) */
+  var VISIBLE_TILES = 4;
+
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  };
+
+  var tileHtml = function (id, colours, badge, checked, hidden, label) {
+    /* The shot is sliced one column per distinct colour, so the tile shows what
+       you would actually receive - Celeste has no merchandised pack flat-lays the
+       way True Classic does, where every pack is its own product with its own photo. */
+    var uniq = [];
+    colours.forEach(function (c) { if (uniq.indexOf(c) === -1) uniq.push(c); });
+    var shot = uniq.slice(0, 3).map(function (c) {
+      return '<img src="' + esc(imgFor(c)) + '" alt="" loading="lazy" decoding="async">';
+    }).join('');
+    return '<label class="clx-pk__pack" data-pk-pack-tile="' + esc(id) + '"'
+         + (hidden ? ' data-hidden="true"' : '') + ' title="' + esc(label) + '">'
+         + '<input type="radio" name="clx-pk-preset-' + SID + '" value="' + esc(id) + '" data-pk-preset'
+         + (checked ? ' checked' : '') + ' aria-label="' + esc(label) + '">'
+         + '<span class="clx-pk__pack-card">'
+         + (badge ? '<span class="clx-pk__badge">' + esc(badge) + '</span>' : '')
+         + '<span class="clx-pk__shot' + (id === 'custom' ? ' clx-pk__shot--plus' : '') + '">'
+         + (id === 'custom' ? '+' : shot) + '</span>'
+         + '<button type="button" class="clx-pk__edit" data-pk-edit="' + esc(id) + '">'
+         + PENCIL + '<span>Customize</span></button>'
+         + '</span></label>';
+  };
+
+  var renderPresets = function () {
+    /* If the chosen pack sits outside the collapsed row, expand rather than hide
+       the shopper's own choice. Tile order never changes, so nothing jumps around
+       under the finger. (amz-pack-selector's rule.) */
+    for (var si = 0; si < PRESETS.length; si++) {
+      if (PRESETS[si].id === state.preset && si >= VISIBLE_TILES - 1) { state.moreShown = true; break; }
+    }
+    var html = PRESETS.map(function (p, i) {
+      return tileHtml(p.id, p.colours, p.badge,
+                      state.preset === p.id,
+                      !state.moreShown && i >= VISIBLE_TILES - 1,
+                      p.colours.join(', '));
+    }).join('');
+
+    /* True Classic's "Build your own pack" tile, always in the first row. */
+    html += tileHtml('custom', [], '', state.preset === 'custom', false, 'Build your own pack');
+
+    html += '<button type="button" class="clx-pk__more" data-pk-showmore'
+         +  ' aria-expanded="' + (state.moreShown ? 'true' : 'false') + '"'
+         +  ' aria-label="Show more packs">+</button>';
+
+    PRESETS_BOX.innerHTML = html;
+    PRESETS_BOX.setAttribute('data-expanded', state.moreShown ? 'true' : 'false');
+  };
+
+  /* ---------- per-unit rows ---------------------------------------------- */
+  var renderUnits = function () {
+    var slots = effectiveSlots();
+    var html = '';
+    for (var i = 0; i < slots.length; i++) {
+      html += '<div class="clx-pk__unit" data-pk-unit="' + i + '">'
+           +  '<span class="clx-pk__n">' + (i + 1) + '</span>';
+      if (i === 0) {
+        html += '<span class="clx-pk__mirror">'
+             +  '<span class="clx-pk__mirror-sw" data-pk-mirror-sw aria-hidden="true"></span>'
+             +  '<span class="clx-pk__mirror-txt" data-pk-mirror-txt></span></span>';
+      } else {
+        html += '<span class="clx-pk__ctrls">';
+        for (var a = 0; a < AXES; a++) {
+          var isColor = (a === COLOR_AXIS);
+          html += '<span class="clx-pk__dd' + (isColor ? ' clx-pk__dd--color' : '') + '"'
+               +  ' data-pk-dd data-pk-axis="' + a + '">'
+               +  '<button type="button" class="clx-pk__dd-btn" aria-haspopup="listbox" aria-expanded="false">'
+               +  (isColor ? '<span class="clx-pk__dd-sw" aria-hidden="true"></span>' : '')
+               +  '<span class="clx-pk__dd-txt"></span></button>'
+               +  '<span class="clx-pk__dd-panel" role="listbox"></span></span>';
+        }
+        html += '</span>';
+      }
+      html += '</div>';
+    }
+    UNITS_BOX.innerHTML = html;
+    for (var k = 0; k < slots.length; k++) paintUnit(k, slots);
+  };
+
+  var paintUnit = function (i, slots) {
+    slots = slots || effectiveSlots();
+    var row = UNITS_BOX.querySelector('[data-pk-unit="' + i + '"]');
+    if (!row) return;
+    var combo = slots[i];
+    if (i === 0) {
+      var sw = row.querySelector('[data-pk-mirror-sw]');
+      var tx = row.querySelector('[data-pk-mirror-txt]');
+      var c = swatchOf(combo[COLOR_AXIS]);
+      if (sw) {
+        sw.style.backgroundImage = c && c.img ? c.img : '';
+        sw.style.backgroundColor = c && !c.img ? c.bg : (c ? '' : '#D9D9D9');
+      }
+      /* No size chosen yet: say so rather than implying the pre-filled XS is a choice. */
+      if (tx) tx.textContent = mainVariant()
+        ? combo.filter(Boolean).join(' / ') + '  (as chosen above)'
+        : 'Choose your size above';
+      return;
+    }
+    row.querySelectorAll('[data-pk-dd]').forEach(function (dd) {
+      var axis = parseInt(dd.getAttribute('data-pk-axis'), 10);
+      var isColor = axis === COLOR_AXIS;
+      var cur = combo[axis];
+
+      var txt = dd.querySelector('.clx-pk__dd-txt');
+      if (txt) txt.textContent = cur || '';
+      var btnSw = dd.querySelector('.clx-pk__dd-sw');
+      if (btnSw) {
+        var s = swatchOf(cur);
+        btnSw.style.backgroundImage = s && s.img ? s.img : '';
+        btnSw.style.backgroundColor = s && !s.img ? s.bg : (s ? '' : '#D9D9D9');
+      }
+      var panel = dd.querySelector('.clx-pk__dd-panel');
+      if (!panel) return;
+      var frag = document.createDocumentFragment();
+      VALUES[axis].forEach(function (val) {
+        var buyable = existsWith(combo, axis, val);
+        var o = document.createElement('button');
+        o.type = 'button';
+        o.className = 'clx-pk__opt' + (buyable ? '' : ' clx-pk__opt--oos');
+        o.setAttribute('role', 'option');
+        o.setAttribute('aria-selected', val === cur ? 'true' : 'false');
+        o.setAttribute('data-pk-opt', val);
+        if (isColor) {
+          var c2 = swatchOf(val) || { bg: '#D9D9D9', img: '' };
+          var sp = document.createElement('span');
+          sp.className = 'clx-pk__opt-sw';
+          if (c2.img) sp.style.backgroundImage = c2.img; else sp.style.backgroundColor = c2.bg;
+          o.appendChild(sp);
+        }
+        var t = document.createElement('span');
+        t.textContent = val + (buyable ? '' : ' - unavailable');
+        o.appendChild(t);
+        frag.appendChild(o);
+      });
+      panel.textContent = '';
+      panel.appendChild(frag);
+    });
+  };
+
+  /* ---------- copy ------------------------------------------------------- */
+  var tierCfg = function (q) {
+    var list = CFG.tiers || [];
+    for (var i = 0; i < list.length; i++) if (list[i].qty === q) return list[i];
+    return { qty: q, total: 0, was: 0, save: 0 };
+  };
+
+  var refreshCopy = function () {
+    var q = state.qty;
+    var v = mainVariant();
+    var unit = v ? v.price : parseInt(ROOT.getAttribute('data-unit-price'), 10);
+    var cmp  = v ? v.compare_at_price : (parseInt(ROOT.getAttribute('data-unit-compare'), 10) || 0);
+
+    /* 1 and 3 derive from the live unit price, so a variant-level price change cannot
+       desync them from what the cart will charge. 6 is whatever the "6-Pack Bundle"
+       discount was set to (data-six-price, written from the same tool run). */
+    var was = unit * q;
+    var total;
+    if (q === 1) total = unit;
+    else if (q === 6 && SIX_PRICE > 0) total = SIX_PRICE;
+    else total = Math.round(unit * (q / 3) * 2);
+    var save = was - total;
+
+    var set = function (sel, txt) { var el = ROOT.querySelector(sel); if (el) el.textContent = txt; };
+    var show = function (sel, on) { var el = ROOT.querySelector(sel); if (el) el.hidden = !on; };
+
+    set('[data-pk-qty-label]', q === 1 ? 'Single' : String(q));
+    set('[data-pk-save3]', 'Save ' + moneyShort(unit));
+    set('[data-pk-save6]', 'Save ' + moneyShort(SIX_PRICE > 0 ? (unit * 6 - SIX_PRICE) : unit * 2));
+
+    set('[data-pk-now]', money(total));
+    if (q === 1) {
+      show('[data-pk-each]', false);
+      if (cmp && cmp > unit) { set('[data-pk-was]', money(cmp)); show('[data-pk-was]', true); }
+      else show('[data-pk-was]', false);
+    } else {
+      /* FLOOR, never round: $159.99/6 is $26.665, and quoting $26.67 implies a
+         $160.02 six-pack. Understating the unit can never overstate the total.
+         True Classic floors here too ($159.99 -> $21.33/shirt after their code). */
+      set('[data-pk-each-val]', money(Math.floor(total / q)));
+      show('[data-pk-each]', true);
+      set('[data-pk-was]', money(was));
+      show('[data-pk-was]', true);
+    }
+    show('[data-pk-ship]', total >= SHIP_MIN);
+
+    /* promo code row. Shopify FLOORS the code's cents off the post-product-discount
+       subtotal, so mirror that exactly - rounding instead would quote $127.99 on a
+       cart that charges $128.00. */
+    if (PROMO.el) {
+      var off = Math.floor(total * PROMO.pct / 100);
+      var afterCode = total - off;
+      set('[data-pk-promo-price]', money(afterCode));
+      PROMO.el.hidden = false;
+    }
+
+    /* colours line */
+    var names = colourSummary(effectiveSlots());
+    var disp = ROOT.querySelector('[data-pk-colour-display]');
+    var tog  = ROOT.querySelector('[data-pk-colour-toggle]');
+    if (disp && tog) {
+      if (state.coloursExpanded || names.length <= 2) {
+        disp.textContent = names.join(', ');
+        tog.hidden = names.length <= 2;
+        tog.textContent = 'Hide';
+        tog.setAttribute('aria-expanded', 'true');
+      } else {
+        disp.textContent = names.slice(0, 2).join(', ');
+        tog.hidden = false;
+        tog.textContent = '+' + (names.length - 2) + ' More';
+        tog.setAttribute('aria-expanded', 'false');
+      }
+    }
+  };
+
+  /* ---------- form wiring ------------------------------------------------ */
+  var setNativeDisabled = function (off) {
+    var el = nativeId();
+    if (el) el.disabled = !!off;
+  };
+
+  var sync = function () {
+    var q = state.qty;
+    IO.textContent = '';
+    WARN.hidden = true;
+
+    if (q === 1) { setNativeDisabled(false); return; }
+
+    var first = mainVariant();
+    if (!first) {
+      /* No size chosen yet - leave the form exactly as the theme built it, so the
+         section's own "Please Select Size" gate is what the shopper meets. */
+      setNativeDisabled(false);
+      return;
+    }
+
+    var slots = effectiveSlots();
+    var ids = [];
+    for (var i = 0; i < slots.length; i++) {
+      var v = (i === 0) ? first : find(slots[i]);
+      if (!v) {
+        setNativeDisabled(false);
+        WARN.textContent = 'Pair ' + (i + 1) + ' is unavailable in that combination - please pick another.';
+        WARN.hidden = false;
+        return;
+      }
+      ids.push(v.id);
+    }
+
+    ids.forEach(function (id, i) {
+      [['id', id], ['quantity', 1]].forEach(function (pair) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'items[' + i + '][' + pair[0] + ']';
+        input.value = pair[1];
+        input.setAttribute('form', FORM_ID);
+        IO.appendChild(input);
+      });
+    });
+    setNativeDisabled(true);
+  };
+
+  var redraw = function (opts) {
+    opts = opts || {};
+    PACK.hidden = (state.qty === 1);
+    UNITS_BOX.hidden = (state.qty === 1);
+    if (opts.presets) renderPresets();
+    if (state.qty > 1) renderUnits();
+    refreshCopy();
+    sync();
+  };
+
+  /* ---------- events ------------------------------------------------------ */
+  ROOT.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.matches('[data-pk-tier]')) {
+      var prev = state.qty;
+      state.qty = parseInt(t.value, 10) || 1;
+      /* A hand-built pack survives a tier change: pad or trim, never reset. */
+      if (state.preset === 'custom') state.slots = padSlots(state.slots, state.qty);
+      if (prev === 1 && state.qty > 1 && state.preset !== 'custom') {
+        var p = presetById(state.preset);
+        if (p) pushMainColour(p.colours[0]);
+      }
+      redraw({ presets: true });
+      return;
+    }
+    if (t.matches('[data-pk-preset]')) {
+      state.preset = t.value;
+      if (t.value !== 'custom') {
+        var pp = presetById(t.value);
+        if (pp) pushMainColour(pp.colours[0]);
+      }
+      redraw();
+      return;
+    }
+  });
+
+  ROOT.addEventListener('click', function (e) {
+    var t = e.target;
+
+    var more = t.closest && t.closest('[data-pk-showmore]');
+    if (more) { state.moreShown = true; renderPresets(); return; }
+
+    var tog = t.closest && t.closest('[data-pk-colour-toggle]');
+    if (tog) { e.preventDefault(); state.coloursExpanded = !state.coloursExpanded; refreshCopy(); return; }
+
+    /* "Customize" on a tile: adopt that pack's colours, then hand-edit them. */
+    var ed = t.closest && t.closest('[data-pk-edit]');
+    if (ed) {
+      e.preventDefault(); e.stopPropagation();
+      var pid = ed.getAttribute('data-pk-edit');
+      if (pid !== 'custom') {
+        state.preset = pid;
+        var p = presetById(pid);
+        if (p) pushMainColour(p.colours[0]);
+      }
+      goCustom();
+      if (state.qty === 1) { state.qty = 3; var r3 = ROOT.querySelector('#clx-pk-t3-' + CSS.escape(SID)); if (r3) r3.checked = true; }
+      redraw({ presets: true });
+      UNITS_BOX.hidden = false;
+      UNITS_BOX.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+
+    /* listbox open/close */
+    var btn = t.closest && t.closest('.clx-pk__dd-btn');
+    if (btn) {
+      var dd = btn.parentElement;
+      var open = dd.classList.contains('is-open');
+      closeAll();
+      if (!open) {
+        dd.classList.add('is-open');
+        btn.setAttribute('aria-expanded', 'true');
+        /* flip above when there is no room below */
+        var r = btn.getBoundingClientRect();
+        dd.classList.toggle('is-up', (window.innerHeight - r.bottom) < 230 && r.top > 230);
+      }
+      return;
+    }
+
+    var opt = t.closest && t.closest('[data-pk-opt]');
+    if (opt) {
+      if (opt.classList.contains('clx-pk__opt--oos')) return;
+      var dd2 = opt.closest('[data-pk-dd]');
+      var row = opt.closest('[data-pk-unit]');
+      var axis = parseInt(dd2.getAttribute('data-pk-axis'), 10);
+      var idx = parseInt(row.getAttribute('data-pk-unit'), 10);
+      goCustom();
+      var slots = padSlots(state.slots, state.qty);
+      var combo = slots[idx].slice();
+      combo[axis] = opt.getAttribute('data-pk-opt');
+      slots[idx] = settle(combo, axis);
+      state.slots = slots;
+      closeAll();
+      renderUnits();
+      refreshCopy();
+      sync();
+      return;
+    }
+  });
+
+  var closeAll = function () {
+    ROOT.querySelectorAll('[data-pk-dd].is-open').forEach(function (d) {
+      d.classList.remove('is-open', 'is-up');
+      var b = d.querySelector('.clx-pk__dd-btn');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  };
+  document.addEventListener('click', function (e) {
+    if (!ROOT.contains(e.target)) closeAll();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+
+  /* The main picker is unit #1: follow it. */
+  document.addEventListener('change', function (e) {
+    if (pushingMain) return;
+    if (e.target && e.target.id === 'pdp-variant-id-' + SID) {
+      setTimeout(function () { if (state.qty > 1) { renderUnits(); } refreshCopy(); sync(); }, 0);
+    }
+  }, true);
+  /* The section updates #pdp-variant-id-<sid> by assigning .value, which fires no
+     `change` event and mutates no attribute - so neither a change listener nor a
+     MutationObserver sees a size being picked. Watch the option controls instead.
+     Covers colour swatches, the Length row and the Size row in one selector. */
+  document.addEventListener('click', function (e) {
+    if (pushingMain || !e.target.closest) return;
+    var hit = e.target.closest(
+      '.pdp-color-swatch[data-section-id="' + SID + '"], .pdp-option-selector[data-section-id="' + SID + '"]');
+    if (!hit) return;
+    setTimeout(function () {
+      followMainSize();
+      if (state.qty > 1) { renderUnits(); }
+      refreshCopy(); sync();
+    }, 60);
+  }, true);
+
+  /* Last word before the bag router reads FormData. pointerdown beats click;
+     keydown covers keyboard activation. */
+  var preflight = function (e) {
+    var t = e.target.closest && e.target.closest(
+      '#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID));
+    if (t) sync();
+  };
+  window.addEventListener('pointerdown', preflight, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') preflight(e);
+  }, true);
+
+  /* ---------- promo code ------------------------------------------------- */
+  /* Applying goes through Shopify's own /discount/<CODE> route, which arms the code
+     and redirects back. We never claim it worked: the tick appears only after
+     /cart.js reports the code with applicable:true. */
+  var promoApplied = function (on, label) {
+    var btn = ROOT.querySelector('[data-pk-promo-apply]');
+    var ok = ROOT.querySelector('[data-pk-promo-ok]');
+    var lead = ROOT.querySelector('[data-pk-promo-lead]');
+    if (ok) ok.hidden = !on;
+    if (btn) { btn.hidden = !!on; btn.disabled = false; btn.textContent = label || 'Apply Code'; }
+    if (lead) lead.textContent = on ? 'Getting' : 'Get';
+  };
+
+  var checkPromo = function () {
+    if (!PROMO.el || !PROMO.code) return;
+    fetch(root + 'cart.js', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        var hit = (c.discount_codes || []).filter(function (d) {
+          return String(d.code).toUpperCase() === PROMO.code.toUpperCase();
+        })[0];
+        /* An EMPTY cart reports every armed code as applicable:false - there is nothing
+           for an order discount to attach to yet. Requiring applicable there would make
+           the button look broken the moment a shopper clicked it. So: armed is enough
+           while the cart is empty; once there are items, only a code the cart actually
+           honours earns the tick. */
+        var on = !!hit && (c.item_count === 0 ? true : !!hit.applicable);
+        promoApplied(on);
+      })
+      .catch(function () { /* leave the button as-is */ });
+  };
+
+  if (PROMO.el && PROMO.code) {
+    ROOT.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-pk-promo-apply]');
+      if (!b) return;
+      e.preventDefault();
+      b.disabled = true;
+      b.textContent = 'Applying...';
+      /* An empty cart has nothing for an order discount to attach to, so the code
+         would read back as not applicable. Arm it, then come back to this page. */
+      var back = location.pathname + location.search;
+      location.href = root + 'discount/' + encodeURIComponent(PROMO.code)
+                    + '?redirect=' + encodeURIComponent(back);
+    });
+    checkPromo();
+    document.addEventListener('cart:updated', checkPromo);
+  }
+
+  /* ---------- boot ------------------------------------------------------- */
+  /* Seed from the size the slots would be BUILT with, not from the shopper's
+     choice (there is none yet). Otherwise building a custom pack before picking a
+     size leaves those pairs on the pre-filled size for good. */
+  if (SIZE_AXIS >= 0) lastMainSize = defaultCombo()[SIZE_AXIS];
+  redraw({ presets: true });
+  });
+}());
+</script>
+{%- endif -%}

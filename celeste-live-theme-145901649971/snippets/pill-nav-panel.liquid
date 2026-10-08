@@ -1,0 +1,149 @@
+{%- comment -%}
+  ============================================================================
+  pill-nav-panel.liquid
+  The Grüns-style drop panel rendered by header-pill.liquid.
+
+  Accepts: section (required)
+  Order mirrors gruns.co: eyebrow + link rows → promo tile → accordions
+                          → account button → footer links
+  ============================================================================
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign rows = section.blocks | where: 'type', 'link_row'
+  assign promos = section.blocks | where: 'type', 'promo'
+  assign accordions = section.blocks | where: 'type', 'accordion'
+  assign foot = section.blocks | where: 'type', 'footer_link'
+  assign account_url = s.account_url | default: routes.account_url
+-%}
+
+<div
+  class="ph__panel"
+  id="PillPanel-{{ section.id }}"
+  data-ph-panel
+  role="dialog"
+  aria-modal="true"
+  aria-label="{{ 'pill_header.menu' | t | default: 'Menu' }}"
+  inert
+>
+  {%- comment -%} ---------- LINK ROWS ---------- {%- endcomment -%}
+  {%- if rows.size > 0 -%}
+    <nav class="ph__nav" aria-label="{{ s.eyebrow | default: 'Shop' | escape }}">
+      {%- if s.eyebrow != blank -%}
+        <p class="ph__eyebrow">{{ s.eyebrow | escape }}</p>
+      {%- endif -%}
+      <ul class="ph__list" role="list">
+        {%- for block in rows -%}
+          {%- liquid
+            assign img = block.settings.image
+            if img == blank and block.settings.collection != blank
+              assign img = block.settings.collection.image
+            endif
+            if img == blank and block.settings.collection != blank
+              assign img = block.settings.collection.products.first.featured_image
+            endif
+          -%}
+          <li>
+            <a class="ph__row" href="{{ block.settings.url | default: '#' }}" {{ block.shopify_attributes }}>
+              {%- if img != blank -%}
+                {{
+                  img
+                  | image_url: width: 132
+                  | image_tag:
+                    loading: 'lazy',
+                    width: 44,
+                    height: 44,
+                    alt: block.settings.title,
+                    class: 'ph__row-img'
+                }}
+              {%- else -%}
+                <span class="ph__row-img" aria-hidden="true"></span>
+              {%- endif -%}
+              <span class="ph__row-body">
+                <span class="ph__row-title">{{ block.settings.title | escape }}</span>
+                {%- if block.settings.tag != blank -%}
+                  <span class="ph__tag">{{ block.settings.tag | escape }}</span>
+                {%- endif -%}
+              </span>
+            </a>
+          </li>
+        {%- endfor -%}
+      </ul>
+    </nav>
+  {%- endif -%}
+
+  {%- comment -%} ---------- PROMO TILE ---------- {%- endcomment -%}
+  {%- for block in promos -%}
+    {%- if block.settings.image != blank -%}
+      <div class="ph__promo" {{ block.shopify_attributes }}>
+        <a href="{{ block.settings.url | default: '#' }}">
+          {{
+            block.settings.image
+            | image_url: width: 720
+            | image_tag:
+              loading: 'lazy',
+              sizes: '(min-width: 750px) 358px, calc(100vw - 64px)',
+              widths: '358, 716, 1074',
+              alt: block.settings.alt
+          }}
+        </a>
+      </div>
+    {%- endif -%}
+  {%- endfor -%}
+
+  {%- comment -%} ---------- ACCORDIONS ---------- {%- endcomment -%}
+  {%- if accordions.size > 0 -%}
+    <div class="ph__accordions">
+      {%- for block in accordions -%}
+        {%- assign open = block.settings.open_by_default -%}
+        <div class="ph__acc" data-open="{{ open }}" {{ block.shopify_attributes }}>
+          <h3 class="ph__acc-heading" style="margin:0">
+            <button
+              type="button"
+              class="ph__acc-btn"
+              data-ph-acc-btn
+              aria-expanded="{{ open }}"
+              aria-controls="PillAcc-{{ block.id }}"
+            >
+              <span>{{ block.settings.heading | escape }}</span>
+              <span class="ph__acc-chev" aria-hidden="true">
+                {%- render 'pill-icons', icon: 'chevron' -%}
+              </span>
+            </button>
+          </h3>
+          <div class="ph__acc-panel" id="PillAcc-{{ block.id }}">
+            <div>
+              {%- if block.settings.menu != blank -%}
+                <ul class="ph__sublist" role="list">
+                  {%- for link in block.settings.menu.links -%}
+                    <li><a href="{{ link.url }}">{{ link.title | escape }}</a></li>
+                  {%- endfor -%}
+                </ul>
+              {%- endif -%}
+            </div>
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+
+  {%- comment -%} ---------- ACCOUNT ---------- {%- endcomment -%}
+  {%- if s.account_label != blank and shop.customer_accounts_enabled -%}
+    <a class="ph__account" href="{{ account_url }}">
+      {%- render 'pill-icons', icon: 'user' -%}
+      <span>{{ s.account_label | escape }}</span>
+    </a>
+  {%- endif -%}
+
+  {%- comment -%} ---------- FOOTER LINKS ---------- {%- endcomment -%}
+  {%- if foot.size > 0 -%}
+    <ul class="ph__foot" role="list">
+      {%- for block in foot -%}
+        <li {{ block.shopify_attributes }}>
+          <a href="{{ block.settings.url | default: '#' }}">{{ block.settings.label | escape }}</a>
+        </li>
+      {%- endfor -%}
+    </ul>
+  {%- endif -%}
+</div>

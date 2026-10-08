@@ -1,0 +1,69 @@
+{%- comment -%}
+  gs-buybox-rating.liquid
+  Purpose: rating anchor (star + average to 1 dp + "(count)") right-aligned in the price row. Sources, in order:
+           product.metafields.reviews.rating / reviews.rating_count, else air_reviews_product.review_avg /
+           review_count. Hidden when the count is 0. gs-buybox.js scrolls to the reviews section on activation
+           (#gs-reviews-anchor > [data-gs-reviews] > section setting selector) with the header offset.
+  Owner:   BUYBOX
+  Events:  none emitted; click handled by gs-buybox.js ([data-gs-rating-anchor])
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign rating_value = ''
+  assign rating_count = 0
+  assign rating_max = 5
+
+  comment
+    gymshark.* import data first (star_rating / rating_count), then the standard reviews.* definitions, then Air Reviews.
+  endcomment
+  assign gs_rating = product.metafields.gymshark.star_rating.value
+  assign gs_count = product.metafields.gymshark.rating_count.value | plus: 0
+  if gs_rating != blank and gs_count > 0
+    assign rating_value = gs_rating
+    assign rating_count = gs_count
+  endif
+
+  if rating_value == blank and product.metafields.reviews.rating.value != blank
+    assign rating_value = product.metafields.reviews.rating.value.rating
+    if product.metafields.reviews.rating.value.scale_max != blank
+      assign rating_max = product.metafields.reviews.rating.value.scale_max
+    endif
+    assign rating_count = product.metafields.reviews.rating_count.value | plus: 0
+  endif
+
+  if rating_value == blank or rating_count == 0
+    assign air_avg = product.metafields.air_reviews_product.review_avg.value
+    assign air_count = product.metafields.air_reviews_product.review_count.value
+    if air_avg != blank and air_count != blank
+      assign rating_value = air_avg
+      assign rating_count = air_count | plus: 0
+      assign rating_max = 5
+    endif
+  endif
+
+  assign rating_display = rating_value | times: 1.0 | round: 1
+  assign rating_count_display = rating_count | plus: 0
+
+  assign a11y = block.settings.a11y_label | default: 'Rated {rating} out of {max} stars, {count} reviews. Jump to reviews.'
+  assign a11y = a11y | replace: '{rating}', rating_display | replace: '{max}', rating_max | replace: '{count}', rating_count_display
+-%}
+
+{%- if rating_value != blank and rating_count_display > 0 -%}
+  <div class="gs-block gs-block--rating" {{ block.shopify_attributes }}>
+    <button
+      type="button"
+      class="gs-rating"
+      data-gs-rating-anchor
+      data-gs-rating-value="{{ rating_display }}"
+      data-gs-rating-count="{{ rating_count_display }}"
+      aria-label="{{ a11y | escape }}"
+    >
+      <span class="gs-rating__star" aria-hidden="true">{% render 'gs-icon', icon: 'star', size: 14 %}</span>
+      <span class="gs-rating__value" aria-hidden="true">{{ rating_display }}</span>
+      {%- if block.settings.show_count -%}
+        <span class="gs-rating__count" aria-hidden="true">({{ rating_count_display }})</span>
+      {%- endif -%}
+    </button>
+  </div>
+{%- endif -%}

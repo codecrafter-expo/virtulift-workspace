@@ -1,0 +1,708 @@
+{%- comment -%}
+  gs-purchase.liquid
+  Purpose: the `purchase` block of the gs-main-product buy box - colour swatches, size header + Size Guide button,
+           size grid, size recommender, low-stock line, inline validation, Add to bag + wishlist heart, the mobile
+           sticky bar and the three sheets (size guide, stock alert, mobile size sheet). Holds the ONLY
+           {% form 'product' %} on the page (id gs-product-form-{section.id}).
+  Owner:   PURCHASE
+  Params:  product (required), block (the `purchase` block), section (BUYBOX passes `section: section`;
+           `section_id` is also accepted)
+  Events:  emits gs:variant:change, gs:cart:added, gs:wishlist:change (via <gs-wishlist-button>), gs:toast;
+           consumes gs:sheet:open / gs:sheet:opened (size guide reset). Behaviour: assets/gs-purchase.js.
+  Hooks:   <gs-purchase data-gs-purchase>, input[name=id][data-gs-variant-input], [data-gs-purchase-data] JSON,
+           [data-gs-swatch], [data-gs-size] radios (name="id"), [data-gs-size-guide-open], [data-gs-atc],
+           [data-gs-sticky-bar], sheets #gs-size-guide / #gs-stock-alert / #gs-size-sheet (snippets/gs-sheet),
+           [data-gs-payment-terms-source] (moved into BUYBOX's [data-gs-payment-terms] by gs-purchase.js)
+{%- endcomment -%}
+
+{%- liquid
+  assign sid = section_id
+  if sid == blank
+    assign sid = section.id
+  endif
+  if sid == blank
+    assign sid = block.id
+  endif
+  assign form_id = 'gs-product-form-' | append: sid
+
+  # ---- merchant strings: BUYBOX's purchase block schema ids first, then optional extras, then English defaults ----
+  assign label_add_to_bag = block.settings.add_to_bag_label | default: 'Add to bag'
+  assign label_out_of_stock = block.settings.sold_out_label | default: 'Out of stock'
+  assign label_notify_me = block.settings.notify_label | default: 'Notify me'
+  assign label_select_size = block.settings.size_legend | default: 'Select a size'
+  assign label_size_guide = block.settings.size_guide_label | default: 'Size Guide'
+  assign error_select_size = block.settings.select_size_error | default: 'Please select a size'
+  assign label_low_stock = block.settings.low_stock_text | default: 'Last few remaining'
+  assign error_add_failed = block.settings.cart_error_text | default: 'Something went wrong, please try again'
+  assign label_colour = block.settings.colour_label | default: 'Colour'
+  assign label_added = block.settings.added_label | default: 'Added to bag'
+  assign label_last_item = block.settings.last_item_text | default: 'Last item, order soon'
+  assign label_try_again = block.settings.try_again_label | default: 'Try again'
+  assign label_show_more = block.settings.show_more_label | default: '+[count] more'
+  assign label_show_less = block.settings.show_less_label | default: 'Show less'
+  assign label_close = block.settings.close_label | default: 'Close'
+  assign label_oos_a11y = block.settings.oos_a11y_text | default: 'out of stock, get notified'
+  assign label_unavailable_a11y = block.settings.unavailable_a11y_text | default: 'unavailable in this colour'
+  assign fit_label = block.settings.fit_label | default: 'Customers say it fits true to size'
+  assign fit_note = section.settings.fit_note
+  if fit_note == nil
+    assign fit_note = block.settings.fit_note
+  endif
+  if fit_note == nil
+    assign fit_note = 'Most customers say this fits true to size.'
+  endif
+  # Size recommender from imported review data (GS-DATA-ADAPTER.md): the "Fit" secondary rating on a 3-point
+  # scale (1 too tight .. 3 too loose). < 1.75 runs small, 1.75-2.25 true to size, > 2.25 runs large.
+  assign gs_fit_avg = 0
+  for sr in product.metafields.gymshark.review_summary.value.site.secondaryRatingsAverages
+    if sr.id == 'Fit'
+      assign gs_fit_avg = sr.averageRating | times: 1.0
+    endif
+  endfor
+  if gs_fit_avg > 0
+    if gs_fit_avg < 1.75
+      assign fit_label = block.settings.fit_label_small | default: 'Customers say it runs small'
+    elsif gs_fit_avg > 2.25
+      assign fit_label = block.settings.fit_label_large | default: 'Customers say it runs large'
+    else
+      assign fit_label = block.settings.fit_label | default: 'Customers say it fits true to size'
+    endif
+    assign gs_fit_count = product.metafields.gymshark.reviews_en_count.value | plus: 0
+    if gs_fit_count == 0
+      assign gs_fit_count = product.metafields.gymshark.rating_count.value | plus: 0
+    endif
+    if gs_fit_count > 0
+      assign fit_note = 'Based on ' | append: gs_fit_count | append: ' reviews.'
+    endif
+  endif
+  assign label_wishlist_add = block.settings.wishlist_add_label | default: 'Add to wishlist'
+  assign label_wishlist_remove = block.settings.wishlist_remove_label | default: 'Remove from wishlist'
+  assign wishlist_toast = block.settings.wishlist_toast | default: 'Saved to wishlist'
+  assign wishlist_toast_removed = block.settings.wishlist_toast_removed | default: 'Removed from wishlist'
+  assign stock_alert_title = block.settings.stock_alert_title | default: 'Stock alerts'
+  assign stock_alert_intro = block.settings.stock_alert_intro | default: "Select a size and we'll email you when it's back in stock."
+  assign stock_alert_email_label = block.settings.stock_alert_email_label | default: 'Email address'
+  assign stock_alert_placeholder = block.settings.stock_alert_placeholder | default: 'Enter your email address'
+  assign stock_alert_submit = block.settings.stock_alert_submit | default: 'Sign up'
+  assign stock_alert_success = block.settings.stock_alert_success | default: "We'll let you know when this item is back in stock"
+  assign stock_alert_continue = block.settings.stock_alert_continue | default: 'Continue shopping'
+  assign stock_alert_email_error = block.settings.stock_alert_email_error | default: 'Please enter a valid email'
+  assign stock_alert_size_error = block.settings.stock_alert_size_error | default: 'Please select a size'
+  assign stock_alert_error = block.settings.stock_alert_error | default: 'Something went wrong, please try again'
+  assign size_sheet_title = block.settings.size_sheet_title | default: 'Add to bag'
+  assign size_sheet_select = block.settings.size_sheet_select | default: 'Select size'
+  assign size_sheet_adding = block.settings.size_sheet_adding | default: 'Adding'
+  assign size_sheet_added = block.settings.size_sheet_added | default: 'Added'
+  assign show_wishlist = true
+  if block.settings.show_wishlist == false
+    assign show_wishlist = false
+  endif
+  assign show_sticky_bar = true
+  if block.settings.show_sticky_bar == false
+    assign show_sticky_bar = false
+  endif
+  assign swatch_limit = block.settings.swatch_limit | default: 12
+
+  # ---- option positions (Color/Colour + Size) ----
+  assign colour_idx = -1
+  assign size_idx = -1
+  assign colour_option = nil
+  assign size_option = nil
+  for option in product.options_with_values
+    assign oname = option.name | downcase | strip
+    if oname == 'color' or oname == 'colour'
+      if colour_idx == -1
+        assign colour_option = option
+        assign colour_idx = option.position | minus: 1
+      endif
+    elsif oname == 'size'
+      if size_idx == -1
+        assign size_option = option
+        assign size_idx = option.position | minus: 1
+      endif
+    endif
+  endfor
+  if product.has_only_default_variant
+    assign colour_idx = -1
+    assign size_idx = -1
+  endif
+  assign has_colour = false
+  if colour_idx > -1
+    assign has_colour = true
+  endif
+  assign has_size = false
+  if size_idx > -1
+    assign has_size = true
+  endif
+
+  assign selected_variant = product.selected_or_first_available_variant
+  assign selected_colour = ''
+  if has_colour
+    assign selected_colour = selected_variant.options[colour_idx]
+  endif
+  assign selected_colour_d = selected_colour | downcase
+
+  # ---- product data (paths from DATA-SEEDED.md / contract section 8) ----
+  assign chart = product.metafields.custom.pdp_size_chart_data.value
+  assign chart_rows = chart.body_measurements
+  assign default_country = chart.default_country | default: 'US'
+  assign low_stock_threshold = product.metafields.custom.low_stock_threshold.value
+  if low_stock_threshold == blank
+    assign low_stock_threshold = section.settings.low_stock_threshold
+  endif
+  assign low_stock_threshold = low_stock_threshold | default: 5 | plus: 0
+  assign will_restock = true
+  if product.metafields.custom.will_restock.value == false or product.metafields.gymshark.will_restock.value == false
+    assign will_restock = false
+  endif
+  assign size_values = size_option.values
+
+  # ---- gymshark.* import data (GS-DATA-ADAPTER.md): size brackets from the size guide's US column, colour siblings ----
+  assign gs_size_guide = product.metafields.gymshark.size_guide.value
+  assign gs_us_idx = -1
+  for col in gs_size_guide.sizesV2.columns
+    assign col_u = col | upcase | strip
+    if col_u == 'US'
+      assign gs_us_idx = forloop.index0
+      break
+    endif
+  endfor
+  assign gs_swatches = product.metafields.gymshark.colour_swatches.value
+  assign gs_colour_sku = product.metafields.gymshark.colour_sku.value
+  assign has_siblings = false
+  if gs_swatches.size > 0
+    assign has_siblings = true
+  endif
+  assign current_colour_name = product.metafields.gymshark.colour_name.value | default: selected_colour
+-%}
+
+{%- comment -%} ---------- colour swatches (captured so the list can carry the expanded state) ---------- {%- endcomment -%}
+{%- assign colours_json = '' -%}
+{%- assign swatches_html = '' -%}
+{%- assign colour_count = 0 -%}
+{%- assign selected_colour_index = 1 -%}
+{%- assign selected_colour_image = nil -%}
+{%- if has_colour -%}
+  {%- for cv in colour_option.values -%}
+    {%- liquid
+      assign cname = cv.name | default: cv
+      assign cname_d = cname | downcase
+      assign colour_count = forloop.index
+      assign suffix = ' - ' | append: cname_d
+      assign suffix_len = suffix.size
+      assign swatch_image = nil
+      assign swatch_media_id = 0
+      for media in product.media
+        assign alt_d = media.alt | downcase
+        if alt_d contains suffix
+          assign alt_len = alt_d.size
+          assign start = alt_len | minus: suffix_len
+          assign tail = alt_d | slice: start, suffix_len
+          if tail == suffix
+            assign swatch_image = media.preview_image
+            assign swatch_media_id = media.id
+            break
+          endif
+        endif
+      endfor
+      assign c_available = false
+      assign c_rep = nil
+      assign c_first = nil
+      for v in product.variants
+        if v.options[colour_idx] == cname
+          if c_first == nil
+            assign c_first = v
+          endif
+          if v.available
+            assign c_rep = v
+            assign c_available = true
+            break
+          endif
+        endif
+      endfor
+      if c_rep == nil
+        assign c_rep = c_first
+      endif
+      if swatch_image == nil and c_first.featured_image != blank
+        assign swatch_image = c_first.featured_image
+      endif
+      assign is_selected = false
+      if cname_d == selected_colour_d
+        assign is_selected = true
+        assign selected_colour_index = forloop.index
+        assign selected_colour_image = swatch_image
+      endif
+      if swatch_image != blank
+        assign swatch_src = swatch_image | image_url: width: 88
+        assign swatch_src_2x = swatch_image | image_url: width: 132
+        assign swatch_src_big = swatch_image | image_url: width: 400
+      else
+        assign swatch_src = ''
+        assign swatch_src_2x = ''
+        assign swatch_src_big = ''
+      endif
+    -%}
+    {%- capture swatch -%}
+      <li class="gs-swatches__item"{% if forloop.index > swatch_limit %} data-gs-swatch-extra{% endif %}>
+        <button type="button"
+          class="gs-swatch{% if is_selected %} gs-swatch--selected{% endif %}{% unless c_available %} gs-swatch--unavailable{% endunless %}"
+          data-gs-swatch="{{ cname | escape }}"
+          data-gs-variant-id="{{ c_rep.id }}"
+          aria-pressed="{% if is_selected %}true{% else %}false{% endif %}"
+          aria-label="{{ cname | escape }}{% unless c_available %} ({{ label_out_of_stock | escape }}){% endunless %}"
+          title="{{ cname | escape }}">
+          {%- if swatch_src != blank -%}
+            <img class="gs-swatch__img" src="{{ swatch_src }}" srcset="{{ swatch_src }} 1x, {{ swatch_src_2x }} 2x" width="44" height="44" alt="" loading="lazy" decoding="async">
+          {%- else -%}
+            <span class="gs-swatch__fallback" aria-hidden="true">{{ cname | slice: 0, 1 | upcase }}</span>
+          {%- endif -%}
+        </button>
+      </li>
+    {%- endcapture -%}
+    {%- assign swatches_html = swatches_html | append: swatch -%}
+    {%- capture cjson -%}{% unless forloop.first %},{% endunless %}{"name":{{ cname | json }},"image":{{ swatch_src_big | json }},"thumb":{{ swatch_src_2x | json }},"mediaId":{{ swatch_media_id | json }},"available":{{ c_available }},"repVariantId":{{ c_rep.id | json }}}{%- endcapture -%}
+    {%- assign colours_json = colours_json | append: cjson -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- if selected_colour_image == blank -%}
+  {%- assign selected_colour_image = selected_variant.featured_image | default: product.featured_image -%}
+{%- endif -%}
+{%- assign extra_colours = colour_count | minus: swatch_limit -%}
+{%- assign swatches_expanded = false -%}
+{%- if selected_colour_index > swatch_limit -%}
+  {%- assign swatches_expanded = true -%}
+{%- endif -%}
+
+{%- comment -%} ---------- size tiles, stock-alert rows and size-sheet rows (one loop, three captures) ---------- {%- endcomment -%}
+{%- assign sizes_json = '' -%}
+{%- assign size_tiles_html = '' -%}
+{%- assign alert_rows_html = '' -%}
+{%- assign sheet_rows_html = '' -%}
+{%- if has_size -%}
+  {%- for sv in size_values -%}
+    {%- liquid
+      assign sname = sv.name | default: sv
+      assign sname_d = sname | downcase
+      assign tile_variant = nil
+      for v in product.variants
+        if v.options[size_idx] == sname
+          if has_colour
+            if v.options[colour_idx] == selected_colour
+              assign tile_variant = v
+              break
+            endif
+          else
+            assign tile_variant = v
+            break
+          endif
+        endif
+      endfor
+      assign tstate = 'available'
+      assign tlow = false
+      if tile_variant == nil
+        assign tstate = 'unavailable'
+      elsif tile_variant.available == false
+        assign tstate = 'oos'
+      elsif tile_variant.inventory_management != blank and tile_variant.inventory_policy == 'deny' and tile_variant.inventory_quantity > 0 and tile_variant.inventory_quantity <= low_stock_threshold
+        assign tlow = true
+      endif
+      assign bracket = ''
+      if gs_us_idx > -1
+        for grow in gs_size_guide.sizesV2.rows
+          assign g0 = grow.cells[0] | downcase | strip
+          if g0 == sname_d
+            assign bracket = grow.cells[gs_us_idx]
+            break
+          endif
+        endfor
+      endif
+      if bracket == blank
+        for row in chart_rows
+          assign row_size = row.size | downcase
+          if row_size == sname_d
+            assign bracket = row.country_sizes[default_country]
+            break
+          endif
+        endfor
+      endif
+      assign radio_id = 'gs-size-' | append: sid | append: '-' | append: forloop.index
+      assign alert_id = 'gs-alert-size-' | append: sid | append: '-' | append: forloop.index
+    -%}
+    {%- capture tile -%}
+      <div class="gs-size-grid__cell">
+        <input type="radio" class="gs-sr-only gs-size-tile__input" name="id"
+          id="{{ radio_id }}"
+          value="{% if tile_variant %}{{ tile_variant.id }}{% endif %}"
+          data-gs-size="{{ sname | escape }}"
+          data-gs-variant-id="{% if tile_variant %}{{ tile_variant.id }}{% endif %}"
+          data-gs-state="{{ tstate }}"
+          {% if tstate == 'unavailable' %}disabled{% endif %}
+          {% if tstate == 'oos' %}aria-disabled="true"{% unless will_restock %} disabled{% endunless %}{% endif %}>
+        <label class="gs-size-tile gs-size-tile--{{ tstate }}{% if tlow %} gs-size-tile--low{% endif %}" for="{{ radio_id }}" data-gs-size-tile="{{ sname | escape }}">
+          <span class="gs-size-tile__text">{{ sname }}{% if bracket != blank %} <span class="gs-size-tile__bracket">({{ bracket }})</span>{% endif %}</span>
+          <span class="gs-sr-only" data-gs-size-state-text>{% if tstate == 'oos' %}, {{ label_oos_a11y }}{% elsif tstate == 'unavailable' %}, {{ label_unavailable_a11y }}{% endif %}</span>
+          <span class="gs-size-tile__dot" aria-hidden="true"></span>
+        </label>
+      </div>
+    {%- endcapture -%}
+    {%- assign size_tiles_html = size_tiles_html | append: tile -%}
+    {%- capture arow -%}
+      <div class="gs-stock-alert__size" data-gs-alert-row="{{ sname | escape }}"{% unless tstate == 'oos' %} hidden{% endunless %}>
+        <input type="radio" class="gs-sr-only gs-size-tile__input" name="gs_alert_size" id="{{ alert_id }}" value="{{ sname | escape }}" data-gs-alert-size="{{ sname | escape }}" data-gs-variant-id="{% if tile_variant %}{{ tile_variant.id }}{% endif %}">
+        <label class="gs-size-tile gs-size-tile--compact" for="{{ alert_id }}">{{ sname }}</label>
+      </div>
+    {%- endcapture -%}
+    {%- assign alert_rows_html = alert_rows_html | append: arow -%}
+    {%- capture srow -%}
+      <li class="gs-size-sheet__row">
+        <button type="button" class="gs-size-sheet__btn" data-gs-sheet-size="{{ sname | escape }}" data-gs-variant-id="{% if tile_variant %}{{ tile_variant.id }}{% endif %}" data-gs-state="{{ tstate }}" data-gs-row-state=""{% if tstate == 'unavailable' %} aria-disabled="true"{% endif %}>
+          <span class="gs-size-sheet__size">{{ sname }}{% if bracket != blank %} <span class="gs-size-sheet__bracket">({{ bracket }})</span>{% endif %}</span>
+          <span class="gs-size-sheet__action" data-gs-sheet-action>{% if tstate == 'available' %}{{ label_add_to_bag }} <span aria-hidden="true">+</span>{% elsif tstate == 'oos' %}{{ label_notify_me }}{% else %}{{ label_out_of_stock }}{% endif %}</span>
+        </button>
+      </li>
+    {%- endcapture -%}
+    {%- assign sheet_rows_html = sheet_rows_html | append: srow -%}
+    {%- capture sjson -%}{% unless forloop.first %},{% endunless %}{{ sname | json }}{%- endcapture -%}
+    {%- assign sizes_json = sizes_json | append: sjson -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{%- comment -%} ---------- initial button mode + thumbnails ---------- {%- endcomment -%}
+{%- liquid
+  assign atc_mode = 'add'
+  if product.available == false
+    if will_restock
+      assign atc_mode = 'notify'
+    else
+      assign atc_mode = 'oos'
+    endif
+  endif
+  assign thumb_src = ''
+  assign thumb_src_2x = ''
+  if selected_colour_image != blank
+    assign thumb_src = selected_colour_image | image_url: width: 88
+    assign thumb_src_2x = selected_colour_image | image_url: width: 176
+  endif
+-%}
+
+{%- comment -%} ---------- sheet bodies (rendered through UI's gs-sheet snippet below) ---------- {%- endcomment -%}
+{%- capture size_guide_body -%}
+  {%- render 'gs-size-guide', product: product, chart: chart, section_id: sid, block: block -%}
+{%- endcapture -%}
+
+{%- assign alert_form_id = 'gs-stock-alert-form-' | append: sid -%}
+{%- capture stock_alert_body -%}
+  <div class="gs-stock-alert" data-gs-stock-alert>
+    {%- form 'customer', id: alert_form_id, class: 'gs-stock-alert__form', novalidate: true -%}
+      {%- assign alert_posted = false -%}
+      {%- if form.posted_successfully? -%}{%- assign alert_posted = true -%}{%- endif -%}
+      <div class="gs-stock-alert__fields" data-gs-alert-fields{% if alert_posted %} hidden{% endif %}>
+        <p class="gs-stock-alert__intro">{{ stock_alert_intro }}</p>
+        <div class="gs-stock-alert__product">
+          <div class="gs-stock-alert__thumb">
+            {%- if thumb_src != blank -%}
+              <img src="{{ thumb_src }}" srcset="{{ thumb_src }} 1x, {{ thumb_src_2x }} 2x" width="70" height="87" alt="" loading="lazy" decoding="async" data-gs-alert-image>
+            {%- endif -%}
+          </div>
+          <div class="gs-stock-alert__meta">
+            <p class="gs-stock-alert__title">{{ product.title }}</p>
+            {%- if has_colour -%}<p class="gs-stock-alert__colour" data-gs-alert-colour>{{ selected_colour }}</p>{%- endif -%}
+          </div>
+        </div>
+        {%- if has_size -%}
+          <fieldset class="gs-stock-alert__sizes" data-gs-alert-sizes aria-describedby="gs-alert-size-error-{{ sid }}">
+            <legend class="gs-sr-only">{{ label_select_size }}</legend>
+            {{ alert_rows_html }}
+          </fieldset>
+          <p class="gs-field-error" id="gs-alert-size-error-{{ sid }}" role="alert" data-gs-alert-size-error data-gs-message="{{ stock_alert_size_error | escape }}"></p>
+        {%- endif -%}
+        {%- if form.errors -%}
+          <p class="gs-field-error" role="alert">{{ form.errors | default_errors }}</p>
+        {%- endif -%}
+        <label class="gs-field-label" for="gs-alert-email-{{ sid }}">{{ stock_alert_email_label }}</label>
+        <input class="gs-field-input" type="email" name="contact[email]" id="gs-alert-email-{{ sid }}" autocomplete="email" inputmode="email" required
+          placeholder="{{ stock_alert_placeholder | escape }}" aria-describedby="gs-alert-email-error-{{ sid }}" data-gs-alert-email>
+        <p class="gs-field-error" id="gs-alert-email-error-{{ sid }}" role="alert" data-gs-alert-email-error data-gs-message="{{ stock_alert_email_error | escape }}"></p>
+        <input type="hidden" name="contact[tags]" value="gs-stock-alert:{{ selected_variant.id }}" data-gs-alert-tags>
+        <button type="submit" class="gs-btn gs-btn--primary gs-btn--full gs-stock-alert__submit" data-gs-alert-submit data-gs-state="">
+          <span class="gs-btn__label">{{ stock_alert_submit }}</span>
+          <span class="gs-btn__state" aria-hidden="true">
+            <span class="gs-btn__spinner">{% render 'gs-icon', icon: 'spinner' %}</span>
+            <span class="gs-btn__tick">{% render 'gs-icon', icon: 'tick' %}</span>
+          </span>
+        </button>
+        <p class="gs-field-error" role="alert" data-gs-alert-error data-gs-message="{{ stock_alert_error | escape }}"></p>
+      </div>
+      <div class="gs-stock-alert__success" data-gs-alert-success{% unless alert_posted %} hidden{% endunless %}>
+        <p class="gs-stock-alert__success-text" tabindex="-1" data-gs-alert-success-text>{% render 'gs-icon', icon: 'tick' %} <span>{{ stock_alert_success }}</span></p>
+        <button type="button" class="gs-btn gs-btn--primary gs-btn--full gs-stock-alert__continue" data-gs-sheet-close>{{ stock_alert_continue }}</button>
+      </div>
+    {%- endform -%}
+  </div>
+{%- endcapture -%}
+
+{%- capture size_sheet_body -%}
+  <div class="gs-size-sheet" data-gs-size-sheet
+    data-gs-label-add="{{ label_add_to_bag | escape }}" data-gs-label-adding="{{ size_sheet_adding | escape }}" data-gs-label-added="{{ size_sheet_added | escape }}"
+    data-gs-label-notify="{{ label_notify_me | escape }}" data-gs-label-oos="{{ label_out_of_stock | escape }}">
+    <div class="gs-size-sheet__product">
+      <a class="gs-size-sheet__thumb" href="{{ product.url }}" tabindex="-1" aria-hidden="true">
+        {%- if thumb_src != blank -%}
+          <img src="{{ thumb_src }}" srcset="{{ thumb_src }} 1x, {{ thumb_src_2x }} 2x" width="70" height="87" alt="" loading="lazy" decoding="async" data-gs-sheet-thumb>
+        {%- endif -%}
+      </a>
+      <div class="gs-size-sheet__meta">
+        <p class="gs-size-sheet__title">{{ product.title }}</p>
+        {%- if has_colour -%}<p class="gs-size-sheet__colour" data-gs-sheet-colour>{{ selected_colour }}</p>{%- endif -%}
+        <p class="gs-size-sheet__price" data-gs-sheet-price>{{ selected_variant.price | money_without_trailing_zeros }}</p>
+      </div>
+    </div>
+    <p class="gs-size-sheet__heading">{{ size_sheet_select }}</p>
+    <ul class="gs-size-sheet__list" role="list">
+      {{ sheet_rows_html }}
+    </ul>
+    <p class="gs-field-error" role="alert" data-gs-sheet-error></p>
+  </div>
+{%- endcapture -%}
+
+<gs-purchase class="gs-purchase" data-gs-purchase data-gs-section-id="{{ sid }}" data-gs-product-id="{{ product.id }}" data-gs-swatch-limit="{{ swatch_limit }}">
+  {%- form 'product', product, id: form_id, class: 'gs-purchase__form', novalidate: true -%}
+    {%- comment -%}
+      Hidden id = the resolved variant (kept current by gs-purchase.js and readable by other owners). It is
+      disabled while a size grid exists so that, without JS, the size radios (name="id") are what the form
+      submits; with no size option this hidden input is the only id.
+    {%- endcomment -%}
+    <input type="hidden" name="id" value="{{ selected_variant.id }}" data-gs-variant-input{% if has_size %} disabled{% endif %}>
+    <input type="hidden" name="quantity" value="1">
+
+    {%- comment -%} 1. colour swatches - sibling products (gymshark.colour_swatches) or the Color option values {%- endcomment -%}
+    {%- if has_siblings -%}
+      <div class="gs-purchase__part gs-purchase__colours" data-gs-purchase-part="colours" data-gs-siblings>
+        <p class="gs-purchase__colour-label" id="gs-colour-label-{{ sid }}">
+          <span class="gs-purchase__colour-key">{{ label_colour }}:</span>
+          <span class="gs-purchase__colour-name" data-gs-sibling-label data-gs-current="{{ current_colour_name | escape }}">{{ current_colour_name }}</span>
+        </p>
+        <ul class="gs-swatches gs-swatches--siblings" role="list" aria-labelledby="gs-colour-label-{{ sid }}" data-gs-swatches>
+          {%- for sw in gs_swatches -%}
+            {%- liquid
+              assign sib = all_products[sw.handle]
+              assign is_current = false
+              if sw.sku == gs_colour_sku or sw.handle == product.handle
+                assign is_current = true
+              endif
+              assign sw_available = true
+              if sw.inStock == false
+                assign sw_available = false
+              endif
+              assign sw_name = sw.colourName | default: sw.sku
+            -%}
+            <li class="gs-swatches__item">
+              <a class="gs-swatch gs-swatch--link{% if is_current %} gs-swatch--selected{% endif %}{% unless sw_available %} gs-swatch--unavailable{% endunless %}"
+                href="/products/{{ sw.handle }}"
+                data-gs-sibling-swatch="{{ sw_name | escape }}"
+                data-gs-sibling-sku="{{ sw.sku | escape }}"
+                {% if is_current %}aria-current="page"{% endif %}
+                aria-label="{{ product.title | escape }} in {{ sw_name | escape }}{% unless sw_available %} ({{ label_out_of_stock | escape }}){% endunless %}"
+                title="{{ sw_name | escape }}">
+                {%- if sib.featured_image != blank -%}
+                  <img class="gs-swatch__img" src="{{ sib.featured_image | image_url: width: 88 }}" srcset="{{ sib.featured_image | image_url: width: 88 }} 1x, {{ sib.featured_image | image_url: width: 132 }} 2x" width="44" height="44" alt="" loading="lazy" decoding="async">
+                {%- elsif sw.featuredImage.src != blank -%}
+                  {%- assign sw_src = sw.featuredImage.src -%}
+                  {%- if sw_src contains '?' -%}{%- assign sw_src_small = sw_src | append: '&width=132' -%}{%- else -%}{%- assign sw_src_small = sw_src | append: '?width=132' -%}{%- endif -%}
+                  <img class="gs-swatch__img" src="{{ sw_src_small }}" width="44" height="44" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                {%- else -%}
+                  <span class="gs-swatch__fallback" aria-hidden="true">{{ sw_name | slice: 0, 1 | upcase }}</span>
+                {%- endif -%}
+              </a>
+            </li>
+          {%- endfor -%}
+        </ul>
+      </div>
+    {%- elsif has_colour -%}
+      <div class="gs-purchase__part gs-purchase__colours" data-gs-purchase-part="colours">
+        <p class="gs-purchase__colour-label" id="gs-colour-label-{{ sid }}">
+          <span class="gs-purchase__colour-key">{{ label_colour }}:</span>
+          <span class="gs-purchase__colour-name" data-gs-colour-label>{{ selected_colour }}</span>
+        </p>
+        <ul class="gs-swatches" role="list" aria-labelledby="gs-colour-label-{{ sid }}" data-gs-swatches{% if swatches_expanded %} data-gs-expanded="true"{% endif %}>
+          {{ swatches_html }}
+        </ul>
+        {%- if extra_colours > 0 -%}
+          <button type="button" class="gs-swatches__more" data-gs-swatches-more aria-expanded="{% if swatches_expanded %}true{% else %}false{% endif %}"
+            data-gs-label-more="{{ label_show_more | replace: '[count]', extra_colours | escape }}" data-gs-label-less="{{ label_show_less | escape }}">
+            {%- if swatches_expanded -%}{{ label_show_less }}{%- else -%}{{ label_show_more | replace: '[count]', extra_colours }}{%- endif -%}
+          </button>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if has_size -%}
+      {%- comment -%} 2. size header {%- endcomment -%}
+      <div class="gs-purchase__part gs-size-header" data-gs-purchase-part="size-header">
+        <span class="gs-size-header__label" id="gs-size-label-{{ sid }}">{{ label_select_size }}</span>
+        <button type="button" class="gs-size-header__guide" data-gs-size-guide-open aria-haspopup="dialog" aria-controls="gs-size-guide">{{ label_size_guide }}</button>
+      </div>
+
+      {%- comment -%} 3. size grid (one radio group, name="id", so arrow keys move within a single tab stop) {%- endcomment -%}
+      <fieldset class="gs-purchase__part gs-size-grid gs-size-grid--four" data-gs-purchase-part="sizes" data-gs-size-grid aria-labelledby="gs-size-label-{{ sid }}" aria-describedby="gs-size-error-{{ sid }}"
+        data-gs-label-oos-a11y="{{ label_oos_a11y | escape }}" data-gs-label-unavailable-a11y="{{ label_unavailable_a11y | escape }}">
+        <legend class="gs-sr-only">{{ label_select_size }}</legend>
+        {{ size_tiles_html }}
+      </fieldset>
+    {%- elsif chart != blank -%}
+      <div class="gs-purchase__part gs-size-header gs-size-header--guide-only" data-gs-purchase-part="size-header">
+        <button type="button" class="gs-size-header__guide" data-gs-size-guide-open aria-haspopup="dialog" aria-controls="gs-size-guide">{{ label_size_guide }}</button>
+      </div>
+    {%- endif -%}
+
+    {%- comment -%} 4. size recommender (gs-tooltip markup from gs-ui.css) + low stock line {%- endcomment -%}
+    <div class="gs-purchase__part gs-purchase__support" data-gs-purchase-part="support">
+      {%- if fit_note != blank and has_size -%}
+        <gs-tooltip class="gs-fit" data-gs-tooltip>
+          <button type="button" class="gs-tooltip__trigger gs-fit__trigger" data-gs-tooltip-trigger aria-describedby="gs-fit-tip-{{ sid }}" aria-expanded="false">
+            <span class="gs-fit__icon" aria-hidden="true">{% render 'gs-icon', icon: 'check', size: 16 %}</span>
+            <span class="gs-fit__text">{{ fit_label }}</span>
+          </button>
+          <span class="gs-tooltip__bubble gs-fit__tip" role="tooltip" id="gs-fit-tip-{{ sid }}" data-gs-tooltip-content>{{ fit_note }}</span>
+        </gs-tooltip>
+      {%- endif -%}
+      <p class="gs-low-stock" role="status" aria-live="polite" data-gs-low-stock data-gs-label-low="{{ label_low_stock | escape }}" data-gs-label-last="{{ label_last_item | escape }}">
+        <span class="gs-low-stock__dot" aria-hidden="true"></span>
+        <span class="gs-low-stock__text" data-gs-low-stock-text></span>
+      </p>
+    </div>
+
+    {%- comment -%} 5. validation (live region present from first paint, text inserted on error) {%- endcomment -%}
+    <p class="gs-purchase__part gs-purchase__error gs-purchase__error--size" id="gs-size-error-{{ sid }}" role="alert" data-gs-purchase-part="validation" data-gs-size-error data-gs-message="{{ error_select_size | escape }}"></p>
+
+    {%- comment -%} 6. buttons row (gs-btn state markup from gs-ui.css) {%- endcomment -%}
+    <div class="gs-purchase__part gs-purchase__buttons" data-gs-purchase-part="buttons">
+      <button type="submit" class="gs-btn gs-btn--primary gs-btn--full gs-atc" data-gs-atc data-gs-mode="{{ atc_mode }}" data-gs-state=""
+        aria-describedby="gs-size-error-{{ sid }} gs-add-error-{{ sid }}"
+        {% if atc_mode == 'oos' %}aria-disabled="true"{% endif %}
+        {% if atc_mode == 'notify' %}aria-haspopup="dialog" aria-controls="gs-stock-alert"{% endif %}
+        data-gs-label-add="{{ label_add_to_bag | escape }}" data-gs-label-oos="{{ label_out_of_stock | escape }}" data-gs-label-notify="{{ label_notify_me | escape }}">
+        <span class="gs-btn__label" data-gs-atc-label>
+          {%- case atc_mode -%}
+            {%- when 'notify' -%}{{ label_notify_me }}
+            {%- when 'oos' -%}{{ label_out_of_stock }}
+            {%- else -%}{{ label_add_to_bag }}
+          {%- endcase -%}
+        </span>
+        <span class="gs-btn__state" aria-hidden="true">
+          <span class="gs-btn__spinner">{% render 'gs-icon', icon: 'spinner' %}</span>
+          <span class="gs-btn__tick">{% render 'gs-icon', icon: 'tick' %}</span>
+        </span>
+      </button>
+      {%- if show_wishlist -%}
+        <gs-wishlist-button class="gs-purchase__wishlist"
+          data-gs-product-id="{{ product.id }}"
+          data-gs-label-save="{{ label_wishlist_add | escape }}"
+          data-gs-label-remove="{{ label_wishlist_remove | escape }}"
+          data-gs-toast-saved="{{ wishlist_toast | escape }}"
+          data-gs-toast-removed="{{ wishlist_toast_removed | escape }}">
+          <button type="button" class="gs-wishlist gs-wishlist--pdp" aria-pressed="false" aria-label="{{ label_wishlist_add | escape }}">
+            <span class="gs-wishlist__icon gs-wishlist__icon--outline">{% render 'gs-icon', icon: 'heart', size: 22 %}</span>
+            <span class="gs-wishlist__icon gs-wishlist__icon--fill">{% render 'gs-icon', icon: 'heart-fill', size: 22 %}</span>
+          </button>
+        </gs-wishlist-button>
+      {%- endif -%}
+    </div>
+    <p class="gs-purchase__error gs-purchase__error--add" id="gs-add-error-{{ sid }}" role="alert" data-gs-add-error data-gs-message="{{ error_add_failed | escape }}" data-gs-label-retry="{{ label_try_again | escape }}"></p>
+    <p class="gs-sr-only" role="status" aria-live="polite" data-gs-atc-status data-gs-message="{{ label_added | escape }}"></p>
+
+    {%- comment -%}
+      Shop Pay Installments banner: `payment_terms` only renders inside the product form. gs-purchase.js moves the
+      <shopify-payment-terms> node into BUYBOX's [data-gs-payment-terms] placeholder (payment block) and keeps its
+      variant-id attribute in sync. It stays hidden here when the payment block is absent.
+    {%- endcomment -%}
+    <div data-gs-payment-terms-source hidden>{{ form | payment_terms }}</div>
+  {%- endform -%}
+
+  {%- comment -%}
+    7. mobile floating Add-to-bag row (< 990px). Reference (report 05): the button row floats at the bottom of the
+    screen while the in-page button is still below the fold (fixed 16 px from the bottom at scroll 0, 8 px after any
+    scroll), hands over to the in-page row when it scrolls into view, and never follows the shopper into the tabs,
+    reviews or footer. Transparent background, no shadow, Add to bag + wishlist heart. gs-purchase.js toggles it.
+  {%- endcomment -%}
+  {%- if show_sticky_bar -%}
+    <div class="gs-sticky-bar" data-gs-sticky-bar hidden aria-hidden="true">
+      <button type="button" class="gs-btn gs-btn--primary gs-sticky-bar__btn" data-gs-sticky-atc data-gs-mode="{{ atc_mode }}" data-gs-state=""
+        data-gs-label-add="{{ label_add_to_bag | escape }}" data-gs-label-oos="{{ label_out_of_stock | escape }}" data-gs-label-notify="{{ label_notify_me | escape }}">
+        <span class="gs-btn__label" data-gs-sticky-label>
+          {%- case atc_mode -%}
+            {%- when 'notify' -%}{{ label_notify_me }}
+            {%- when 'oos' -%}{{ label_out_of_stock }}
+            {%- else -%}{{ label_add_to_bag }}
+          {%- endcase -%}
+        </span>
+        <span class="gs-btn__state" aria-hidden="true">
+          <span class="gs-btn__spinner">{% render 'gs-icon', icon: 'spinner' %}</span>
+          <span class="gs-btn__tick">{% render 'gs-icon', icon: 'tick' %}</span>
+        </span>
+      </button>
+      {%- if show_wishlist -%}
+        <gs-wishlist-button class="gs-sticky-bar__wishlist"
+          data-gs-product-id="{{ product.id }}"
+          data-gs-label-save="{{ label_wishlist_add | escape }}"
+          data-gs-label-remove="{{ label_wishlist_remove | escape }}"
+          data-gs-toast-saved="{{ wishlist_toast | escape }}"
+          data-gs-toast-removed="{{ wishlist_toast_removed | escape }}">
+          <button type="button" class="gs-wishlist gs-wishlist--pdp" aria-pressed="false" aria-label="{{ label_wishlist_add | escape }}">
+            <span class="gs-wishlist__icon gs-wishlist__icon--outline">{% render 'gs-icon', icon: 'heart', size: 22 %}</span>
+            <span class="gs-wishlist__icon gs-wishlist__icon--fill">{% render 'gs-icon', icon: 'heart-fill', size: 22 %}</span>
+          </button>
+        </gs-wishlist-button>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+
+  {%- comment -%} 8. sheets (UI's gs-sheet snippet; ids are fixed: gs-size-guide is also opened by the Description tab) {%- endcomment -%}
+  {%- render 'gs-sheet', id: 'gs-size-guide', title: label_size_guide, content: size_guide_body, size: 'wide', close_label: label_close, class: 'gs-purchase-sheet gs-purchase-sheet--size-guide' -%}
+  {%- render 'gs-sheet', id: 'gs-stock-alert', title: stock_alert_title, content: stock_alert_body, close_label: label_close, class: 'gs-purchase-sheet gs-purchase-sheet--stock-alert' -%}
+  {%- if has_size -%}
+    {%- render 'gs-sheet', id: 'gs-size-sheet', title: size_sheet_title, content: size_sheet_body, align: 'center', close_label: label_close, class: 'gs-purchase-sheet gs-purchase-sheet--size-sheet' -%}
+  {%- endif -%}
+
+  {%- comment -%} purchase data for gs-purchase.js: the only client source for variants, stock, colours and sizes {%- endcomment -%}
+  <script type="application/json" data-gs-purchase-data>
+    {
+      "productId": {{ product.id | json }},
+      "handle": {{ product.handle | json }},
+      "title": {{ product.title | json }},
+      "url": {{ product.url | json }},
+      "sectionId": {{ sid | json }},
+      "colourIndex": {{ colour_idx }},
+      "sizeIndex": {{ size_idx }},
+      "hasColour": {{ has_colour }},
+      "hasSize": {{ has_size }},
+      "selectedVariantId": {{ selected_variant.id | json }},
+      "selectedColour": {{ selected_colour | json }},
+      "lowStockThreshold": {{ low_stock_threshold | json }},
+      "willRestock": {{ will_restock }},
+      "productAvailable": {{ product.available }},
+      "sizes": [{{ sizes_json }}],
+      "colours": [{{ colours_json }}],
+      "variants": [
+        {%- for v in product.variants -%}
+          {
+            "id": {{ v.id | json }},
+            "title": {{ v.title | json }},
+            "option1": {{ v.option1 | json }},
+            "option2": {{ v.option2 | json }},
+            "option3": {{ v.option3 | json }},
+            "options": {{ v.options | json }},
+            "available": {{ v.available }},
+            "price": {{ v.price | json }},
+            "compare_at_price": {{ v.compare_at_price | json }},
+            "sku": {{ v.sku | json }},
+            "inventory_quantity": {{ v.inventory_quantity | json }},
+            "inventory_management": {{ v.inventory_management | json }},
+            "inventory_policy": {{ v.inventory_policy | json }},
+            "featured_media": {% if v.featured_media %}{"id": {{ v.featured_media.id | json }}, "alt": {{ v.featured_media.alt | json }}}{% else %}null{% endif %}
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      ]
+    }
+  </script>
+</gs-purchase>

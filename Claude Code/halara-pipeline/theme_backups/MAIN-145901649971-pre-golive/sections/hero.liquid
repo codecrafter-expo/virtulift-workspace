@@ -1,0 +1,645 @@
+{% comment %}
+  WHAT: Homepage hero. Social proof strip above the headline, one-line
+  headline, 2-3 benefit bullets, one bold CTA. Media sits beside the content
+  or as a full-bleed background (image or video) with a scrim so text keeps
+  guaranteed contrast, never overlaid raw on the product itself.
+
+  USE WHEN: opening a homepage or a standard landing page that needs to sell
+  immediately above the fold with a product shot and a CTA.
+  DO NOT USE WHEN: the page needs to read like an article before it pitches,
+  for example an advertorial funnel. Use advertorial-hero.liquid there, it has
+  a byline and lead paragraph instead of a rating strip and hard CTA.
+  KEY SETTINGS: Layout (image_right/image_left keep media and copy side by
+  side, background_image/background_video put copy over full-bleed media with
+  a scrim). Rating value defaults to 0 and hides the star row, only raise it
+  once there is a real number to back it up. "Use heading as the page's main
+  heading" controls whether the heading renders as h1 or h2, on by default
+  since a hero is normally the very first thing on the page, turn it off when
+  another section already provides the page's H1 so the template never ships
+  two.
+  REQUIRES: an image, or a video when layout is background_video. The preset
+  ships full default copy and three benefit bullets, presentable out of the box.
+  Background video always autoplays muted/looped in markup for the no-JS
+  case, but a <hero-video> element immediately pauses it for anyone with
+  prefers-reduced-motion set, and a visible pause/play control (outside the
+  aria-hidden media wrapper, so it stays reachable to assistive tech) lets
+  every other visitor stop it too, per WCAG 2.2.2.
+{% endcomment %}
+
+{%- liquid
+  assign layout = section.settings.layout
+  assign is_background = false
+  if layout == 'background_image' or layout == 'background_video'
+    assign is_background = true
+  endif
+  assign show_rating = false
+  if section.settings.rating_value != blank and section.settings.rating_value > 0
+    assign show_rating = true
+  endif
+  assign benefit_blocks = section.blocks | where: 'type', 'benefit'
+
+  # Defaults to h1: a hero is normally the first thing on the page. The
+  # "Use heading as the page's main heading" setting demotes it to h2 for
+  # placements where another section already owns the page's H1, the same
+  # is_page_heading pattern collections.liquid uses for the same reason.
+  assign heading_tag = 'h2'
+  if section.settings.is_page_heading
+    assign heading_tag = 'h1'
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }} hero hero--{{ layout }} hero--align-{{ section.settings.content_alignment }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+    --hero-min-h-mobile: {{ section.settings.min_height_mobile }}px;
+    --hero-min-h-desktop: {{ section.settings.min_height_desktop }}px;
+    --hero-overlay: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};
+  "
+>
+  {%- if is_background -%}
+    {%- if layout == 'background_video' and section.settings.video != blank -%}
+      {%- comment -%}
+        <hero-video> wraps both the aria-hidden media box AND the toggle
+        button so one connectedCallback can wire both up. The button itself
+        deliberately sits OUTSIDE .hero__media's aria-hidden="true": nesting
+        it inside would have removed a real interactive control from the
+        accessibility tree entirely, not just hidden decoration. display:
+        contents on the wrapper (below) keeps it invisible to layout, so
+        .hero__media still positions exactly as it did with no wrapper.
+      {%- endcomment -%}
+      <hero-video class="hero__video-wrap">
+        <div class="hero__media hero__media--background full-width" aria-hidden="true">
+          {{
+            section.settings.video
+            | video_tag:
+              autoplay: true,
+              loop: true,
+              muted: true,
+              controls: false,
+              class: 'hero__video',
+              image_size: '1920x'
+          }}
+          <div class="hero__scrim"></div>
+        </div>
+        <button
+          type="button"
+          class="hero__video-toggle icon-button"
+          data-hero-video-toggle
+          aria-pressed="false"
+          aria-label="Pause background video"
+        >
+          {% render 'icon', icon: 'pause', size: 18, class: 'hero__video-toggle-icon hero__video-toggle-icon--pause' %}
+          {% render 'icon', icon: 'play', size: 18, class: 'hero__video-toggle-icon hero__video-toggle-icon--play' %}
+        </button>
+      </hero-video>
+    {%- else -%}
+      <div class="hero__media hero__media--background full-width" aria-hidden="true">
+        {%- if section.settings.image != blank -%}
+          {% render 'image',
+            image: section.settings.image,
+            class: 'hero__image hide-mobile',
+            ratio: 'adapt',
+            width: 2000,
+            sizes: '100vw',
+            eager: true
+          %}
+          {% render 'image', image: section.settings.image_mobile, default: section.settings.image, class: 'hero__image hide-desktop', ratio: 'adapt', width: 1200, sizes: '100vw', eager: true %}
+        {%- endif -%}
+        <div class="hero__scrim"></div>
+      </div>
+    {%- endif -%}
+  {%- endif -%}
+
+  <div class="hero__inner">
+    {%- if layout == 'image_right' or layout == 'image_left' -%}
+      <div class="hero__media-col">
+        {% render 'image',
+          image: section.settings.image,
+          class: 'hero__side-image',
+          ratio: 'portrait',
+          width: 1400,
+          sizes: '(min-width: 750px) 50vw, 100vw',
+          eager: true,
+          placeholder: 'hero-apparel-1'
+        %}
+      </div>
+    {%- endif -%}
+
+    <div class="hero__content color-{{ section.settings.text_color_scheme }}" data-reveal-group>
+      {%- if show_rating or section.settings.trust_line != blank -%}
+        <div class="hero__trust cluster">
+          {%- if show_rating -%}
+            {% render 'rating', rating: section.settings.rating_value, count: section.settings.review_count, show_count: true %}
+          {%- endif -%}
+          {%- if section.settings.trust_line != blank -%}
+            <span class="hero__trust-line text-sm">{{ section.settings.trust_line }}</span>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="hero__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <{{ heading_tag }} class="hero__heading">{{ section.settings.heading }}</{{ heading_tag }}>
+      {%- endif -%}
+
+      {%- if section.settings.subheading != blank -%}
+        <p class="hero__subheading">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {%- if benefit_blocks.size > 0 -%}
+        <ul class="hero__benefits stack">
+          {%- for block in benefit_blocks -%}
+            <li class="hero__benefit" {{ block.shopify_attributes }}>
+              {% render 'icon', icon: 'check', class: 'hero__benefit-icon' %}
+              <span>{{ block.settings.text }}</span>
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if section.settings.primary_cta_text != blank or section.settings.secondary_cta_text != blank -%}
+        <div class="hero__actions cluster">
+          {%- if section.settings.primary_cta_text != blank -%}
+            <a href="{{ section.settings.primary_cta_link | default: '#' }}" class="button button--large">
+              {{ section.settings.primary_cta_text }}
+            </a>
+          {%- endif -%}
+          {%- if section.settings.secondary_cta_text != blank -%}
+            <a href="{{ section.settings.secondary_cta_link | default: '#' }}" class="button button--link">
+              {{ section.settings.secondary_cta_text }}
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .hero {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .hero--background_image,
+  .hero--background_video {
+    display: flex;
+    align-items: center;
+    min-height: var(--hero-min-h-mobile, 480px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .hero--background_image,
+    .hero--background_video {
+      min-height: var(--hero-min-h-desktop, 560px);
+    }
+  }
+
+  .hero__media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .hero__media .media {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .hero__media .media > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .hero__video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Transparent to layout on purpose: .hero__media inside still positions
+     against .hero exactly as it did before this wrapper existed. */
+  .hero__video-wrap {
+    display: contents;
+  }
+
+  .hero__video-toggle {
+    position: absolute;
+    z-index: 2;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    background-color: rgb(0 0 0 / 0.4);
+    color: #fff;
+  }
+
+  .hero__video-toggle:hover {
+    background-color: rgb(0 0 0 / 0.55);
+  }
+
+  .hero__video-toggle-icon--play {
+    display: none;
+  }
+
+  .hero__video-wrap.is-paused .hero__video-toggle-icon--pause {
+    display: none;
+  }
+
+  .hero__video-wrap.is-paused .hero__video-toggle-icon--play {
+    display: block;
+  }
+
+  .hero__scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--color-shadow-rgb) / var(--hero-overlay, 0.35));
+  }
+
+  .hero__inner {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: var(--space-8);
+    align-items: center;
+    width: 100%;
+  }
+
+  .hero--image_right .hero__media-col,
+  .hero--image_left .hero__media-col {
+    order: 2;
+  }
+
+  @media screen and (min-width: 750px) {
+    .hero--image_right .hero__inner,
+    .hero--image_left .hero__inner {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-10);
+    }
+    .hero--image_right .hero__content {
+      order: 1;
+    }
+    .hero--image_right .hero__media-col {
+      order: 2;
+    }
+    .hero--image_left .hero__content {
+      order: 2;
+    }
+    .hero--image_left .hero__media-col {
+      order: 1;
+    }
+  }
+
+  .hero__side-image {
+    width: 100%;
+  }
+
+  .hero__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 640px;
+  }
+
+  .hero--align-center .hero__content {
+    margin-inline: auto;
+    align-items: center;
+    text-align: center;
+  }
+
+  .hero--background_image .hero__content,
+  .hero--background_video .hero__content {
+    max-width: 560px;
+  }
+
+  .hero__trust {
+    gap: var(--space-3);
+  }
+
+  .hero__trust-line {
+    color: var(--color-text-muted);
+  }
+
+  .hero__heading {
+    font-size: var(--text-4xl);
+    text-wrap: balance;
+  }
+
+  @media screen and (min-width: 990px) {
+    .hero__heading {
+      font-size: var(--text-5xl);
+    }
+  }
+
+  .hero__subheading {
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  .hero__benefits {
+    --stack-gap: var(--space-2);
+  }
+
+  .hero__benefit {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .hero--align-center .hero__benefit {
+    justify-content: center;
+  }
+
+  .hero__benefit-icon {
+    flex-shrink: 0;
+    margin-block-start: 0.15em;
+    color: var(--color-success);
+  }
+
+  .hero__actions {
+    margin-block-start: var(--space-2);
+    gap: var(--space-5);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('hero-video')) {
+    /*
+     * Background video autoplays in markup so a no-JS visitor still sees
+     * the intended moving hero. This element is what actually enforces the
+     * two compliance requirements on top of that: it immediately pauses the
+     * video for anyone with prefers-reduced-motion set (a CSS media query
+     * has no power over an already-playing <video>, only JS can stop it),
+     * and it wires up a real, always-present pause/play button so every
+     * other visitor has a way to stop motion themselves per WCAG 2.2.2.
+     */
+    class HeroVideo extends HTMLElement {
+      connectedCallback() {
+        this.video = this.querySelector('.hero__video');
+        this.toggle = this.querySelector('[data-hero-video-toggle]');
+        if (!this.video || !this.toggle) return;
+
+        this.controller = new AbortController();
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          this.video.pause();
+          this.setPaused(true);
+        }
+
+        this.toggle.addEventListener(
+          'click',
+          () => {
+            if (this.video.paused) {
+              const playPromise = this.video.play();
+              if (playPromise && playPromise.catch) playPromise.catch(() => {});
+              this.setPaused(false);
+            } else {
+              this.video.pause();
+              this.setPaused(true);
+            }
+          },
+          { signal: this.controller.signal }
+        );
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      setPaused(paused) {
+        this.classList.toggle('is-paused', paused);
+        this.toggle.setAttribute('aria-pressed', String(paused));
+        this.toggle.setAttribute('aria-label', paused ? 'Play background video' : 'Pause background video');
+      }
+    }
+    customElements.define('hero-video', HeroVideo);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Hero",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "image_right", "label": "Image right" },
+        { "value": "image_left", "label": "Image left" },
+        { "value": "background_image", "label": "Background image" },
+        { "value": "background_video", "label": "Background video" }
+      ],
+      "default": "image_right"
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Image"
+    },
+    {
+      "type": "image_picker",
+      "id": "image_mobile",
+      "label": "Mobile image",
+      "info": "Optional. Falls back to the image above."
+    },
+    {
+      "type": "video",
+      "id": "video",
+      "label": "Background video",
+      "info": "Used when layout is set to Background video. Autoplays muted and looped, pauses automatically for visitors who have reduced motion turned on, and always ships with a visible pause/play button."
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "New arrival"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Keep this to one line.",
+      "default": "The world's most comfortable everyday sneaker"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use heading as the page's main heading (H1)",
+      "info": "On by default since a hero is normally the first thing on the page. Turn off when another section on this template already provides the page's H1, so the page never ships two.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Engineered with breathable knit and a cushioned sole so you can wear them from morning coffee to your evening walk."
+    },
+    {
+      "type": "text",
+      "id": "primary_cta_text",
+      "label": "Primary button label",
+      "default": "Shop Now"
+    },
+    {
+      "type": "url",
+      "id": "primary_cta_link",
+      "label": "Primary button link"
+    },
+    {
+      "type": "text",
+      "id": "secondary_cta_text",
+      "label": "Secondary link label",
+      "default": "Learn more"
+    },
+    {
+      "type": "url",
+      "id": "secondary_cta_link",
+      "label": "Secondary link"
+    },
+    {
+      "type": "range",
+      "id": "rating_value",
+      "label": "Rating value",
+      "info": "Leave at 0 to hide the star rating. Only enter a value you can back up with real reviews.",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "default": 0
+    },
+    {
+      "type": "number",
+      "id": "review_count",
+      "label": "Review count",
+      "info": "Shown next to the star rating, e.g. \"(128)\"."
+    },
+    {
+      "type": "text",
+      "id": "trust_line",
+      "label": "Trust line",
+      "info": "A short credibility claim next to the rating. Only use a number you can back up.",
+      "default": "Trusted by customers worldwide"
+    },
+    {
+      "type": "select",
+      "id": "content_alignment",
+      "label": "Content alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "color_scheme",
+      "id": "text_color_scheme",
+      "label": "Text color scheme",
+      "info": "Controls the color of the headline, body copy and buttons so they stay legible over media.",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Background overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 35
+    },
+    {
+      "type": "range",
+      "id": "min_height_mobile",
+      "label": "Minimum height (mobile)",
+      "min": 320,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "default": 480
+    },
+    {
+      "type": "range",
+      "id": "min_height_desktop",
+      "label": "Minimum height (desktop)",
+      "min": 400,
+      "max": 960,
+      "step": 10,
+      "unit": "px",
+      "default": 600
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "benefit",
+      "name": "Benefit",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Benefit text",
+          "default": "Free shipping on every order"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Hero",
+      "blocks": [
+        { "type": "benefit", "settings": { "text": "Free shipping on all orders" } },
+        { "type": "benefit", "settings": { "text": "30-day money-back guarantee" } },
+        { "type": "benefit", "settings": { "text": "Loved by customers everywhere" } }
+      ]
+    }
+  ]
+}
+{% endschema %}
+{% comment %}
+
+This file has been rewritten to preserve the original behavior.
+
+---
+Changes:
+- from: |-
+    {% render 'image',
+                image: section.settings.image_mobile | default: section.settings.image,
+                class: 'hero__image hide-desktop',
+                ratio: 'adapt',
+                width: 1200,
+                sizes: '100vw',
+                eager: true
+              %}
+  to: "{% render 'image', image: section.settings.image_mobile, default: section.settings.image,
+    class: 'hero__image hide-desktop', ratio: 'adapt', width: 1200, sizes: '100vw',
+    eager: true %}"
+  position: 5051..5235
+{% endcomment %}

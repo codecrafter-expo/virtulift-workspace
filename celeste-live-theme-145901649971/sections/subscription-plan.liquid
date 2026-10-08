@@ -1,0 +1,556 @@
+{% comment %}
+  WHAT: Subscription cadence picker with a real savings calculation, delivery
+  promise and skip/swap/cancel reassurance. Pricing has two sources chosen in
+  the theme editor: Manual (the default, two price settings, needs no
+  product or selling plan) or Product (pulls the real price and first
+  selling plan allocation from a referenced product, falling back to manual
+  automatically if that product has no selling plan group). The cadence
+  selector is presentational chips, the real Shopify-priced selling plan
+  choice happens on the PDP via snippets/product-subscription.liquid.
+
+  USE WHEN: the client sells on a subscription/replenishment model and needs
+  a dedicated page or homepage section explaining cadence and savings.
+  DO NOT USE WHEN: the store has no subscription offering at all, skip this
+  section rather than leaving fake pricing on the page.
+  KEY SETTINGS: Pricing source (Manual vs Product) decides whether prices
+  come from typed-in settings or a live referenced product.
+  REQUIRES: nothing to publish safely, manual pricing has real defaults.
+  Product pricing source needs a referenced product with a configured
+  selling plan group to show real numbers.
+{% endcomment %}
+
+{%- liquid
+  assign cadence_blocks = section.blocks | where: 'type', 'cadence'
+  assign detail_blocks = section.blocks | where: 'type', 'detail'
+
+  assign use_product = false
+  assign one_time_price = section.settings.manual_one_time_price | times: 100
+  assign subscribe_price = section.settings.manual_subscribe_price | times: 100
+
+  if section.settings.pricing_source == 'product' and section.settings.product != blank
+    assign ref_product = section.settings.product
+    if ref_product.selling_plan_groups.size > 0
+      assign ref_variant = ref_product.selected_or_first_available_variant
+      assign ref_allocation = ref_variant.selling_plan_allocations.first
+      if ref_allocation != blank
+        assign use_product = true
+        assign one_time_price = ref_variant.price
+        assign subscribe_price = ref_allocation.price
+      endif
+    endif
+  endif
+
+  assign show_price_panel = false
+  if one_time_price > 0 and subscribe_price > 0
+    assign show_price_panel = true
+  endif
+
+  assign savings_percent = 0
+  if show_price_panel and subscribe_price < one_time_price
+    assign savings = one_time_price | minus: subscribe_price
+    assign savings_percent = savings | times: 100 | divided_by: one_time_price
+  endif
+
+  assign cta_href = section.settings.cta_link
+  if cta_href == blank and use_product
+    assign cta_href = section.settings.product.url
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="subscription-plan">
+    {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="subscription-plan__header" data-reveal>
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="subscription-plan__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="subscription-plan__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="subscription-plan__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="subscription-plan__body">
+      {%- if cadence_blocks.size > 0 -%}
+        <fieldset class="subscription-plan__cadence" data-reveal-group>
+          <legend class="visually-hidden">{{ 'products.product.subscription.frequency_label' | t }}</legend>
+          {%- for block in cadence_blocks -%}
+            {%- liquid
+              assign cadence_id = section.id | append: '-cadence-' | append: forloop.index
+            -%}
+            <label class="subscription-plan__chip" for="{{ cadence_id }}" {{ block.shopify_attributes }}>
+              <input
+                type="radio"
+                id="{{ cadence_id }}"
+                name="{{ section.id }}-cadence"
+                class="visually-hidden"
+                {% if block.settings.is_default %}checked{% endif %}
+              >
+              <span class="subscription-plan__chip-label">{{ block.settings.label }}</span>
+              {%- if block.settings.badge_text != blank -%}
+                <span class="subscription-plan__chip-badge">{{ block.settings.badge_text }}</span>
+              {%- endif -%}
+            </label>
+          {%- endfor -%}
+        </fieldset>
+      {%- endif -%}
+
+      <div class="subscription-plan__pricing">
+        {%- if show_price_panel -%}
+          <div class="subscription-plan__price-card">
+            <span class="subscription-plan__price-label">{{ 'products.product.subscription.one_time' | t }}</span>
+            <span class="subscription-plan__price-value">{{ one_time_price | money }}</span>
+          </div>
+          <div class="subscription-plan__price-card subscription-plan__price-card--featured">
+            <span class="subscription-plan__price-label">
+              {{ section.settings.subscribe_label | default: 'Subscribe & save' }}
+              {%- if savings_percent > 0 -%}
+                <span class="badge badge--soft">
+                  {{ section.settings.savings_label }} {{ savings_percent }}%
+                </span>
+              {%- endif -%}
+            </span>
+            <span class="subscription-plan__price-value">
+              {%- if savings_percent > 0 -%}
+                <s class="subscription-plan__price-compare">{{ one_time_price | money }}</s>
+              {%- endif -%}
+              {{ subscribe_price | money }}
+            </span>
+          </div>
+        {%- else -%}
+          <div class="subscription-plan__price-card subscription-plan__price-card--featured">
+            <span class="subscription-plan__price-label">{{ section.settings.subscribe_label | default: 'Subscribe & save' }}</span>
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if section.settings.cta_text != blank -%}
+        <div class="subscription-plan__cta">
+          <a href="{{ cta_href | default: '#' }}" class="button button--large">
+            {{ section.settings.cta_text }}
+          </a>
+        </div>
+      {%- endif -%}
+
+      {%- if section.settings.delivery_note != blank or section.settings.reassurance_note != blank -%}
+        <div class="subscription-plan__notes">
+          {%- if section.settings.delivery_note != blank -%}
+            <p class="subscription-plan__note">
+              {% render 'icon', icon: 'truck', size: 16 %}
+              <span>{{ section.settings.delivery_note }}</span>
+            </p>
+          {%- endif -%}
+          {%- if section.settings.reassurance_note != blank -%}
+            <p class="subscription-plan__note">
+              {% render 'icon', icon: 'refresh', size: 16 %}
+              <span>{{ section.settings.reassurance_note }}</span>
+            </p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+
+    {%- if detail_blocks.size > 0 -%}
+      <div class="subscription-plan__details" style="--detail-count: {{ detail_blocks.size }};" data-reveal-group>
+        {%- for block in detail_blocks -%}
+          <div class="subscription-plan__detail" {{ block.shopify_attributes }}>
+            <span class="subscription-plan__detail-icon">
+              {% render 'icon', icon: block.settings.icon, size: 26 %}
+            </span>
+            {%- if block.settings.heading != blank -%}
+              <h3 class="subscription-plan__detail-heading h5">{{ block.settings.heading }}</h3>
+            {%- endif -%}
+            {%- if block.settings.text != blank -%}
+              <p class="subscription-plan__detail-text muted">{{ block.settings.text }}</p>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .subscription-plan__header {
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    margin-block-end: var(--space-8);
+    text-align: center;
+  }
+
+  .subscription-plan__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .subscription-plan__body {
+    display: grid;
+    gap: var(--space-5);
+    max-width: 640px;
+    margin-inline: auto;
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .subscription-plan__cadence {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .subscription-plan__chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  }
+
+  .subscription-plan__chip:hover {
+    border-color: rgb(var(--color-text-rgb) / 0.3);
+  }
+
+  .subscription-plan__chip:has(input:checked) {
+    border-color: var(--color-accent);
+    background-color: rgb(var(--color-accent-rgb) / 0.08);
+    color: var(--color-accent);
+  }
+
+  .subscription-plan__chip:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .subscription-plan__chip-badge {
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    color: var(--color-background);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .subscription-plan__pricing {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  @media screen and (min-width: 500px) {
+    .subscription-plan__pricing {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  .subscription-plan__price-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .subscription-plan__price-card--featured {
+    border-color: var(--color-accent);
+    background-color: rgb(var(--color-accent-rgb) / 0.05);
+  }
+
+  .subscription-plan__price-label {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    font-weight: var(--font-weight-bold);
+    font-size: var(--text-sm);
+  }
+
+  .subscription-plan__price-value {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .subscription-plan__price-compare {
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  .subscription-plan__cta {
+    text-align: center;
+  }
+
+  .subscription-plan__cta .button {
+    width: 100%;
+  }
+
+  .subscription-plan__notes {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .subscription-plan__note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .subscription-plan__note svg {
+    flex-shrink: 0;
+    margin-block-start: 0.2em;
+    color: var(--color-accent);
+  }
+
+  .subscription-plan__details {
+    display: grid;
+    gap: var(--space-6);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: var(--wide-width);
+    margin-inline: auto;
+    margin-block-start: var(--space-10);
+    text-align: center;
+  }
+
+  @media screen and (min-width: 750px) {
+    .subscription-plan__details {
+      grid-template-columns: repeat(var(--detail-count, 4), minmax(0, 1fr));
+    }
+  }
+
+  .subscription-plan__detail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .subscription-plan__detail-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-block-end: var(--space-1);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    color: var(--color-accent);
+  }
+
+  .subscription-plan__detail-text {
+    font-size: var(--text-sm);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Subscription plan",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Subscribe and save"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Pick how often it ships"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Choose a cadence, see exactly what a plan saves against buying once, and change or cancel it in one click from your account."
+    },
+    {
+      "type": "select",
+      "id": "pricing_source",
+      "label": "Pricing source",
+      "options": [
+        { "value": "manual", "label": "Manual prices" },
+        { "value": "product", "label": "Live product" }
+      ],
+      "default": "manual",
+      "info": "Live product pulls the real price and first selling plan from the product below. If that product has no selling plan, or none is picked, this falls back to the manual prices automatically."
+    },
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Reference product",
+      "info": "Only used when pricing source is Live product."
+    },
+    {
+      "type": "number",
+      "id": "manual_one_time_price",
+      "label": "One time price (manual)",
+      "default": 48
+    },
+    {
+      "type": "number",
+      "id": "manual_subscribe_price",
+      "label": "Subscribe price (manual)",
+      "default": 40.8
+    },
+    {
+      "type": "text",
+      "id": "subscribe_label",
+      "label": "Subscribe price label",
+      "default": "Subscribe & save"
+    },
+    {
+      "type": "text",
+      "id": "savings_label",
+      "label": "Savings badge prefix",
+      "default": "Save"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label",
+      "default": "Start my subscription"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "Button link",
+      "info": "Leave blank to link to the reference product above, when one is set."
+    },
+    {
+      "type": "text",
+      "id": "delivery_note",
+      "label": "Delivery note",
+      "default": "Every plan order ships a full size product on your chosen cadence, with an email reminder a few days before each renewal."
+    },
+    {
+      "type": "text",
+      "id": "reassurance_note",
+      "label": "Reassurance note",
+      "default": "Skip a shipment, swap products, pause or cancel anytime from your account. No phone calls, no fees."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 72
+    }
+  ],
+  "blocks": [
+    {
+      "type": "cadence",
+      "name": "Cadence option",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Every 4 weeks"
+        },
+        {
+          "type": "text",
+          "id": "badge_text",
+          "label": "Badge text",
+          "info": "Optional, e.g. \"Most popular\"."
+        },
+        {
+          "type": "checkbox",
+          "id": "is_default",
+          "label": "Selected by default",
+          "default": false
+        }
+      ]
+    },
+    {
+      "type": "detail",
+      "name": "Detail",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "award", "label": "Award" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "flame", "label": "Flame" },
+            { "value": "users", "label": "Users" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "star", "label": "Star" }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "A full order, every time"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Not a sample. Every shipment is the same full size product you would get buying it outright."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Subscription plan",
+      "blocks": [
+        { "type": "cadence", "settings": { "label": "Every 2 weeks" } },
+        { "type": "cadence", "settings": { "label": "Every 4 weeks", "badge_text": "Most popular", "is_default": true } },
+        { "type": "cadence", "settings": { "label": "Every 6 weeks" } },
+        { "type": "detail", "settings": { "icon": "truck", "heading": "A full order, every time", "text": "Not a sample. Every shipment is the same full size product you would get buying it outright." } },
+        { "type": "detail", "settings": { "icon": "clock", "heading": "You choose the cadence", "text": "Set it on your first order, then change it anytime as your usage changes." } },
+        { "type": "detail", "settings": { "icon": "check-circle", "heading": "A reminder before you are charged", "text": "We email you a few days before every renewal, so nothing arrives as a surprise." } },
+        { "type": "detail", "settings": { "icon": "refresh", "heading": "Skip, swap or cancel in one click", "text": "No phone call and no retention line. Manage everything from your account." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

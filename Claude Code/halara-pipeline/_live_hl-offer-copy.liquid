@@ -1,0 +1,128 @@
+{%- comment -%}
+  snippets/hl-offer-copy.liquid - the ONLY place offer COPY is resolved.
+  Specified by discount-governance/DISCOUNT-GOVERNANCE.md section 4. Three call sites are planned
+  (PDP badge, collection card, bag); this round wires the bag one.
+
+  in:   product  (required - a product drop; anything falsy returns blank)
+        context  'key' | 'live' | 'min_qty' | 'titles' | 'badge' | 'card'
+                 | 'cart_header' | 'cart_header_earned' | 'cart_action' | 'cart_url' | 'cart_nudge'
+        qty      (integer, 'cart_nudge' only - this line's quantity)
+  out:  ECHOES one string. BLANK MEANS "RENDER NOTHING", and blank is the common answer: it is what
+        every product returns until the offer metafields of governance section 3 are populated
+        (migration step M3), and what every product with no offer returns for ever.
+
+  WHY THIS ECHOES INSTEAD OF ASSIGNING. Governance section 4 writes this snippet as if it could
+  "assign offer_text, offer_key, offer_min_qty, offer_titles, offer_live" for its caller. It cannot:
+  {% render %} is ISOLATED - assigns made inside it are discarded when it returns, which is the whole
+  difference between render and the deprecated include. A snippet that assigned those five variables
+  would silently hand every caller five blanks. So the resolver takes a context, echoes exactly one
+  value, and the caller wraps it in {% capture %}. Several captures per line is the price of one
+  resolver, and a bag line is a handful of them.
+
+  THE MONEY RULE. This snippet returns TEXT. It never returns, computes or formats a figure, and no
+  caller may turn anything it returns into money. Every price in the bag comes from Shopify's own
+  cart data - item.final_price, line_level_discount_allocations, cart.total_price - exactly as it did
+  before this file existed. 'titles' is the one field that touches the money path, and only as a
+  STRING COMPARISON: it is the set of admin discount titles this offer is allowed to produce, so the
+  caller can ask "is the discount Shopify actually applied the one this copy is promising?" before it
+  dares render the copy. See sections/hl-bag.liquid, the g_matched gate.
+
+  THE LIVE GATE. Everything is behind the offer collection's custom.offer_live boolean. false hides
+  every trace of the offer on every surface instantly, without deleting a word of copy - governance
+  section 4, "the kill switch is real". A product with no custom.offer_key, or whose
+  custom.offer_collection is unset, or whose offer collection has offer_live unset/false, resolves to
+  blank in every context.
+
+  custom.offer_cart_action (COLLECTION) is additive to the governance section 3 schema: the optional
+  right-hand action label on the bag's group card. Unset means NO LABEL AND NO CHEVRON - they are one
+  affordance (README 2.5, hl-bag round 16) - not a bare arrow.
+{%- endcomment -%}
+{%- liquid
+  assign hloc_out = ''
+  assign hloc_key = ''
+  assign hloc_live = false
+  if product != blank
+    assign hloc_key = product.metafields.custom.offer_key.value | default: '' | strip
+    assign hloc_oc = product.metafields.custom.offer_collection.value
+    if hloc_key != '' and hloc_oc != blank
+      if hloc_oc.metafields.custom.offer_live.value == true
+        assign hloc_live = true
+      endif
+    endif
+  endif
+  if hloc_live
+    comment
+      offer_min_qty is read from the OFFER, not from the product, because the offer owns the trigger
+      quantity; the two product-side fields are the derived copies governance section 3 allows and are
+      only a fallback for a product that was tagged before the collection metafield was written.
+    endcomment
+    assign hloc_min = hloc_oc.metafields.custom.offer_min_qty.value
+    if hloc_min == blank
+      assign hloc_min = product.metafields.custom.offer_min_qty.value
+    endif
+    if hloc_min == blank
+      assign hloc_min = product.metafields.custom.offer_quantity_primary.value
+    endif
+    assign hloc_min = hloc_min | default: 0 | times: 1
+    case context
+      when 'key'
+        assign hloc_out = hloc_key
+      when 'live'
+        assign hloc_out = 'true'
+      when 'min_qty'
+        assign hloc_out = hloc_min | append: ''
+      when 'titles'
+        comment
+          The join key between a cart allocation and the admin record is discount_application.title
+          and nothing else (overlap-matrix.md section 6). This returns the allowed titles pipe-wrapped
+          and lower-cased - '|buy 2, get 1 free|' - so a caller tests membership with a single
+          `contains '|' + title + '|'` and cannot match a substring by accident. It is deliberately
+          NOT rendered anywhere.
+        endcomment
+        assign hloc_out = '|'
+        for hloc_t in hloc_oc.metafields.custom.offer_discount_titles.value
+          assign hloc_tn = hloc_t | strip | downcase
+          if hloc_tn != ''
+            assign hloc_out = hloc_out | append: hloc_tn | append: '|'
+          endif
+        endfor
+        if hloc_out == '|'
+          assign hloc_out = ''
+        endif
+      when 'badge'
+        assign hloc_out = hloc_oc.metafields.custom.offer_badge.value
+      when 'card'
+        assign hloc_out = hloc_oc.metafields.custom.offer_promo_line.value
+      when 'cart_header'
+        assign hloc_out = hloc_oc.metafields.custom.offer_cart_header.value
+      when 'cart_header_earned'
+        comment
+          Round 20. Halara swaps the heading once the offer FIRES: "Buy 2，Get 1 Free" becomes
+          "Buy more, save more" with the action "SHOP MORE". Observed on their bag 2026-09-29 at
+          qty 4. This is the earned-only heading, and hl-bag.liquid may use it ONLY behind
+          g_matched - the proof that offer_discount_titles contains the title Shopify actually
+          applied - so it can never become a slogan over lines that earned nothing. That is the
+          Round 19 rule, unchanged. Unset falls back to offer_cart_header, then to Shopify's title.
+        endcomment
+        assign hloc_out = hloc_oc.metafields.custom.offer_cart_header_earned.value
+      when 'cart_action'
+        assign hloc_out = hloc_oc.metafields.custom.offer_cart_action.value
+      when 'cart_url'
+        assign hloc_out = hloc_oc.url
+      when 'cart_nudge'
+        comment
+          The nudge is the ONLY context that reads a quantity, and it is worded as an invitation, never
+          as a past-tense claim and never with a figure in it (governance section 3, the "met no /
+          matched no" cell). It returns blank the moment the quantity reaches the trigger, so a caller
+          that keeps showing it after the offer is met is showing nothing.
+        endcomment
+        assign hloc_qty = qty | default: 0 | times: 1
+        assign hloc_need = hloc_min | minus: hloc_qty
+        if hloc_need > 0
+          assign hloc_out = hloc_oc.metafields.custom.offer_cart_nudge.value | default: '' | replace: '{n}', hloc_need
+        endif
+    endcase
+  endif
+  assign hloc_out = hloc_out | default: ''
+  echo hloc_out
+-%}

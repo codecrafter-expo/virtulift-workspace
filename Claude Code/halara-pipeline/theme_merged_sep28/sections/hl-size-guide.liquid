@@ -1,0 +1,122 @@
+{%- comment -%}
+  HL SIZE GUIDE - the panel behind the "Size Guide" link in the quick view.
+
+  Fetched on demand by assets/hl-quick.js through the Section Rendering API:
+      /products/<handle>?section_id=hl-size-guide
+  which works on a PRODUCT url (the cart template is the one that refuses it). Fetching rather than
+  carrying it matters here: the chart is a few KB of JSON per product and the suggestions rail
+  renders ten "+" buttons, so shipping every chart up front would cost far more than the handful of
+  shoppers who open one.
+
+  Modelled on snippets/tc-size-guide.liquid on theme 145885134899 (read only - another session owns
+  that theme), including the part that makes the toggles cheap: every cell carries BOTH units as
+  data-in and data-cm, and every length gets its own pre-rendered table. Switching units or length
+  is then a DOM change with no refetch and no re-render.
+
+  Beyond the reference: the data carries four country scales (US/UK/EU/AU) and the reference prints
+  only the default one, so a country toggle is offered here when there is more than one.
+
+  custom.pdp_size_chart_data is on 211 of 408 products. This renders nothing at all when it is
+  missing, and hl-quick.js only shows the link when the product it opened for has a chart.
+{%- endcomment -%}
+
+{%- liquid
+  assign chart = product.metafields.custom.pdp_size_chart_data.value
+  assign unit = chart.default_unit | default: 'in'
+  assign len = chart.default_length | default: 'full'
+  assign country = chart.default_country | default: 'US'
+  assign lengths = chart.lengths
+  assign countries = chart.countries
+-%}
+
+{%- if chart != blank and chart.body_measurements.size > 0 or chart.product_measurements.size > 0 -%}
+<div class="hl-sg" data-hl-sg data-unit="{{ unit }}" data-country="{{ country }}">
+  <div class="hl-sg__controls">
+    {%- if lengths.size > 1 -%}
+      <div class="hl-sg__toggle" role="group" aria-label="Length">
+        {%- for l in lengths -%}
+          <button type="button" data-hl-sg-length="{{ l.code }}" aria-pressed="{% if l.code == len %}true{% else %}false{% endif %}">{{ l.label }}</button>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+    {%- if countries.size > 1 -%}
+      <div class="hl-sg__toggle" role="group" aria-label="Size scale">
+        {%- for c in countries -%}
+          <button type="button" data-hl-sg-country="{{ c.code }}" aria-pressed="{% if c.code == country %}true{% else %}false{% endif %}">{{ c.code }}</button>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+    <div class="hl-sg__toggle" role="group" aria-label="Units">
+      <button type="button" data-hl-sg-unit="in" aria-pressed="{% if unit == 'in' %}true{% else %}false{% endif %}">in</button>
+      <button type="button" data-hl-sg-unit="cm" aria-pressed="{% if unit == 'cm' %}true{% else %}false{% endif %}">cm</button>
+    </div>
+  </div>
+
+  {%- assign sets = 'body,product' | split: ',' -%}
+  {%- for set in sets -%}
+    {%- liquid
+      if set == 'body'
+        assign rows = chart.body_measurements
+        assign set_title = chart.body_title
+        assign set_note = chart.body_note
+      else
+        assign rows = chart.product_measurements
+        assign set_title = chart.product_title
+        assign set_note = chart.product_note
+      endif
+    -%}
+    {%- if rows.size > 0 -%}
+      <section class="hl-sg__block">
+        {%- if set_title != blank -%}<h3 class="hl-sg__subtitle">{{ set_title }}</h3>{%- endif -%}
+        {%- if set_note != blank -%}<p class="hl-sg__note">{{ set_note }}</p>{%- endif -%}
+        {%- for l in lengths -%}
+          {%- assign first = rows.first.measurements[l.code] -%}
+          <div class="hl-sg__wrap" data-hl-sg-table="{{ l.code }}"{% unless l.code == len %} hidden{% endunless %}>
+            <table class="hl-sg__table">
+              <thead>
+                <tr>
+                  <th scope="col">Size</th>
+                  {%- if set == 'body' -%}
+                    {%- for c in countries -%}
+                      <th scope="col" data-hl-sg-col="{{ c.code }}"{% unless c.code == country %} hidden{% endunless %}>{{ c.label }}</th>
+                    {%- endfor -%}
+                  {%- endif -%}
+                  {%- for pair in first -%}<th scope="col">{{ pair[0] | replace: '_', ' ' | capitalize }}</th>{%- endfor -%}
+                </tr>
+              </thead>
+              <tbody>
+                {%- for row in rows -%}
+                  {%- assign ms = row.measurements[l.code] -%}
+                  <tr>
+                    <th scope="row">{{ row.size }}</th>
+                    {%- if set == 'body' -%}
+                      {%- for c in countries -%}
+                        <td data-hl-sg-col="{{ c.code }}"{% unless c.code == country %} hidden{% endunless %}>{{ row.country_sizes[c.code] }}</td>
+                      {%- endfor -%}
+                    {%- endif -%}
+                    {%- for pair in ms -%}
+                      {%- comment -%} Both units on the cell, so the toggle never refetches. {%- endcomment -%}
+                      <td data-in="{{ pair[1].in }}" data-cm="{{ pair[1].cm }}">{% if unit == 'cm' %}{{ pair[1].cm }}{% else %}{{ pair[1].in }}{% endif %}</td>
+                    {%- endfor -%}
+                  </tr>
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+        {%- endfor -%}
+      </section>
+    {%- endif -%}
+  {%- endfor -%}
+</div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Halara size guide",
+  "tag": "div",
+  "class": "section-hl-size-guide",
+  "settings": [
+    { "type": "paragraph", "content": "Rendered only when the quick view asks for it, by product handle through the Section Rendering API. It reads custom.pdp_size_chart_data and renders nothing when a product has no chart. Nothing to configure." }
+  ]
+}
+{% endschema %}

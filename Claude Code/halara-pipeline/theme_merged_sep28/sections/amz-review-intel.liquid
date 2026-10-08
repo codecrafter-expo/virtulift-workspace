@@ -1,0 +1,189 @@
+{%- comment -%}
+  amz-review-intel
+  The Amazon review surface: the "Customers say" AI summary, the star
+  histogram, the aspect-sentiment breakdown with exact mention counts, and the
+  captured review texts. All driven by the amz_reviews namespace.
+{%- endcomment -%}
+
+{%- liquid
+  assign says = product.metafields.amz_reviews.customers_say
+  assign hist = product.metafields.amz_reviews.rating_histogram.value
+  assign aspects = product.metafields.amz_reviews.review_aspects.value
+  assign reviews = product.metafields.amz_reviews.reviews.value
+  assign rating = product.metafields.amz.rating
+  assign rcount = product.metafields.amz.review_count
+-%}
+
+{%- if says != blank or aspects != blank or reviews != blank -%}
+  <section class="amz-rev" aria-labelledby="amz-rev-h-{{ section.id }}">
+    <div class="amz-rev__inner">
+      <div class="amz-rev__head">
+        <h2 class="amz-rev__h" id="amz-rev-h-{{ section.id }}">{{ section.settings.heading }}</h2>
+        {%- if rating -%}
+          <p class="amz-rev__score">
+            <strong>{{ rating.value }}</strong> / 5
+            {%- if rcount %} · {{ rcount.value }} ratings{% endif -%}
+          </p>
+        {%- endif -%}
+      </div>
+
+      {%- if hist != blank and section.settings.show_histogram -%}
+        {%- assign star_list = section.settings.star_order | split: ',' -%}
+        <ul class="amz-rev__hist" role="list">
+          {%- for star in star_list -%}
+            {%- assign key = star | append: '_star' -%}
+            {%- assign pct = hist[key] -%}
+            {%- if pct -%}
+              <li class="amz-rev__hrow">
+                <span class="amz-rev__hstar">{{ star }}★</span>
+                <span class="amz-rev__hbar"><i style="width:{{ pct | remove: '%' }}%"></i></span>
+                <span class="amz-rev__hpct">{{ pct }}</span>
+              </li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if says != blank -%}
+        <blockquote class="amz-rev__says">
+          <span class="amz-rev__saysLabel">{{ section.settings.summary_label }}</span>
+          {{ says.value }}
+        </blockquote>
+      {%- endif -%}
+
+      {%- if aspects != blank and section.settings.show_aspects -%}
+        <h3 class="amz-rev__sub">{{ section.settings.aspects_heading }}</h3>
+        <ul class="amz-rev__aspects" role="list">
+          {%- for a in aspects -%}
+            {%- liquid
+              assign tot = a.mentions_total | plus: 0
+              assign pos = a.positive | plus: 0
+              assign pct = 0
+              if tot > 0
+                assign pct = pos | times: 100 | divided_by: tot
+              endif
+            -%}
+            <li class="amz-rev__aspect amz-rev__aspect--{{ a.sentiment }}">
+              <div class="amz-rev__aTop">
+                <span class="amz-rev__aName">{{ a.aspect }}</span>
+                <span class="amz-rev__aTag">{{ a.sentiment }}</span>
+              </div>
+              <div class="amz-rev__aBar" role="img"
+                   aria-label="{{ pct }}% positive of {{ tot }} mentions">
+                <i style="width:{{ pct }}%"></i>
+              </div>
+              <div class="amz-rev__aMeta">
+                {{ pos }} positive · {{ a.negative }} negative · {{ tot }} mentions
+              </div>
+              {%- if a.verdict != blank -%}
+                <p class="amz-rev__aVerdict">{{ a.verdict }}</p>
+              {%- endif -%}
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if reviews != blank and section.settings.show_reviews -%}
+        <h3 class="amz-rev__sub">{{ section.settings.reviews_heading }}</h3>
+        <ul class="amz-rev__list" role="list">
+          {%- for r in reviews limit: section.settings.review_limit -%}
+            <li class="amz-rev__item">
+              <div class="amz-rev__iTop">
+                <span class="amz-rev__stars" aria-label="{{ r.rating }} out of 5">
+                  {%- assign full = r.rating | floor -%}
+                  {%- for i in (1..5) -%}{% if i <= full %}★{% else %}☆{% endif %}{%- endfor -%}
+                </span>
+                <strong class="amz-rev__iTitle">{{ r.title }}</strong>
+              </div>
+              <div class="amz-rev__iMeta">
+                {{ r.author }}{% if r.date %} · {{ r.date }}{% endif %}
+                {%- if r.verified %} · <span class="amz-rev__vp">Verified purchase</span>{% endif -%}
+              </div>
+              {%- if r.variation != blank -%}
+                <div class="amz-rev__iVar">{{ r.variation }}</div>
+              {%- endif -%}
+              <p class="amz-rev__iBody">{{ r.body | newline_to_br }}</p>
+              {%- if r.helpful != blank -%}
+                <div class="amz-rev__iHelp">{{ r.helpful }}</div>
+              {%- endif -%}
+            </li>
+          {%- endfor -%}
+        </ul>
+        {%- if product.metafields.amz_reviews.review_sample_count -%}
+          <p class="amz-rev__note">
+            Showing {{ product.metafields.amz_reviews.review_sample_count.value }} captured review texts.
+            Aspect counts above are drawn from all {{ rcount.value }} ratings.
+          </p>
+        {%- endif -%}
+      {%- endif -%}
+    </div>
+  </section>
+
+  <style>
+    .amz-rev { padding: 2rem 0; border-top: 1px solid rgba(0,0,0,.08); }
+    .amz-rev__inner { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .amz-rev__head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+    .amz-rev__h { font-size: 1.15rem; font-weight: 600; margin: 0; }
+    .amz-rev__score { margin: 0; font-size: .9rem; opacity: .7; }
+    .amz-rev__score strong { font-size: 1.15rem; opacity: 1; }
+    .amz-rev__sub { font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; opacity: .55; margin: 1.6rem 0 .7rem; }
+    .amz-rev__hist { list-style: none; margin: 1rem 0 0; padding: 0; max-width: 340px; }
+    .amz-rev__hrow { display: grid; grid-template-columns: 2.4rem 1fr 2.6rem; align-items: center; gap: .55rem; padding: .12rem 0; font-size: .78rem; }
+    .amz-rev__hbar { background: rgba(0,0,0,.09); height: 9px; border-radius: 5px; overflow: hidden; }
+    .amz-rev__hbar i { display: block; height: 100%; background: #f5a623; }
+    .amz-rev__hpct { text-align: right; opacity: .65; }
+    .amz-rev__says {
+      margin: 1.3rem 0 0; padding: .95rem 1.1rem; border-left: 3px solid rgba(0,0,0,.35);
+      background: rgba(0,0,0,.03); border-radius: 0 8px 8px 0; font-size: .88rem; line-height: 1.55;
+    }
+    .amz-rev__saysLabel { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; opacity: .5; margin-bottom: .35rem; }
+    .amz-rev__aspects { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+    .amz-rev__aspect { border: 1px solid rgba(0,0,0,.1); border-radius: 10px; padding: .75rem .85rem; }
+    .amz-rev__aTop { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .amz-rev__aName { font-weight: 600; font-size: .88rem; }
+    .amz-rev__aTag { font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; padding: .13rem .42rem; border-radius: 999px; background: rgba(0,0,0,.07); }
+    .amz-rev__aspect--positive .amz-rev__aTag { background: rgba(28,148,86,.14); color: #0f7a44; }
+    .amz-rev__aspect--mixed .amz-rev__aTag { background: rgba(214,158,23,.18); color: #8a6100; }
+    .amz-rev__aspect--negative .amz-rev__aTag { background: rgba(198,52,42,.14); color: #a32a22; }
+    .amz-rev__aBar { margin: .5rem 0 .35rem; height: 7px; border-radius: 4px; background: rgba(198,52,42,.22); overflow: hidden; }
+    .amz-rev__aBar i { display: block; height: 100%; background: #1c9456; }
+    .amz-rev__aMeta { font-size: .72rem; opacity: .6; }
+    .amz-rev__aVerdict { margin: .5rem 0 0; font-size: .78rem; line-height: 1.45; opacity: .82; }
+    .amz-rev__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+    .amz-rev__item { border: 1px solid rgba(0,0,0,.1); border-radius: 10px; padding: .95rem 1.05rem; }
+    .amz-rev__iTop { display: flex; gap: .55rem; align-items: baseline; flex-wrap: wrap; }
+    .amz-rev__stars { color: #f5a623; letter-spacing: .04em; }
+    .amz-rev__iTitle { font-size: .92rem; }
+    .amz-rev__iMeta { font-size: .72rem; opacity: .6; margin-top: .2rem; }
+    .amz-rev__vp { color: #0f7a44; }
+    .amz-rev__iVar { font-size: .7rem; opacity: .5; margin-top: .2rem; }
+    .amz-rev__iBody { margin: .6rem 0 0; font-size: .84rem; line-height: 1.55; }
+    .amz-rev__iHelp { margin-top: .5rem; font-size: .72rem; opacity: .55; }
+    .amz-rev__note { margin: 1rem 0 0; font-size: .74rem; opacity: .55; }
+    @media (prefers-color-scheme: dark) {
+      .amz-rev { border-top-color: rgba(255,255,255,.12); }
+      .amz-rev__says { background: rgba(255,255,255,.05); border-left-color: rgba(255,255,255,.35); }
+      .amz-rev__aspect, .amz-rev__item { border-color: rgba(255,255,255,.14); }
+      .amz-rev__hbar { background: rgba(255,255,255,.14); }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon review intel",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "What buyers say on Amazon" },
+    { "type": "text", "id": "summary_label", "label": "Summary label", "default": "Customers say" },
+    { "type": "text", "id": "aspects_heading", "label": "Aspects heading", "default": "Sentiment by aspect" },
+    { "type": "text", "id": "reviews_heading", "label": "Reviews heading", "default": "Selected reviews" },
+    { "type": "text", "id": "star_order", "label": "Star order", "default": "5,4,3,2,1" },
+    { "type": "checkbox", "id": "show_histogram", "label": "Show star histogram", "default": true },
+    { "type": "checkbox", "id": "show_aspects", "label": "Show aspect breakdown", "default": true },
+    { "type": "checkbox", "id": "show_reviews", "label": "Show review texts", "default": true },
+    { "type": "range", "id": "review_limit", "label": "Max reviews", "min": 1, "max": 30, "step": 1, "default": 13 }
+  ],
+  "presets": [{ "name": "Amazon review intel" }]
+}
+{% endschema %}

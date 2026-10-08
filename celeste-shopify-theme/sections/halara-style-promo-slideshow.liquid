@@ -1,0 +1,1602 @@
+{% comment %}
+  Fashion Promo Slideshow
+  Halara-style split promo carousel with Shopify/Minimog-style schema controls.
+{% endcomment %}
+
+{% liquid
+  assign container_class = section.settings.container
+
+  if container_class == 'w-full'
+    assign container_class = 'fashion-promo-container-full'
+  elsif container_class == 'container-fluid'
+    assign container_class = 'fashion-promo-container-fluid'
+  elsif container_class == 'container'
+    assign container_class = 'fashion-promo-container-box'
+  endif
+
+  assign controls_color = '#222222'
+  if section.settings.dots_color == 'light'
+    assign controls_color = '#ffffff'
+  endif
+
+  assign animation_effect = section.settings.animations
+%}
+
+<section
+  id="fashion-promo-{{ section.id }}"
+  class="
+    shopdev
+    fashion-promo-section
+    fashion-promo-height--{{ section.settings.slideshow_height }}
+    fashion-promo-dots--{{ section.settings.dots_position }}
+    {% if section.settings.use_content_above %} fashion-promo-use-content-above{% endif %}
+    {% if section.settings.show_overlay %} fashion-promo-has-overlay{% endif %}
+    {% if animation_effect != 'inherit' %} fashion-promo-animate--{{ animation_effect }}{% endif %}
+    {{ section.settings.custom_class }}
+  "
+  data-section-id="{{ section.id }}"
+  style="
+    --section-bg: {{ section.settings.section_bg_color }};
+    --desktop-height: {{ section.settings.desktop_height }}px;
+    --mobile-height: {{ section.settings.mobile_height }}px;
+    --controls-color: {{ controls_color }};
+    --dot-color: {{ controls_color }};
+    --dot-active-color: {{ controls_color }};
+    --dot-bg: {{ section.settings.dot_container_bg }};
+    --overlay-color: {{ section.settings.overlay_color }};
+    --overlay-opacity: {{ section.settings.overlay_opacity | divided_by: 100.0 }};
+    --container-max-width: {{ section.settings.container_max_width }}px;
+    margin-top: {{ section.settings.margin_top }}px;
+    margin-bottom: {{ section.settings.margin_bottom }}px;
+    padding-top: {{ section.settings.padding_top }}px;
+    padding-bottom: {{ section.settings.padding_bottom }}px;
+    background: {{ section.settings.section_bg_color }};
+  "
+>
+  <style>
+    #fashion-promo-{{ section.id }} {
+      width: 100%;
+      box-sizing: border-box;
+      font-family: Mukta, -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-size-adjust: 100%;
+      overflow: hidden;
+    }
+
+    #fashion-promo-{{ section.id }} * {
+      box-sizing: border-box;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-height--small {
+      --desktop-height: 360px;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-height--medium {
+      --desktop-height: 520px;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-height--large {
+      --desktop-height: 680px;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-height--fullscreen {
+      --desktop-height: calc(100vh - 80px);
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-height--adapt {
+      --desktop-height: {{ section.settings.desktop_height }}px;
+    }
+
+    #fashion-promo-{{ section.id }} .fashion-promo-container-full {
+      width: 100%;
+      max-width: none;
+      margin: 0 auto;
+    }
+
+    #fashion-promo-{{ section.id }} .fashion-promo-container-fluid {
+      width: 100%;
+      max-width: var(--container-max-width);
+      margin: 0 auto;
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    #fashion-promo-{{ section.id }} .fashion-promo-container-box {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    @keyframes fashionPromoFadeInLeft-{{ section.id }} {
+      from {
+        opacity: 0;
+        transform: translateX(-30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @keyframes fashionPromoFadeInRight-{{ section.id }} {
+      from {
+        opacity: 0;
+        transform: translateX(30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @keyframes fashionPromoFadeInUp-{{ section.id }} {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fashionPromoFadeIn-{{ section.id }} {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+
+    #fashion-promo-{{ section.id }} .promo-viewport {
+      width: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-track {
+      display: flex;
+      width: 100%;
+      transition: transform 450ms ease;
+      will-change: transform;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-slide {
+      min-width: 100%;
+      flex: 0 0 100%;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-slide-link {
+      display: block;
+      width: 100%;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-banner {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      min-height: var(--desktop-height);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-banner.image-left {
+      flex-direction: row-reverse;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-content-panel,
+    #fashion-promo-{{ section.id }} .promo-image-panel {
+      width: 50%;
+      min-height: var(--desktop-height);
+    }
+
+    #fashion-promo-{{ section.id }} .promo-content-panel {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-image-panel {
+      overflow: hidden;
+      position: relative;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-has-overlay .promo-image-panel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--overlay-color);
+      opacity: var(--overlay-opacity);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-content-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      width: 100%;
+      padding: {{ section.settings.desktop_content_padding_y }}px {{ section.settings.desktop_content_padding_x }}px;
+      position: relative;
+      z-index: 3;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-subheading {
+      margin: 0 0 {{ section.settings.subheading_margin_bottom }}px;
+      font-family: Georgia, 'Times New Roman', serif;
+      font-style: italic;
+      font-size: {{ section.settings.subheading_size }}px;
+      line-height: 1.2;
+      font-weight: 400;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-headline-wrap {
+      margin-bottom: {{ section.settings.heading_margin_bottom }}px;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-headline {
+      margin: 0;
+      font-weight: 900;
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-headline-line-1 {
+      font-size: {{ section.settings.heading_line1_size }}px;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-headline-line-2 {
+      font-size: {{ section.settings.heading_line2_size }}px;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-buttons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-cta-btn,
+    #fashion-promo-{{ section.id }} .promo-second-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: {{ section.settings.button_min_width }}px;
+      min-height: {{ section.settings.button_min_height }}px;
+      padding: {{ section.settings.button_padding_y }}px {{ section.settings.button_padding_x }}px;
+      border-radius: {{ section.settings.button_radius }}px;
+      font-size: {{ section.settings.button_font_size }}px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: {{ section.settings.button_letter_spacing }}px;
+      text-transform: uppercase;
+      transition: all 0.3s ease;
+      text-decoration: none;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-cta-btn:hover,
+    #fashion-promo-{{ section.id }} .promo-second-btn:hover {
+      transform: scale(1.05);
+      opacity: 0.9;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-image-panel img,
+    #fashion-promo-{{ section.id }} .promo-image-panel svg {
+      width: 100%;
+      height: 100%;
+      min-height: var(--desktop-height);
+      display: block;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-placeholder {
+      width: 100%;
+      height: 100%;
+      min-height: var(--desktop-height);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f0f0f0;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background-color: var(--dot-bg);
+      color: var(--controls-color);
+    }
+
+    #fashion-promo-{{ section.id }} .promo-controls--absolute {
+      position: absolute;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-controls--absolute button {
+      pointer-events: auto;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-dots--bottom .promo-controls {
+      padding-top: {{ section.settings.dot_padding_y }}px;
+      padding-bottom: {{ section.settings.dot_padding_y }}px;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-dots--left .promo-controls--absolute {
+      left: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      flex-direction: column;
+      background: transparent;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-dots--right .promo-controls--absolute {
+      right: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      flex-direction: column;
+      background: transparent;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: {{ section.settings.dot_gap }}px;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-dots--left .promo-dots,
+    #fashion-promo-{{ section.id }}.fashion-promo-dots--right .promo-dots {
+      flex-direction: column;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-dot {
+      width: 12px;
+      height: 24px;
+      border: 0;
+      padding: 8px 0;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 18px;
+      transition: transform 0.3s ease;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-dot::after {
+      content: "";
+      display: block;
+      width: {{ section.settings.dot_size }}px;
+      height: {{ section.settings.dot_size }}px;
+      margin: 0 auto;
+      border-radius: 50%;
+      background-color: var(--dot-color);
+      opacity: 0.45;
+      transition: background-color 0.3s ease, transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-dot:hover::after {
+      transform: scale(1.3);
+    }
+
+    #fashion-promo-{{ section.id }} .promo-dot.active::after {
+      background-color: var(--dot-active-color);
+      opacity: 1;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-nav {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      background: transparent;
+      color: var(--controls-color);
+      cursor: pointer;
+      padding: 0;
+    }
+
+    #fashion-promo-{{ section.id }} .promo-nav svg {
+      width: 40px;
+      height: 40px;
+      display: block;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-animate--fade-in .promo-slide.active .promo-content-inner {
+      animation: fashionPromoFadeIn-{{ section.id }} 0.7s ease-out forwards;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-animate--fade-in-up .promo-slide.active .promo-content-inner {
+      animation: fashionPromoFadeInUp-{{ section.id }} 0.7s ease-out forwards;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-animate--fade-in-left .promo-slide.active .promo-content-panel {
+      animation: fashionPromoFadeInLeft-{{ section.id }} 0.7s ease-out forwards;
+    }
+
+    #fashion-promo-{{ section.id }}.fashion-promo-animate--fade-in-right .promo-slide.active .promo-image-panel {
+      animation: fashionPromoFadeInRight-{{ section.id }} 0.7s ease-out forwards;
+    }
+
+    @media screen and (max-width: 749px) {
+      #fashion-promo-{{ section.id }} {
+        margin-top: {{ section.settings.mobile_margin_top }}px !important;
+        margin-bottom: {{ section.settings.mobile_margin_bottom }}px !important;
+        padding-top: {{ section.settings.mobile_padding_top }}px !important;
+        padding-bottom: {{ section.settings.mobile_padding_bottom }}px !important;
+      }
+
+      #fashion-promo-{{ section.id }} .fashion-promo-container-fluid,
+      #fashion-promo-{{ section.id }} .fashion-promo-container-box {
+        padding-left: 0;
+        padding-right: 0;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-banner {
+        flex-direction: row;
+        min-height: var(--mobile-height);
+      }
+
+      #fashion-promo-{{ section.id }} .promo-banner.image-left {
+        flex-direction: row-reverse;
+      }
+
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-banner,
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-banner.image-left {
+        flex-direction: column;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-content-panel,
+      #fashion-promo-{{ section.id }} .promo-image-panel {
+        width: 50%;
+        min-height: var(--mobile-height);
+      }
+
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-content-panel,
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-image-panel {
+        width: 100%;
+        min-height: auto;
+      }
+
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-image-panel img,
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-image-panel svg,
+      #fashion-promo-{{ section.id }}.fashion-promo-use-content-above .promo-placeholder {
+        min-height: var(--mobile-height);
+      }
+
+      #fashion-promo-{{ section.id }} .promo-content-inner {
+        padding: {{ section.settings.mobile_content_padding_y }}px {{ section.settings.mobile_content_padding_x }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-subheading {
+        margin-bottom: {{ section.settings.mobile_subheading_margin_bottom }}px;
+        font-size: {{ section.settings.mobile_subheading_size }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-headline-wrap {
+        margin-bottom: {{ section.settings.mobile_heading_margin_bottom }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-headline-line-1 {
+        font-size: {{ section.settings.mobile_heading_line1_size }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-headline-line-2 {
+        font-size: {{ section.settings.mobile_heading_line2_size }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-cta-btn,
+      #fashion-promo-{{ section.id }} .promo-second-btn {
+        min-width: {{ section.settings.mobile_button_min_width }}px;
+        min-height: {{ section.settings.mobile_button_min_height }}px;
+        padding: {{ section.settings.mobile_button_padding_y }}px {{ section.settings.mobile_button_padding_x }}px;
+        font-size: {{ section.settings.mobile_button_font_size }}px;
+        letter-spacing: {{ section.settings.mobile_button_letter_spacing }}px;
+      }
+
+      #fashion-promo-{{ section.id }} .promo-image-panel img,
+      #fashion-promo-{{ section.id }} .promo-image-panel svg,
+      #fashion-promo-{{ section.id }} .promo-placeholder {
+        min-height: var(--mobile-height);
+      }
+
+      #fashion-promo-{{ section.id }}.fashion-promo-dots--left .promo-controls--absolute,
+      #fashion-promo-{{ section.id }}.fashion-promo-dots--right .promo-controls--absolute {
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 8px;
+        transform: none;
+        flex-direction: row;
+        justify-content: center;
+      }
+
+      #fashion-promo-{{ section.id }}.fashion-promo-dots--left .promo-dots,
+      #fashion-promo-{{ section.id }}.fashion-promo-dots--right .promo-dots {
+        flex-direction: row;
+      }
+    }
+
+    @media screen and (max-width: 420px) {
+      #fashion-promo-{{ section.id }} .promo-headline-line-2 {
+        font-size: calc({{ section.settings.mobile_heading_line2_size }}px * 0.9);
+      }
+    }
+  </style>
+
+  <div class="{{ container_class }}">
+    <div class="promo-viewport">
+      <div class="promo-track">
+        {% for block in section.blocks %}
+          {% liquid
+            assign display_image = block.settings.image
+            if display_image == blank
+              assign display_image = block.settings.mobile_image
+            endif
+          %}
+
+          <div
+            class="promo-slide{% if forloop.first %} active{% endif %}"
+            data-slide-index="{{ forloop.index0 }}"
+            {{ block.shopify_attributes }}
+          >
+            {% if block.settings.slide_link != blank %}
+              <a href="{{ block.settings.slide_link }}" class="promo-slide-link" aria-label="{{ block.settings.heading_line2 | escape }}">
+            {% else %}
+              <div class="promo-slide-link">
+            {% endif %}
+
+              <div class="promo-banner {{ block.settings.layout }}">
+                <div
+                  class="promo-content-panel"
+                  style="background-color: {{ block.settings.panel_bg_color }};"
+                >
+                  <div class="promo-content-inner">
+                    {% if block.settings.subheading != blank %}
+                      <p class="promo-subheading" style="color: {{ block.settings.text_color }};">
+                        {{ block.settings.subheading }}
+                      </p>
+                    {% endif %}
+
+                    {% if block.settings.heading_line1 != blank or block.settings.heading_line2 != blank %}
+                      <div class="promo-headline-wrap">
+                        {% if block.settings.heading_line1 != blank %}
+                          <p class="promo-headline promo-headline-line-1" style="color: {{ block.settings.text_color }};">
+                            {{ block.settings.heading_line1 }}
+                          </p>
+                        {% endif %}
+
+                        {% if block.settings.heading_line2 != blank %}
+                          <p class="promo-headline promo-headline-line-2" style="color: {{ block.settings.text_color }};">
+                            {{ block.settings.heading_line2 }}
+                          </p>
+                        {% endif %}
+                      </div>
+                    {% endif %}
+
+                    {% if block.settings.button_text != blank or block.settings.second_button_text != blank %}
+                      <div class="promo-buttons">
+                        {% if block.settings.button_text != blank %}
+                          <span
+                            class="promo-cta-btn"
+                            style="
+                              background-color: {{ block.settings.button_bg_color }};
+                              color: {{ block.settings.button_text_color }};
+                            "
+                          >
+                            {{ block.settings.button_text }}
+                          </span>
+                        {% endif %}
+
+                        {% if block.settings.second_button_text != blank %}
+                          <span
+                            class="promo-second-btn"
+                            style="
+                              background-color: {{ block.settings.second_button_bg_color }};
+                              color: {{ block.settings.second_button_text_color }};
+                            "
+                          >
+                            {{ block.settings.second_button_text }}
+                          </span>
+                        {% endif %}
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="promo-image-panel">
+                  {% if display_image != blank %}
+                    <picture>
+                      {% if block.settings.mobile_image != blank %}
+                        <source
+                          media="(max-width: 749px)"
+                          srcset="{{ block.settings.mobile_image | image_url: width: 800 }}"
+                        >
+                      {% endif %}
+
+                      {{
+                        display_image
+                        | image_url: width: 1800
+                        | image_tag:
+                          class: 'promo-image',
+                          loading: 'lazy',
+                          sizes: '(max-width: 749px) 50vw, 50vw',
+                          alt: block.settings.image_alt
+                      }}
+                    </picture>
+                  {% else %}
+                    <div class="promo-placeholder">
+                      {{ 'lifestyle-1' | placeholder_svg_tag }}
+                    </div>
+                  {% endif %}
+                </div>
+              </div>
+
+            {% if block.settings.slide_link != blank %}
+              </a>
+            {% else %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+
+      {% if section.blocks.size > 1 and section.settings.dots_position != 'bottom' %}
+        {% if section.settings.show_dots or section.settings.show_arrows %}
+          <div class="promo-controls promo-controls--absolute">
+            {% if section.settings.show_arrows %}
+              <button type="button" class="promo-nav promo-nav-prev" aria-label="Previous slide">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <path d="M25 30L15 20L25 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            {% endif %}
+
+            {% if section.settings.show_dots %}
+              <div class="promo-dots" aria-label="Slideshow pagination">
+                {% for block in section.blocks %}
+                  <button
+                    type="button"
+                    class="promo-dot{% if forloop.first %} active{% endif %}"
+                    data-dot-index="{{ forloop.index0 }}"
+                    aria-label="Go to slide {{ forloop.index }}"
+                  ></button>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            {% if section.settings.show_arrows %}
+              <button type="button" class="promo-nav promo-nav-next" aria-label="Next slide">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <path d="M15 30L25 20L15 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {% if section.blocks.size > 1 and section.settings.dots_position == 'bottom' %}
+      {% if section.settings.show_dots or section.settings.show_arrows %}
+        <div class="promo-controls">
+          {% if section.settings.show_arrows %}
+            <button type="button" class="promo-nav promo-nav-prev" aria-label="Previous slide">
+              <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <path d="M25 30L15 20L25 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          {% endif %}
+
+          {% if section.settings.show_dots %}
+            <div class="promo-dots" aria-label="Slideshow pagination">
+              {% for block in section.blocks %}
+                <button
+                  type="button"
+                  class="promo-dot{% if forloop.first %} active{% endif %}"
+                  data-dot-index="{{ forloop.index0 }}"
+                  aria-label="Go to slide {{ forloop.index }}"
+                ></button>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% if section.settings.show_arrows %}
+            <button type="button" class="promo-nav promo-nav-next" aria-label="Next slide">
+              <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <path d="M15 30L25 20L15 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <script>
+    (function () {
+      var section = document.getElementById('fashion-promo-{{ section.id }}');
+      if (!section) return;
+
+      var track = section.querySelector('.promo-track');
+      var slides = Array.prototype.slice.call(section.querySelectorAll('.promo-slide'));
+      var dots = Array.prototype.slice.call(section.querySelectorAll('.promo-dot'));
+      var prevButtons = Array.prototype.slice.call(section.querySelectorAll('.promo-nav-prev'));
+      var nextButtons = Array.prototype.slice.call(section.querySelectorAll('.promo-nav-next'));
+
+      if (!track || slides.length === 0) return;
+
+      var currentIndex = 0;
+      var timer = null;
+      var autoplay = {% if request.design_mode %}false{% else %}{{ section.settings.autorotate | json }}{% endif %};
+      var autoplaySpeed = {{ section.settings.autorotate_speed | times: 1000 | json }};
+
+      function goToSlide(index) {
+        currentIndex = (index + slides.length) % slides.length;
+        track.style.transform = 'translateX(-' + currentIndex * 100 + '%)';
+
+        slides.forEach(function (slide, i) {
+          slide.classList.toggle('active', i === currentIndex);
+        });
+
+        dots.forEach(function (dot, i) {
+          dot.classList.toggle('active', i === currentIndex);
+        });
+      }
+
+      function startAutoplay() {
+        if (!autoplay || slides.length <= 1) return;
+        stopAutoplay();
+        timer = window.setInterval(function () {
+          goToSlide(currentIndex + 1);
+        }, autoplaySpeed);
+      }
+
+      function stopAutoplay() {
+        if (timer) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+      }
+
+      dots.forEach(function (dot) {
+        dot.addEventListener('click', function () {
+          var index = parseInt(dot.getAttribute('data-dot-index'), 10);
+          goToSlide(index);
+          startAutoplay();
+        });
+      });
+
+      prevButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          goToSlide(currentIndex - 1);
+          startAutoplay();
+        });
+      });
+
+      nextButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          goToSlide(currentIndex + 1);
+          startAutoplay();
+        });
+      });
+
+      section.addEventListener('mouseenter', stopAutoplay);
+      section.addEventListener('mouseleave', startAutoplay);
+
+      startAutoplay();
+    })();
+  </script>
+</section>
+
+{% schema %}
+{
+  "name": "Fashion Promo Slideshow",
+  "class": "shopdev",
+  "tag": "section",
+  "max_blocks": 6,
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "General"
+    },
+    {
+      "type": "select",
+      "id": "container",
+      "label": "Container type",
+      "default": "w-full",
+      "options": [
+        {
+          "value": "container-fluid",
+          "label": "Default"
+        },
+        {
+          "value": "w-full",
+          "label": "Full width"
+        },
+        {
+          "value": "container",
+          "label": "Use container box"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "slideshow_height",
+      "label": "Slide height",
+      "default": "adapt",
+      "options": [
+        {
+          "label": "Adapt to first slide image",
+          "value": "adapt"
+        },
+        {
+          "label": "Small",
+          "value": "small"
+        },
+        {
+          "label": "Medium",
+          "value": "medium"
+        },
+        {
+          "label": "Large",
+          "value": "large"
+        },
+        {
+          "label": "Full screen",
+          "value": "fullscreen"
+        }
+      ],
+      "info": "Only applies to screens > 767px"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_overlay",
+      "label": "Show overlay",
+      "default": false
+    },
+    {
+      "type": "select",
+      "id": "dots_position",
+      "label": "Pagination position",
+      "default": "bottom",
+      "options": [
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "bottom",
+          "label": "Bottom"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "dots_color",
+      "label": "Controls color",
+      "default": "dark",
+      "options": [
+        {
+          "value": "dark",
+          "label": "Dark"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "id": "show_dots",
+      "label": "Show pagination",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows",
+      "label": "Show navigation",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "autorotate",
+      "label": "Auto-rotate slides",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "autorotate_speed",
+      "label": "Change slides every",
+      "info": "Work when auto-rotate",
+      "max": 10,
+      "min": 2,
+      "step": 1,
+      "unit": "s",
+      "default": 4
+    },
+    {
+      "type": "header",
+      "content": "Mobile settings"
+    },
+    {
+      "type": "checkbox",
+      "id": "use_content_above",
+      "label": "Use content above the image",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Advanced"
+    },
+    {
+      "type": "text",
+      "id": "custom_class",
+      "label": "Custom classes",
+      "default": "sf-home__slideshow"
+    },
+    {
+      "type": "header",
+      "content": "Animations"
+    },
+    {
+      "type": "select",
+      "id": "animations",
+      "label": "Visible in the view animation",
+      "default": "inherit",
+      "options": [
+        {
+          "value": "inherit",
+          "label": "Inherit global setting"
+        },
+        {
+          "value": "fade-in",
+          "label": "Fade in"
+        },
+        {
+          "value": "fade-in-up",
+          "label": "Fade in up"
+        },
+        {
+          "value": "fade-in-left",
+          "label": "Fade in left"
+        },
+        {
+          "value": "fade-in-right",
+          "label": "Fade in right"
+        }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Theme settings"
+    },
+    {
+      "type": "range",
+      "id": "container_max_width",
+      "label": "Container max-width",
+      "min": 900,
+      "max": 1900,
+      "step": 20,
+      "unit": "px",
+      "default": 1620
+    },
+    {
+      "type": "header",
+      "content": "Extra overlay settings"
+    },
+    {
+      "type": "color",
+      "id": "overlay_color",
+      "label": "Overlay color",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 20
+    },
+    {
+      "type": "header",
+      "content": "Section layout"
+    },
+    {
+      "type": "color",
+      "id": "section_bg_color",
+      "label": "Section background color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "desktop_height",
+      "label": "Custom desktop height for adapt mode",
+      "min": 260,
+      "max": 900,
+      "step": 10,
+      "unit": "px",
+      "default": 400
+    },
+    {
+      "type": "range",
+      "id": "mobile_height",
+      "label": "Mobile banner height",
+      "min": 160,
+      "max": 520,
+      "step": 10,
+      "unit": "px",
+      "default": 280
+    },
+    {
+      "type": "header",
+      "content": "Desktop spacing"
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Margin top",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Margin bottom",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Padding top",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Padding bottom",
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "desktop_content_padding_x",
+      "label": "Desktop content horizontal padding",
+      "min": 10,
+      "max": 120,
+      "step": 2,
+      "unit": "px",
+      "default": 60
+    },
+    {
+      "type": "range",
+      "id": "desktop_content_padding_y",
+      "label": "Desktop content vertical padding",
+      "min": 10,
+      "max": 120,
+      "step": 2,
+      "unit": "px",
+      "default": 80
+    },
+    {
+      "type": "header",
+      "content": "Mobile spacing"
+    },
+    {
+      "type": "range",
+      "id": "mobile_margin_top",
+      "label": "Mobile margin top",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "mobile_margin_bottom",
+      "label": "Mobile margin bottom",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "mobile_padding_top",
+      "label": "Mobile padding top",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "mobile_padding_bottom",
+      "label": "Mobile padding bottom",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "mobile_content_padding_x",
+      "label": "Mobile content horizontal padding",
+      "min": 4,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "mobile_content_padding_y",
+      "label": "Mobile content vertical padding",
+      "min": 4,
+      "max": 60,
+      "step": 1,
+      "unit": "px",
+      "default": 24
+    },
+    {
+      "type": "header",
+      "content": "Typography"
+    },
+    {
+      "type": "range",
+      "id": "subheading_size",
+      "label": "Subheading size",
+      "min": 10,
+      "max": 42,
+      "step": 1,
+      "unit": "px",
+      "default": 26
+    },
+    {
+      "type": "range",
+      "id": "subheading_margin_bottom",
+      "label": "Subheading bottom spacing",
+      "min": 0,
+      "max": 60,
+      "step": 2,
+      "unit": "px",
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "heading_line1_size",
+      "label": "Heading line 1 size",
+      "min": 18,
+      "max": 90,
+      "step": 1,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "heading_line2_size",
+      "label": "Heading line 2 size",
+      "min": 28,
+      "max": 140,
+      "step": 2,
+      "unit": "px",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "heading_margin_bottom",
+      "label": "Heading bottom spacing",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 40
+    },
+    {
+      "type": "range",
+      "id": "mobile_subheading_size",
+      "label": "Mobile subheading size",
+      "min": 9,
+      "max": 28,
+      "step": 1,
+      "unit": "px",
+      "default": 15
+    },
+    {
+      "type": "range",
+      "id": "mobile_subheading_margin_bottom",
+      "label": "Mobile subheading bottom spacing",
+      "min": 0,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "mobile_heading_line1_size",
+      "label": "Mobile heading line 1 size",
+      "min": 14,
+      "max": 42,
+      "step": 1,
+      "unit": "px",
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "mobile_heading_line2_size",
+      "label": "Mobile heading line 2 size",
+      "min": 20,
+      "max": 68,
+      "step": 1,
+      "unit": "px",
+      "default": 38
+    },
+    {
+      "type": "range",
+      "id": "mobile_heading_margin_bottom",
+      "label": "Mobile heading bottom spacing",
+      "min": 0,
+      "max": 42,
+      "step": 1,
+      "unit": "px",
+      "default": 18
+    },
+    {
+      "type": "header",
+      "content": "Button"
+    },
+    {
+      "type": "range",
+      "id": "button_min_width",
+      "label": "Button minimum width",
+      "min": 80,
+      "max": 240,
+      "step": 4,
+      "unit": "px",
+      "default": 156
+    },
+    {
+      "type": "range",
+      "id": "button_min_height",
+      "label": "Button minimum height",
+      "min": 30,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 50
+    },
+    {
+      "type": "range",
+      "id": "button_padding_x",
+      "label": "Button horizontal padding",
+      "min": 10,
+      "max": 80,
+      "step": 2,
+      "unit": "px",
+      "default": 56
+    },
+    {
+      "type": "range",
+      "id": "button_padding_y",
+      "label": "Button vertical padding",
+      "min": 6,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 18
+    },
+    {
+      "type": "range",
+      "id": "button_font_size",
+      "label": "Button font size",
+      "min": 10,
+      "max": 22,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "button_letter_spacing",
+      "label": "Button letter spacing",
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "unit": "px",
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "button_radius",
+      "label": "Button border radius",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_min_width",
+      "label": "Mobile button minimum width",
+      "min": 70,
+      "max": 180,
+      "step": 2,
+      "unit": "px",
+      "default": 108
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_min_height",
+      "label": "Mobile button minimum height",
+      "min": 28,
+      "max": 60,
+      "step": 2,
+      "unit": "px",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_padding_x",
+      "label": "Mobile button horizontal padding",
+      "min": 8,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_padding_y",
+      "label": "Mobile button vertical padding",
+      "min": 5,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 9
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_font_size",
+      "label": "Mobile button font size",
+      "min": 8,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "mobile_button_letter_spacing",
+      "label": "Mobile button letter spacing",
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "unit": "px",
+      "default": 1
+    },
+    {
+      "type": "header",
+      "content": "Pagination dots"
+    },
+    {
+      "type": "color",
+      "id": "dot_container_bg",
+      "label": "Dot container background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "dot_size",
+      "label": "Dot size",
+      "min": 4,
+      "max": 16,
+      "step": 1,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "dot_gap",
+      "label": "Dot gap",
+      "min": 4,
+      "max": 28,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "dot_padding_y",
+      "label": "Dot vertical padding",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 10
+    }
+  ],
+  "blocks": [
+    {
+      "type": "promo_slide",
+      "name": "Promo slide",
+      "settings": [
+        {
+          "type": "select",
+          "id": "layout",
+          "label": "Layout",
+          "options": [
+            {
+              "value": "text-left",
+              "label": "Text left, image right"
+            },
+            {
+              "value": "image-left",
+              "label": "Image left, text right"
+            }
+          ],
+          "default": "text-left"
+        },
+        {
+          "type": "url",
+          "id": "slide_link",
+          "label": "Slide link"
+        },
+        {
+          "type": "text",
+          "id": "subheading",
+          "label": "Subheading",
+          "default": "Perfect Gifts for Mom"
+        },
+        {
+          "type": "text",
+          "id": "heading_line1",
+          "label": "Headline line 1",
+          "default": "Up to"
+        },
+        {
+          "type": "text",
+          "id": "heading_line2",
+          "label": "Headline line 2",
+          "default": "70% Off"
+        },
+        {
+          "type": "text",
+          "id": "button_text",
+          "label": "Button text",
+          "default": "SHOP NOW"
+        },
+        {
+          "type": "text",
+          "id": "second_button_text",
+          "label": "Second button text"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Desktop banner image"
+        },
+        {
+          "type": "image_picker",
+          "id": "mobile_image",
+          "label": "Mobile banner image"
+        },
+        {
+          "type": "text",
+          "id": "image_alt",
+          "label": "Image alt text",
+          "default": "Promotional banner image"
+        },
+        {
+          "type": "color",
+          "id": "panel_bg_color",
+          "label": "Panel background color",
+          "default": "#EFFBDD"
+        },
+        {
+          "type": "color",
+          "id": "text_color",
+          "label": "Text color",
+          "default": "#000000"
+        },
+        {
+          "type": "color",
+          "id": "button_bg_color",
+          "label": "Button background color",
+          "default": "#000000"
+        },
+        {
+          "type": "color",
+          "id": "button_text_color",
+          "label": "Button text color",
+          "default": "#FFFFFF"
+        },
+        {
+          "type": "color",
+          "id": "second_button_bg_color",
+          "label": "Second button background color",
+          "default": "#FFFFFF"
+        },
+        {
+          "type": "color",
+          "id": "second_button_text_color",
+          "label": "Second button text color",
+          "default": "#000000"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Fashion Promo Slideshow",
+      "category": "Image",
+      "blocks": [
+        {
+          "type": "promo_slide"
+        },
+        {
+          "type": "promo_slide",
+          "settings": {
+            "subheading": "Meet Your New Fave Dress",
+            "heading_line1": "Up to",
+            "heading_line2": "50% Off",
+            "button_text": "SHOP NOW",
+            "panel_bg_color": "#D2DEB4"
+          }
+        },
+        {
+          "type": "promo_slide",
+          "settings": {
+            "subheading": "Bundle Deal",
+            "heading_line1": "Buy 2",
+            "heading_line2": "Save More",
+            "button_text": "SHOP DEAL",
+            "panel_bg_color": "#F1E7DA"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

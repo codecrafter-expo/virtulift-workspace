@@ -1,0 +1,4389 @@
+{% comment %}
+  WHAT: The product page (PDP), the section wired into the product
+  template. Renders the media gallery, then a reorderable stack of about
+  30 blocks: gallery/price/rating, purchase options (variant picker,
+  quantity, buy buttons, volume tiers, subscribe and save), and
+  trust/education content below the fold.
+
+  USE WHEN: any task touching the live product page, its gallery, price
+  display, add to cart, or any block it contains. It is not optional, the
+  decision that matters is which blocks to include and in what order, not
+  whether to use it.
+  DO NOT USE WHEN: the task wants a standalone marketing section instead
+  of a PDP block. A full photo-per-ingredient story belongs in
+  sections/pdp-ingredients.liquid, not this section's compact "Ingredients
+  list" block (name, amount and note per item, up to 6 items, no photo).
+  KEY SETTINGS: Gallery layout and media ratio set the top of the page.
+  Default block order runs badges, gallery, rating, title, price, offer
+  banner, volume tiers, subscribe and save, variant picker, quantity, buy
+  buttons, guarantee, trust row, accordions, deliberately putting
+  multi-pack and subscription options above the plain add to cart button,
+  do not reshuffle that casually. Volume tiers only display pricing, pair
+  it with a matching automatic discount in Shopify Discounts or checkout
+  will charge full price. Subscribe and save (via
+  snippets/product-subscription.liquid) only renders once the product has
+  a selling plan attached.
+  REQUIRES: a product context (product template only). Rating reads the
+  reviews.rating metafield unless a manual rating and count are set.
+  Cross-sell self-hides unless at least one of its three product pickers
+  is filled in. Subscribe and save needs a selling plan group on the
+  product or it renders nothing.
+{% endcomment %}
+
+{%- liquid
+  assign product_form_id = 'ProductForm-' | append: section.id
+  assign variant = product.selected_or_first_available_variant
+
+  # A volume tier block already drives quantity itself: theme.js's VolumeTiers
+  # writes the chosen tier straight into the quantity field on selection. A
+  # separate stepper block next to it is a second control for the same value,
+  # so a shopper can pick "3 bottles" and then wind the stepper to 2 with no
+  # indication which one wins. Detected from the blocks actually present
+  # rather than a merchant checkbox, because this theme ships plug and play
+  # and a checkbox is one more thing a merchant has to remember to tick.
+  assign has_volume_tiers = false
+  assign has_bundle_builder = false
+  assign has_quantity_block = false
+  assign has_variant_picker = false
+  for scan_block in section.blocks
+    # Funnel fix (2026-09-17): the tier totals are typed into the template, so they are only
+    # true for the one product they were priced against. On every other product using the same
+    # template they advertise a price checkout will not honour. The tiers therefore render only
+    # when the block's "Show only on this product" matches the product being viewed.
+    if scan_block.type == 'volume_tiers'
+      assign vt_scope = scan_block.settings.only_product
+      if vt_scope != blank and vt_scope.id == product.id
+        assign has_volume_tiers = true
+      endif
+    endif
+    if scan_block.type == 'bundle_builder'
+      assign has_volume_tiers = true
+    endif
+    if scan_block.type == 'bundle_builder'
+      assign has_bundle_builder = true
+    endif
+    if scan_block.type == 'quantity'
+      assign has_quantity_block = true
+    endif
+    if scan_block.type == 'variant_picker'
+      assign has_variant_picker = true
+    endif
+  endfor
+
+  # Funnel fix V1 (2026-09-17). The size is the shopper's call. Paid shoppers
+  # who never touched the size row were adding the stand-in first size
+  # (XS(0/2)) to the bag. When the variant picker shows a size row with more
+  # than one value, nothing is ticked there and the form's id stays empty until
+  # a size is picked; the buttons read "Select a size" until then.
+  # snippets/product-variant-picker.liquid applies the same test to its rows.
+  # Without a picker block there is no way to choose, so the old behaviour
+  # (first available variant) stays.
+  assign size_needs_choice = false
+  if has_variant_picker and product.has_only_default_variant == false
+    for option in product.options_with_values
+      assign option_name_check = option.name | downcase
+      if option_name_check contains 'size' and option.values.size > 1
+        assign size_needs_choice = true
+      endif
+    endfor
+  endif
+
+  # The other half of the same rule. Suppressing quantity next to a volume
+  # tier selector is right, but plenty of these templates were authored with
+  # neither block, which leaves a product page with no way to buy two of
+  # something. If nothing else is driving quantity, the buy buttons render
+  # their own stepper rather than the shopper losing the control entirely.
+  assign needs_quantity_fallback = false
+  unless has_volume_tiers or has_quantity_block
+    assign needs_quantity_fallback = true
+  endunless
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+  data-product-root
+>
+  <div class="pdp">
+    {%- comment -%}
+      Product name, badges, rating and price sit ABOVE the gallery on a phone,
+      the way Alo and lululemon lay their product pages out: the shopper reads
+      what it is and what it costs before the first photograph. On desktop the
+      grid places this same group at the top of the right-hand column, so the
+      desktop layout is unchanged. These four block types render here and
+      nowhere else; the loop below skips them.
+    {%- endcomment -%}
+    <div class="pdp__intro">
+      {%- for block in section.blocks -%}
+        {%- case block.type -%}
+          {%- when 'badges' -%}
+            {%- comment -%}
+              Funnel fix (2026-09-17): a badge is typed into the template, and this template is
+              shared by ~91 active products, so a hardcoded "Best seller" was being claimed for
+              products with no orders at all. The block is therefore scoped the same way the
+              volume tiers are (see the scan loop at the top of this section) — except that here a
+              blank "Show only on this product" means HIDE, not show. There is no generic default
+              for a claim about one product, so the safe fallback is silence.
+            {%- endcomment -%}
+            {%- liquid
+              assign badges_only = block.settings.only_product
+              assign badges_show = false
+              if badges_only != blank and badges_only.id == product.id
+                assign badges_show = true
+              endif
+            -%}
+            {%- if badges_show -%}
+              <div class="pdp__badges cluster" {{ block.shopify_attributes }}>
+                {%- assign badge_list = block.settings.badges | split: ',' -%}
+                {%- for badge in badge_list -%}
+                  {%- assign badge_text = badge | strip -%}
+                  {%- if badge_text != blank -%}
+                    <span class="badge badge--soft">{{ badge_text }}</span>
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- if block.settings.show_sale_badge and variant.compare_at_price > variant.price -%}
+                  {%- comment -%}
+                    times: 100.0 then round, matching price.liquid and
+                    product-card.liquid. Integer division floors, which had this
+                    badge saying "Save 34%" next to a price block saying "35% off".
+                  {%- endcomment -%}
+                  {%- assign saved = variant.compare_at_price | minus: variant.price -%}
+                  {%- assign pct = saved | times: 100.0 | divided_by: variant.compare_at_price | round: 2 | floor | divided_by: 5 | times: 5 -%}
+                  {%- assign pct_label = pct | append: '%' -%}
+                  <span class="badge badge--sale">
+                    {{- 'products.product.volume.save' | t: amount: pct_label -}}
+                  </span>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'rating' -%}
+            <div class="pdp__rating" {{ block.shopify_attributes }}>
+              {% render 'rating',
+                product: product,
+                rating: block.settings.manual_rating,
+                count: block.settings.manual_count,
+                show_count: true,
+                show_value: block.settings.show_value
+              %}
+              {%- if block.settings.proof_text != blank -%}
+                <span class="pdp__proof text-sm muted">{{ block.settings.proof_text }}</span>
+              {%- endif -%}
+            </div>
+
+          {%- when 'title' -%}
+            <h1 class="pdp__title {{ block.settings.size }}" {{ block.shopify_attributes }}>
+              {{ product.title }}
+            </h1>
+            {%- if block.settings.subtitle != blank -%}
+              <p class="pdp__subtitle">{{ block.settings.subtitle }}</p>
+            {%- endif -%}
+
+          {%- when 'price' -%}
+            <div class="pdp__price" {{ block.shopify_attributes }}>
+              {%- comment -%}
+                Pass the variant, not the product. Passing the product renders a
+                "From $X" min price that then never changes, so a shopper could
+                select a pricier option and still be shown the cheapest one.
+              {%- endcomment -%}
+              {% render 'price',
+                variant: variant,
+                show_savings: block.settings.show_savings,
+                show_unit_price: true,
+                size: 'large'
+              %}
+              {%- if block.settings.per_use_text != blank -%}
+                <span class="pdp__per-use text-sm muted">{{ block.settings.per_use_text }}</span>
+              {%- endif -%}
+            </div>
+
+          {%- when 'bundle_builder' -%}
+            {%- comment -%}
+              The tier row belongs with the price: on a phone this group sits
+              above the gallery, so the offer, the countdown and the three
+              tiers are on the first screen without cropping a photograph.
+              The rotation and its sheets render in the info column below.
+            {%- endcomment -%}
+            {% render 'product-bundle-builder',
+              block: block,
+              product: product,
+              section_id: section.id,
+              part: 'tiers'
+            %}
+
+        {%- endcase -%}
+      {%- endfor -%}
+    </div>
+
+    <div class="pdp__media{% if section.settings.sticky_info %} pdp__media--sticky{% endif %}">
+      {%- if section.settings.compact -%}
+        {%- comment -%}
+          Quick view: the same colour-filtered gallery as the product page, so
+          the shopper sees the photographs of the colour they picked and can
+          swipe through all of them without leaving the grid. The layout is
+          pinned to a carousel with the thumbnail strip below, which is what
+          fits a bottom sheet and a 1040px modal; the section's layout settings
+          belong to the full page. Only the first visible slide loads eagerly,
+          the other colourways' photographs are hidden and stay lazy, and the
+          "View full details" link under the buy box still leads to the page.
+        {%- endcomment -%}
+        {% render 'product-media-gallery',
+          product: product,
+          section_id: section.id,
+          layout: 'carousel',
+          thumb_position: 'below',
+          ratio: section.settings.media_ratio,
+          model_note: section.settings.gallery_model_note
+        %}
+      {%- else -%}
+      {% render 'product-media-gallery',
+        product: product,
+        section_id: section.id,
+        layout: section.settings.gallery_layout,
+        thumb_position: section.settings.thumb_position,
+        ratio: section.settings.media_ratio,
+        model_note: section.settings.gallery_model_note
+      %}
+      {%- endif -%}
+    </div>
+
+    <div class="pdp__info{% if section.settings.sticky_info %} pdp__info--sticky{% endif %}">
+      {%- for block in section.blocks -%}
+        {%- case block.type -%}
+
+          {%- when 'offer_banner' -%}
+            <div class="pdp__offer" {{ block.shopify_attributes }}>
+              {% render 'icon', icon: block.settings.icon, size: 17 %}
+              <span>{{ block.settings.text }}</span>
+            </div>
+
+          {%- when 'description' -%}
+            <div class="pdp__description rte" {{ block.shopify_attributes }}>
+              {%- if block.settings.use_richtext and block.settings.text != blank -%}
+                {{ block.settings.text }}
+              {%- else -%}
+                {{ product.description }}
+              {%- endif -%}
+            </div>
+
+          {%- when 'benefits' -%}
+            {%- comment -%}
+              Each line may name its own icon after a pipe, "Designed for yoga |
+              yoga". Without one the line falls back to the block's single icon,
+              so every list written before this still renders exactly as it did.
+
+              Funnel fix (2026-09-17): the lines are typed into the template, which ~91 active
+              products share, so a legging's "Butt-lifting scrunch seam and deep side pockets" was
+              being sold on a digital membership. "Show only on this product" scopes the block;
+              blank keeps the previous behaviour (rendered on every product), so the other
+              templates sharing this section are unchanged until someone sets it.
+            {%- endcomment -%}
+            {%- liquid
+              assign benefits_only = block.settings.only_product
+              assign benefits_show = true
+              if benefits_only != blank and benefits_only.id != product.id
+                assign benefits_show = false
+              endif
+            -%}
+            {%- if benefits_show -%}
+              <ul class="pdp__benefits{% if block.settings.style == 'details' %} pdp__benefits--details{% endif %}" {{ block.shopify_attributes }}>
+                {%- assign benefit_list = block.settings.benefits | newline_to_br | split: '<br />' -%}
+                {%- for benefit in benefit_list -%}
+                  {%- liquid
+                    assign trimmed = benefit | strip
+                    assign benefit_icon = block.settings.icon
+                    assign benefit_text = trimmed
+                    if trimmed contains '|'
+                      assign benefit_parts = trimmed | split: '|'
+                      assign benefit_text = benefit_parts[0] | strip
+                      assign benefit_icon = benefit_parts[1] | strip
+                    endif
+                  -%}
+                  {%- if benefit_text != blank -%}
+                    <li>
+                      {% render 'icon', icon: benefit_icon, size: 20 %}
+                      <span>{{ benefit_text }}</span>
+                    </li>
+                  {%- endif -%}
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+
+          {%- when 'video' -%}
+            {%- liquid
+              assign block_video = block.settings.video
+              assign block_video_url = block.settings.video_url
+              assign has_block_video = false
+              if block_video != blank or block_video_url != blank
+                assign has_block_video = true
+              endif
+            -%}
+            {%- if has_block_video -%}
+              <div class="pdp__video" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__video-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                {%- liquid
+                  assign video_mp4 = block_video.sources | where: 'format', 'mp4' | last
+                  assign video_src = video_mp4.url | default: block_video_url
+                  assign video_poster = block.settings.poster_image | default: block_video.preview_image
+                -%}
+                <div class="pdp__video-media media media--landscape">
+                  <video
+                    class="pdp__video-el"
+                    src="{{ video_src }}"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    {% if video_poster != blank %}poster="{{ video_poster | image_url: width: 1200 }}"{% endif %}
+                    {% if block.settings.autoplay_muted %}autoplay muted loop{% endif %}
+                  ></video>
+                </div>
+                {%- if block.settings.caption != blank -%}
+                  <p class="pdp__video-caption text-sm muted">{{ block.settings.caption }}</p>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'ingredients' -%}
+            {%- liquid
+              assign ingredients_has_item = false
+              for i in (1..6)
+                assign name_key = 'item_' | append: i | append: '_name'
+                if block.settings[name_key] != blank
+                  assign ingredients_has_item = true
+                endif
+              endfor
+            -%}
+            {%- if ingredients_has_item -%}
+              <div class="pdp__ingredients" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__ingredients-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                {%- if block.settings.intro != blank -%}
+                  <p class="pdp__ingredients-intro text-sm muted">{{ block.settings.intro }}</p>
+                {%- endif -%}
+                <ul class="pdp__ingredients-list">
+                  {%- for i in (1..6) -%}
+                    {%- liquid
+                      assign name_key = 'item_' | append: i | append: '_name'
+                      assign amount_key = 'item_' | append: i | append: '_amount'
+                      assign note_key = 'item_' | append: i | append: '_note'
+                      assign item_name = block.settings[name_key]
+                      assign item_amount = block.settings[amount_key]
+                      assign item_note = block.settings[note_key]
+                    -%}
+                    {%- if item_name != blank -%}
+                      <li class="pdp__ingredients-item">
+                        <div class="pdp__ingredients-row">
+                          <span class="pdp__ingredients-name">{{ item_name }}</span>
+                          {%- if item_amount != blank -%}
+                            <span class="pdp__ingredients-amount">{{ item_amount }}</span>
+                          {%- endif -%}
+                        </div>
+                        {%- if item_note != blank -%}
+                          <p class="pdp__ingredients-note text-sm muted">{{ item_note }}</p>
+                        {%- endif -%}
+                      </li>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </ul>
+                {%- if block.settings.footnote != blank -%}
+                  <p class="pdp__ingredients-footnote text-xs muted">{{ block.settings.footnote }}</p>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'how_to_use' -%}
+            {%- liquid
+              assign how_to_use_has_step = false
+              for i in (1..5)
+                assign step_key = 'step_' | append: i | append: '_text'
+                if block.settings[step_key] != blank
+                  assign how_to_use_has_step = true
+                endif
+              endfor
+            -%}
+            {%- if how_to_use_has_step -%}
+              <div class="pdp__how-to" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__how-to-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <ol class="pdp__how-to-list">
+                  {%- for i in (1..5) -%}
+                    {%- liquid
+                      assign step_key = 'step_' | append: i | append: '_text'
+                      assign step_text = block.settings[step_key]
+                    -%}
+                    {%- if step_text != blank -%}
+                      <li class="pdp__how-to-step">
+                        <span class="pdp__how-to-number" aria-hidden="true">{{ forloop.index }}</span>
+                        <span>{{ step_text }}</span>
+                      </li>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </ol>
+              </div>
+            {%- endif -%}
+
+          {%- when 'usage_schedule' -%}
+            {%- liquid
+              assign schedule_has_row = false
+              for i in (1..4)
+                assign time_key = 'row_' | append: i | append: '_time'
+                if block.settings[time_key] != blank
+                  assign schedule_has_row = true
+                endif
+              endfor
+            -%}
+            {%- if schedule_has_row -%}
+              <div class="pdp__schedule" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__schedule-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <div class="pdp__schedule-list">
+                  {%- for i in (1..4) -%}
+                    {%- liquid
+                      assign time_key = 'row_' | append: i | append: '_time'
+                      assign instruction_key = 'row_' | append: i | append: '_instruction'
+                      assign row_time = block.settings[time_key]
+                      assign row_instruction = block.settings[instruction_key]
+                    -%}
+                    {%- if row_time != blank -%}
+                      <div class="pdp__schedule-row">
+                        <span class="pdp__schedule-time">{{ row_time }}</span>
+                        <span class="pdp__schedule-instruction">{{ row_instruction }}</span>
+                      </div>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </div>
+                {%- if block.settings.footnote != blank -%}
+                  <p class="pdp__schedule-footnote text-xs muted">{{ block.settings.footnote }}</p>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'specs_table' -%}
+            {%- liquid
+              assign specs_has_row = false
+              for i in (1..6)
+                assign label_key = 'spec_' | append: i | append: '_label'
+                if block.settings[label_key] != blank
+                  assign specs_has_row = true
+                endif
+              endfor
+            -%}
+            {%- if specs_has_row -%}
+              <div class="pdp__specs" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__specs-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <dl class="pdp__specs-list">
+                  {%- for i in (1..6) -%}
+                    {%- liquid
+                      assign label_key = 'spec_' | append: i | append: '_label'
+                      assign value_key = 'spec_' | append: i | append: '_value'
+                      assign spec_label = block.settings[label_key]
+                      assign spec_value = block.settings[value_key]
+                    -%}
+                    {%- if spec_label != blank -%}
+                      <div class="pdp__specs-row">
+                        <dt>{{ spec_label }}</dt>
+                        <dd>{{ spec_value }}</dd>
+                      </div>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </dl>
+              </div>
+            {%- endif -%}
+
+          {%- when 'certifications' -%}
+            {%- liquid
+              assign cert_has_item = false
+              for i in (1..4)
+                assign cert_label_key = 'cert_' | append: i | append: '_label'
+                if block.settings[cert_label_key] != blank
+                  assign cert_has_item = true
+                endif
+              endfor
+            -%}
+            {%- if cert_has_item -%}
+              <div class="pdp__certifications" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__certifications-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <ul class="pdp__certifications-list">
+                  {%- for i in (1..4) -%}
+                    {%- liquid
+                      assign cert_image_key = 'cert_' | append: i | append: '_image'
+                      assign cert_label_key = 'cert_' | append: i | append: '_label'
+                      assign cert_image = block.settings[cert_image_key]
+                      assign cert_label = block.settings[cert_label_key]
+                    -%}
+                    {%- if cert_label != blank -%}
+                      <li class="pdp__certifications-item">
+                        {%- if cert_image != blank -%}
+                          {% render 'image', image: cert_image, ratio: 'adapt', width: 160, sizes: '64px', class: 'pdp__certifications-logo' %}
+                        {%- endif -%}
+                        <span class="pdp__certifications-label text-xs muted">{{ cert_label }}</span>
+                      </li>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </ul>
+              </div>
+            {%- endif -%}
+
+          {%- when 'press_strip' -%}
+            {%- liquid
+              assign press_has_logo = false
+              for i in (1..4)
+                assign logo_label_key = 'logo_' | append: i | append: '_label'
+                if block.settings[logo_label_key] != blank
+                  assign press_has_logo = true
+                endif
+              endfor
+            -%}
+            {%- if press_has_logo -%}
+              <div class="pdp__press{% if block.settings.grayscale %} pdp__press--grayscale{% endif %}" {{ block.shopify_attributes }}>
+                {%- if block.settings.eyebrow != blank -%}
+                  <span class="pdp__press-eyebrow label">{{ block.settings.eyebrow }}</span>
+                {%- endif -%}
+                <div class="pdp__press-logos">
+                  {%- for i in (1..4) -%}
+                    {%- liquid
+                      assign logo_image_key = 'logo_' | append: i | append: '_image'
+                      assign logo_label_key = 'logo_' | append: i | append: '_label'
+                      assign logo_image = block.settings[logo_image_key]
+                      assign logo_label = block.settings[logo_label_key]
+                    -%}
+                    {%- if logo_label != blank -%}
+                      {%- if logo_image != blank -%}
+                        {% render 'image', image: logo_image, ratio: 'adapt', width: 240, sizes: '100px', class: 'pdp__press-logo' %}
+                      {%- else -%}
+                        <span class="pdp__press-wordmark">{{ logo_label }}</span>
+                      {%- endif -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                </div>
+              </div>
+            {%- endif -%}
+
+          {%- when 'volume_tiers' -%}
+            {%- comment -%}
+              Funnel fix (2026-09-17): only for the product the totals were priced for. See the
+              scan loop at the top of this section.
+            {%- endcomment -%}
+            {%- liquid
+              assign vt_only = block.settings.only_product
+              assign vt_show = false
+              if vt_only != blank and vt_only.id == product.id
+                assign vt_show = true
+              endif
+            -%}
+            {%- if vt_show -%}
+              {% render 'product-volume-tiers',
+                block: block,
+                product: product,
+                section_id: section.id
+              %}
+            {%- endif -%}
+
+          {%- when 'bundle_builder' -%}
+            {% render 'product-bundle-builder',
+              block: block,
+              product: product,
+              section_id: section.id,
+              part: 'rest'
+            %}
+
+          {%- when 'ugc_reel' -%}
+            {% render 'product-ugc-reel',
+              block: block,
+              product: product,
+              section_id: section.id
+            %}
+
+          {%- when 'subscription' -%}
+            {% render 'product-subscription',
+              block: block,
+              product: product,
+              section_id: section.id
+            %}
+
+          {%- when 'variant_picker' -%}
+            {% render 'product-variant-picker',
+              product: product,
+              section_id: section.id,
+              style: block.settings.style
+            %}
+
+          {%- when 'quantity' -%}
+            {%- unless has_volume_tiers -%}
+              <div class="pdp__quantity" data-product-quantity {{ block.shopify_attributes }}>
+                <span class="label">{{ 'products.product.quantity' | t }}</span>
+                {%- assign qty_id = 'Quantity-' | append: section.id -%}
+                {% render 'quantity-input',
+                  id: qty_id,
+                  value: 1,
+                  min: 1,
+                  form: product_form_id
+                %}
+              </div>
+            {%- endunless -%}
+
+          {%- when 'buy_buttons' -%}
+            {%- if needs_quantity_fallback -%}
+              <div class="pdp__quantity" data-product-quantity>
+                <span class="label">{{ 'products.product.quantity' | t }}</span>
+                {%- assign fallback_qty_id = 'Quantity-' | append: section.id -%}
+                {% render 'quantity-input',
+                  id: fallback_qty_id,
+                  value: 1,
+                  min: 1,
+                  form: product_form_id
+                %}
+              </div>
+            {%- endif -%}
+            {%- liquid
+              # Funnel fix O3 (2026-09-17). The button states what the bag will
+              # receive: "Add to bag · $59.95", "Add 2 to bag · $104.95". The
+              # default tier writes a quantity of 2, and the button used to say
+              # only "Add to bag". theme.js (ProductForm) fills these templates
+              # from the tier card that is ticked; the sticky bar mirrors it.
+              # "Add to bag" becomes "Add [qty] to bag"; a label in any other
+              # shape falls back to the translated "[label] ([qty])".
+              assign atc_label = block.settings.button_label
+              if atc_label == blank
+                assign atc_label = 'products.product.add_to_cart' | t
+              endif
+              assign atc_label_head = atc_label | slice: 0, 7 | downcase
+              if atc_label_head == 'add to '
+                assign atc_label_tail = atc_label | slice: 3, 200
+                assign atc_label_many = atc_label | slice: 0, 3 | append: ' [qty]' | append: atc_label_tail
+              else
+                assign atc_label_many = 'products.product.add_quantity' | t: label: atc_label, qty: '[qty]'
+              endif
+              assign atc_label_total = 'products.product.add_with_total' | t: label: '[label]', total: '[total]'
+            -%}
+            <div class="pdp__buy" id="BuyButtons-{{ section.id }}" {{ block.shopify_attributes }}>
+              <product-form{% if size_needs_choice %} data-choice-pending{% endif %}>
+                {%- form 'product',
+                  product,
+                  id: product_form_id,
+                  class: 'pdp__form',
+                  novalidate: 'novalidate'
+                -%}
+                  {%- comment -%}
+                    The selected variant id lives here, inside the form, rather
+                    than in the Variant picker block. On a single-variant
+                    product that block renders nothing visible, so a merchant
+                    would reasonably delete it — which used to take the only
+                    name="id" input with it and break add-to-cart store-wide.
+                    Funnel fix V1: empty while the size row still needs a choice
+                    (theme.js fills it once every option is chosen), so no path
+                    can post a size nobody picked.
+                  {%- endcomment -%}
+                  <input
+                    type="hidden"
+                    name="id"
+                    id="VariantInput-{{ section.id }}"
+                    value="{% unless size_needs_choice %}{{ product.selected_or_first_available_variant.id }}{% endunless %}"
+                  >
+
+                  <button
+                    type="submit"
+                    name="add"
+                    class="button button--accent button--full button--large button--hover-{{ settings.button_hover }}"
+                    data-default-label="{{ block.settings.button_label | escape }}"
+                    data-label-add="{{ atc_label | escape }}"
+                    data-label-add-many="{{ atc_label_many | escape }}"
+                    data-label-total="{{ atc_label_total | escape }}"
+                    data-label-sold-out="{{ 'products.product.sold_out' | t | escape }}"
+                    data-label-unavailable="{{ 'products.product.unavailable' | t | escape }}"
+                    data-variant-id="{{ variant.id }}"
+                    data-variant-price="{{ variant.price }}"
+                    data-variant-available="{{ variant.available }}"
+                    {% unless variant.available %}disabled{% endunless %}
+                  >
+                    <span class="button__text">
+                      {%- if variant.available == false -%}
+                        {{ 'products.product.sold_out' | t }}
+                      {%- elsif size_needs_choice -%}
+                        {{ 'products.product.select_size' | t }}
+                      {%- else -%}
+                        {{ block.settings.button_label }}
+                      {%- endif -%}
+                    </span>
+                    <span class="button__spinner"><span class="spinner"></span></span>
+                  </button>
+
+                  {%- if settings.show_dynamic_checkout and block.settings.show_dynamic_checkout -%}
+                    {{ form | payment_button }}
+                  {%- endif -%}
+                {%- endform -%}
+              </product-form>
+
+              <p class="pdp__form-error" data-form-error role="alert" hidden></p>
+            </div>
+
+          {%- when 'cross_sell' -%}
+            {%- liquid
+              assign cross_sell_has_product = false
+              for i in (1..3)
+                assign product_key = 'product_' | append: i
+                if block.settings[product_key] != blank
+                  assign cross_sell_has_product = true
+                endif
+              endfor
+            -%}
+            {%- if cross_sell_has_product -%}
+              <div class="pdp__cross-sell" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="pdp__cross-sell-heading label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                {%- if block.settings.subheading != blank -%}
+                  <p class="pdp__cross-sell-subheading text-sm muted">{{ block.settings.subheading }}</p>
+                {%- endif -%}
+                <div class="pdp__cross-sell-list">
+                  {%- for i in (1..3) -%}
+                    {%- liquid
+                      assign product_key = 'product_' | append: i
+                      assign cross_product = block.settings[product_key]
+                      assign cross_variant = cross_product.selected_or_first_available_variant
+                    -%}
+                    {%- if cross_product != blank -%}
+                      <div class="pdp__cross-sell-item">
+                        <a href="{{ cross_product.url }}" class="pdp__cross-sell-media" tabindex="-1" aria-hidden="true">
+                          {% render 'image', image: cross_product.featured_image, ratio: 'square', width: 200, sizes: '56px', class: 'pdp__cross-sell-image', placeholder: 'product-1' %}
+                        </a>
+                        <div class="pdp__cross-sell-info">
+                          <a href="{{ cross_product.url }}" class="pdp__cross-sell-title">{{ cross_product.title }}</a>
+                          {%- if block.settings.show_prices -%}
+                            {% render 'price', product: cross_product, size: 'small' %}
+                          {%- endif -%}
+                        </div>
+                        {%- if cross_product.available and cross_variant -%}
+                          <quick-add data-variant-id="{{ cross_variant.id }}">
+                            <button type="button" class="button button--secondary button--small" aria-label="Add {{ cross_product.title | escape }} to cart">
+                              <span class="button__text">Add</span>
+                              <span class="button__spinner"><span class="spinner"></span></span>
+                            </button>
+                          </quick-add>
+                        {%- else -%}
+                          <span class="badge badge--sold-out">{{ 'products.product.sold_out' | t }}</span>
+                        {%- endif -%}
+                      </div>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </div>
+              </div>
+            {%- endif -%}
+
+          {%- when 'gift_note' -%}
+            <div class="pdp__gift-note" {{ block.shopify_attributes }}>
+              <label class="pdp__gift-note-toggle">
+                <input type="checkbox" class="pdp__gift-note-checkbox" data-gift-note-toggle>
+                <span>{{ block.settings.toggle_label }}</span>
+              </label>
+              <div class="pdp__gift-note-field">
+                <label class="visually-hidden" for="GiftNote-{{ section.id }}">{{ block.settings.toggle_label }}</label>
+                <textarea
+                  id="GiftNote-{{ section.id }}"
+                  name="properties[Gift note]"
+                  form="{{ product_form_id }}"
+                  class="pdp__gift-note-textarea"
+                  maxlength="{{ block.settings.max_length }}"
+                  placeholder="{{ block.settings.placeholder | escape }}"
+                  rows="3"
+                ></textarea>
+              </div>
+            </div>
+
+          {%- when 'guarantee' -%}
+            <div class="pdp__guarantee" {{ block.shopify_attributes }}>
+              {% render 'icon', icon: block.settings.icon, size: 22 %}
+              <div>
+                <p class="pdp__guarantee-title">{{ block.settings.heading }}</p>
+                {%- if block.settings.text != blank -%}
+                  <p class="text-sm muted">{{ block.settings.text }}</p>
+                {%- endif -%}
+              </div>
+            </div>
+
+          {%- when 'trust_row' -%}
+            {%- comment -%}
+              Funnel fix T4 (2026-09-17): each item can be set on the block
+              itself; a blank block item falls back to the theme setting
+              (Theme settings > Cart & AOV), so every template that sets
+              nothing renders exactly as before.
+            {%- endcomment -%}
+            <ul class="pdp__trust" {{ block.shopify_attributes }}>
+              {%- for i in (1..3) -%}
+                {%- liquid
+                  assign block_item_key = 'item_' | append: i | append: '_text'
+                  assign theme_item_key = 'trust_item_' | append: i
+                  assign trust_item = block.settings[block_item_key] | strip
+                  if trust_item == blank
+                    assign trust_item = settings[theme_item_key] | strip
+                  endif
+                -%}
+                {%- if trust_item != blank -%}
+                  <li>
+                    {% render 'icon', icon: 'check-circle', size: 15 %}
+                    {{ trust_item }}
+                  </li>
+                {%- endif -%}
+              {%- endfor -%}
+            </ul>
+
+          {%- when 'icon_row' -%}
+            {%- comment -%}
+              Funnel fix (2026-09-17): the labels are typed into the template that ~91 active
+              products share, so they can describe one product only. "Show only on this product"
+              scopes the block; blank keeps the previous behaviour (rendered on every product)
+              because plenty of these rows are store-wide ("Free shipping", "Secure checkout") and
+              hiding those by default would take true content off every other template.
+            {%- endcomment -%}
+            {%- liquid
+              assign icon_row_only = block.settings.only_product
+              assign icon_row_show = true
+              if icon_row_only != blank and icon_row_only.id != product.id
+                assign icon_row_show = false
+              endif
+            -%}
+            {%- if icon_row_show -%}
+              <ul class="pdp__icons" {{ block.shopify_attributes }}>
+                {%- for i in (1..4) -%}
+                  {%- liquid
+                    assign icon_key = 'icon_' | append: i
+                    assign label_key = 'label_' | append: i
+                    assign icon_name = block.settings[icon_key]
+                    assign icon_label = block.settings[label_key]
+                  -%}
+                  {%- if icon_label != blank -%}
+                    <li>
+                      {% render 'icon', icon: icon_name, size: 24 %}
+                      <span>{{ icon_label }}</span>
+                    </li>
+                  {%- endif -%}
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+
+          {%- when 'inventory' -%}
+            {%- if variant.available and variant.inventory_management != blank -%}
+              <p class="pdp__inventory{% if variant.inventory_quantity <= block.settings.threshold %} is-low{% endif %}" {{ block.shopify_attributes }}>
+                <span class="pdp__inventory-dot"></span>
+                {%- if variant.inventory_quantity <= block.settings.threshold and variant.inventory_quantity > 0 -%}
+                  {{ 'products.product.low_stock' | t: count: variant.inventory_quantity }}
+                {%- else -%}
+                  {{ 'products.product.in_stock' | t }}
+                {%- endif -%}
+              </p>
+            {%- endif -%}
+
+          {%- when 'scarcity' -%}
+            {%- liquid
+              assign scarcity_min = block.settings.min_count | default: 5
+              assign scarcity_max = block.settings.max_count | default: 30
+              assign scarcity_range = scarcity_max | minus: scarcity_min
+              if scarcity_range < 1
+                assign scarcity_range = 1
+              endif
+              assign scarcity_day = 'now' | date: '%j' | plus: 0
+              assign scarcity_pid = product.id | modulo: 1000
+              assign scarcity_seed = scarcity_day | plus: scarcity_pid
+              assign scarcity_offset = scarcity_seed | modulo: scarcity_range
+              assign scarcity_count = scarcity_min | plus: scarcity_offset
+              assign scarcity_message = block.settings.message | replace: '{count}', scarcity_count
+            -%}
+            {%- if block.settings.message != blank -%}
+              <p class="pdp__scarcity" {{ block.shopify_attributes }}>
+                {% render 'icon', icon: block.settings.icon, size: 16 %}
+                <span>{{ scarcity_message }}</span>
+              </p>
+            {%- endif -%}
+
+          {%- when 'shipping_estimate' -%}
+            {%- liquid
+              # Funnel fix T6 (2026-09-17). min/max are BUSINESS days from today
+              # (processing plus transit). The dates are worked out in the
+              # shopper's browser at view time (theme.js <delivery-estimate>),
+              # weekends skipped. Liquid used to add calendar days at render
+              # time, which promised a Saturday delivery and went stale in a
+              # cached page, so the server now renders a neutral range with no
+              # dates ("in 4–8 business days") that the script replaces.
+              assign ship_min_days = block.settings.min_days | default: 2 | at_least: 0
+              assign ship_max_days = block.settings.max_days | default: 5 | at_least: ship_min_days
+              assign ship_fallback_range = 'products.product.delivery_business_days' | t: min: ship_min_days, max: ship_max_days
+              assign ship_message = block.settings.message_template | replace: '{range}', ship_fallback_range
+              assign ship_range_template = 'products.product.delivery_range' | t: start: '[start]', end: '[end]'
+            -%}
+            {%- if block.settings.message_template != blank -%}
+              <p class="pdp__shipping-estimate" {{ block.shopify_attributes }}>
+                {% render 'icon', icon: block.settings.icon, size: 16 %}
+                <delivery-estimate
+                  class="pdp__shipping-estimate-text"
+                  data-min-days="{{ ship_min_days }}"
+                  data-max-days="{{ ship_max_days }}"
+                  data-template="{{ block.settings.message_template | escape }}"
+                  data-range-template="{{ ship_range_template | escape }}"
+                >
+                  {{- ship_message -}}
+                </delivery-estimate>
+              </p>
+            {%- endif -%}
+
+          {%- when 'accordion' -%}
+            {%- comment -%}
+              Funnel fix (2026-09-17): accordion content is typed into the template that ~91 active
+              products share, so a leggings "Fabric and feel" / "Fit and sizing" / "Care" row was
+              rendering on products it does not describe (washing instructions on a digital
+              membership). "Show only on this product" scopes the block; blank keeps the previous
+              behaviour (rendered on every product), because a store-wide row such as "Shipping and
+              returns" is true everywhere and must not disappear from the other templates.
+            {%- endcomment -%}
+            {%- liquid
+              assign accordion_only = block.settings.only_product
+              assign accordion_show = true
+              if accordion_only != blank and accordion_only.id != product.id
+                assign accordion_show = false
+              endif
+            -%}
+            {%- if accordion_show -%}
+              <details class="accordion pdp__accordion" {{ block.shopify_attributes }}>
+                <summary class="accordion__summary">
+                  {%- if block.settings.icon != 'none' -%}
+                    {% render 'icon', icon: block.settings.icon, size: 17 %}
+                  {%- endif -%}
+                  <span class="pdp__accordion-title">{{ block.settings.heading }}</span>
+                  <span class="accordion__icon"></span>
+                </summary>
+                <div class="accordion__content rte">
+                  {%- if block.settings.use_description -%}
+                    {{ product.description }}
+                  {%- else -%}
+                    {{ block.settings.content }}
+                  {%- endif -%}
+                </div>
+              </details>
+            {%- endif -%}
+
+          {%- when 'size_guide' -%}
+            {%- comment -%}
+              Funnel fix (2026-09-17): the chart rows are typed into the template that ~91 active
+              products share, so a leggings waist/hip/inseam table was being shown on products with
+              no size run at all (a single-variant digital membership). "Show only on this product"
+              scopes the block; blank keeps the previous behaviour (rendered on every product), so
+              the other templates sharing this section are unchanged until someone sets it.
+            {%- endcomment -%}
+            {%- liquid
+              assign size_guide_only = block.settings.only_product
+              assign size_guide_show = true
+              if size_guide_only != blank and size_guide_only.id != product.id
+                assign size_guide_show = false
+              endif
+              assign size_headers = block.settings.table_headers | split: ','
+              assign size_has_table = false
+              if block.settings.show_table and size_headers.size > 0
+                assign size_has_table = true
+              endif
+            -%}
+            {%- if size_guide_show -%}
+            <div class="pdp__size-guide" {{ block.shopify_attributes }}>
+              {%- if size_has_table -%}
+                <details class="accordion pdp__size-guide-details">
+                  <summary class="accordion__summary pdp__size-guide-summary">
+                    {% render 'icon', icon: 'info', size: 15 %}
+                    <span>{{ block.settings.link_text }}</span>
+                    <span class="accordion__icon"></span>
+                  </summary>
+                  <div class="accordion__content">
+                    <div class="pdp__size-table-scroll">
+                      <table class="pdp__size-table">
+                        <thead>
+                          <tr>
+                            {%- for header in size_headers -%}
+                              <th scope="col">{{ header | strip }}</th>
+                            {%- endfor -%}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {%- for i in (1..6) -%}
+                            {%- liquid
+                              assign row_key = 'row_' | append: i
+                              assign row_value = block.settings[row_key]
+                            -%}
+                            {%- if row_value != blank -%}
+                              {%- assign row_cells = row_value | split: ',' -%}
+                              <tr>
+                                {%- for cell in row_cells -%}
+                                  <td>{{ cell | strip }}</td>
+                                {%- endfor -%}
+                              </tr>
+                            {%- endif -%}
+                          {%- endfor -%}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </details>
+              {%- else -%}
+                <button type="button" class="button--link text-sm" data-drawer-open-size>
+                  {% render 'icon', icon: 'info', size: 15 %}
+                  {{ block.settings.link_text }}
+                </button>
+              {%- endif -%}
+              {%- if block.settings.fit_note != blank -%}
+                <span class="text-sm muted">{{ block.settings.fit_note }}</span>
+              {%- endif -%}
+            </div>
+            {%- endif -%}
+
+          {%- when 'payment_icons' -%}
+            <div class="pdp__payments" {{ block.shopify_attributes }}>
+              {%- for type in shop.enabled_payment_types limit: 10 -%}
+                {{ type | payment_type_svg_tag: class: 'pdp__payment-icon' }}
+              {%- endfor -%}
+            </div>
+
+          {%- when 'text' -%}
+            <div class="pdp__text rte" {{ block.shopify_attributes }}>{{ block.settings.text }}</div>
+
+          {%- when 'separator' -%}
+            <hr class="divider" {{ block.shopify_attributes }}>
+
+          {%- when '@app' -%}
+            {% render block %}
+
+        {%- endcase -%}
+      {%- endfor -%}
+
+      {%- if section.settings.compact -%}
+        <a class="pdp__full-details button button--secondary button--full" href="{{ product.url }}">
+          {{ 'products.product.view_details' | t }}
+        </a>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{%- comment -%} Sticky buy bar, revealed once the real button scrolls away. {%- endcomment -%}
+{%- liquid
+  comment
+    The sticky bar used to print the raw add_to_cart translation, so the same
+    action read "Add to bag" on the button and "Add to cart" on the bar a few
+    hundred pixels later. It now takes the merchant's own label from the buy
+    buttons block, and only falls back to the translation when that block has
+    been removed.
+  endcomment
+  assign sticky_add_label = ''
+  for sticky_block in section.blocks
+    if sticky_block.type == 'buy_buttons' and sticky_block.settings.button_label != blank
+      assign sticky_add_label = sticky_block.settings.button_label
+    endif
+  endfor
+  if sticky_add_label == blank
+    assign sticky_add_label = 'products.product.add_to_cart' | t
+  endif
+-%}
+{%- if settings.sticky_atc_enabled and section.settings.compact != true -%}
+  <sticky-atc
+    class="sticky-atc sticky-atc--{{ settings.sticky_atc_visibility }}"
+    data-watch="#BuyButtons-{{ section.id }}"
+    data-form="#{{ product_form_id }}"
+  >
+    <div class="sticky-atc__inner">
+      <div class="sticky-atc__product">
+        {% render 'image',
+          image: product.featured_image,
+          ratio: 'square',
+          width: 120,
+          sizes: '44px',
+          class: 'sticky-atc__image'
+        %}
+        <div class="sticky-atc__text">
+          <span class="sticky-atc__title">{{ product.title }}</span>
+          {% render 'price', product: product, size: 'small' %}
+        </div>
+      </div>
+
+      <div class="sticky-atc__cta">
+        <span class="sticky-atc__bundle text-xs" data-sticky-bundle hidden></span>
+        {%- comment -%}
+          Funnel fix A1/O3: the bar repeats the real button's text ("Select a
+          size", "Add 2 to bag · $104.95") and its busy spinner (theme.js
+          StickyAtc mirrors <product-form>).
+        {%- endcomment -%}
+        <button
+          type="button"
+          class="button button--hover-{{ settings.button_hover }}"
+          data-sticky-submit
+          {% unless variant.available %}disabled{% endunless %}
+        >
+          <span class="button__text" data-sticky-label>
+            {%- if variant.available == false -%}
+              {{ 'products.product.sold_out' | t }}
+            {%- elsif size_needs_choice -%}
+              {{ 'products.product.select_size' | t }}
+            {%- else -%}
+              {{ sticky_add_label }}
+            {%- endif -%}
+          </span>
+          <span class="button__spinner"><span class="spinner"></span></span>
+        </button>
+      </div>
+    </div>
+  </sticky-atc>
+{%- endif -%}
+
+{% stylesheet %}
+  .pdp {
+    display: grid;
+    /*
+     * The column track is stated even though there is only one of them. A grid
+     * with no template gets an implicit `auto` track, and an `auto` track is
+     * floored at the max-content width of what it holds. The gallery holds a
+     * carousel of full-size images, so on a phone that floor was the intrinsic
+     * image width and the whole product page grew to 1484px inside a 375px
+     * viewport, scrolling sideways. minmax(0, 1fr) lets the track shrink.
+     */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .pdp__full-details {
+    margin-block-start: var(--space-2);
+  }
+
+  /*
+   * Funnel fix L1: the sticky bar shows only once the real Add to bag has
+   * scrolled above the viewport, at every width. theme.js sets
+   * --sticky-atc-h to the bar's height while it is showing and to 0 the rest
+   * of the time, so on a phone the page gets that room at the bottom only
+   * while the bar is actually there.
+   */
+  @media screen and (max-width: 749px) {
+    body {
+      padding-block-end: var(--sticky-atc-h, 0px);
+    }
+  }
+
+  /*
+   * Funnel fix V1: while the size is still open, the express checkout buttons
+   * (Shop Pay, Buy with Shop) sit under a transparent shield. A tap lands on
+   * the container, where theme.js points the shopper at the size row instead
+   * of letting Shopify buy a size nobody chose. Some of those buttons are
+   * drawn inside an iframe, which no page script can intercept.
+   */
+  product-form[data-choice-pending] .shopify-payment-button {
+    position: relative;
+  }
+
+  product-form[data-choice-pending] .shopify-payment-button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    cursor: pointer;
+  }
+
+  .pdp__info,
+  .pdp__media,
+  .pdp__intro {
+    /* Same reason: a grid item's automatic minimum size is its content, not 0. */
+    min-width: 0;
+  }
+
+  .pdp__intro {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .pdp__info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .pdp__badges {
+    --cluster-gap: var(--space-2);
+  }
+
+  .pdp__rating {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .pdp__title {
+    margin: 0;
+    /* The product name is set in the header wordmark's face and weight (Jost
+       Medium, self-hosted by celeste-header.css), per the owner's ask, rather
+       than the scheme heading weight. */
+    font-family: "Jost", "Futura", "Century Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-weight: 500;
+  }
+
+  .pdp__subtitle {
+    margin-block-start: calc(var(--space-3) * -1);
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  .pdp__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .pdp__offer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    background-color: rgb(var(--color-accent-rgb) / 0.08);
+    color: var(--color-accent);
+    border-radius: var(--radius-button);
+  }
+
+  .pdp__benefits {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .pdp__benefits li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .pdp__benefits svg {
+    flex-shrink: 0;
+    margin-block-start: 2px;
+    color: var(--color-success);
+  }
+
+  /*
+   * The "details" treatment: one icon per row, drawn in the text colour rather
+   * than the success green. The check-list styling above is untouched, so any
+   * other benefit list in the theme keeps its ticks.
+   *
+   * Funnel fix A2: the label is no longer underlined. These rows are not links,
+   * and the underline made shoppers tap them (probe: nothing happens; MIDA:
+   * repeated dead taps on the rows and their circle icons).
+   */
+  .pdp__benefits--details {
+    gap: var(--space-4);
+  }
+
+  .pdp__benefits--details li {
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .pdp__benefits--details svg {
+    margin-block-start: 0;
+    color: var(--color-text);
+  }
+
+  .pdp__benefits--details span {
+    font-size: var(--text-md);
+    text-decoration: none;
+  }
+
+  /*
+   * Funnel fix A2: rows that only inform (benefits, icon row, trust row,
+   * delivery estimate, guarantee, payment icons) carry no tap affordance:
+   * the default cursor, no tap flash, and the icons pass taps through to
+   * their row.
+   */
+  .pdp__benefits li,
+  .pdp__icons li,
+  .pdp__trust li,
+  .pdp__shipping-estimate,
+  .pdp__guarantee,
+  .pdp__payments {
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pdp__benefits svg,
+  .pdp__icons svg,
+  .pdp__trust svg,
+  .pdp__shipping-estimate svg,
+  .pdp__guarantee svg,
+  .pdp__payments svg {
+    pointer-events: none;
+  }
+
+  .pdp__quantity {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .pdp__quantity .label {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__buy {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__form {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__form-error {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--color-sale);
+    background-color: rgb(var(--color-sale-rgb) / 0.08);
+    border-radius: var(--radius-input);
+  }
+
+  .pdp__guarantee {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .pdp__guarantee svg {
+    flex-shrink: 0;
+    color: var(--color-success);
+  }
+
+  .pdp__guarantee-title {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .pdp__trust {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    font-size: var(--text-sm);
+  }
+
+  .pdp__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .pdp__trust svg {
+    color: var(--color-success);
+  }
+
+  /* ---------- Icon row / certifications / press ----------
+     These three blocks render back to back below the buy button (icon row,
+     then certifications, then "as seen in" press logos). They previously
+     used three different distribution models (a fixed grid, a wrapping
+     flexbox with a wider gap, and another wrapping flexbox with a wider
+     gap still), so labels broke onto a second line at different widths and
+     the rows never lined up with each other. They now share one grid-based
+     distribution, one gutter scale and one top-rule treatment so the group
+     reads as a single trust strip instead of three unrelated blocks. */
+
+  .pdp__icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    align-items: start;
+    justify-items: center;
+    gap: var(--space-3) var(--space-5);
+    padding-block: var(--space-4);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .pdp__icons li {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    text-align: center;
+    font-size: var(--text-xs);
+    line-height: 1.3;
+  }
+
+  .pdp__inventory {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-success);
+  }
+
+  .pdp__inventory.is-low {
+    color: var(--color-sale);
+  }
+
+  .pdp__inventory-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: currentcolor;
+  }
+
+  .pdp__accordion + .pdp__accordion {
+    margin-block-start: -1px;
+  }
+
+  .pdp__accordion .accordion__summary {
+    gap: var(--space-3);
+  }
+
+  .pdp__accordion-title {
+    flex: 1;
+    /* Flex items default to min-width: auto and refuse to shrink below their
+       longest word, which starves the sibling beside them. */
+    min-width: 0;
+  }
+
+  .pdp__size-guide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .pdp__size-guide button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .pdp__payments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    opacity: 0.55;
+  }
+
+  .pdp__payment-icon {
+    width: 36px;
+    height: auto;
+  }
+
+  /* ---------- Video block ---------- */
+
+  .pdp__video {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__video-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__video-media {
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    background-color: rgb(var(--color-text-rgb) / 0.05);
+  }
+
+  /* ---------- Ingredients ---------- */
+
+  .pdp__ingredients {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__ingredients-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__ingredients-list {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .pdp__ingredients-item {
+    padding-block-end: var(--space-4);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .pdp__ingredients-item:last-child {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
+  .pdp__ingredients-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .pdp__ingredients-name {
+    font-weight: var(--font-weight-bold);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .pdp__ingredients-amount {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pdp__ingredients-note {
+    margin-block-start: var(--space-1);
+  }
+
+  /* ---------- How to use ---------- */
+
+  .pdp__how-to {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__how-to-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__how-to-list {
+    display: grid;
+    gap: var(--space-4);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .pdp__how-to-step {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .pdp__how-to-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-bold);
+    border-radius: var(--radius-pill);
+    background-color: rgb(var(--color-accent-rgb) / 0.1);
+    color: var(--color-accent);
+  }
+
+  /* ---------- Usage schedule ---------- */
+
+  .pdp__schedule {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__schedule-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__schedule-list {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .pdp__schedule-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background-color: rgb(var(--color-text-rgb) / 0.03);
+    border-radius: var(--radius-input);
+  }
+
+  .pdp__schedule-time {
+    flex-shrink: 0;
+    font-weight: var(--font-weight-bold);
+  }
+
+  .pdp__schedule-instruction {
+    color: var(--color-text-muted);
+    text-align: right;
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .pdp__schedule-footnote {
+    margin-block-start: var(--space-1);
+  }
+
+  /* ---------- Specs table ---------- */
+
+  .pdp__specs {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__specs-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__specs-list {
+    margin: 0;
+  }
+
+  .pdp__specs-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .pdp__specs-row:last-child {
+    border-block-end: 0;
+  }
+
+  .pdp__specs-row dt {
+    color: var(--color-text-muted);
+    min-width: 0;
+  }
+
+  .pdp__specs-row dd {
+    margin: 0;
+    font-weight: var(--font-weight-medium);
+    text-align: right;
+    /* Both sides of this space-between row can hold merchant-entered spec
+       text of any length; without min-width:0 either can float at its
+       longest-word width instead of wrapping normally. */
+    min-width: 0;
+  }
+
+  /* ---------- Certifications ---------- */
+
+  .pdp__certifications {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .pdp__certifications-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__certifications-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    align-items: start;
+    justify-items: center;
+    gap: var(--space-3) var(--space-5);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .pdp__certifications-item {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    text-align: center;
+    font-size: var(--text-xs);
+    line-height: 1.3;
+  }
+
+  .pdp__certifications-logo {
+    width: 48px;
+  }
+
+  /* ---------- Press strip ---------- */
+
+  .pdp__press {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .pdp__press-eyebrow {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__press-logos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    align-items: center;
+    justify-items: center;
+    gap: var(--space-3) var(--space-5);
+  }
+
+  .pdp__press-logo {
+    width: 48px;
+    height: auto;
+  }
+
+  .pdp__press--grayscale .pdp__press-logo img {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+
+  .pdp__press-wordmark {
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--heading-tracking);
+    color: var(--color-text-muted);
+  }
+
+  /* ---------- Cross-sell ---------- */
+
+  .pdp__cross-sell {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .pdp__cross-sell-heading {
+    color: var(--color-text-muted);
+  }
+
+  .pdp__cross-sell-subheading {
+    margin-block-start: calc(var(--space-2) * -1);
+  }
+
+  .pdp__cross-sell-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__cross-sell-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .pdp__cross-sell-image {
+    width: 56px;
+    flex-shrink: 0;
+    border-radius: var(--radius-media);
+  }
+
+  .pdp__cross-sell-info {
+    display: grid;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pdp__cross-sell-title {
+    font-weight: var(--font-weight-medium);
+    font-size: var(--text-sm);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- Gift note ---------- */
+
+  .pdp__gift-note {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .pdp__gift-note-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .pdp__gift-note-field {
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      max-height var(--transition-base),
+      opacity var(--transition-base);
+  }
+
+  .pdp__gift-note:has(.pdp__gift-note-checkbox:checked) .pdp__gift-note-field {
+    max-height: 200px;
+    opacity: 1;
+    margin-block-start: var(--space-1);
+  }
+
+  .pdp__gift-note-textarea {
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    font-family: inherit;
+    font-size: var(--text-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-input);
+    resize: vertical;
+  }
+
+  /* ---------- Scarcity & shipping estimate ---------- */
+
+  .pdp__scarcity,
+  .pdp__shipping-estimate {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .pdp__scarcity svg {
+    flex-shrink: 0;
+    color: var(--color-sale);
+  }
+
+  .pdp__shipping-estimate svg {
+    flex-shrink: 0;
+    color: var(--color-success);
+  }
+
+  /* ---------- Size guide table ---------- */
+
+  .pdp__size-guide-details {
+    flex-basis: 100%;
+    /*
+     * A flex item's automatic minimum size is its content, and the content here
+     * is a five column table with its own 560px floor. Without this the open
+     * accordion measured 439px inside its 350px column on a 390px phone and
+     * pushed the whole page 69px wider than the viewport, with the Inseam
+     * column off the right edge and unreachable, because body is overflow-x
+     * hidden so there was nothing to pan. The table scrolls inside its own
+     * wrapper once this item is allowed to be as narrow as its column.
+     */
+    min-width: 0;
+  }
+
+  .pdp__size-guide-summary {
+    justify-content: flex-start;
+    gap: var(--space-2);
+    /* Was a 23px-tall row. Vertical padding gives it the 44px target
+       without moving the text or changing the underline. */
+    padding-block: var(--space-3);
+    padding-inline: 0;
+    min-height: 2.75rem;
+    font-size: var(--text-sm);
+    text-decoration: underline;
+  }
+
+  .pdp__size-guide-summary .accordion__icon {
+    margin-inline-start: var(--space-1);
+  }
+
+  .pdp__size-table-scroll {
+    overflow-x: auto;
+  }
+
+  .pdp__size-table {
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .pdp__size-table th,
+  .pdp__size-table td {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+    text-align: center;
+    border-block-end: 1px solid var(--color-border);
+    white-space: nowrap;
+  }
+
+  .pdp__size-table th:first-child,
+  .pdp__size-table td:first-child {
+    text-align: left;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .pdp__size-table thead th {
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /*
+   * The buy box is only ~280-350px wide on a phone, and `white-space: nowrap`
+   * on cells holding "39.5 to 41.5" made this five column table far wider than
+   * that, so Hip and Inseam sat behind a scroll inside the accordion. Letting
+   * the ranges wrap and tightening the cells brings every column on screen at
+   * 320, matching the standalone fit guide further down the page, which now
+   * shows the same numbers the same way.
+   */
+  @media screen and (max-width: 749px) {
+    .pdp__size-table th,
+    .pdp__size-table td {
+      padding: var(--space-2) 3px;
+      font-size: 11px;
+      white-space: normal;
+    }
+
+    .pdp__size-table thead th {
+      font-size: 9.5px;
+      line-height: 1.25;
+    }
+
+    .pdp__size-table th:first-child,
+    .pdp__size-table td:first-child {
+      padding-inline-start: var(--space-2);
+    }
+  }
+
+  /* ---------- Sticky buy bar ---------- */
+
+  .sticky-atc {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding: var(--space-3) var(--page-margin);
+    background-color: var(--color-background);
+    border-block-start: 1px solid var(--color-border);
+    box-shadow: 0 -8px 30px -12px rgb(var(--color-shadow-rgb) / 0.25);
+    transform: translateY(105%);
+    visibility: hidden;
+    transition:
+      transform 320ms var(--ease-out),
+      visibility 320ms var(--ease-out);
+    padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+
+  .sticky-atc.is-visible {
+    transform: translateY(0);
+    visibility: visible;
+  }
+
+  .sticky-atc__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: min(var(--page-width), 100%);
+    margin-inline: auto;
+  }
+
+  .sticky-atc__product {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .sticky-atc__image {
+    width: 44px;
+    flex-shrink: 0;
+    border-radius: calc(var(--radius-media) * 0.5);
+  }
+
+  .sticky-atc__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .sticky-atc__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sticky-atc button {
+    flex-shrink: 0;
+    min-width: 10rem;
+  }
+
+  .sticky-atc__cta {
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    flex-shrink: 0;
+  }
+
+  .sticky-atc__bundle {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .sticky-atc__bundle[hidden] {
+    display: none;
+  }
+
+  @media screen and (max-width: 749px) {
+    .sticky-atc--desktop {
+      display: none;
+    }
+    .sticky-atc__product {
+      display: none;
+    }
+    .sticky-atc button {
+      width: 100%;
+    }
+    .sticky-atc__cta {
+      width: 100%;
+    }
+  }
+
+  @media screen and (min-width: 750px) {
+    .sticky-atc--mobile {
+      display: none;
+    }
+    .sticky-atc {
+      padding-inline: var(--page-margin-desktop);
+    }
+  }
+
+  @media screen and (min-width: 990px) {
+    .pdp {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      /*
+       * Named areas so the intro group, which the DOM puts first for phones,
+       * lands at the top of the RIGHT column here, above the rest of the buy
+       * box, with the gallery spanning both rows on the left. Row gap is the
+       * info column's own block spacing so the price-to-benefits distance is
+       * the same as between any two other blocks; the wide gap stays between
+       * the columns only.
+       */
+      grid-template-areas:
+        'media intro'
+        'media info';
+      grid-template-rows: auto 1fr;
+      column-gap: var(--space-16);
+      row-gap: var(--space-5);
+      align-items: start;
+    }
+
+    .pdp__media { grid-area: media; }
+    .pdp__intro { grid-area: intro; gap: var(--space-5); }
+    .pdp__info  { grid-area: info; }
+
+    /*
+     * Both columns are declared sticky, deliberately. A sticky element can
+     * only travel through the slack left inside its containing block, and
+     * here that block is the grid area, which `align-items: start` sizes to
+     * the taller of the two columns. So the taller column fills its own area
+     * exactly, has zero slack and never moves, while the shorter one travels
+     * the whole difference. Sticking only the info column assumed a stacked
+     * gallery (media taller than the block stack); on a carousel gallery the
+     * reverse is true -- an ~880px gallery beside an ~2300px block stack --
+     * so the rule was inert, the buy box scrolled away with the page, and the
+     * gallery ended 1200-2230px above the bottom of the column, leaving that
+     * much dead space in the left half of the page. Declaring both lets
+     * whichever column is short follow the shopper down, either way round.
+     * The offset keeps the pinned column clear of the sticky site header.
+     */
+    .pdp__media--sticky,
+    .pdp__info--sticky {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-6));
+    }
+
+    /*
+     * These columns deliberately carry NO max-height and NO overflow.
+     *
+     * An earlier attempt capped both of them to the viewport with
+     * overflow-y:auto, to stop a pinned gallery taller than the window holding
+     * its last 88px below the fold. It did far more harm than the thing it
+     * fixed. The cap applies to whichever column matches, and the buy box is
+     * about 2300px tall: it was put inside a 779px scrollport, so Add to Bag,
+     * the size buttons and everything under them sat 1547px down a scrollbar
+     * most shoppers would never find. overscroll-behavior:contain then stopped
+     * the wheel chaining back to the page, so with the pointer anywhere over
+     * the product the page itself would not scroll at all.
+     *
+     * The height problem is solved where it belongs instead, on the gallery's
+     * own media below: the pinned image is fitted to the space the viewport
+     * actually has, so the whole column, including the model reference in its
+     * corner, is on screen while it is pinned.
+     */
+    .pdp__media--sticky .pdp-gallery__media {
+      /*
+       * A fixed height rather than a max-height on the ratio box. The ratio box
+       * derives its width from its height, so capping the height alone shrank
+       * the pinned photograph from 736px wide to 578px and stranded it between
+       * two bands of empty column. Releasing the ratio and setting the height
+       * outright keeps the image the full width of its column and trims the
+       * overflow off the frame instead, which is what the crop is for.
+       */
+      aspect-ratio: auto;
+      /*
+       * Capped at three quarters of the window as well as at the space below
+       * the header. Measured before this, the pinned photograph was taking 87%
+       * of a 900px window and 89% of a 1080px one, and on a taller desktop it
+       * simply grew with the window: at 1230px the gallery ran to 1101px. The
+       * lower of the two caps keeps the image generous without it becoming the
+       * entire first screen.
+       */
+      height: min(calc(100svh - var(--header-height) - var(--space-12)), 74svh);
+      width: 100%;
+    }
+
+    .pdp__media--sticky .pdp-gallery__media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      /* Bias the crop upward: on these shots the garment sits above centre. */
+      object-position: center 42%;
+    }
+  }
+
+  /* ---------- Phone: tighten the buy box, and make the button black ---------- */
+
+  /*
+   * Measured before this rule on a 390x844 phone: the title rendered at 32.8px
+   * and ran to five lines and 164px, the column gap was 20px and the section
+   * gap 32px, and the result was that the product title itself began at 851px,
+   * below the fold, with Add to bag 2417px down the page. Nothing is removed
+   * here; the type comes down to a size that still reads as the page heading
+   * and the vertical rhythm tightens, so the first screen carries the title,
+   * the price and the start of the choices rather than only a photograph.
+   */
+  @media screen and (max-width: 749px) {
+    .pdp {
+      row-gap: var(--space-5);
+    }
+
+    /*
+     * Full-bleed photograph on phones, the way Alo and lululemon show theirs:
+     * the gallery pulls out past the page margin to the screen edges, so the
+     * light studio backdrop of the photo meets the edge with no white strip
+     * either side. The intro and buy box keep their margins.
+     */
+    .pdp__media {
+      margin-inline: calc(var(--page-margin) * -1);
+    }
+    .pdp__media .pdp-gallery__viewport,
+    .pdp__media .pdp-gallery__media,
+    .pdp__media .media,
+    .pdp__media .pdp-gallery__media img {
+      border-radius: 0;
+    }
+
+    .pdp__info {
+      gap: var(--space-4);
+    }
+
+    .pdp__title {
+      font-size: 24px;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+
+    .pdp__subtitle {
+      margin-block-start: 0;
+      font-size: var(--text-md);
+    }
+
+    /*
+     * Intro stack on a phone (owner's ask, Vuori pattern): badges, then the
+     * name, then price and rating on ONE line, a single small gap between
+     * each, and the block starting right under the header rather than 40px
+     * down. A wrapping flex row rather than named grid areas so an absent
+     * subtitle leaves no empty gap row; if price + rating do not fit (very
+     * narrow phones) the rating wraps under the price instead of overflowing.
+     */
+    .main-product-section .section-padding {
+      padding-block-start: var(--space-3);
+    }
+
+    .pdp__intro {
+      flex-flow: row wrap;
+      align-items: center;
+      column-gap: var(--space-3);
+      row-gap: var(--space-2);
+    }
+
+    .pdp__badges {
+      order: 1;
+      flex: 0 0 100%;
+    }
+
+    .pdp__title {
+      order: 2;
+      flex: 0 0 100%;
+    }
+
+    .pdp__subtitle {
+      order: 3;
+      flex: 0 0 100%;
+    }
+
+    .pdp__price {
+      order: 4;
+      flex: 0 0 auto;
+    }
+
+    .pdp__rating {
+      order: 5;
+      flex: 0 1 auto;
+    }
+
+    /* The block already shows the count next to the stars ("6k+ reviews");
+       the second, spelled-out count does not fit beside the price. */
+    .pdp__rating .pdp__proof {
+      display: none;
+    }
+  }
+
+  /*
+   * The add to bag button is black on both breakpoints, per the brief, rather
+   * than the scheme's purple. Scoped to the product page's own buy button and
+   * the sticky bar so no other button in the theme changes colour: the scheme
+   * still drives every other call to action.
+   */
+  .pdp__buy .button:not(.button--secondary):not(.shopify-payment-button__button),
+  .sticky-atc [data-sticky-submit] {
+    /*
+     * --button-bg / --button-fg, not --color-button. The add to bag button
+     * carries .button--accent, which reads --color-accent, so overriding the
+     * scheme's button token left it purple. These two are what every .button
+     * variant ultimately paints with, whichever token it sourced them from.
+     */
+    --button-bg: #000000;
+    --button-fg: #FFFFFF;
+    --color-button: #000000;
+    --color-button-rgb: 0 0 0;
+    --color-button-label: #FFFFFF;
+    --color-accent: #000000;
+    --color-accent-rgb: 0 0 0;
+    --color-accent-label: #FFFFFF;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Product",
+  "tag": "section",
+  "class": "main-product-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Gallery"
+    },
+    {
+      "type": "select",
+      "id": "gallery_layout",
+      "label": "Desktop layout",
+      "options": [
+        {
+          "value": "carousel",
+          "label": "Carousel with thumbnails"
+        },
+        {
+          "value": "stacked",
+          "label": "Stacked (all images visible)"
+        },
+        {
+          "value": "grid",
+          "label": "Grid"
+        }
+      ],
+      "default": "carousel",
+      "info": "Stacked suits a 5-7 image story where each shot answers a different objection."
+    },
+    {
+      "type": "select",
+      "id": "thumb_position",
+      "label": "Thumbnail position",
+      "options": [
+        {
+          "value": "below",
+          "label": "Below"
+        },
+        {
+          "value": "left",
+          "label": "Left"
+        }
+      ],
+      "default": "below",
+      "visible_if": "{{ section.settings.gallery_layout == 'carousel' }}"
+    },
+    {
+      "type": "select",
+      "id": "media_ratio",
+      "label": "Media ratio",
+      "options": [
+        {
+          "value": "square",
+          "label": "Square (1:1)"
+        },
+        {
+          "value": "portrait",
+          "label": "Portrait (4:5)"
+        },
+        {
+          "value": "tall",
+          "label": "Tall (3:4)"
+        },
+        {
+          "value": "landscape",
+          "label": "Landscape (4:3)"
+        }
+      ],
+      "default": "square"
+    },
+    {
+      "type": "text",
+      "id": "gallery_model_note",
+      "label": "Model reference on the image",
+      "info": "Shown as a small chip over the bottom right of the main product image. Leave blank to hide it.",
+      "default": "Model is 5'9\" | Size S."
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_info",
+      "label": "Stick product details while scrolling media",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "compact",
+      "label": "Quick view mode",
+      "default": false,
+      "info": "Used by the quick-view template only: the gallery as a carousel with thumbnails below, no sticky bar, and a link to the full product page. Leave off on product pages."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 40
+    }
+  ],
+  "blocks": [
+    {
+      "type": "badges",
+      "name": "Badges",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The badges below are typed in, so they are claims about one product (\"Best seller\"). This template is shared by many products, so the badges stay hidden until the product above is the one being viewed. Leaving this blank hides them everywhere."
+        },
+        {
+          "type": "text",
+          "id": "badges",
+          "label": "Badges",
+          "info": "Comma separated.",
+          "default": "Best seller, Doctor formulated"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_sale_badge",
+          "label": "Add a sale badge automatically",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "rating",
+      "name": "Rating",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Reads the reviews.rating metafield by default. Most review apps write to it automatically."
+        },
+        {
+          "type": "text",
+          "id": "manual_rating",
+          "label": "Manual rating",
+          "info": "Leave blank to use the metafield."
+        },
+        {
+          "type": "text",
+          "id": "manual_count",
+          "label": "Manual review count"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_value",
+          "label": "Show the numeric rating",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "proof_text",
+          "label": "Credibility line",
+          "info": "A short trust claim shown next to the star rating, for example a review count or press mention. Only use a number you can back up.",
+          "default": "Trusted by customers like you"
+        }
+      ]
+    },
+    {
+      "type": "title",
+      "name": "Title",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "select",
+          "id": "size",
+          "label": "Size",
+          "options": [
+            {
+              "value": "h3",
+              "label": "Small"
+            },
+            {
+              "value": "h2",
+              "label": "Medium"
+            },
+            {
+              "value": "h1",
+              "label": "Large"
+            }
+          ],
+          "default": "h2"
+        },
+        {
+          "type": "text",
+          "id": "subtitle",
+          "label": "Subtitle",
+          "info": "One short line describing what the product actually does."
+        }
+      ]
+    },
+    {
+      "type": "price",
+      "name": "Price",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "checkbox",
+          "id": "show_savings",
+          "label": "Show savings",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "per_use_text",
+          "label": "Cost breakdown",
+          "info": "For consumables, a per-day or per-serving figure lowers perceived price.",
+          "default": "About $1.19 per day"
+        }
+      ]
+    },
+    {
+      "type": "offer_banner",
+      "name": "Offer banner",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Free shipping on this order"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "gift",
+              "label": "Gift"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            },
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "shield-check",
+              "label": "Shield"
+            }
+          ],
+          "default": "truck"
+        }
+      ]
+    },
+    {
+      "type": "benefits",
+      "name": "Benefit list",
+      "settings": [
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The lines below are typed in, so they are usually product-specific (fabric, rise, seams). This template is shared by many products, so pick a product above to show the block only there. Leave it blank to show the block on every product, which is only safe if every line is true for all of them."
+        },
+        {
+          "type": "textarea",
+          "id": "benefits",
+          "label": "Benefits",
+          "info": "One per line. Add an icon per line by writing the text, a pipe, then an icon name, for example: Designed for yoga | yoga. Available: yoga, cloud, rise, features, leaf, shield, clock, sparkle, check, check-circle.",
+          "default": "Four way stretch that holds its shape\nOpaque at full fold, tested under studio lighting\nHigh rise waistband that stays put"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "check",
+              "label": "Check"
+            },
+            {
+              "value": "check-circle",
+              "label": "Check in circle"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            },
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "select",
+          "id": "style",
+          "label": "List style",
+          "options": [
+            {
+              "value": "checks",
+              "label": "Check list"
+            },
+            {
+              "value": "details",
+              "label": "Details list (one icon per line)"
+            }
+          ],
+          "default": "checks"
+        }
+      ]
+    },
+    {
+      "type": "video",
+      "name": "Product video",
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "See it in action"
+        },
+        {
+          "type": "video",
+          "id": "video",
+          "label": "Video (Shopify-hosted)"
+        },
+        {
+          "type": "url",
+          "id": "video_url",
+          "label": "External video URL (.mp4)",
+          "info": "Only used if no Shopify-hosted video is selected above."
+        },
+        {
+          "type": "image_picker",
+          "id": "poster_image",
+          "label": "Poster image"
+        },
+        {
+          "type": "checkbox",
+          "id": "autoplay_muted",
+          "label": "Autoplay muted and loop",
+          "default": false
+        },
+        {
+          "type": "text",
+          "id": "caption",
+          "label": "Caption"
+        }
+      ]
+    },
+    {
+      "type": "ingredients",
+      "name": "Ingredients list",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "What it is made of"
+        },
+        {
+          "type": "textarea",
+          "id": "intro",
+          "label": "Intro text",
+          "default": "Every material published in full, including the trims. Nothing hidden behind a fabric name."
+        },
+        {
+          "type": "header",
+          "content": "Item 1"
+        },
+        {
+          "type": "text",
+          "id": "item_1_name",
+          "label": "Name",
+          "default": "Cloudform main body"
+        },
+        {
+          "type": "text",
+          "id": "item_1_amount",
+          "label": "Amount",
+          "default": "240gsm"
+        },
+        {
+          "type": "text",
+          "id": "item_1_note",
+          "label": "Note",
+          "default": "78% recycled nylon, 22% elastane. Four way stretch, brushed inside."
+        },
+        {
+          "type": "header",
+          "content": "Item 2"
+        },
+        {
+          "type": "text",
+          "id": "item_2_name",
+          "label": "Name"
+        },
+        {
+          "type": "text",
+          "id": "item_2_amount",
+          "label": "Amount"
+        },
+        {
+          "type": "text",
+          "id": "item_2_note",
+          "label": "Note"
+        },
+        {
+          "type": "header",
+          "content": "Item 3"
+        },
+        {
+          "type": "text",
+          "id": "item_3_name",
+          "label": "Name"
+        },
+        {
+          "type": "text",
+          "id": "item_3_amount",
+          "label": "Amount"
+        },
+        {
+          "type": "text",
+          "id": "item_3_note",
+          "label": "Note"
+        },
+        {
+          "type": "header",
+          "content": "Item 4"
+        },
+        {
+          "type": "text",
+          "id": "item_4_name",
+          "label": "Name"
+        },
+        {
+          "type": "text",
+          "id": "item_4_amount",
+          "label": "Amount"
+        },
+        {
+          "type": "text",
+          "id": "item_4_note",
+          "label": "Note"
+        },
+        {
+          "type": "header",
+          "content": "Item 5"
+        },
+        {
+          "type": "text",
+          "id": "item_5_name",
+          "label": "Name"
+        },
+        {
+          "type": "text",
+          "id": "item_5_amount",
+          "label": "Amount"
+        },
+        {
+          "type": "text",
+          "id": "item_5_note",
+          "label": "Note"
+        },
+        {
+          "type": "header",
+          "content": "Item 6"
+        },
+        {
+          "type": "text",
+          "id": "item_6_name",
+          "label": "Name"
+        },
+        {
+          "type": "text",
+          "id": "item_6_amount",
+          "label": "Amount"
+        },
+        {
+          "type": "text",
+          "id": "item_6_note",
+          "label": "Note"
+        },
+        {
+          "type": "text",
+          "id": "footnote",
+          "label": "Footnote",
+          "default": "Trims and thread are counted separately and are not included in the recycled figure."
+        }
+      ]
+    },
+    {
+      "type": "how_to_use",
+      "name": "How to use",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "How to use"
+        },
+        {
+          "type": "textarea",
+          "id": "step_1_text",
+          "label": "Step 1",
+          "default": "Machine wash cold on a gentle cycle with like colours."
+        },
+        {
+          "type": "textarea",
+          "id": "step_2_text",
+          "label": "Step 2",
+          "default": "No fabric softener. It coats the elastane and costs you the recovery you paid for."
+        },
+        {
+          "type": "textarea",
+          "id": "step_3_text",
+          "label": "Step 3",
+          "default": "Hang to dry. The dryer is what kills stretch fabric, not the washing."
+        },
+        {
+          "type": "textarea",
+          "id": "step_4_text",
+          "label": "Step 4"
+        },
+        {
+          "type": "textarea",
+          "id": "step_5_text",
+          "label": "Step 5"
+        }
+      ]
+    },
+    {
+      "type": "usage_schedule",
+      "name": "Usage schedule",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Where it works"
+        },
+        {
+          "type": "text",
+          "id": "row_1_time",
+          "label": "Row 1 label",
+          "default": "Studio"
+        },
+        {
+          "type": "text",
+          "id": "row_1_instruction",
+          "label": "Row 1 instruction",
+          "default": "Flow, mobility and heated classes"
+        },
+        {
+          "type": "text",
+          "id": "row_2_time",
+          "label": "Row 2 label",
+          "default": "Everyday"
+        },
+        {
+          "type": "text",
+          "id": "row_2_instruction",
+          "label": "Row 2 instruction",
+          "default": "Errands, travel and the hours after class"
+        },
+        {
+          "type": "text",
+          "id": "row_3_time",
+          "label": "Row 3 label"
+        },
+        {
+          "type": "text",
+          "id": "row_3_instruction",
+          "label": "Row 3 instruction"
+        },
+        {
+          "type": "text",
+          "id": "row_4_time",
+          "label": "Row 4 label"
+        },
+        {
+          "type": "text",
+          "id": "row_4_instruction",
+          "label": "Row 4 instruction"
+        },
+        {
+          "type": "text",
+          "id": "footnote",
+          "label": "Footnote",
+          "default": "Sized XS to XL. Full measurements on the size and fit guide."
+        }
+      ]
+    },
+    {
+      "type": "specs_table",
+      "name": "Specs table",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Specifications"
+        },
+        {
+          "type": "text",
+          "id": "spec_1_label",
+          "label": "Row 1 label",
+          "default": "Fabric"
+        },
+        {
+          "type": "text",
+          "id": "spec_1_value",
+          "label": "Row 1 value",
+          "default": "Cloudform, 240gsm"
+        },
+        {
+          "type": "text",
+          "id": "spec_2_label",
+          "label": "Row 2 label",
+          "default": "Rise"
+        },
+        {
+          "type": "text",
+          "id": "spec_2_value",
+          "label": "Row 2 value",
+          "default": "High"
+        },
+        {
+          "type": "text",
+          "id": "spec_3_label",
+          "label": "Row 3 label"
+        },
+        {
+          "type": "text",
+          "id": "spec_3_value",
+          "label": "Row 3 value"
+        },
+        {
+          "type": "text",
+          "id": "spec_4_label",
+          "label": "Row 4 label"
+        },
+        {
+          "type": "text",
+          "id": "spec_4_value",
+          "label": "Row 4 value"
+        },
+        {
+          "type": "text",
+          "id": "spec_5_label",
+          "label": "Row 5 label"
+        },
+        {
+          "type": "text",
+          "id": "spec_5_value",
+          "label": "Row 5 value"
+        },
+        {
+          "type": "text",
+          "id": "spec_6_label",
+          "label": "Row 6 label"
+        },
+        {
+          "type": "text",
+          "id": "spec_6_value",
+          "label": "Row 6 value"
+        }
+      ]
+    },
+    {
+      "type": "certifications",
+      "name": "Certifications & awards",
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Certifications & awards"
+        },
+        {
+          "type": "image_picker",
+          "id": "cert_1_image",
+          "label": "Badge 1 image"
+        },
+        {
+          "type": "text",
+          "id": "cert_1_label",
+          "label": "Badge 1 label",
+          "default": "Non-GMO Project Verified"
+        },
+        {
+          "type": "image_picker",
+          "id": "cert_2_image",
+          "label": "Badge 2 image"
+        },
+        {
+          "type": "text",
+          "id": "cert_2_label",
+          "label": "Badge 2 label",
+          "default": "Third-party lab tested"
+        },
+        {
+          "type": "image_picker",
+          "id": "cert_3_image",
+          "label": "Badge 3 image"
+        },
+        {
+          "type": "text",
+          "id": "cert_3_label",
+          "label": "Badge 3 label"
+        },
+        {
+          "type": "image_picker",
+          "id": "cert_4_image",
+          "label": "Badge 4 image"
+        },
+        {
+          "type": "text",
+          "id": "cert_4_label",
+          "label": "Badge 4 label"
+        }
+      ]
+    },
+    {
+      "type": "press_strip",
+      "name": "As seen in",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "eyebrow",
+          "label": "Eyebrow text",
+          "default": "As seen in"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_1_image",
+          "label": "Logo 1",
+          "info": "Shown as a wordmark until a logo is added."
+        },
+        {
+          "type": "text",
+          "id": "logo_1_label",
+          "label": "Logo 1 publication name"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_2_image",
+          "label": "Logo 2"
+        },
+        {
+          "type": "text",
+          "id": "logo_2_label",
+          "label": "Logo 2 publication name"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_3_image",
+          "label": "Logo 3"
+        },
+        {
+          "type": "text",
+          "id": "logo_3_label",
+          "label": "Logo 3 publication name"
+        },
+        {
+          "type": "image_picker",
+          "id": "logo_4_image",
+          "label": "Logo 4"
+        },
+        {
+          "type": "text",
+          "id": "logo_4_label",
+          "label": "Logo 4 publication name"
+        },
+        {
+          "type": "checkbox",
+          "id": "grayscale",
+          "label": "Show logos in grayscale",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "volume_tiers",
+      "name": "Volume tiers",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Shows projected pack pricing. Shopify will not apply a discount because the theme displays one, so create a matching automatic discount in Discounts with a minimum quantity, or the price will change at checkout."
+        },
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The tier totals below are typed in, so they are only true for one product. This template is shared by many products, so the tiers stay hidden unless the product above is the one being viewed."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Buy more, save more"
+        },
+        {
+          "type": "select",
+          "id": "savings_format",
+          "label": "Savings format",
+          "options": [
+            {
+              "value": "percent",
+              "label": "Percent off"
+            },
+            {
+              "value": "amount",
+              "label": "Amount off"
+            }
+          ],
+          "default": "percent"
+        },
+        {
+          "type": "range",
+          "id": "default_tier",
+          "label": "Pre-selected tier",
+          "info": "Selecting tier 2 or 3 by default is what lifts average order value.",
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "default": 2
+        },
+        {
+          "type": "header",
+          "content": "Tier 1"
+        },
+        {
+          "type": "number",
+          "id": "tier_1_qty",
+          "label": "Quantity",
+          "default": 1
+        },
+        {
+          "type": "range",
+          "id": "tier_1_discount",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 0
+        },
+        {
+          "type": "text",
+          "id": "tier_1_total",
+          "label": "Fixed total price (optional)",
+          "info": "e.g. 104.95. Replaces the discount %. Needs a matching Shopify automatic discount so checkout charges the same."
+        },
+        {
+          "type": "text",
+          "id": "tier_1_label",
+          "label": "Label",
+          "default": "1 bottle"
+        },
+        {
+          "type": "text",
+          "id": "tier_1_badge",
+          "label": "Badge"
+        },
+        {
+          "type": "header",
+          "content": "Tier 2"
+        },
+        {
+          "type": "number",
+          "id": "tier_2_qty",
+          "label": "Quantity",
+          "default": 2
+        },
+        {
+          "type": "range",
+          "id": "tier_2_discount",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 15
+        },
+        {
+          "type": "text",
+          "id": "tier_2_total",
+          "label": "Fixed total price (optional)",
+          "info": "e.g. 104.95. Replaces the discount %. Needs a matching Shopify automatic discount so checkout charges the same."
+        },
+        {
+          "type": "text",
+          "id": "tier_2_label",
+          "label": "Label",
+          "default": "2 bottles"
+        },
+        {
+          "type": "text",
+          "id": "tier_2_badge",
+          "label": "Badge",
+          "default": "Most popular"
+        },
+        {
+          "type": "header",
+          "content": "Tier 3"
+        },
+        {
+          "type": "number",
+          "id": "tier_3_qty",
+          "label": "Quantity",
+          "default": 3
+        },
+        {
+          "type": "range",
+          "id": "tier_3_discount",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 25
+        },
+        {
+          "type": "text",
+          "id": "tier_3_total",
+          "label": "Fixed total price (optional)",
+          "info": "e.g. 104.95. Replaces the discount %. Needs a matching Shopify automatic discount so checkout charges the same."
+        },
+        {
+          "type": "text",
+          "id": "tier_3_label",
+          "label": "Label",
+          "default": "3 bottles"
+        },
+        {
+          "type": "text",
+          "id": "tier_3_badge",
+          "label": "Badge",
+          "default": "Best value"
+        },
+        {
+          "type": "header",
+          "content": "Tier 4"
+        },
+        {
+          "type": "number",
+          "id": "tier_4_qty",
+          "label": "Quantity"
+        },
+        {
+          "type": "range",
+          "id": "tier_4_discount",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 0
+        },
+        {
+          "type": "text",
+          "id": "tier_4_total",
+          "label": "Fixed total price (optional)",
+          "info": "e.g. 104.95. Replaces the discount %. Needs a matching Shopify automatic discount so checkout charges the same."
+        },
+        {
+          "type": "text",
+          "id": "tier_4_label",
+          "label": "Label"
+        },
+        {
+          "type": "text",
+          "id": "tier_4_badge",
+          "label": "Badge"
+        },
+        {
+          "type": "header",
+          "content": "Tier 5"
+        },
+        {
+          "type": "number",
+          "id": "tier_5_qty",
+          "label": "Quantity"
+        },
+        {
+          "type": "range",
+          "id": "tier_5_discount",
+          "label": "Discount",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "%",
+          "default": 0
+        },
+        {
+          "type": "text",
+          "id": "tier_5_total",
+          "label": "Fixed total price (optional)",
+          "info": "e.g. 104.95. Replaces the discount %. Needs a matching Shopify automatic discount so checkout charges the same."
+        },
+        {
+          "type": "text",
+          "id": "tier_5_label",
+          "label": "Label"
+        },
+        {
+          "type": "text",
+          "id": "tier_5_badge",
+          "label": "Badge"
+        },
+        {
+          "type": "header",
+          "content": "Footer"
+        },
+        {
+          "type": "text",
+          "id": "note",
+          "label": "Note",
+          "default": "Discount applied automatically at checkout"
+        }
+      ]
+    },
+    {
+      "type": "bundle_builder",
+      "name": "Bundle builder",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Multi-pack tiers priced as free units (buy 3, get 2 free). Create a matching automatic Buy X Get Y discount in Shopify admin so checkout matches the card. Each pair gets its own colour and size; the gallery follows the colour the shopper taps."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Build your rotation"
+        },
+        {
+          "type": "text",
+          "id": "subheading",
+          "label": "Subheading",
+          "default": "Mix any colours. Same price whichever you pick."
+        },
+        {
+          "type": "range",
+          "id": "default_tier",
+          "label": "Pre-selected tier",
+          "min": 1,
+          "max": 3,
+          "step": 1,
+          "default": 3
+        },
+        {
+          "type": "select",
+          "id": "anchor",
+          "label": "Strike-through anchor",
+          "options": [
+            {
+              "value": "singles",
+              "label": "Price of buying singles (always defensible)"
+            },
+            {
+              "value": "compare",
+              "label": "Compare-at price"
+            }
+          ],
+          "default": "singles"
+        },
+        {
+          "type": "number",
+          "id": "free_ship_threshold",
+          "label": "Free shipping threshold ($)",
+          "default": 75,
+          "info": "Tiers at or above this total show a Free shipping chip. Match Settings > Shipping."
+        },
+        {
+          "type": "header",
+          "content": "Tier 1"
+        },
+        {
+          "type": "number",
+          "id": "tier_1_qty",
+          "label": "Pairs",
+          "default": 1
+        },
+        {
+          "type": "number",
+          "id": "tier_1_free",
+          "label": "Of which free",
+          "default": 0
+        },
+        {
+          "type": "text",
+          "id": "tier_1_label",
+          "label": "Label",
+          "default": "One pair"
+        },
+        {
+          "type": "text",
+          "id": "tier_1_badge",
+          "label": "Badge"
+        },
+        {
+          "type": "header",
+          "content": "Tier 2"
+        },
+        {
+          "type": "number",
+          "id": "tier_2_qty",
+          "label": "Pairs",
+          "default": 3
+        },
+        {
+          "type": "number",
+          "id": "tier_2_free",
+          "label": "Of which free",
+          "default": 1
+        },
+        {
+          "type": "text",
+          "id": "tier_2_label",
+          "label": "Label",
+          "default": "Buy 2, get 1 FREE"
+        },
+        {
+          "type": "text",
+          "id": "tier_2_badge",
+          "label": "Badge"
+        },
+        {
+          "type": "header",
+          "content": "Tier 3"
+        },
+        {
+          "type": "number",
+          "id": "tier_3_qty",
+          "label": "Pairs",
+          "default": 5
+        },
+        {
+          "type": "number",
+          "id": "tier_3_free",
+          "label": "Of which free",
+          "default": 2
+        },
+        {
+          "type": "text",
+          "id": "tier_3_label",
+          "label": "Label",
+          "default": "Buy 3, get 2 FREE"
+        },
+        {
+          "type": "text",
+          "id": "tier_3_badge",
+          "label": "Badge",
+          "default": "Most popular"
+        },
+        {
+          "type": "header",
+          "content": "Colours"
+        },
+        {
+          "type": "text",
+          "id": "default_colors",
+          "label": "Default palette (comma separated, in slot order)",
+          "default": "Black, Deep Woodland Green, Hot Fudge, Carbon, Mood Indigo",
+          "info": "Pair 1 gets the first colour, pair 2 the second, and so on. Names must match the Color option values."
+        },
+        {
+          "type": "text",
+          "id": "note",
+          "label": "Note under the tiers",
+          "default": "Free pairs come off automatically at checkout. No code needed."
+        },
+        {
+          "type": "text",
+          "id": "offer_ends_at",
+          "label": "Offer ends at (ISO date-time)",
+          "info": "e.g. 2026-09-11T03:00:00-04:00. Leave blank to show a per-visitor reservation hold instead."
+        },
+        {
+          "type": "number",
+          "id": "hold_minutes",
+          "label": "Reservation hold (minutes)",
+          "default": 15,
+          "info": "Used only when 'Offer ends at' is blank."
+        },
+        {
+          "type": "text",
+          "id": "timer_fixed_label",
+          "label": "Label before a fixed deadline",
+          "default": "Offer ends in"
+        },
+        {
+          "type": "text",
+          "id": "timer_hold_label",
+          "label": "Label before a reservation hold",
+          "default": "Your free pairs are reserved for"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_meter",
+          "label": "Show savings meter",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "watch_link_text",
+          "label": "Watch-videos link (use [count])",
+          "default": "Watch [count] real reviews"
+        },
+        {
+          "type": "text",
+          "id": "preset_1_label",
+          "label": "Preset 1 label",
+          "default": "Best sellers"
+        },
+        {
+          "type": "text",
+          "id": "preset_1_colors",
+          "label": "Preset 1 colours",
+          "default": "Black, Deep Woodland Green, Hot Fudge, Carbon, Mood Indigo"
+        },
+        {
+          "type": "text",
+          "id": "preset_2_label",
+          "label": "Preset 2 label",
+          "default": "All black"
+        },
+        {
+          "type": "text",
+          "id": "preset_2_colors",
+          "label": "Preset 2 colours",
+          "default": "Black"
+        },
+        {
+          "type": "text",
+          "id": "preset_3_label",
+          "label": "Preset 3 label",
+          "default": "Neutrals"
+        },
+        {
+          "type": "text",
+          "id": "preset_3_colors",
+          "label": "Preset 3 colours",
+          "default": "Black, Carbon, Woodsmoke, Volcanic Ash, Dawn Brown"
+        },
+        {
+          "type": "text",
+          "id": "preset_4_label",
+          "label": "Preset 4 label",
+          "default": "Colour pop"
+        },
+        {
+          "type": "text",
+          "id": "preset_4_colors",
+          "label": "Preset 4 colours",
+          "default": "Evening Red, Aura Orange, Pink Power, Vallarta Blue, Night's Purple"
+        },
+        {
+          "type": "text",
+          "id": "checkout_label",
+          "label": "Button label (price is appended)",
+          "default": "Checkout"
+        },
+        {
+          "type": "text",
+          "id": "checkout_heading",
+          "label": "Sheet heading",
+          "default": "Your rotation is ready"
+        },
+        {
+          "type": "text",
+          "id": "checkout_perk_1",
+          "label": "Perk 1",
+          "default": "60-night try-on, free returns"
+        },
+        {
+          "type": "text",
+          "id": "checkout_perk_2",
+          "label": "Perk 2",
+          "default": "Opacity tested at full fold"
+        },
+        {
+          "type": "text",
+          "id": "checkout_perk_3",
+          "label": "Perk 3",
+          "default": "Ships within 1 business day"
+        },
+        {
+          "type": "text",
+          "id": "checkout_incentive",
+          "label": "Incentive line",
+          "default": "Free shipping on this order",
+          "info": "Keep it true. Free shipping is real at $75+; add a gift here only if you also set it up in Discounts."
+        },
+        {
+          "type": "checkbox",
+          "id": "gallery_random",
+          "label": "Open a random photograph of the chosen colour",
+          "default": true,
+          "info": "Shows the range instead of the same first frame every time."
+        },
+        {
+          "type": "text",
+          "id": "gallery_primary_first",
+          "label": "Colours that always open on their primary image",
+          "default": "Black, Carbon"
+        }
+      ]
+    },
+    {
+      "type": "ugc_reel",
+      "name": "UGC proof reel",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Reads the product's custom.ugc_videos metafield (list of video files). The video's alt text is the label shoppers see."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Real people. Real proof."
+        }
+      ]
+    },
+    {
+      "type": "subscription",
+      "name": "Subscribe & save",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Only renders when the product has a selling plan attached in Shopify."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Purchase options"
+        },
+        {
+          "type": "text",
+          "id": "subscribe_label",
+          "label": "Subscribe label",
+          "default": "Subscribe & save"
+        },
+        {
+          "type": "select",
+          "id": "default_selection",
+          "label": "Default selection",
+          "options": [
+            {
+              "value": "subscribe",
+              "label": "Subscribe"
+            },
+            {
+              "value": "onetime",
+              "label": "One-time"
+            }
+          ],
+          "default": "subscribe"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_benefits",
+          "label": "Show benefit comparison",
+          "default": true
+        },
+        {
+          "type": "textarea",
+          "id": "subscribe_benefits",
+          "label": "Subscriber benefits",
+          "info": "One per line.",
+          "default": "Free shipping on every order\nPause, skip or cancel anytime\n60-day money back guarantee"
+        },
+        {
+          "type": "textarea",
+          "id": "one_time_benefits",
+          "label": "One-time drawbacks",
+          "info": "One per line. Shown crossed out.",
+          "default": "No free shipping\nNo subscriber pricing"
+        },
+        {
+          "type": "text",
+          "id": "footnote",
+          "label": "Footnote",
+          "default": "No commitment. Cancel in one click."
+        }
+      ]
+    },
+    {
+      "type": "cross_sell",
+      "name": "Bought together",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Frequently bought together"
+        },
+        {
+          "type": "text",
+          "id": "subheading",
+          "label": "Subheading"
+        },
+        {
+          "type": "product",
+          "id": "product_1",
+          "label": "Product 1"
+        },
+        {
+          "type": "product",
+          "id": "product_2",
+          "label": "Product 2"
+        },
+        {
+          "type": "product",
+          "id": "product_3",
+          "label": "Product 3"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_prices",
+          "label": "Show prices",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "variant_picker",
+      "name": "Variant picker",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "select",
+          "id": "style",
+          "label": "Style",
+          "options": [
+            {
+              "value": "buttons",
+              "label": "Buttons and swatches"
+            },
+            {
+              "value": "dropdown",
+              "label": "Dropdowns"
+            }
+          ],
+          "default": "buttons"
+        }
+      ]
+    },
+    {
+      "type": "quantity",
+      "name": "Quantity selector",
+      "limit": 1,
+      "settings": []
+    },
+    {
+      "type": "buy_buttons",
+      "name": "Buy buttons",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "button_label",
+          "label": "Button label",
+          "default": "Add to cart"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_dynamic_checkout",
+          "label": "Show accelerated checkout buttons",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "gift_note",
+      "name": "Gift note",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "toggle_label",
+          "label": "Toggle label",
+          "default": "This is a gift, add a note"
+        },
+        {
+          "type": "text",
+          "id": "placeholder",
+          "label": "Placeholder text",
+          "default": "Write your gift message here"
+        },
+        {
+          "type": "range",
+          "id": "max_length",
+          "label": "Max characters",
+          "min": 100,
+          "max": 500,
+          "step": 50,
+          "default": 300
+        }
+      ]
+    },
+    {
+      "type": "guarantee",
+      "name": "Guarantee",
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "60-day money back guarantee"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Not for you? Send it back for a full refund."
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "shield-check",
+              "label": "Shield"
+            },
+            {
+              "value": "refresh",
+              "label": "Refresh"
+            },
+            {
+              "value": "award",
+              "label": "Award"
+            },
+            {
+              "value": "heart",
+              "label": "Heart"
+            },
+            {
+              "value": "lock",
+              "label": "Lock"
+            }
+          ],
+          "default": "shield-check"
+        }
+      ]
+    },
+    {
+      "type": "trust_row",
+      "name": "Trust row",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Edit these three items in Theme settings > Cart & AOV so they stay consistent across the store."
+        },
+        {
+          "type": "text",
+          "id": "item_1_text",
+          "label": "Item 1 on this template (optional)",
+          "info": "Leave blank to use the theme setting."
+        },
+        {
+          "type": "text",
+          "id": "item_2_text",
+          "label": "Item 2 on this template (optional)",
+          "info": "Leave blank to use the theme setting."
+        },
+        {
+          "type": "text",
+          "id": "item_3_text",
+          "label": "Item 3 on this template (optional)",
+          "info": "Leave blank to use the theme setting."
+        }
+      ]
+    },
+    {
+      "type": "icon_row",
+      "name": "Icon row",
+      "settings": [
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The labels below are typed in, so they can be product-specific. This template is shared by many products, so pick a product above to show the row only there. Leave it blank to show the row on every product, which is only safe if every label is true store-wide."
+        },
+        {
+          "type": "select",
+          "id": "icon_1",
+          "label": "Icon 1",
+          "options": [
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            },
+            {
+              "value": "shield",
+              "label": "Shield"
+            },
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "award",
+              "label": "Award"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "users",
+              "label": "Users"
+            },
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            }
+          ],
+          "default": "leaf"
+        },
+        {
+          "type": "text",
+          "id": "label_1",
+          "label": "Label 1",
+          "default": "Plant based"
+        },
+        {
+          "type": "select",
+          "id": "icon_2",
+          "label": "Icon 2",
+          "options": [
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            },
+            {
+              "value": "shield",
+              "label": "Shield"
+            },
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "award",
+              "label": "Award"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "users",
+              "label": "Users"
+            },
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            }
+          ],
+          "default": "shield"
+        },
+        {
+          "type": "text",
+          "id": "label_2",
+          "label": "Label 2",
+          "default": "Third party tested"
+        },
+        {
+          "type": "select",
+          "id": "icon_3",
+          "label": "Icon 3",
+          "options": [
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            },
+            {
+              "value": "shield",
+              "label": "Shield"
+            },
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "award",
+              "label": "Award"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "users",
+              "label": "Users"
+            },
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            }
+          ],
+          "default": "award"
+        },
+        {
+          "type": "text",
+          "id": "label_3",
+          "label": "Label 3",
+          "default": "Made in the USA"
+        },
+        {
+          "type": "select",
+          "id": "icon_4",
+          "label": "Icon 4",
+          "options": [
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            },
+            {
+              "value": "shield",
+              "label": "Shield"
+            },
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "award",
+              "label": "Award"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "users",
+              "label": "Users"
+            },
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            }
+          ],
+          "default": "truck"
+        },
+        {
+          "type": "text",
+          "id": "label_4",
+          "label": "Label 4",
+          "default": "Ships in 24 hours"
+        }
+      ]
+    },
+    {
+      "type": "inventory",
+      "name": "Inventory status",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "range",
+          "id": "threshold",
+          "label": "Low stock threshold",
+          "min": 1,
+          "max": 50,
+          "step": 1,
+          "default": 10
+        }
+      ]
+    },
+    {
+      "type": "scarcity",
+      "name": "Live activity",
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Shows a number that changes daily per product, computed from the range you set below. Keep the copy honest for your store."
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "flame",
+              "label": "Flame"
+            },
+            {
+              "value": "users",
+              "label": "Users"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "sparkle",
+              "label": "Sparkle"
+            }
+          ],
+          "default": "users"
+        },
+        {
+          "type": "text",
+          "id": "message",
+          "label": "Message",
+          "info": "Use {count} where the number should appear.",
+          "default": "{count} people have viewed this today"
+        },
+        {
+          "type": "number",
+          "id": "min_count",
+          "label": "Minimum count",
+          "default": 8
+        },
+        {
+          "type": "number",
+          "id": "max_count",
+          "label": "Maximum count",
+          "default": 34
+        }
+      ]
+    },
+    {
+      "type": "shipping_estimate",
+      "name": "Delivery estimate",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "gift",
+              "label": "Gift"
+            }
+          ],
+          "default": "truck"
+        },
+        {
+          "type": "text",
+          "id": "message_template",
+          "label": "Message",
+          "info": "Use {range} where the delivery date range should appear. The dates are worked out in the shopper's browser, in business days from today.",
+          "default": "Order today, arrive {range}"
+        },
+        {
+          "type": "number",
+          "id": "min_days",
+          "label": "Minimum business days (processing + transit)",
+          "info": "Counted from today, weekends skipped.",
+          "default": 2
+        },
+        {
+          "type": "number",
+          "id": "max_days",
+          "label": "Maximum business days (processing + transit)",
+          "info": "Counted from today, weekends skipped.",
+          "default": 5
+        }
+      ]
+    },
+    {
+      "type": "accordion",
+      "name": "Accordion row",
+      "settings": [
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The content below is typed in, so a fabric, fit or care row is only true for the product it was written for. This template is shared by many products, so pick a product above to show the row only there. Leave it blank for a row that is true store-wide, such as shipping and returns."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Ingredients"
+        },
+        {
+          "type": "richtext",
+          "id": "content",
+          "label": "Content"
+        },
+        {
+          "type": "checkbox",
+          "id": "use_description",
+          "label": "Use the product description instead",
+          "default": false
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "leaf",
+              "label": "Leaf"
+            },
+            {
+              "value": "truck",
+              "label": "Truck"
+            },
+            {
+              "value": "info",
+              "label": "Info"
+            },
+            {
+              "value": "clock",
+              "label": "Clock"
+            },
+            {
+              "value": "shield-check",
+              "label": "Shield"
+            },
+            {
+              "value": "refresh",
+              "label": "Refresh"
+            }
+          ],
+          "default": "none"
+        }
+      ]
+    },
+    {
+      "type": "size_guide",
+      "name": "Size guide link",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "product",
+          "id": "only_product",
+          "label": "Show only on this product"
+        },
+        {
+          "type": "paragraph",
+          "content": "The chart rows below are typed in, so they only describe one product's size run. This template is shared by many products, so pick a product above to show the guide only there. Leave it blank to show it on every product, including any with no sizes at all."
+        },
+        {
+          "type": "text",
+          "id": "link_text",
+          "label": "Link text",
+          "default": "Size guide"
+        },
+        {
+          "type": "text",
+          "id": "fit_note",
+          "label": "Fit note",
+          "default": "Model is 5'9\" wearing a size small"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_table",
+          "label": "Show an inline size table",
+          "default": false
+        },
+        {
+          "type": "text",
+          "id": "table_headers",
+          "label": "Table headers",
+          "info": "Comma separated.",
+          "default": "Size, Chest (in), Waist (in), Hip (in)"
+        },
+        {
+          "type": "text",
+          "id": "row_1",
+          "label": "Row 1",
+          "info": "Comma separated, matching the headers above."
+        },
+        {
+          "type": "text",
+          "id": "row_2",
+          "label": "Row 2"
+        },
+        {
+          "type": "text",
+          "id": "row_3",
+          "label": "Row 3"
+        },
+        {
+          "type": "text",
+          "id": "row_4",
+          "label": "Row 4"
+        },
+        {
+          "type": "text",
+          "id": "row_5",
+          "label": "Row 5"
+        },
+        {
+          "type": "text",
+          "id": "row_6",
+          "label": "Row 6"
+        }
+      ]
+    },
+    {
+      "type": "description",
+      "name": "Description",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "checkbox",
+          "id": "use_richtext",
+          "label": "Use custom text instead of the product description",
+          "default": false
+        },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Custom text"
+        }
+      ]
+    },
+    {
+      "type": "payment_icons",
+      "name": "Payment icons",
+      "limit": 1,
+      "settings": []
+    },
+    {
+      "type": "text",
+      "name": "Text",
+      "settings": [
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text"
+        }
+      ]
+    },
+    {
+      "type": "separator",
+      "name": "Divider",
+      "settings": []
+    },
+    {
+      "type": "@app"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,763 @@
+{% comment %}
+  WHAT: Multi-slide hero carousel. Each slide block carries its own image,
+  heading, body text, two CTAs and content alignment, so a merchant can
+  rotate between several distinct offers/products above the fold instead of
+  committing to one. Built on the WAI-ARIA carousel pattern (region +
+  aria-roledescription="carousel", each slide a group with
+  aria-roledescription="slide"), arrow-key and swipe navigation, and an
+  always-visible pause control whenever autoplay is on.
+
+  USE WHEN: the homepage needs to rotate 2 or more hero-weight messages
+  (seasonal drops, multiple bestsellers, a promo plus a brand story) rather
+  than commit to a single static hero.
+  DO NOT USE WHEN: there is only one message to lead with, use hero.liquid,
+  a single always-static slide is simpler for every visitor and for SEO.
+  KEY SETTINGS: Autoplay is off by default, WCAG 2.2.2 territory, turning it
+  on always ships a visible pause button and always stays off entirely for
+  visitors with reduced motion set, regardless of this setting. Show arrows
+  and Show dots can each be turned off independently for a stripped-down
+  look, the section still degrades to swipe/keyboard-only navigation.
+  REQUIRES: at least one slide block to render anything, the preset ships
+  three with real copy and no images, so it is presentable before a
+  merchant uploads photography.
+{% endcomment %}
+
+{%- liquid
+  assign slide_blocks = section.blocks | where: 'type', 'slide'
+  assign slide_count = slide_blocks.size
+-%}
+
+{%- if slide_count > 0 -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="
+      --section-padding-block: {{ section.settings.padding_block }}px;
+      --slideshow-min-h-mobile: {{ section.settings.min_height_mobile }}px;
+      --slideshow-min-h-desktop: {{ section.settings.min_height_desktop }}px;
+      --slideshow-overlay: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};
+    "
+  >
+    <slide-show
+      class="slideshow"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="{{ section.settings.heading | default: 'Featured' | strip_html }}"
+      data-autoplay="{{ section.settings.autoplay }}"
+      data-autoplay-speed="{{ section.settings.autoplay_speed | times: 1000 }}"
+    >
+      <div class="slideshow__viewport" data-slideshow-viewport>
+        <div class="slideshow__track" data-slideshow-track style="--slide-count: {{ slide_count }};">
+          {%- for block in slide_blocks -%}
+            <div
+              class="slideshow__slide color-{{ block.settings.text_color_scheme }} slideshow__slide--align-{{ block.settings.content_alignment }}"
+              role="group"
+              aria-roledescription="slide"
+              aria-label="{{ forloop.index }} of {{ slide_count }}"
+              {% unless forloop.first %}aria-hidden="true"{% endunless %}
+              data-slideshow-slide
+              {{ block.shopify_attributes }}
+            >
+              <div class="slideshow__media" aria-hidden="true">
+                {% render 'image',
+                  image: block.settings.image,
+                  class: 'slideshow__image hide-mobile',
+                  ratio: 'adapt',
+                  width: 2000,
+                  sizes: '100vw',
+                  eager: forloop.first
+                %}
+                {% render 'image',
+                  image: block.settings.image_mobile | default: block.settings.image,
+                  class: 'slideshow__image hide-desktop',
+                  ratio: 'adapt',
+                  width: 1200,
+                  sizes: '100vw',
+                  eager: forloop.first
+                %}
+                <div class="slideshow__scrim"></div>
+              </div>
+
+              <div class="slideshow__content-wrap">
+                <div class="slideshow__content">
+                  {%- if block.settings.heading != blank -%}
+                    {%- comment -%}
+                      Only the first slide can be the page H1. Promoting every
+                      slide would put three H1s on the homepage, which is worse
+                      than the none this section shipped with.
+                    {%- endcomment -%}
+                    {%- if section.settings.is_page_heading and forloop.first -%}
+                      <h1 class="slideshow__heading">{{ block.settings.heading }}</h1>
+                    {%- else -%}
+                      <h2 class="slideshow__heading">{{ block.settings.heading }}</h2>
+                    {%- endif -%}
+                  {%- endif -%}
+                  {%- if block.settings.text != blank -%}
+                    <div class="slideshow__text rte">{{ block.settings.text }}</div>
+                  {%- endif -%}
+                  {%- if block.settings.primary_cta_text != blank or block.settings.secondary_cta_text != blank -%}
+                    <div class="slideshow__actions cluster">
+                      {%- if block.settings.primary_cta_text != blank -%}
+                        <a href="{{ block.settings.primary_cta_link | default: '#' }}" class="button button--large">
+                          {{ block.settings.primary_cta_text }}
+                        </a>
+                      {%- endif -%}
+                      {%- if block.settings.secondary_cta_text != blank -%}
+                        <a href="{{ block.settings.secondary_cta_link | default: '#' }}" class="button button--link">
+                          {{ block.settings.secondary_cta_text }}
+                        </a>
+                      {%- endif -%}
+                    </div>
+                  {%- endif -%}
+                </div>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+
+      {%- if slide_count > 1 -%}
+        {%- if section.settings.show_arrows -%}
+          <button type="button" class="slideshow__arrow slideshow__arrow--prev icon-button" data-slideshow-prev aria-label="Previous slide">
+            {% render 'icon', icon: 'chevron-left', size: 20 %}
+          </button>
+          <button type="button" class="slideshow__arrow slideshow__arrow--next icon-button" data-slideshow-next aria-label="Next slide">
+            {% render 'icon', icon: 'chevron-right', size: 20 %}
+          </button>
+        {%- endif -%}
+
+        <div class="slideshow__controls">
+          {%- if section.settings.show_dots -%}
+            <div class="slideshow__dots" data-slideshow-dots>
+              {%- for block in slide_blocks -%}
+                <button
+                  type="button"
+                  class="slideshow__dot{% if forloop.first %} is-active{% endif %}"
+                  data-slideshow-dot
+                  data-index="{{ forloop.index0 }}"
+                  aria-label="Go to slide {{ forloop.index }}"
+                  {% if forloop.first %}aria-current="true"{% endif %}
+                ></button>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          {%- if section.settings.autoplay -%}
+            <button type="button" class="slideshow__play-toggle icon-button" data-slideshow-play-toggle aria-pressed="false" aria-label="Pause slideshow">
+              {% render 'icon', icon: 'pause', size: 16, class: 'slideshow__play-icon slideshow__play-icon--pause' %}
+              {% render 'icon', icon: 'play', size: 16, class: 'slideshow__play-icon slideshow__play-icon--play' %}
+            </button>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </slide-show>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .slideshow {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    min-height: var(--slideshow-min-h-mobile, 480px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow {
+      min-height: var(--slideshow-min-h-desktop, 600px);
+    }
+  }
+
+  .slideshow__viewport {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .slideshow__track {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    /* Vertical page scroll stays native, only horizontal drags are treated
+       as a swipe gesture by the pointer handlers below. */
+    touch-action: pan-y;
+    transition: transform var(--transition-slow) var(--ease-out);
+  }
+
+  .slideshow__slide {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    min-height: var(--slideshow-min-h-mobile, 480px);
+    display: flex;
+    align-items: center;
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow__slide {
+      min-height: var(--slideshow-min-h-desktop, 600px);
+    }
+  }
+
+  .slideshow__media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .slideshow__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .slideshow__image .media,
+  .slideshow__image.media {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+
+  .slideshow__scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--color-shadow-rgb) / var(--slideshow-overlay, 0.35));
+  }
+
+  .slideshow__content-wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    padding-inline: var(--page-margin);
+    /* Every direct child of .slideshow is position: absolute (the viewport,
+       the arrows, the controls), so .section-padding's padding-block on
+       .slideshow itself has no normal-flow content left to push and would
+       otherwise be dead weight. Reading the same custom property here,
+       three levels down inside the slide, is what actually makes the
+       Vertical padding setting do something. */
+    padding-block: var(--section-padding-block, var(--section-spacing));
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow__content-wrap {
+      padding-inline: var(--page-margin-desktop);
+    }
+  }
+
+  .slideshow__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 560px;
+  }
+
+  .slideshow__slide--align-center .slideshow__content {
+    margin-inline: auto;
+    align-items: center;
+    text-align: center;
+  }
+
+  .slideshow__heading {
+    font-size: var(--text-4xl);
+    text-wrap: balance;
+  }
+
+  @media screen and (min-width: 990px) {
+    .slideshow__heading {
+      font-size: var(--text-5xl);
+    }
+  }
+
+  .slideshow__text {
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  .slideshow__actions {
+    margin-block-start: var(--space-2);
+    gap: var(--space-5);
+  }
+
+  /* Inactive slides are also marked inert via JS (removes them from tab
+     order and interaction entirely in browsers that support it); this
+     covers the visual side and the aria-hidden attribute in markup covers
+     assistive tech in browsers that do not. */
+  .slideshow__slide[aria-hidden='true'] {
+    visibility: hidden;
+  }
+
+  .slideshow__arrow {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    transform: translateY(-50%);
+    background-color: rgb(0 0 0 / 0.35);
+    color: #fff;
+  }
+
+  .slideshow__arrow:hover {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+
+  .slideshow__arrow--prev {
+    left: var(--space-4);
+  }
+
+  .slideshow__arrow--next {
+    right: var(--space-4);
+  }
+
+  .slideshow__controls {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: var(--space-5);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .slideshow__dots {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .slideshow__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(255 255 255 / 0.5);
+    transition: background-color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  .slideshow__dot:hover {
+    background-color: rgb(255 255 255 / 0.75);
+  }
+
+  .slideshow__dot.is-active {
+    background-color: #fff;
+    transform: scale(1.3);
+  }
+
+  .slideshow__play-toggle {
+    background-color: rgb(0 0 0 / 0.35);
+    color: #fff;
+  }
+
+  .slideshow__play-toggle:hover {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+
+  .slideshow__play-icon--play {
+    display: none;
+  }
+
+  .slideshow__play-toggle[aria-pressed='true'] .slideshow__play-icon--pause {
+    display: none;
+  }
+
+  .slideshow__play-toggle[aria-pressed='true'] .slideshow__play-icon--play {
+    display: block;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('slide-show')) {
+    /*
+     * WAI-ARIA carousel pattern: this element owns aria-live (off while
+     * autoplaying so screen readers are not interrupted every few seconds,
+     * polite once paused or autoplay is off), keeps exactly one slide
+     * aria-hidden="false" and inert-free at a time, and exposes Previous/
+     * Next/dot/pause controls that are all real, always-focusable buttons.
+     * Reduced motion turns autoplay off entirely rather than just slowing
+     * it down, base.css's global prefers-reduced-motion rule also collapses
+     * the CSS slide transition itself to near-zero duration for free.
+     */
+    class SlideShow extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.track = this.querySelector('[data-slideshow-track]');
+        this.viewport = this.querySelector('[data-slideshow-viewport]');
+        this.slides = Array.from(this.querySelectorAll('[data-slideshow-slide]'));
+        this.dots = Array.from(this.querySelectorAll('[data-slideshow-dot]'));
+        this.prevBtn = this.querySelector('[data-slideshow-prev]');
+        this.nextBtn = this.querySelector('[data-slideshow-next]');
+        this.playToggle = this.querySelector('[data-slideshow-play-toggle]');
+
+        if (!this.track || this.slides.length === 0) return;
+
+        this.index = 0;
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.autoplayRequested = this.dataset.autoplay === 'true' && !this.reducedMotion;
+        this.speed = Number(this.dataset.autoplaySpeed) || 5000;
+        this.playing = false;
+
+        this.setAttribute('aria-live', this.autoplayRequested ? 'off' : 'polite');
+
+        this.go(0, { immediate: true });
+
+        if (this.prevBtn) this.prevBtn.addEventListener('click', () => this.prev(), { signal });
+        if (this.nextBtn) this.nextBtn.addEventListener('click', () => this.next(), { signal });
+
+        this.dots.forEach((dot) => {
+          dot.addEventListener(
+            'click',
+            () => this.go(Number(dot.dataset.index)),
+            { signal }
+          );
+        });
+
+        if (this.playToggle) {
+          this.playToggle.addEventListener('click', () => this.toggleAutoplay(), { signal });
+        }
+
+        this.addEventListener(
+          'keydown',
+          (event) => {
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              this.prev();
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              this.next();
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              this.go(0);
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              this.go(this.slides.length - 1);
+            }
+          },
+          { signal }
+        );
+
+        // Any focus or hover inside the carousel pauses autoplay, matches
+        // the marquee pause-on-interaction convention used elsewhere in the
+        // theme, a moving carousel behind a focused link is exactly the
+        // kind of surprise WCAG 2.2.2 exists to prevent.
+        this.addEventListener('pointerenter', () => this.stopTimer(), { signal });
+        this.addEventListener('pointerleave', () => this.restartTimerIfPlaying(), { signal });
+        this.addEventListener('focusin', () => this.stopTimer(), { signal });
+        this.addEventListener(
+          'focusout',
+          (event) => {
+            if (this.contains(event.relatedTarget)) return;
+            this.restartTimerIfPlaying();
+          },
+          { signal }
+        );
+
+        this.setupSwipe(signal);
+
+        if (this.autoplayRequested) this.startAutoplay();
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+        this.stopTimer();
+      }
+
+      setupSwipe(signal) {
+        if (!this.viewport) return;
+        let startX = null;
+        let startY = null;
+
+        this.viewport.addEventListener(
+          'pointerdown',
+          (event) => {
+            if (event.pointerType === 'mouse') return;
+            startX = event.clientX;
+            startY = event.clientY;
+          },
+          { signal }
+        );
+
+        this.viewport.addEventListener(
+          'pointerup',
+          (event) => {
+            if (startX === null) return;
+            const deltaX = event.clientX - startX;
+            const deltaY = event.clientY - startY;
+            startX = null;
+            startY = null;
+
+            // A mostly-vertical drag is a page scroll, not a swipe.
+            if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+
+            if (deltaX < 0) this.next();
+            else this.prev();
+          },
+          { signal }
+        );
+      }
+
+      go(index, options) {
+        const count = this.slides.length;
+        this.index = ((index % count) + count) % count;
+
+        if (options && options.immediate) {
+          this.track.style.transitionDuration = '0s';
+          requestAnimationFrame(() => this.track.style.removeProperty('transition-duration'));
+        }
+
+        this.track.style.transform = 'translateX(-' + this.index * 100 + '%)';
+
+        this.slides.forEach((slide, i) => {
+          const active = i === this.index;
+          slide.toggleAttribute('aria-hidden', !active);
+          if (active) slide.removeAttribute('aria-hidden');
+          else slide.setAttribute('aria-hidden', 'true');
+          // inert is the modern equivalent of manually marking every
+          // interactive descendant tabindex="-1", supported broadly enough
+          // (Chrome/Edge/Firefox/Safari 15.5+) to rely on as the primary
+          // mechanism; aria-hidden above is the fallback for anything else.
+          if ('inert' in slide) slide.inert = !active;
+        });
+
+        this.dots.forEach((dot, i) => {
+          const active = i === this.index;
+          dot.classList.toggle('is-active', active);
+          if (active) dot.setAttribute('aria-current', 'true');
+          else dot.removeAttribute('aria-current');
+        });
+      }
+
+      next() {
+        this.go(this.index + 1);
+      }
+
+      prev() {
+        this.go(this.index - 1);
+      }
+
+      startAutoplay() {
+        this.playing = true;
+        this.setAttribute('aria-live', 'off');
+        if (this.playToggle) {
+          this.playToggle.setAttribute('aria-pressed', 'false');
+          this.playToggle.setAttribute('aria-label', 'Pause slideshow');
+        }
+        this.restartTimerIfPlaying();
+      }
+
+      stopAutoplay() {
+        this.playing = false;
+        this.setAttribute('aria-live', 'polite');
+        this.stopTimer();
+        if (this.playToggle) {
+          this.playToggle.setAttribute('aria-pressed', 'true');
+          this.playToggle.setAttribute('aria-label', 'Play slideshow');
+        }
+      }
+
+      toggleAutoplay() {
+        if (this.playing) this.stopAutoplay();
+        else this.startAutoplay();
+      }
+
+      restartTimerIfPlaying() {
+        this.stopTimer();
+        if (!this.playing) return;
+        this.timer = setInterval(() => this.next(), this.speed);
+      }
+
+      stopTimer() {
+        clearInterval(this.timer);
+      }
+    }
+    customElements.define('slide-show', SlideShow);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Slideshow hero",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Accessible label",
+      "info": "Not shown on the page, read by screen readers to describe this carousel, for example \"Featured collections\".",
+      "default": "Featured"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use the first slide's heading as the page's main heading (H1)",
+      "info": "On by default since this is a hero-class section, normally the first thing on the page. Only the first slide is promoted. Turn off when another section already provides the page's H1.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Autoplay",
+      "info": "Off by default. Always ships a visible pause button when on, and always stays off for visitors with reduced motion enabled regardless of this setting.",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "autoplay_speed",
+      "label": "Seconds per slide",
+      "min": 3,
+      "max": 10,
+      "step": 1,
+      "unit": "s",
+      "default": 5,
+      "visible_if": "{{ section.settings.autoplay }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows",
+      "label": "Show previous/next arrows",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_dots",
+      "label": "Show dot navigation",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Background overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 35
+    },
+    {
+      "type": "range",
+      "id": "min_height_mobile",
+      "label": "Minimum height (mobile)",
+      "min": 320,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "default": 480
+    },
+    {
+      "type": "range",
+      "id": "min_height_desktop",
+      "label": "Minimum height (desktop)",
+      "min": 400,
+      "max": 960,
+      "step": 10,
+      "unit": "px",
+      "default": 600
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 0
+    }
+  ],
+  "blocks": [
+    {
+      "type": "slide",
+      "name": "Slide",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_mobile",
+          "label": "Mobile image",
+          "info": "Optional. Falls back to the image above."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "New arrival"
+        },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text",
+          "default": "<p>A short line about this slide's offer or product.</p>"
+        },
+        {
+          "type": "text",
+          "id": "primary_cta_text",
+          "label": "Primary button label",
+          "default": "Shop Now"
+        },
+        {
+          "type": "url",
+          "id": "primary_cta_link",
+          "label": "Primary button link"
+        },
+        {
+          "type": "text",
+          "id": "secondary_cta_text",
+          "label": "Secondary link label"
+        },
+        {
+          "type": "url",
+          "id": "secondary_cta_link",
+          "label": "Secondary link"
+        },
+        {
+          "type": "select",
+          "id": "content_alignment",
+          "label": "Content alignment",
+          "options": [
+            { "value": "left", "label": "Left" },
+            { "value": "center", "label": "Center" }
+          ],
+          "default": "left"
+        },
+        {
+          "type": "color_scheme",
+          "id": "text_color_scheme",
+          "label": "Text color scheme",
+          "info": "Controls the color of the heading, text and buttons so they stay legible over this slide's image.",
+          "default": "scheme-1"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Slideshow hero",
+      "blocks": [
+        {
+          "type": "slide",
+          "settings": { "heading": "New season, new favorites", "primary_cta_text": "Shop the collection" }
+        },
+        {
+          "type": "slide",
+          "settings": { "heading": "Loved by thousands of customers", "primary_cta_text": "See why" }
+        },
+        {
+          "type": "slide",
+          "settings": { "heading": "Free shipping on every order", "primary_cta_text": "Start shopping" }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

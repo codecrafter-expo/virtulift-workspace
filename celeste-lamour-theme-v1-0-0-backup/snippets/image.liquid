@@ -1,0 +1,74 @@
+{% doc %}
+  Renders a responsive image with a correct srcset, an explicit aspect ratio to
+  prevent layout shift, and lazy loading everywhere except above the fold.
+
+  @param {image} image - The image to render
+  @param {string} [ratio] - 'square' 'portrait' 'tall' 'landscape' 'wide' 'vertical' 'adapt'
+  @param {number} [width] - Largest width to request. Default 1600.
+  @param {string} [sizes] - The sizes attribute. Default '100vw'.
+  @param {string} [class] - Extra classes on the wrapper
+  @param {string} [image_class] - Extra classes on the <img>
+  @param {string} [url] - Wrap the image in a link to this URL
+  @param {boolean} [eager] - Load immediately. Use for above-the-fold images only.
+  @param {boolean} [zoom] - Scale slightly on hover
+  @param {string} [alt] - Override the alt text
+  @param {string} [placeholder] - Shopify placeholder name to use when image is blank
+
+  @example
+  {% render 'image', image: product.featured_image, ratio: 'portrait', sizes: '(min-width: 750px) 25vw, 50vw' %}
+  {% render 'image', image: section.settings.image, ratio: 'wide', eager: true %}
+{% enddoc %}
+
+{%- liquid
+  assign max_width = width | default: 1600
+  assign sizes_attr = sizes | default: '100vw'
+
+  if ratio and ratio != 'adapt'
+    assign ratio_class = ratio | prepend: 'media--'
+  else
+    assign ratio_class = 'media--adapt'
+  endif
+
+  if url
+    assign tag = 'a'
+  else
+    assign tag = 'div'
+  endif
+
+  if eager
+    assign loading_attr = 'eager'
+    assign priority_attr = 'high'
+  else
+    assign loading_attr = 'lazy'
+    assign priority_attr = 'auto'
+  endif
+
+  assign alt_text = alt | default: image.alt
+-%}
+
+<{{ tag }}
+  class="media {{ ratio_class }} {% if zoom %}media-zoom{% endif %} {{ class }}"
+  {% if url %}href="{{ url }}"{% endif %}
+>
+  {%- if image != blank -%}
+    {{
+      image
+      | image_url: width: max_width
+      | image_tag:
+        loading: loading_attr,
+        fetchpriority: priority_attr,
+        decoding: 'async',
+        widths: '180, 260, 360, 460, 560, 720, 900, 1080, 1296, 1512, 1728, 2048',
+        sizes: sizes_attr,
+        class: image_class,
+        alt: alt_text
+    }}
+  {%- elsif placeholder != blank -%}
+    {%- comment -%}
+      Shopify's own neutral placeholder artwork. Never swapped for a
+      fabricated product photo — an unconfigured image slot should always
+      look unconfigured, not like a real product that does not exist.
+    {%- endcomment -%}
+    {{ placeholder | placeholder_svg_tag: 'placeholder-svg' }}
+  {%- endif -%}
+</{{ tag }}>

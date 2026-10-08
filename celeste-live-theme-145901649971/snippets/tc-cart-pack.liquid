@@ -1,0 +1,168 @@
+{% doc %}
+  One pack in the True Classic bag (study AUDIT-3 C5): every cart line whose `_celeste_bundle` equals `bid`, shown as
+  one card with the pack's photos, name ("4-Pack · Best Seller" from the visible Bundle property), sizes ("All M" or
+  "Mixed sizes"), the pack total with the lines' regular total struck, "Show N items", Edit and Remove.
+  Pack lines have no quantity stepper: a pack's price is a tier of the ladder, so it is edited or removed whole.
+  `data-edit` carries the lines for the quick-shop edit (assets/tc-pdp.js applyEdit) and for Remove/Undo.
+
+  @param {string} bid - the `_celeste_bundle` id
+  @param {object} s - settings of sections/tc-cart-drawer.liquid
+
+  @example
+  {% render 'tc-cart-pack', bid: bid, s: section.settings %}
+{% enddoc %}
+{%- liquid
+  assign colour_names = s.colour_option_names | default: 'Color,Colour' | downcase | remove: ' ' | prepend: ',' | append: ','
+  assign size_names = s.size_option_names | default: 'Size' | downcase | remove: ' ' | prepend: ',' | append: ','
+  assign units = 0
+  assign final = 0
+  assign original = 0
+  assign keys_json = ''
+  assign lines_json = ''
+  assign sizes = '|'
+  assign size_kinds = 0
+  assign last_size = ''
+  assign thumbs = ''
+  assign thumb_count = 0
+  assign thumb_colours = '|'
+  assign rows = ''
+  assign got_first = false
+  assign first = ''
+  assign discount_title = ''
+  for li in cart.items
+    assign li_bid = li.properties['_celeste_bundle']
+    if li_bid != bid
+      continue
+    endif
+    if got_first == false
+      assign first = li
+      assign got_first = true
+    endif
+    assign units = units | plus: li.quantity
+    assign final = final | plus: li.final_line_price
+    assign original = original | plus: li.original_line_price
+    for alloc in li.line_level_discount_allocations
+      assign discount_title = alloc.discount_application.title
+    endfor
+
+    assign li_colour = ''
+    assign li_size = ''
+    for o in li.options_with_values
+      assign on = o.name | downcase | remove: ' ' | prepend: ',' | append: ','
+      if colour_names contains on
+        assign li_colour = o.value
+      elsif size_names contains on
+        assign li_size = o.value
+      endif
+    endfor
+    if li_size != blank
+      assign sprobe = '|' | append: li_size | append: '|'
+      unless sizes contains sprobe
+        assign sizes = sizes | append: li_size | append: '|'
+        assign size_kinds = size_kinds | plus: 1
+        assign last_size = li_size
+      endunless
+    endif
+
+    capture img
+      render 'tc-colour-image', product: li.product, colour: li_colour, width: 160
+    endcapture
+    if img == blank and li.image
+      assign img = li.image | image_url: width: 160
+    endif
+    assign cprobe = '|' | append: li_colour | append: '|'
+    if thumb_count < 3 and img != blank
+      unless thumb_colours contains cprobe
+        assign thumb_colours = thumb_colours | append: li_colour | append: '|'
+        assign thumbs = thumbs | append: '<img src="' | append: img | append: '" alt="" width="40" height="48" loading="lazy" style="--i:' | append: thumb_count | append: '">'
+        assign thumb_count = thumb_count | plus: 1
+      endunless
+    endif
+
+    assign row_name = li_colour | default: li.variant.title | escape
+    assign size_html = li_size | escape
+    assign row = '<li>'
+    if img != blank
+      assign row = row | append: '<img src="' | append: img | append: '" alt="" width="28" height="34" loading="lazy">'
+    endif
+    assign row = row | append: '<span>' | append: row_name
+    if li_size != blank
+      assign row = row | append: ' · ' | append: size_html
+    endif
+    if li.quantity > 1
+      assign row = row | append: ' × ' | append: li.quantity
+    endif
+    assign row = row | append: '</span></li>'
+    assign rows = rows | append: row
+
+    assign key_json = li.key | json
+    capture props_json
+      render 'tc-props-json', line: li
+    endcapture
+    if keys_json != blank
+      assign keys_json = keys_json | append: ','
+      assign lines_json = lines_json | append: ','
+    endif
+    assign keys_json = keys_json | append: key_json
+    assign lines_json = lines_json | append: '{"key":' | append: key_json | append: ',"variantId":' | append: li.variant_id | append: ',"qty":' | append: li.quantity | append: ',"properties":' | append: props_json | append: '}'
+  endfor
+
+  assign label = first.properties['Bundle'] | default: ''
+  assign label_parts = label | split: ' - '
+  assign pack_name = label_parts[0] | default: ''
+  if pack_name == blank
+    assign pack_name = units | append: '-Pack'
+  endif
+  assign preset_name = label_parts[1] | default: ''
+  assign size_text = ''
+  if size_kinds == 1
+    assign size_text = 'All ' | append: last_size
+  elsif size_kinds > 1
+    assign size_text = 'Mixed sizes'
+  endif
+  assign each = final | divided_by: units
+  assign bid_json = bid | json
+  assign label_json = label | json
+  assign edit_json = '{"kind":"pack","bundleId":' | append: bid_json | append: ',"label":' | append: label_json | append: ',"keys":[' | append: keys_json | append: '],"lines":[' | append: lines_json | append: ']}'
+  assign closed = s.closed_loop
+-%}
+<li class="tc-line tc-line--pack" data-tc-pack data-bundle="{{ bid | escape }}" data-handle="{{ first.product.handle }}" data-title="{{ first.product.title | escape }}" data-edit="{{ edit_json | escape }}">
+  {%- if closed -%}
+    <button type="button" class="tc-line__media tc-line__media--stack" data-tc-edit data-count="{{ thumb_count }}" aria-label="Edit {{ pack_name | escape }}">{{ thumbs }}</button>
+  {%- else -%}
+    <a class="tc-line__media tc-line__media--stack" href="{{ first.url }}" data-count="{{ thumb_count }}" tabindex="-1" aria-hidden="true">{{ thumbs }}</a>
+  {%- endif -%}
+  <div class="tc-line__body">
+    {%- if closed -%}
+      <button type="button" class="tc-line__title" data-tc-edit>{{ first.product.title }} &middot; {{ pack_name }}</button>
+    {%- else -%}
+      <a class="tc-line__title" href="{{ first.url }}">{{ first.product.title }} &middot; {{ pack_name }}</a>
+    {%- endif -%}
+    <p class="tc-line__meta">
+      {%- if preset_name != blank -%}{{ preset_name }}{%- endif -%}
+      {%- if preset_name != blank and size_text != blank %} &middot; {% endif -%}
+      {{- size_text -}}
+    </p>
+    <div class="tc-line__row">
+      <p class="tc-line__price">
+        {%- if original > final -%}
+          <s><span class="tc-visually-hidden">Regular price </span>{{ original | money }}</s>
+        {%- endif -%}
+        <strong><span class="tc-visually-hidden">Pack price </span>{{ final | money }}</strong>
+        {%- if units > 1 -%}<span class="tc-line__each">{{ each | money }} each</span>{%- endif -%}
+      </p>
+    </div>
+    {%- if original > final and discount_title != blank -%}
+      <p class="tc-line__deal">{{ discount_title }} applied</p>
+    {%- endif -%}
+    <div class="tc-line__actions">
+      <button type="button" class="tc-link" data-tc-edit>Edit pack</button>
+      <button type="button" class="tc-link" data-tc-pack-remove>Remove</button>
+    </div>
+    <details class="tc-line__items" data-tc-pack-items>
+      <summary>Show {{ units }} items</summary>
+      <ul role="list">{{ rows }}</ul>
+    </details>
+    <p class="tc-inline-error" data-tc-line-error role="alert" hidden></p>
+  </div>
+</li>

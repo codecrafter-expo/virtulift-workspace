@@ -1,0 +1,471 @@
+{%- comment -%}
+  amz-product-facts
+
+  Replaces amz-variant-facts in the `amz_facts` slot, and folds that content into a True Classic style
+  accordion instead of leaving it loose between the buy box and the cross-sell rail.
+
+  WHY FOLD IN. On the reference page (trueclassictees.com/products/the-staple-long-sleeve-6-pack) nothing
+  of this class sits loose there - the equivalent region holds only two small modal buttons (173px). Feature
+  bullets and a spec table live inside `accordion-content.content-pdp-accordion`, below the buy column.
+  Loose, our version measured 1965px on mobile, which is more than two screenfuls the shopper must scroll
+  past before reaching anything else.
+
+  WHY A NEW SECTION AND NOT tc-product-details. That section reads only `product.metafields.custom.*`, and
+  this product carries none of those 15 keys, so it can render nothing but its description fallback. Feeding
+  it would mean writing CAMPSNAIL's verbatim Amazon marketing into the `custom` namespace that Celeste's own
+  brand copy lives in, on 100-210 other products. It is also product-level only, and every fact here varies
+  per child ASIN. tc-* files are frozen, so this is an amz-* section instead.
+
+  PER-VARIANT, AND ACTUALLY SYNCED. amz-variant-facts resolved the selected variant from a cart form's
+  hidden `id` input or `?variant=`. This build has neither - the True Classic buy box prints no form input,
+  and amz-pack-selector does not push `?variant=`. So its `currentId()` always returned null and the panel
+  never swapped: the page showed one fixed ASIN's unit price while the buy box priced a different pack.
+  This section resolves the variant from the three radio groups that actually exist (`tc-size-*`,
+  `tc-colour-*`, `amz-ps-team-*`) and looks the variant up by its option triple.
+
+  HONESTY. The bullets are CAMPSNAIL's Amazon copy and name the brand inside the text ("The Campsnail
+  women's workout clothes are provided with 5 sizes..."). They are shown verbatim, under a visible
+  provenance line, in the spirit of amz.rating_provenance. Stripping the brand token would launder a
+  competitor's marketing into Celeste's voice, which is worse than quoting it plainly.
+
+  WHAT IS DELIBERATELY DROPPED
+  - `.amzv__bar` unit price. It read "$9.25 / count" while the buy box said $6.75 for the selected pack.
+    The buy box already prints a per-unit figure and is the one bound to the selection.
+  - `.amzv__social` - rendered empty.
+  - True Classic's desktop `max-height:530px` cap. Theirs is a hard clip (`overflow:hidden`, never `auto`)
+    sized to their 500px image wrappers. Our longest panel is taller than that, and copying the cap would
+    silently amputate rows with no scrollbar and no affordance.
+{%- endcomment -%}
+
+{%- liquid
+  assign v = product.selected_or_first_available_variant
+  assign bsets = product.metafields.amz.bullet_sets.value
+  assign hsets = product.metafields.amz.highlight_sets.value
+
+  assign fit_key = '|' | append: section.settings.fit_keys | replace: ', ', '|' | replace: ',', '|' | append: '|'
+  assign fab_key = '|' | append: section.settings.fabric_keys | replace: ', ', '|' | replace: ',', '|' | append: '|'
+
+  assign has_data = false
+  if v.metafields.amz.item_details or v.metafields.amz.bullet_set
+    assign has_data = true
+  endif
+-%}
+
+{%- if has_data -%}
+  {%- comment -%} ---------- initial (server-rendered) state for the selected variant ---------- {%- endcomment -%}
+  {%- liquid
+    assign cur_bullets = ''
+    if bsets and v.metafields.amz.bullet_set
+      assign cur_bullets = bsets[v.metafields.amz.bullet_set.value]
+    endif
+    assign cur_high = ''
+    if hsets and v.metafields.amz.highlight_set
+      assign cur_high = hsets[v.metafields.amz.highlight_set.value]
+    endif
+    assign cur_asin = v.metafields.amz.variant_asin.value | default: v.sku
+  -%}
+
+  <section class="tc amzf full-width" id="amzf-{{ section.id }}" data-amzf aria-label="{{ section.settings.aria_label | escape }}">
+    <div class="amzf__container">
+      <div class="amzf__main">
+
+        {%- comment -%} ---------- 1. About this item ---------- {%- endcomment -%}
+        <div class="amzf__item" data-amzf-panel="features">
+          <button type="button" class="amzf__head" aria-expanded="false" aria-controls="amzf-features-{{ section.id }}">
+            <span class="amzf__label">{{ section.settings.features_heading }}</span>
+            <span class="amzf__icon" aria-hidden="true"><i class="amzf__bar-h"></i><i class="amzf__bar-v"></i></span>
+          </button>
+          <div class="amzf__body" id="amzf-features-{{ section.id }}" role="region">
+            <div class="amzf__inner">
+              <ul class="amzf__bullets" data-amzf-bullets>
+                {%- for b in cur_bullets -%}<li>{{ b }}</li>{%- endfor -%}
+              </ul>
+              <p class="amzf__note">{{ section.settings.bullets_note }}</p>
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%} ---------- 2. Fit ---------- {%- endcomment -%}
+        {%- capture cur_fit -%}
+          {%- for f in v.metafields.amz.item_details.value -%}
+            {%- assign probe = '|' | append: f[0] | append: '|' -%}
+            {%- if fit_key contains probe and f[1] != blank -%}
+              <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endcapture -%}
+        <div class="amzf__item" data-amzf-panel="fit"{% if cur_fit == blank %} hidden{% endif %}>
+          <button type="button" class="amzf__head" aria-expanded="false" aria-controls="amzf-fit-{{ section.id }}">
+            <span class="amzf__label">{{ section.settings.fit_heading }}</span>
+            <span class="amzf__icon" aria-hidden="true"><i class="amzf__bar-h"></i><i class="amzf__bar-v"></i></span>
+          </button>
+          <div class="amzf__body" id="amzf-fit-{{ section.id }}" role="region">
+            <div class="amzf__inner">
+              <dl class="amzf__dl" data-amzf-fit>{{ cur_fit }}</dl>
+              <p class="amzf__note amzf__note--quiet">{{ section.settings.fit_note }}</p>
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%} ---------- 3. Fabric & care ---------- {%- endcomment -%}
+        {%- capture cur_fab -%}
+          {%- for f in cur_high -%}
+            <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+          {%- endfor -%}
+          {%- for f in v.metafields.amz.item_details.value -%}
+            {%- assign probe = '|' | append: f[0] | append: '|' -%}
+            {%- if fab_key contains probe and f[1] != blank -%}
+              <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endcapture -%}
+        <div class="amzf__item" data-amzf-panel="fabric"{% if cur_fab == blank %} hidden{% endif %}>
+          <button type="button" class="amzf__head" aria-expanded="false" aria-controls="amzf-fabric-{{ section.id }}">
+            <span class="amzf__label">{{ section.settings.fabric_heading }}</span>
+            <span class="amzf__icon" aria-hidden="true"><i class="amzf__bar-h"></i><i class="amzf__bar-v"></i></span>
+          </button>
+          <div class="amzf__body" id="amzf-fabric-{{ section.id }}" role="region">
+            <div class="amzf__inner">
+              <dl class="amzf__dl" data-amzf-fabric>{{ cur_fab }}</dl>
+              <p class="amzf__note amzf__note--quiet">{{ section.settings.fabric_note }}</p>
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%} ---------- 4. Where these facts come from ---------- {%- endcomment -%}
+        <div class="amzf__item" data-amzf-panel="source">
+          <button type="button" class="amzf__head" aria-expanded="false" aria-controls="amzf-source-{{ section.id }}">
+            <span class="amzf__label">{{ section.settings.source_heading }}</span>
+            <span class="amzf__icon" aria-hidden="true"><i class="amzf__bar-h"></i><i class="amzf__bar-v"></i></span>
+          </button>
+          <div class="amzf__body" id="amzf-source-{{ section.id }}" role="region">
+            <div class="amzf__inner">
+              <p class="amzf__prov">{{ section.settings.provenance }}</p>
+              <dl class="amzf__dl">
+                <div class="amzf__row"><dt>{{ section.settings.asin_label }}</dt><dd data-amzf-asin>{{ cur_asin }}</dd></div>
+                {%- if product.metafields.amz.parent_asin -%}
+                  <div class="amzf__row"><dt>Parent ASIN</dt><dd>{{ product.metafields.amz.parent_asin.value }}</dd></div>
+                {%- endif -%}
+                {%- if product.metafields.amz.brand_byline -%}
+                  <div class="amzf__row"><dt>Listed by</dt><dd>{{ product.metafields.amz.brand_byline.value }}</dd></div>
+                {%- endif -%}
+                {%- if product.metafields.amz.scraped_at -%}
+                  <div class="amzf__row"><dt>Captured</dt><dd>{{ product.metafields.amz.scraped_at.value | date: '%e %B %Y' | strip }}</dd></div>
+                {%- endif -%}
+              </dl>
+
+              {%- if section.settings.show_raw -%}
+                <details class="amzf__raw">
+                  <summary>{{ section.settings.raw_label }}</summary>
+                  <dl class="amzf__dl amzf__dl--dense" data-amzf-raw>
+                    {%- for f in v.metafields.amz.item_details.value -%}
+                      <div class="amzf__row"><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+                    {%- endfor -%}
+                  </dl>
+                </details>
+              {%- endif -%}
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    {%- comment -%}
+      Lookup table. Keyed by variant id, with an option triple so the client can resolve the selection
+      without a cart form input or a ?variant= parameter, neither of which this build emits.
+    {%- endcomment -%}
+    <script type="application/json" data-amzf-data>
+      {
+        {%- for pv in product.variants -%}
+          {%- liquid
+            assign pv_bullets = ''
+            if bsets and pv.metafields.amz.bullet_set
+              assign pv_bullets = bsets[pv.metafields.amz.bullet_set.value]
+            endif
+            assign pv_high = ''
+            if hsets and pv.metafields.amz.highlight_set
+              assign pv_high = hsets[pv.metafields.amz.highlight_set.value]
+            endif
+            assign pv_asin = pv.metafields.amz.variant_asin.value | default: pv.sku
+          -%}
+          {%- capture pv_fit -%}[
+            {%- for f in pv.metafields.amz.item_details.value -%}
+              {%- assign probe = '|' | append: f[0] | append: '|' -%}
+              {%- if fit_key contains probe and f[1] != blank -%}
+                [{{ f[0] | json }},{{ f[1] | json }}],
+              {%- endif -%}
+            {%- endfor -%}
+            null]{%- endcapture -%}
+          {%- capture pv_fab -%}[
+            {%- for f in pv_high -%}[{{ f[0] | json }},{{ f[1] | json }}],{%- endfor -%}
+            {%- for f in pv.metafields.amz.item_details.value -%}
+              {%- assign probe = '|' | append: f[0] | append: '|' -%}
+              {%- if fab_key contains probe and f[1] != blank -%}
+                [{{ f[0] | json }},{{ f[1] | json }}],
+              {%- endif -%}
+            {%- endfor -%}
+            null]{%- endcapture -%}
+          "{{ pv.id }}": {
+            "opts": {{ pv.options | json }},
+            "asin": {{ pv_asin | json }},
+            "bullets": {{ pv_bullets | json }},
+            "fit": {{ pv_fit }},
+            "fabric": {{ pv_fab }},
+            "raw": {{ pv.metafields.amz.item_details.value | json }}
+          }{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      }
+    </script>
+  </section>
+
+  <style>
+    /* Geometry taken from True Classic's content-pdp-accordion.css, measured on the live page.
+       Scoped under .tc.amzf so nothing here can reach a tc-* section. */
+    .tc.amzf{display:block;max-width:768px;margin:0 auto;padding:16px 16px 32px;background:#fff}
+    .tc.amzf .amzf__main{background:#f9f9f9;border-radius:var(--tc-radius, 6px);overflow:hidden}
+    .tc.amzf .amzf__item{padding:24px 24px 0}
+    .tc.amzf .amzf__item + .amzf__item{border-top:1px solid #d9d9d9}
+    .tc.amzf .amzf__item[hidden]{display:none}
+
+    .tc.amzf .amzf__head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+      background:none;border:0;cursor:pointer;color:#000;padding:0 0 24px;
+      font-family:var(--tc-ff);font-size:clamp(19px,5.2vw,25.637px);font-weight:700;
+      line-height:normal;letter-spacing:.308px}
+    .tc.amzf .amzf__label{flex:1 1 auto}
+
+    /* Plus that becomes a minus. True Classic draws this in CSS rather than swapping an icon. */
+    .tc.amzf .amzf__icon{position:relative;flex:0 0 auto;width:22px;height:22px;opacity:.7}
+    .tc.amzf .amzf__bar-h,.tc.amzf .amzf__bar-v{position:absolute;background:#000;
+      transition:transform .5s ease-in-out,opacity .5s ease-in-out}
+    .tc.amzf .amzf__bar-h{width:22px;height:2px;left:0;top:10px;transform:rotate(-90deg)}
+    .tc.amzf .amzf__bar-v{width:2px;height:22px;left:10px;top:0;transform:rotate(-90deg)}
+    .tc.amzf .amzf__head[aria-expanded="true"] .amzf__bar-h{transform:rotate(90deg);opacity:0}
+    .tc.amzf .amzf__head[aria-expanded="true"] .amzf__bar-v{transform:rotate(90deg)}
+
+    /* The open height is written inline by JS rather than through a custom property toggled by a class,
+       which is how True Classic does it (`max-height: var(--max-height)` under `.active`). Both work; the
+       inline form is used here only because it needs no second rule and cannot be out-specified.
+
+       Testing note, recorded because it cost real time: under browser automation the pane is often
+       `document.hidden`, and a hidden page FREEZES CSS transitions. A panel then reports its start
+       max-height forever and looks stuck open or stuck shut. Verify this accordion with
+       `.amzf__body{transition:none}` injected, or the measurement is of the harness, not the section. */
+    .tc.amzf .amzf__body{max-height:0;overflow:hidden;transition:max-height .3s ease}
+    .tc.amzf .amzf__inner{padding-bottom:32px}
+
+    .tc.amzf .amzf__bullets{margin:0;padding:0 0 0 1.1em;list-style:disc}
+    .tc.amzf .amzf__bullets li{margin:0 0 14px;font-size:15px;line-height:1.55;color:var(--tc-fg,#1a1a1a)}
+    .tc.amzf .amzf__bullets li:last-child{margin-bottom:0}
+
+    .tc.amzf .amzf__dl{margin:0;display:grid;grid-template-columns:minmax(9.5em,auto) 1fr;gap:0 18px}
+    .tc.amzf .amzf__row{display:contents}
+    .tc.amzf .amzf__dl dt{font-size:13px;font-weight:600;color:var(--tc-muted,#5f5f68);
+      padding:9px 0;border-top:1px solid #e6e6e6}
+    .tc.amzf .amzf__dl dd{margin:0;font-size:14px;color:var(--tc-fg,#1a1a1a);
+      padding:9px 0;border-top:1px solid #e6e6e6;overflow-wrap:anywhere}
+    .tc.amzf .amzf__dl .amzf__row:first-child dt,
+    .tc.amzf .amzf__dl .amzf__row:first-child dd{border-top:0}
+    .tc.amzf .amzf__dl--dense dt,.tc.amzf .amzf__dl--dense dd{font-size:12.5px;padding:6px 0}
+
+    .tc.amzf .amzf__note{margin:18px 0 0;font-size:12.5px;line-height:1.5;color:var(--tc-muted,#5f5f68)}
+    .tc.amzf .amzf__note--quiet{margin-top:14px}
+    .tc.amzf .amzf__prov{margin:0 0 18px;font-size:13.5px;line-height:1.6;color:var(--tc-fg,#1a1a1a)}
+
+    .tc.amzf .amzf__raw{margin-top:20px;border-top:1px solid #e6e6e6;padding-top:14px}
+    .tc.amzf .amzf__raw > summary{cursor:pointer;font-size:13px;font-weight:600;
+      color:var(--tc-muted,#5f5f68);list-style:none;min-height:44px;display:flex;align-items:center}
+    .tc.amzf .amzf__raw > summary::-webkit-details-marker{display:none}
+    .tc.amzf .amzf__raw > summary::before{content:"+ ";font-weight:700;margin-right:6px}
+    .tc.amzf .amzf__raw[open] > summary::before{content:"\2212 "}
+
+    @media (min-width:768px){
+      .tc.amzf{max-width:1320px;padding:24px 32px 40px}
+      .tc.amzf .amzf__item{padding:32px 32px 0}
+      .tc.amzf .amzf__inner{padding-bottom:32px;max-width:720px}
+      .tc.amzf .amzf__bullets li{font-size:15.5px}
+      /* True Classic caps the open body at 530px here. Not copied: their cap is sized to a 500px image
+         grid we do not have, it clips with overflow:hidden and never auto, and our longest panel is
+         taller than 530px - copying it would hide rows with no scrollbar and no affordance. */
+    }
+    @media (prefers-reduced-motion:reduce){
+      .tc.amzf .amzf__body{transition:none}
+      .tc.amzf .amzf__bar-h,.tc.amzf .amzf__bar-v{transition:none}
+    }
+  </style>
+
+  <script>
+    (function () {
+      var root = document.getElementById('amzf-{{ section.id }}');
+      if (!root || root.dataset.amzfBound) return;
+      root.dataset.amzfBound = '1';
+
+      var data = {};
+      try { data = JSON.parse(root.querySelector('[data-amzf-data]').textContent); } catch (e) { return; }
+
+      /* ---------- accordion ---------- */
+      var items = [].slice.call(root.querySelectorAll('.amzf__item'));
+
+      function naturalHeight(body) {
+        var prev = body.style.maxHeight;
+        body.style.maxHeight = 'none';
+        var h = body.scrollHeight;
+        body.style.maxHeight = prev;
+        return h;
+      }
+
+      function setOpen(item, open) {
+        var body = item.querySelector('.amzf__body');
+        var head = item.querySelector('.amzf__head');
+        if (!body || !head) return;
+        var from = open ? 0 : body.scrollHeight;
+        var to = open ? naturalHeight(body) : 0;
+        body.style.maxHeight = from + 'px';
+        void body.offsetHeight; /* force a reflow so the transition runs in both directions */
+        body.style.maxHeight = to + 'px';
+        item.classList.toggle('is-open', open);
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+
+      /* Re-measure an open panel after its contents change, so a variant swap does not clip it. */
+      function measure(item) {
+        if (item && item.classList.contains('is-open')) setOpen(item, true);
+      }
+
+      items.forEach(function (item) {
+        var head = item.querySelector('.amzf__head');
+        if (!head) return;
+        /* True Classic starts every panel closed and is NOT exclusive - opening one leaves the others
+           open. Verified by clicking the live accordion. */
+        head.addEventListener('click', function () {
+          setOpen(item, !item.classList.contains('is-open'));
+        });
+      });
+
+      var raw = root.querySelector('.amzf__raw');
+      if (raw) raw.addEventListener('toggle', function () {
+        var item = raw.closest('.amzf__item');
+        if (item && item.classList.contains('is-open')) requestAnimationFrame(function () { measure(item); });
+      });
+
+      /* ---------- variant sync ----------
+         There is no cart-form `id` input and amz-pack-selector does not push `?variant=`, so the previous
+         section's lookup never fired. Resolve from the radio groups that do exist instead, and fall back
+         to matching on whatever subset is chosen (size is unselected on load). */
+      function pick(prefix) {
+        var el = root.ownerDocument.querySelector('input[name^="' + prefix + '"]:checked');
+        return el ? el.value : null;
+      }
+      function currentId() {
+        var colour = pick('amz-ps-pack-') || pick('tc-colour-');
+        var size = pick('tc-size-');
+        var team = pick('amz-ps-team-');
+        if (!colour && !size && !team) return null;
+        var best = null;
+        for (var id in data) {
+          var o = data[id].opts || [];
+          var okC = !colour || o.indexOf(colour) !== -1;
+          var okS = !size || o.indexOf(size) !== -1;
+          var okT = !team || o.indexOf(team) !== -1;
+          if (okC && okS && okT) {
+            if (size) return id;          /* fully specified */
+            if (!best) best = id;         /* first match wins while size is unchosen */
+          }
+        }
+        return best;
+      }
+
+      function rows(pairs) {
+        var out = '';
+        (pairs || []).forEach(function (p) {
+          if (!p || p.length < 2) return;
+          var dt = document.createElement('dt'); dt.textContent = p[0];
+          var dd = document.createElement('dd'); dd.textContent = p[1];
+          out += '<div class="amzf__row">' + dt.outerHTML + dd.outerHTML + '</div>';
+        });
+        return out;
+      }
+
+      function setPanel(name, html) {
+        var target = root.querySelector('[data-amzf-' + name + ']');
+        if (!target) return;
+        target.innerHTML = html;
+        var item = target.closest('.amzf__item');
+        if (!item) return;
+        /* A panel with no rows for this variant is hidden outright rather than left as a heading that
+           opens onto nothing - several variants genuinely carry no Fit fields. */
+        if (!html) {
+          setOpen(item, false);
+          item.hidden = true;
+        } else {
+          item.hidden = false;
+          measure(item);
+        }
+      }
+
+      function render(id) {
+        var d = data[String(id)];
+        if (!d) return;
+        var b = root.querySelector('[data-amzf-bullets]');
+        if (b) {
+          b.innerHTML = (d.bullets || []).map(function (t) {
+            var li = document.createElement('li'); li.textContent = t; return li.outerHTML;
+          }).join('');
+          var fi = b.closest('.amzf__item');
+          if (fi) measure(fi);
+        }
+        setPanel('fit', rows(d.fit));
+        setPanel('fabric', rows(d.fabric));
+        var rawDl = root.querySelector('[data-amzf-raw]');
+        if (rawDl) rawDl.innerHTML = rows(d.raw);
+        var asin = root.querySelector('[data-amzf-asin]');
+        if (asin) asin.textContent = d.asin || '';
+        var si = root.querySelector('[data-amzf-panel="source"]');
+        if (si && si.classList.contains('is-open')) measure(si);
+      }
+
+      var last = currentId();
+      function check() {
+        var now = currentId();
+        if (now && now !== last) { last = now; render(now); }
+      }
+      document.addEventListener('change', function () { setTimeout(check, 0); }, true);
+      document.addEventListener('click', function () { setTimeout(check, 60); }, true);
+      window.addEventListener('popstate', function () { setTimeout(check, 0); });
+      window.addEventListener('resize', function () {
+        items.forEach(function (i) { if (i.classList.contains('is-open')) measure(i); });
+      });
+      setInterval(check, 500);
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon product facts",
+  "tag": "section",
+  "class": "section-amz-product-facts",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "aria_label", "label": "Section name for screen readers", "default": "About this product" },
+    { "type": "header", "content": "About this item" },
+    { "type": "text", "id": "features_heading", "label": "Heading", "default": "About this item" },
+    { "type": "textarea", "id": "bullets_note", "label": "Provenance note under the bullets", "default": "Quoted verbatim from the CAMPSNAIL listing on Amazon. This is a reference build: the copy is the source listing's, not Celeste L'Amour's, and the brand is named inside it." },
+    { "type": "header", "content": "Fit" },
+    { "type": "text", "id": "fit_heading", "label": "Heading", "default": "Fit" },
+    { "type": "textarea", "id": "fit_keys", "label": "Item-detail fields shown as Fit", "info": "Comma separated, matched exactly against the Amazon field label.", "default": "Item Length Description, Waist Size, Fit Type, Leg Style, Shoulder to Bottom Hem Length, Number Of Pockets, Front Pocket Count, Pocket Description, Front Pleat Type, Apparel Closure Orientation, Pants Form Type" },
+    { "type": "textarea", "id": "fit_note", "label": "Note under the Fit rows", "default": "Amazon publishes these per child ASIN, so they change with the pack and pocket style you choose. Fields the source listing leaves blank are not shown." },
+    { "type": "header", "content": "Fabric and care" },
+    { "type": "text", "id": "fabric_heading", "label": "Heading", "default": "Fabric & care" },
+    { "type": "textarea", "id": "fabric_keys", "label": "Extra item-detail fields shown as Fabric", "info": "Added after the highlight rows. Comma separated.", "default": "Material Type, Apparel Fabric Weight Class" },
+    { "type": "textarea", "id": "fabric_note", "label": "Note under the Fabric rows", "default": "Care differs by pocket style on the source listing: the Two Pockets packs are listed Hand Wash Only, the No Pockets packs Machine Wash." },
+    { "type": "header", "content": "Provenance" },
+    { "type": "text", "id": "source_heading", "label": "Heading", "default": "Where these facts come from" },
+    { "type": "text", "id": "asin_label", "label": "ASIN row label", "default": "ASIN for this pack" },
+    { "type": "textarea", "id": "provenance", "label": "Provenance statement", "default": "Every fact in these panels is copied from the CAMPSNAIL listing on Amazon for the exact child ASIN shown below, and changes when you change pack or pocket style. It is the source listing's own wording and specification, not Celeste L'Amour's. This product is DRAFT and tagged do-not-publish; this panel and the star row must both be cleared before it is ever published or reused as a real PDP." },
+    { "type": "checkbox", "id": "show_raw", "label": "Show the unedited Amazon catalogue fields", "info": "The full item-details table, including catalogue noise like Style Number and Manufacturer Part Number.", "default": true },
+    { "type": "text", "id": "raw_label", "label": "Raw table label", "default": "Amazon catalogue fields, unedited" }
+  ],
+  "presets": [{ "name": "Amazon product facts" }]
+}
+{% endschema %}

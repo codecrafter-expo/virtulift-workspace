@@ -1,0 +1,180 @@
+{% doc %}
+  The part of the True Classic bag that is re-rendered after every cart change: header with the item count, free-shipping
+  bar, lines, shipping protection, suggestions rail, totals, delivery estimate and checkout, plus a JSON state block
+  for assets/tc-cart.js. The shipping-protection line (theme setting, else the `kaching-cart-toggle` product) is never
+  listed or counted as an item.
+
+  @param {object} s - section.settings of sections/tc-cart-drawer.liquid
+  @param {string} sid - section id
+  @param {object} [page_product] - product of the page, anchors suggestions while the bag is empty
+
+  @example
+  {% render 'tc-cart-body', s: section.settings, sid: section.id, page_product: product %}
+{% enddoc %}
+{%- liquid
+  assign protection_product = settings.protection_product
+  if protection_product == blank or protection_product.id == blank
+    assign protection_product = all_products['kaching-cart-toggle']
+  endif
+  assign protection_variant = blank
+  assign protection_variant_id = 0
+  if settings.protection_enabled and protection_product != blank and protection_product.id != blank and protection_product.available
+    assign protection_variant = protection_product.selected_or_first_available_variant
+    assign protection_variant_id = protection_variant.id
+  endif
+
+  assign protection_key = ''
+  assign protection_total = 0
+  assign units = 0
+  assign merch_final = 0
+  assign merch_original = 0
+  assign newest = 0
+  assign product_ids = ''
+  for item in cart.items
+    if item.variant_id == protection_variant_id
+      assign protection_key = item.key
+      assign protection_total = protection_total | plus: item.final_line_price
+    else
+      assign units = units | plus: item.quantity
+      assign merch_final = merch_final | plus: item.final_line_price
+      assign merch_original = merch_original | plus: item.original_line_price
+      if newest == 0
+        assign newest = item.product_id
+      endif
+      assign product_ids = product_ids | append: item.product_id | append: ','
+    endif
+  endfor
+  assign line_savings = merch_original | minus: merch_final
+  assign merch_total = cart.total_price | minus: protection_total
+
+  assign ship_here = false
+  if localization.country.iso_code == s.shipping_country
+    assign ship_here = true
+  endif
+  assign threshold_cents = 0
+  assign threshold = shop.metafields.custom.policy_shipping_threshold.value
+  if ship_here and threshold != blank
+    assign threshold_cents = threshold | times: 100 | round
+  endif
+
+  if units == 0 and page_product != blank
+    assign newest = page_product.id
+  endif
+-%}
+<header class="tc-drawer__head">
+  <h2 class="tc-drawer__title" id="tc-cart-title-{{ sid }}">
+    {{ s.title }} <span class="tc-drawer__count">({{ units }})</span>
+  </h2>
+  <button type="button" class="tc-sheet__close" data-tc-cart-close aria-label="Close bag">&times;</button>
+</header>
+
+<div class="tc-drawer__scroll" data-tc-cart-scroll>
+  <p class="tc-inline-error tc-drawer__alert" data-tc-cart-alert role="alert" hidden></p>
+  {%- if units == 0 -%}
+    <div class="tc-drawer__empty">
+      <p class="tc-drawer__empty-title">{{ s.empty_title }}</p>
+      <button type="button" class="tc-btn" data-tc-cart-close>{{ s.empty_button }}</button>
+    </div>
+  {%- else -%}
+    {%- if threshold_cents > 0 -%}
+      {%- liquid
+        assign remaining = threshold_cents | minus: merch_total
+        assign pct = merch_total | times: 100 | divided_by: threshold_cents
+        if pct > 100
+          assign pct = 100
+        endif
+        if pct < 0
+          assign pct = 0
+        endif
+        assign remaining_money = remaining | money
+      -%}
+      <div class="tc-meter{% if remaining <= 0 %} is-done{% endif %}">
+        <p class="tc-meter__text">
+          {%- if remaining <= 0 -%}{{ s.success_text }}{%- else -%}{{ s.progress_text | replace: '[amount]', remaining_money }}{%- endif -%}
+        </p>
+        <div class="tc-meter__bar" role="progressbar" aria-label="Free shipping progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}">
+          <span style="width: {{ pct }}%"></span>
+        </div>
+      </div>
+    {%- endif -%}
+
+    {% render 'tc-cart-lines', s: s, protection_variant_id: protection_variant_id %}
+
+    {%- if protection_variant_id != 0 -%}
+      <label class="tc-protect">
+        <span class="tc-protect__text">
+          <strong>{{ settings.protection_title | default: protection_product.title }}</strong>
+          {%- if settings.protection_text != blank -%}<span class="tc-muted">{{ settings.protection_text }}</span>{%- endif -%}
+        </span>
+        <span class="tc-protect__price">{{ protection_variant.price | money }}</span>
+        <input type="checkbox" class="tc-switch" role="switch" data-tc-protection{% if protection_key != blank %} checked{% endif %}>
+      </label>
+    {%- endif -%}
+  {%- endif -%}
+
+  <section class="tc-cart-recs" data-tc-cart-recs data-anchor="{{ newest }}" data-exclude="{{ product_ids }}" hidden aria-labelledby="tc-cart-recs-{{ sid }}">
+    <div class="tc-cart-recs__head">
+      <h3 class="tc-cart-recs__title" id="tc-cart-recs-{{ sid }}">{{ s.recs_title }}</h3>
+      <div class="tc-cart-recs__nav">
+        <button type="button" class="tc-cart-recs__arrow" data-tc-recs-step="-1" aria-label="Previous suggestions">&#8249;</button>
+        <button type="button" class="tc-cart-recs__arrow" data-tc-recs-step="1" aria-label="Next suggestions">&#8250;</button>
+      </div>
+    </div>
+    <ul class="tc-cart-recs__rail" role="list" data-tc-recs-track></ul>
+  </section>
+</div>
+
+{%- if units > 0 -%}
+  <footer class="tc-drawer__foot">
+    <details class="tc-totals">
+      <summary class="tc-totals__summary">
+        <span class="tc-totals__label">Total</span>
+        <span class="tc-totals__toggle">Show details</span>
+        <strong class="tc-totals__value">{{ cart.total_price | money }}</strong>
+      </summary>
+      <dl class="tc-totals__list">
+        <div><dt>Items ({{ units }})</dt><dd>{{ merch_original | money }}</dd></div>
+        {%- if line_savings > 0 -%}
+          <div class="is-saving"><dt>Savings</dt><dd>&minus;{{ line_savings | money }}</dd></div>
+        {%- endif -%}
+        {%- for app in cart.cart_level_discount_applications -%}
+          <div class="is-saving"><dt>{{ app.title }}</dt><dd>&minus;{{ app.total_allocated_amount | money }}</dd></div>
+        {%- endfor -%}
+        {%- if protection_total > 0 -%}
+          <div><dt>{{ settings.protection_title | default: 'Shipping protection' }}</dt><dd>{{ protection_total | money }}</dd></div>
+        {%- endif -%}
+        <div><dt>Shipping</dt><dd>{% if threshold_cents > 0 and merch_total >= threshold_cents %}Free standard shipping{% else %}Calculated at checkout{% endif %}</dd></div>
+      </dl>
+    </details>
+    {%- if s.show_delivery and ship_here and cart.requires_shipping -%}
+      {% render 'tc-delivery', s: s, free_ship_cents: 0, builder_on: false %}
+    {%- endif -%}
+    {%- if s.note != blank -%}<p class="tc-muted tc-drawer__note">{{ s.note }}</p>{%- endif -%}
+    {%- comment -%} Round 7: the Halara bag parks a discount code in the cart attribute _hl_code; this route re-attaches it on the way to checkout. assets/tc-cart.js only acts on a submit of [data-tc-checkout-form], which a link never fires. {%- endcomment -%}
+    {%- assign hl_code = cart.attributes._hl_code | split: ',' | first | strip -%}
+    {%- if hl_code != blank -%}
+      <a class="tc-btn tc-drawer__checkout" data-hl-code-checkout href="{{ routes.root_url }}discount/{{ hl_code | url_encode }}?redirect=%2Fcheckout">
+        <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 10.5h11v9h-11zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>{{ s.checkout_label }}</span>
+        <span class="tc-drawer__checkout-total">{{ cart.total_price | money }}</span>
+      </a>
+    {%- else -%}
+    <form action="{{ routes.cart_url }}" method="post" class="tc-drawer__checkout-form" data-tc-checkout-form>
+      <button type="submit" name="checkout" class="tc-btn tc-drawer__checkout" data-tc-checkout>
+        <svg class="tc-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 10.5h11v9h-11zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>{{ s.checkout_label }}</span>
+        <span class="tc-drawer__checkout-total">{{ cart.total_price | money }}</span>
+      </button>
+    </form>
+    {%- endif -%}
+  </footer>
+{%- endif -%}
+
+<script type="application/json" data-tc-cart-state>
+  {
+    "units": {{ units }},
+    "total": {{ cart.total_price }},
+    "newest": {{ newest }},
+    "protection": {"variantId": {{ protection_variant_id }}, "key": {{ protection_key | json }}}
+  }
+</script>

@@ -1,0 +1,240 @@
+{%- comment -%}
+  amz-buy-modals - the "Product Details" and "Reviews" rows that sit under Style It With.
+
+  THE REFERENCE. On True Classic these are the last thing in the buy column, in div.below-a2c-modals,
+  directly under pdp-style-it-with. Each is a general-modal element: a full-width trigger button with the
+  label on the left and a 12.5x6.31 chevron on the right, and a sibling div.general-modal-content that
+  ships in the page HIDDEN and is revealed as a modal. Measured order of their buy column:
+
+    header - option rows - price - shipping - ADD TO CART - insiders - STYLE IT WITH - below-a2c-modals
+
+  WHERE THE CONTENT COMES FROM. Nothing is duplicated. The two panels are the sections we already have,
+  MOVED into the modal bodies at runtime:
+
+    Product Details  <-  the amz-product-facts accordion  (About this item / Fit / Fabric & care / source)
+    Reviews          <-  the tc-reviews section
+
+  Re-parenting rather than re-rendering means the facts section keeps its own per-variant sync - its script
+  binds to its own root, and the root travels with it - and it means there is never a second copy of the
+  Amazon bullets on the page. It also leaves both source files untouched, which matters for tc-reviews:
+  moving a node is not modifying the file, the same precedent amz-pack-selector set when it re-parents
+  itself into .tc-buy.
+
+  THE STAR ROW. a.tc-rating links to #reviews. Once the reviews section is inside a modal that anchor
+  would jump to a hidden element, so clicking the star row is wired to open the Reviews modal instead -
+  which is what True Classic does, their Reviews trigger carries js-product-star-rating. The row itself is
+  not touched: not restyled, not moved, not rewritten. Set link_star_row false to leave it alone entirely.
+
+  OPEN/CLOSE CONTRACT copied from the theme's own component-pdp-modal.js: an is-open class on the overlay,
+  document.body.style.overflow set to hidden while open and restored to empty on close, Escape closes,
+  backdrop and close button both close, and the content is scrolled back to the top on close.
+{%- endcomment -%}
+
+<div class="tc amz-rows" id="amz-rows-{{ section.id }}" data-amz-rows
+  data-mount="{{ section.settings.mount_in_buy_box }}"
+  data-link-star="{{ section.settings.link_star_row }}">
+
+  <div class="amz-rows__list">
+    <button type="button" class="amz-rows__row" data-amz-rows-trigger="details" aria-expanded="false" hidden>
+      <span class="amz-rows__label">{{ section.settings.details_label }}</span>
+      <span class="amz-rows__chev" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="12.5" height="6.31" viewBox="0 0 12.5 6.31" focusable="false"><path d="M6.25 6.31c-.18 0-.35-.06-.49-.19L.26 1.31C-.06 1.04-.09.57.19.26S.93-.09 1.24.19l5.01 4.37L11.26.19c.31-.27.79-.24 1.06.07s.24.79-.07 1.06L6.74 6.13c-.14.12-.32.19-.49.19z"/></svg>
+      </span>
+    </button>
+    <button type="button" class="amz-rows__row" data-amz-rows-trigger="reviews" aria-expanded="false" hidden>
+      <span class="amz-rows__label">{{ section.settings.reviews_label }}</span>
+      <span class="amz-rows__chev" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="12.5" height="6.31" viewBox="0 0 12.5 6.31" focusable="false"><path d="M6.25 6.31c-.18 0-.35-.06-.49-.19L.26 1.31C-.06 1.04-.09.57.19.26S.93-.09 1.24.19l5.01 4.37L11.26.19c.31-.27.79-.24 1.06.07s.24.79-.07 1.06L6.74 6.13c-.14.12-.32.19-.49.19z"/></svg>
+      </span>
+    </button>
+  </div>
+
+  <div class="amz-rows__overlay" data-amz-rows-overlay hidden>
+    <div class="amz-rows__backdrop" data-amz-rows-close></div>
+    <div class="amz-rows__panel" role="dialog" aria-modal="true" aria-labelledby="amz-rows-title-{{ section.id }}">
+      <div class="amz-rows__head">
+        <h2 class="amz-rows__title" id="amz-rows-title-{{ section.id }}" data-amz-rows-title></h2>
+        <button type="button" class="amz-rows__close" data-amz-rows-close aria-label="{{ section.settings.close_label | escape }}">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m5 5 14 14M19 5 5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="amz-rows__content" data-amz-rows-content></div>
+    </div>
+  </div>
+
+  <div class="amz-rows__store" data-amz-rows-store hidden></div>
+</div>
+
+<style>
+  .tc.amz-rows{display:block;margin:4px 0 0}
+  /* The list is MOVED into .tc-buy, so any rule written as a descendant of .tc.amz-rows would stop
+     matching the moment it is re-parented - the same descendant-selector trap that makes tc-pdp.css's
+     ".tc [hidden]" fail to hide a .tc root. These rules key on .tc .amz-rows__list, which matches in both
+     homes: the section wrapper is .tc, and the buy column sits inside <tc-pdp class="tc tc-pdp">. */
+  .tc .amz-rows__list{display:block}
+  .tc .amz-rows__list .amz-rows__row{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    width:100%;min-height:56px;padding:16px 2px;border:0;border-top:1px solid var(--tc-border,#e1e1e4);
+    background:none;color:var(--tc-fg,#1a1a1a);font-family:var(--tc-ff);font-size:15px;font-weight:600;
+    text-align:left;cursor:pointer}
+  .tc .amz-rows__list .amz-rows__row[hidden]{display:none}
+  .tc .amz-rows__list .amz-rows__row:last-child{border-bottom:1px solid var(--tc-border,#e1e1e4)}
+  .tc .amz-rows__list .amz-rows__chev{flex:0 0 auto;display:flex;align-items:center;color:var(--tc-muted,#5f5f68);
+    transform:rotate(-90deg)}
+  .tc .amz-rows__list .amz-rows__chev svg{fill:currentColor}
+
+  .tc.amz-rows .amz-rows__overlay{position:fixed;inset:0;z-index:2147482000;display:flex;
+    align-items:flex-end;justify-content:center}
+  .tc.amz-rows .amz-rows__overlay[hidden]{display:none}
+  .tc.amz-rows .amz-rows__backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+  .tc.amz-rows .amz-rows__panel{position:relative;display:flex;flex-direction:column;width:100%;
+    max-height:92dvh;background:#fff;border-radius:12px 12px 0 0;overflow:hidden}
+  .tc.amz-rows .amz-rows__head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    flex:0 0 auto;padding:16px;border-bottom:1px solid var(--tc-border,#e1e1e4)}
+  .tc.amz-rows .amz-rows__title{margin:0;font-size:17px;font-weight:700;color:var(--tc-fg,#1a1a1a)}
+  .tc.amz-rows .amz-rows__close{width:36px;height:36px;display:flex;align-items:center;justify-content:center;
+    flex:0 0 auto;border:0;border-radius:50%;background:#f2f2f2;color:#1a1a1a;cursor:pointer}
+  .tc.amz-rows .amz-rows__content{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+
+  /* The moved sections carry their own page-level box. Neutralise it inside the modal so the panel, not
+     the section, owns the padding and the max-width. */
+  .tc.amz-rows .amz-rows__content > .tc{max-width:none;margin:0;padding:0;background:transparent}
+  .tc.amz-rows .amz-rows__content .amzf__container{padding:0}
+
+  @media (min-width:750px){
+    .tc.amz-rows .amz-rows__overlay{align-items:center}
+    .tc.amz-rows .amz-rows__panel{width:min(760px,calc(100% - 48px));max-height:86dvh;border-radius:12px}
+    .tc.amz-rows .amz-rows__head{padding:20px 24px}
+  }
+</style>
+
+<script>
+  (function () {
+    var root = document.getElementById('amz-rows-{{ section.id }}');
+    if (!root || root.dataset.amzRowsBound) return;
+    root.dataset.amzRowsBound = '1';
+
+    var overlay = root.querySelector('[data-amz-rows-overlay]');
+    var content = root.querySelector('[data-amz-rows-content]');
+    var titleEl = root.querySelector('[data-amz-rows-title]');
+    var store = root.querySelector('[data-amz-rows-store]');
+    var list = root.querySelector('.amz-rows__list');
+    var panels = {};
+    var lastFocus = null;
+    var openKey = null;
+
+    var LABELS = {
+      details: {{ section.settings.details_label | json }},
+      reviews: {{ section.settings.reviews_label | json }}
+    };
+
+    /* ---- adopt the two sections as modal content ---- */
+    function adopt(key, node) {
+      if (!node || panels[key]) return;
+      panels[key] = node;
+      store.appendChild(node); /* parked off-screen until its row is opened */
+      var trigger = root.querySelector('[data-amz-rows-trigger="' + key + '"]');
+      if (trigger) trigger.hidden = false;
+    }
+
+    function collect() {
+      adopt('details', document.querySelector('[data-amzf]'));
+      adopt('reviews', document.querySelector('[data-tc-reviews]'));
+    }
+
+    /* ---- mount the rows into the buy column, after the Style It With rail ---- */
+    function mount() {
+      if (root.dataset.mount !== 'true') return true;
+      var pdp = document.querySelector('tc-pdp');
+      var buy = pdp && pdp.querySelector('.tc-buy');
+      if (!buy) return false;
+      var rail = buy.querySelector('[data-amz-sr]');
+      var trust = buy.querySelector('[data-tc-trust]');
+      if (rail && rail.nextSibling) buy.insertBefore(list, rail.nextSibling);
+      else if (trust) buy.insertBefore(list, trust);
+      else buy.appendChild(list);
+      list.classList.add('amz-rows__list--in-buy');
+      return true;
+    }
+
+    var tries = 0;
+    (function settle() {
+      collect();
+      var placed = mount();
+      /* <tc-pdp> upgrades asynchronously and the rail re-parents itself, so retry briefly until both the
+         buy column and the rail exist, then stop. */
+      var haveAll = panels.details && panels.reviews;
+      if ((!placed || !haveAll) && ++tries < 60) { setTimeout(settle, 100); return; }
+    })();
+
+    /* ---- open / close, matching component-pdp-modal.js ---- */
+    function open(key) {
+      var node = panels[key];
+      if (!node) return;
+      openKey = key;
+      lastFocus = document.activeElement;
+      titleEl.textContent = LABELS[key] || '';
+      content.appendChild(node);
+      node.hidden = false;
+      overlay.hidden = false;
+      document.body.style.overflow = 'hidden';
+      var t = root.querySelector('[data-amz-rows-trigger="' + key + '"]');
+      if (t) t.setAttribute('aria-expanded', 'true');
+      root.querySelector('.amz-rows__close').focus();
+    }
+    function close() {
+      overlay.hidden = true;
+      document.body.style.overflow = '';
+      content.scrollTop = 0;
+      if (openKey && panels[openKey]) store.appendChild(panels[openKey]);
+      var t = openKey && root.querySelector('[data-amz-rows-trigger="' + openKey + '"]');
+      if (t) t.setAttribute('aria-expanded', 'false');
+      openKey = null;
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    /* The trigger list is re-parented into .tc-buy, which is OUTSIDE this section's root, so a listener
+       on root would never see those clicks bubble. Bind the triggers to the list itself - it travels with
+       the nodes - and keep the close handler on root, where the overlay stays. */
+    list.addEventListener('click', function (e) {
+      var trig = e.target.closest('[data-amz-rows-trigger]');
+      if (!trig) return;
+      e.preventDefault();
+      open(trig.getAttribute('data-amz-rows-trigger'));
+    });
+    root.addEventListener('click', function (e) {
+      if (e.target.closest('[data-amz-rows-close]')) { e.preventDefault(); close(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !overlay.hidden) close();
+    });
+
+    /* ---- the star row opens Reviews ----
+       a.tc-rating points at #reviews, which is now inside the modal. The row itself is left exactly as it
+       is; only the click is intercepted, which is what True Classic does. */
+    if (root.dataset.linkStar === 'true') {
+      document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('a[data-tc-rating]');
+        if (!a || !panels.reviews) return;
+        e.preventDefault();
+        open('reviews');
+      }, true);
+    }
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Amazon buy-column rows",
+  "tag": "div",
+  "class": "section-amz-buy-modals",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "details_label", "label": "Product details row label", "default": "Product Details" },
+    { "type": "text", "id": "reviews_label", "label": "Reviews row label", "default": "Reviews" },
+    { "type": "text", "id": "close_label", "label": "Close button label", "default": "Close" },
+    { "type": "checkbox", "id": "mount_in_buy_box", "label": "Mount the rows inside the buy column", "info": "Places them under Style It With, which is where True Classic puts them.", "default": true },
+    { "type": "checkbox", "id": "link_star_row", "label": "Star row opens the Reviews modal", "info": "The rating link points at #reviews, which moves into the modal. This keeps that link working. The star row itself is never modified.", "default": true }
+  ],
+  "presets": [{ "name": "Amazon buy-column rows" }]
+}
+{% endschema %}

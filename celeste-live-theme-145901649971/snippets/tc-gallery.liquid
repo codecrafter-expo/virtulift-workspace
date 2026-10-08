@@ -1,0 +1,92 @@
+{% doc %}
+  Gallery for the True Classic product core (snippets/tc-product.liquid). Slides are the media whose alt text equals the
+  colour (store convention), falling back to all media; assets/tc-pdp.js swaps them when the colour changes.
+  In the quick-shop sheet the slides show two at a time and the first image is not the page's LCP image.
+
+  @param {object} product - the product
+  @param {string} colour - selected colour value ('' when the product has no colour option)
+  @param {string} context - 'page' or 'quick'
+
+  @example
+  {% render 'tc-gallery', product: product, colour: current_colour, context: 'page' %}
+{% enddoc %}
+{%- liquid
+  assign img_sizes = '(min-width: 990px) 55vw, 100vw'
+  assign first_loading = 'eager'
+  assign first_priority = 'high'
+  if context == 'quick'
+    assign img_sizes = '(min-width: 750px) 300px, 50vw'
+    assign first_loading = 'lazy'
+    assign first_priority = 'auto'
+  endif
+-%}
+{%- liquid
+  assign tc_ratio = 0.862
+  assign colour_down = colour | downcase | strip
+  assign colour_matches = 0
+  for m in product.media
+    if m.preview_image
+      assign alt_down = m.alt | downcase | strip
+      if colour_down != blank and alt_down == colour_down
+        assign colour_matches = colour_matches | plus: 1
+        if colour_matches == 1
+          assign tc_ratio = m.preview_image.aspect_ratio
+        endif
+      endif
+    endif
+  endfor
+  comment
+    No media tagged with this colour: show the product's own images instead of a placeholder.
+  endcomment
+  if colour_matches == 0
+    assign colour_down = ''
+    for m in product.media
+      if m.preview_image
+        assign tc_ratio = m.preview_image.aspect_ratio
+        break
+      endif
+    endfor
+  endif
+-%}
+<div class="tc-gallery{% if context == 'quick' %} tc-gallery--quick{% endif %}" data-tc-gallery aria-roledescription="carousel" aria-label="{{ product.title | escape }} images" style="--tc-ratio: {{ tc_ratio }}">
+  <div class="tc-gallery__thumbs" data-tc-thumbs aria-hidden="true">
+    {%- assign shown = 0 -%}
+    {%- for m in product.media -%}
+      {%- assign alt_down = m.alt | downcase | strip -%}
+      {%- if colour_down == blank or alt_down == colour_down -%}
+        {%- if m.preview_image and shown < 12 -%}
+          <button type="button" class="tc-gallery__thumb{% if shown == 0 %} is-active{% endif %}" data-tc-thumb="{{ shown }}" tabindex="-1">
+            {{ m.preview_image | image_url: width: 160 | image_tag: loading: 'lazy', alt: '', width: 80, height: 96 }}
+          </button>
+          {%- assign shown = shown | plus: 1 -%}
+        {%- endif -%}
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+  <div class="tc-gallery__stage">
+    <div class="tc-gallery__track" data-tc-track tabindex="0" aria-label="Product images, use arrow keys to browse">
+      {%- assign shown = 0 -%}
+      {%- for m in product.media -%}
+        {%- assign alt_down = m.alt | downcase | strip -%}
+        {%- if colour_down == blank or alt_down == colour_down -%}
+          {%- if m.preview_image and shown < 12 -%}
+            <div class="tc-gallery__slide" data-tc-slide="{{ shown }}" aria-roledescription="slide">
+              {%- if shown == 0 -%}
+                {{ m.preview_image | image_url: width: 1200 | image_tag: loading: first_loading, fetchpriority: first_priority, widths: '600, 900, 1200', sizes: img_sizes, alt: m.alt | default: product.title }}
+              {%- else -%}
+                {{ m.preview_image | image_url: width: 1200 | image_tag: loading: 'lazy', widths: '600, 900, 1200', sizes: img_sizes, alt: m.alt | default: product.title }}
+              {%- endif -%}
+            </div>
+            {%- assign shown = shown | plus: 1 -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if shown == 0 -%}
+        <div class="tc-gallery__slide" data-tc-slide="0">{{ 'product-1' | placeholder_svg_tag: 'tc-gallery__placeholder' }}</div>
+      {%- endif -%}
+    </div>
+    <button type="button" class="tc-gallery__arrow tc-gallery__arrow--prev" data-tc-prev aria-label="Previous image">&#8249;</button>
+    <button type="button" class="tc-gallery__arrow tc-gallery__arrow--next" data-tc-next aria-label="Next image">&#8250;</button>
+    <div class="tc-gallery__progress" aria-hidden="true"><span data-tc-progress></span></div>
+  </div>
+</div>

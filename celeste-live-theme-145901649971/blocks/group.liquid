@@ -1,0 +1,106 @@
+{% doc %}
+  Structural block that arranges its nested blocks along one axis - a row or
+  a column - and lets a merchant control that axis's cross-alignment and the
+  block's own inner spacing. Every setting acts on a single dimension on
+  purpose: mixing row and column controls on one block invites contradictory
+  combinations that are hard to reason about from the editor sidebar.
+
+  This block renders no content of its own; it only positions whatever
+  blocks a merchant nests inside it.
+
+  @example
+  {% content_for 'block', type: 'group', id: 'group' %}
+{% enddoc %}
+
+<div
+  class="block-stack block-stack--{{ block.settings.axis }}"
+  style="
+    --block-stack-inset: {{ block.settings.inset }}px;
+    --block-stack-align: {{ block.settings.align }};
+  "
+  {{ block.shopify_attributes }}
+>
+  {% content_for 'blocks' %}
+</div>
+
+{% stylesheet %}
+  .block-stack {
+    display: flex;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  .block-stack--row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--block-stack-inset);
+  }
+
+  .block-stack--column {
+    flex-direction: column;
+    align-items: var(--block-stack-align);
+    padding-block: var(--block-stack-inset);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "t:general.group",
+  "blocks": [{ "type": "@theme" }],
+  "settings": [
+    {
+      "type": "select",
+      "id": "axis",
+      "label": "t:labels.layout_direction",
+      "default": "column",
+      "options": [
+        { "value": "row", "label": "t:options.direction.horizontal" },
+        { "value": "column", "label": "t:options.direction.vertical" }
+      ]
+    },
+    {
+      "visible_if": "{{ block.settings.axis == 'column' }}",
+      "type": "select",
+      "id": "align",
+      "label": "t:labels.alignment",
+      "default": "flex-start",
+      "options": [
+        { "value": "flex-start", "label": "t:options.alignment.left" },
+        { "value": "center", "label": "t:options.alignment.center" },
+        { "value": "flex-end", "label": "t:options.alignment.right" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "inset",
+      "label": "t:labels.padding",
+      "default": 0,
+      "min": 0,
+      "max": 200,
+      "step": 2,
+      "unit": "px"
+    }
+  ],
+  "presets": [
+    {
+      "name": "t:general.column",
+      "category": "t:general.layout",
+      "settings": {
+        "axis": "column",
+        "align": "flex-start",
+        "inset": 0
+      }
+    },
+    {
+      "name": "t:general.row",
+      "category": "t:general.layout",
+      "settings": {
+        "axis": "row",
+        "inset": 0
+      }
+    }
+  ]
+}
+{% endschema %}

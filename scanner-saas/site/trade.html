@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var _s=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
+<script>(function(){try{var _st=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_st.paywall===false)return;var u=JSON.parse(localStorage.getItem("flipiz_user")||"null");var ok=u&&u.active&&(!u.trialEnds||Date.now()<u.trialEnds);if(!ok)location.replace((u?"checkout.html?next=":"signin.html?next=")+encodeURIComponent(location.pathname.split("/").pop()||"analyzer.html"));}catch(e){}})();</script>
+<title>Trade Check — Flipiz</title>
+<meta name="description" content="Weighing a trade? Put both sides in and Flipiz tells you the real dollar swing after market values and condition.">
+<meta name="theme-color" content="#07080B">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flipiz">
+<meta property="og:title" content="Trade Check — Flipiz">
+<meta property="og:description" content="Weighing a trade? Put both sides in and Flipiz tells you the real dollar swing after market values and condition.">
+<meta property="og:url" content="https://flipiz.app/trade.html">
+<meta property="og:image" content="https://flipiz.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%237C6BFF%27/><text x=%2750%27 y=%2770%27 font-size=%2754%27 text-anchor=%27middle%27 fill=%27white%27>&#9670;</text></svg>">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="wrap-narrow">
+  <nav class="nav">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">◆</span> Flipiz</a>
+    <div class="nav-links">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="#" class="btn btn-ghost">Account</a>
+    </div>
+  </nav>
+
+  <div class="tool-header">
+    <h1>Trade Check</h1>
+    <p>Someone offered you a swap. Put both sides in and find out who's actually winning.</p>
+  </div>
+
+  <div class="panel">
+    <div class="trade-cols">
+      <div class="trade-side">
+        <h2 class="trade-h">You give</h2>
+        <div class="field">
+          <label for="give-q">Item</label>
+          <input id="give-q" placeholder="e.g. Nike Air Max 90, size 10">
+        </div>
+        <div class="field">
+          <label for="give-cond">Condition</label>
+          <select id="give-cond">
+            <option value="new">New with tags</option>
+            <option value="likenew">Like new</option>
+            <option value="good" selected>Used — good</option>
+            <option value="fair">Used — fair</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="trade-vs">FOR</div>
+
+      <div class="trade-side">
+        <h2 class="trade-h">You get</h2>
+        <div class="field">
+          <label for="get-q">Item</label>
+          <input id="get-q" placeholder="e.g. Carhartt Detroit jacket, large">
+        </div>
+        <div class="field">
+          <label for="get-cond">Condition</label>
+          <select id="get-cond">
+            <option value="new">New with tags</option>
+            <option value="likenew">Like new</option>
+            <option value="good" selected>Used — good</option>
+            <option value="fair">Used — fair</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="field" style="margin-top:16px">
+      <label for="cash">Cash on top <span style="font-weight:400;color:var(--text-faint)">(optional — negative if you're receiving it)</span></label>
+      <input id="cash" type="number" placeholder="0" value="0">
+    </div>
+
+    <button class="btn btn-primary btn-block btn-lg" onclick="runTrade()">Check this trade</button>
+  </div>
+
+  <div class="result" id="result" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div>© 2026 Flipiz. Estimates only — not an appraisal.</div>
+    <div><a href="pricing.html">Pricing</a><a href="#">Terms</a><a href="#">Privacy</a></div>
+  </footer>
+</div>
+
+<script src="assets/catalog.js"></script>
+<script src="assets/app.js"></script>
+<script>
+renderRail("trade"); renderAccountMenu();
+function runTrade() {
+  const giveQ = document.getElementById("give-q").value.trim();
+  const getQ  = document.getElementById("get-q").value.trim();
+  if (!giveQ || !getQ) { (!giveQ ? document.getElementById("give-q") : document.getElementById("get-q")).focus(); return; }
+
+  const cash = Number(document.getElementById("cash").value) || 0;
+
+  showLoading("result");
+  setTimeout(() => {
+    // Value each side independently, then treat "what you give up + cash"
+    // as the cost basis of the thing you receive.
+    const give = analyze({ query: giveQ, askingPrice: 0, condition: document.getElementById("give-cond").value });
+    const get  = analyze({ query: getQ,  askingPrice: 0, condition: document.getElementById("get-cond").value });
+
+    const giveValue = give.resale;
+    const cost      = giveValue + cash;
+    const result    = analyze({ query: getQ, condition: document.getElementById("get-cond").value, tradeValue: cost });
+
+    const swing = result.flip.net - cost;   // condition- and fee-adjusted, matches the Net profit tile
+    const pct   = cost > 0 ? Math.round((swing / cost) * 100) : 0;
+    if (cost <= 0) { result.sub = "You're receiving more cash than the item you're giving up is worth — this is effectively a cash deal."; }
+
+    result.item = `${get.item} for ${give.item}`;
+    result.era  = null;
+    result.points = result.thin
+      ? [
+          `What you're giving up is worth about ${money(giveValue)} on the open market${cash ? `, plus ${money(Math.abs(cash))} ${cash > 0 ? "cash from you" : "cash to you"}` : ""}. That makes your real cost ${money(cost)}.`,
+          `We found too few comparable sales on what you'd be getting to price this trade. Add more detail about that item and re-run.`
+        ]
+      : [
+          `What you're giving up is worth about ${money(giveValue)} on the open market${cash ? `, plus ${money(Math.abs(cash))} ${cash > 0 ? "cash from you" : "cash to you"}` : ""}. That makes your real cost ${money(cost)}.`,
+          `After condition, fees and shipping you'd clear about ${money(result.flip.net)} on what you're getting, so the trade swings ${swing >= 0 ? "in your favour" : "against you"} by roughly ${money(Math.abs(swing))}${cost > 0 ? ` (${Math.abs(pct)}%)` : ""}.`
+        ];
+    result.watch = `Condition is doing most of the work in a trade like this. Get clear photos of ${get.item.toLowerCase()} before you commit — a grade lower on their side wipes out the whole margin. ${get.watch}`;
+
+    if (!result.thin) {
+      if (swing > cost * 0.25)      { result.tone = "pos";  result.label = "Take the trade"; result.sub = `You come out roughly ${money(Math.abs(swing))} ahead.`; }
+      else if (swing > 0)           { result.tone = "warn"; result.label = "Close to even";  result.sub = `Only about ${money(Math.abs(swing))} in it. Fine if you want the item, not a profit move.`; }
+      else                          { result.tone = "neg";  result.label = "Decline this trade"; result.sub = `You'd be giving up roughly ${money(Math.abs(swing))} more than you get back.`; }
+    }
+
+    renderResult(result, "result");
+  }, 850);
+}
+</script>
+</body>
+</html>

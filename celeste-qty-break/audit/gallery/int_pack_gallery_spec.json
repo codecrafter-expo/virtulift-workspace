@@ -1,0 +1,1399 @@
+{
+ "meta": {
+  "title": "Pack gallery + linking integration spec (TC mirror) for the tc-pack copy page",
+  "date": "2026-10-06",
+  "status": "PLAN ONLY - nothing built, no Shopify writes",
+  "scope": {
+   "product": "7999863226419 ultrasculpt-high-rise-pocket-legging-packs (UNLISTED, templateSuffix tc-pack)",
+   "themes": {
+    "live": "146022301747",
+    "dev": "146164154419"
+   },
+   "files_touched_by_plan": [
+    "snippets/clx-pack.liquid (widget + new gallery/header modules, gated by pk_features)",
+    "templates/product.tc-pack.json (render param + one custom-liquid boot-guard section)",
+    "snippets/hl-bag-pack.liquid (SHARED bag - Phase 4 only, gated on _celeste_bundle)"
+   ],
+   "never_touched": [
+    "sections/shopdev-halara-legging-product-page-new.liquid",
+    "templates/product.buy-2-get-1-free.json (live)",
+    "any discount"
+   ]
+  }
+ },
+ "verified_facts": [
+  "live == dev MD5 for the PDP section, celeste-pdp-new-styles, celeste-swatch-expander, hl-pdp-parity.css, hl-bag-router, clx-pack and the tc-pack template (read 2026-10-06)",
+  "LIVE product.buy-2-get-1-free.json renders clx-qty-break; DEV still renders clx-pack with the default allowlist (the two ORIGINAL PDPs), so dev is not a mirror of live for other products",
+  "copy product: 235 media, all IMAGE, alt = colour name (29 colours), 270 variants (.js caps at 250), tracksInventory=false, published to Online Store only (as visible to this token)",
+  "24 media are 80x80 solid colour chips (each colour's #8 except Black, Dawn Brown, Deep Woodland Green, Night's Purple, Grass Grey Green); the widget popup shows them upscaled as slide 8 because loadMedia keeps every alt match",
+  "callouts: Black #2-#5 (pos 2-5), Dawn Brown #1-#4 (pos 12-15); ghost legging shots: Black #11 (pos 11), Deep Woodland Green #8 (pos 67); Night's Purple #8 and Grass Grey Green #8 need a look",
+  "every variant's featured image = its colour's first media; product.featured_media = Black #1 (OG image, JSON-LD)",
+  "6-Pack Bundle (DiscountAutomaticNode/1468772778035) is scoped to the COPY product only: -$39.61, appliesOnEachItem=false, min qty 6; the per-six variants are EXPIRED",
+  "tools/price_guard.py builds carts with the ORIGINAL product's variants (44945...), so it cannot see the 6-Pack Bundle any more, and its 12/13/18-unit expectations assume the retired per-six discount",
+  "a store convention for pack lines already exists: _celeste_bundle (hidden instance id) + a visible 'Bundle' label (assets/tc-pdp.js:795-799, snippets/tc-cart-lines.liquid)",
+  "the bag (sections/hl-bag -> snippets/hl-bag-pack.liquid) groups lines by PRODUCT and shows item.image of the latest line",
+  "the length selector renders custom.pdp_length_links as a 'Capri >' tile that leaves the pack page for a non-pack product",
+  "the template's shipping_returns block says 'Pay in 4 interest-free payments of $9.99' - wrong for every tier on this page"
+ ],
+ "dom_contract": {
+  "grid": {
+   "selector": "#pdp-media-grid-<sid>.pdp-image-grid[data-max-visible-media=6]",
+   "src": "audit/golive/LIVE__sections__shopdev-halara-legging-product-page-new.liquid:285-363",
+   "items": ".pdp-bg-product.pdp-media-item[data-section-id][data-media-id][data-media-alt][data-variant-ids], one per product media (235 today): <img loading=lazy srcset sizes='(min-width:1024px) 50vw,100vw'> + .bsc-model-note"
+  },
+  "thumbs": {
+   "selector": "#pdp-mobile-media-thumbs-<sid> > button.pdp-mobile-media-thumb[data-media-id]",
+   "src": "audit/golive/LIVE__sections__shopdev-halara-legging-product-page-new.liquid:384-404",
+   "state": ".is-visible mirrors the grid, .active = current; hidden at >=1024 (hl-pdp-parity.css:280)"
+  },
+  "zoom": {
+   "selector": "body > .pdp-zoom-overlay",
+   "src": "audit/golive/LIVE__sections__shopdev-halara-legging-product-page-new.liquid:2815-2878",
+   "trigger": "delegated click on '.pdp-media-item.is-visible img' inside the grid; hiRes swaps width=NNN for 1600; copies the FIRST .bsc-model-note text in the page"
+  },
+  "visibility_rules": {
+   "desktop_ge_1024": "base .pdp-media-item{display:none} .is-visible{display:block} (celeste-pdp-new-styles.liquid:10); 2-col grid, gap 8, 455/569 tiles (hl-pdp-parity.css:295-297)",
+   "mobile_lt_1024": ":not(.is-visible){display:none!important}; before the strip class lands only the FIRST .is-visible in DOM order shows (sibling rule, celeste-pdp-new-styles.liquid:262-266); strip .clx-gallery-fallback = flex scroll-snap (celeste-swatch-expander.liquid:77-90, JS 310-345); slides 358/448 (hl-pdp-parity.css:226-238)",
+   "cl_active_trap": "defused on live since 2026-09-24: the gate is keyed on .is-visible (celeste-pdp-new-styles.liquid:252-262). Module rules: never use cl-active, never leave zero .is-visible, re-add .clx-gallery-fallback below 1024 after every paint"
+  },
+  "who_writes_is_visible": [
+   "Liquid first paint: the first 6 media in product order",
+   "section updateProductMedia() on every option click, every variant update and once at DOMContentLoaded (audit/golive/LIVE__sections__shopdev-halara-legging-product-page-new.liquid:2621-2675, 2777): substring match of the selected colour in data-media-alt, variant-featured first, padded with all media, sliced to 6",
+   "the new gallery module (pack modes only)"
+  ],
+  "boot_order": "clx-pack's script is parsed before the section's script, so the widget boots on DOMContentLoaded BEFORE the section's updateProductMedia(findVariant()); the theme overwrites a pack gallery painted at boot unless a MutationObserver re-applies it"
+ },
+ "state_rules": [
+  {
+   "state": "Singles (any colour)",
+   "tc": "single product gallery, slide to the variant image",
+   "celeste": "release(): restore the original DOM order; the theme filter owns the gallery (unchanged behaviour)"
+  },
+  {
+   "state": "Curated pack (preset)",
+   "tc": "the pack product's own media: hero, on-model singles, DETAILS, FABRIC (8-9 items), slide 0 (handleProductChange + useFirstImageForPacks)",
+   "celeste": "[hero] + singles of each pack colour round-robin (lead first; no chips, callouts or ghosts) + 1-2 shared callouts ('A Slimming Look' waistband + '1.5x Stretchier'; Dawn Brown's own when Dawn Brown is in the pack); T = even(max(8, |U|+2)) capped at 10; scroll to 0"
+  },
+  {
+   "state": "Tier switch in preset mode",
+   "tc": "swap to the tier's product and its default (Top Seller) pack, slide 0",
+   "celeste": "setQty already selects the tier's Top Seller -> its pack gallery"
+  },
+  {
+   "state": "Tier switch in bundle mode",
+   "tc": "stay in bundle, trim or extend selections, selection gallery",
+   "celeste": "selection gallery from S.sel (6->3 trims)"
+  },
+  {
+   "state": "Customize (from a tile)",
+   "tc": "bundle mode; gallery = the FEATURED image of each unique slot colour, no hero (getBundleSelectionGalleryMedia)",
+   "celeste": "the lead photo of each unique colour, in slot order"
+  },
+  {
+   "state": "Custom Pack, 0 filled",
+   "tc": "the bundle product's featured image (custom-pack photo)",
+   "celeste": "[custom hero] (+1 shared on desktop so the 2-col row is not half empty)"
+  },
+  {
+   "state": "Bundle, 1 unique colour",
+   "tc": "ALL media of that single",
+   "celeste": "the theme's singles set for that colour (6)"
+  },
+  {
+   "state": "Bundle, 2+ unique colours / slot edits",
+   "tc": "one featured image per unique colour, rebuilt on every renderSlots",
+   "celeste": "same, deduped; a no-op when the colour signature is unchanged (size-only edits); odd counts +1 shared on desktop"
+  },
+  {
+   "state": "Length change",
+   "tc": "n/a (TC swaps products for Regular/Tall)",
+   "celeste": "no gallery change (media are per colour only); if the pack becomes unbuyable the widget switches to the editor -> selection gallery"
+  },
+  {
+   "state": "Deep link ?pack=3|6[&preset=slug|custom]",
+   "tc": "separate product URLs, rendered server-side",
+   "celeste": "boot guard hides grid + thumbs (visibility, so no CLS) until the first pack paint; an invalid preset falls back to the tier's Top Seller; an unknown pack opens Singles"
+  }
+ ],
+ "registry_v2_example": {
+  "metafield": "custom.pack_config (json) on 7999863226419; the snippet defaults stay as the fallback",
+  "value": {
+   "v": 2,
+   "tiers": [
+    1,
+    3,
+    6
+   ],
+   "packs": [
+    {
+     "tier": 3,
+     "slug": "top-seller",
+     "title": "UltraSculpt 3-Pack · Top Seller",
+     "colours": [
+      "Black",
+      "Mood Indigo",
+      "Hot Fudge"
+     ],
+     "badge": "Top Seller",
+     "hero": "[pack:3:top-seller]",
+     "tile_asset": "assets/clx-pack-us-3pack-top-seller.jpg"
+    },
+    {
+     "tier": 3,
+     "slug": "mono",
+     "title": "UltraSculpt 3-Pack · All Black",
+     "colours": [
+      "Black"
+     ],
+     "badge": "",
+     "hero": "[pack:3:mono]",
+     "tile_asset": "assets/clx-pack-us-3pack-all-black.jpg"
+    },
+    {
+     "tier": 3,
+     "slug": "core",
+     "title": "UltraSculpt 3-Pack · Core",
+     "colours": [
+      "Black",
+      "Volcanic Ash",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:3:core]",
+     "tile_asset": "assets/clx-pack-us-3pack-core.jpg"
+    },
+    {
+     "tier": 3,
+     "slug": "stealth",
+     "title": "UltraSculpt 3-Pack · Stealth",
+     "colours": [
+      "Black",
+      "Carbon",
+      "Deep Woodland Green"
+     ],
+     "badge": "",
+     "hero": "[pack:3:stealth]",
+     "tile_asset": "assets/clx-pack-us-3pack-stealth.jpg"
+    },
+    {
+     "tier": 3,
+     "slug": "classic",
+     "title": "UltraSculpt 3-Pack · Classic",
+     "colours": [
+      "Black",
+      "Carbon",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:3:classic]",
+     "tile_asset": "assets/clx-pack-us-3pack-classic.jpg"
+    },
+    {
+     "tier": 3,
+     "slug": "earth",
+     "title": "UltraSculpt 3-Pack · Earth Tones",
+     "colours": [
+      "Hot Fudge",
+      "Dawn Brown",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:3:earth]",
+     "tile_asset": "assets/clx-pack-us-3pack-earth.jpg"
+    },
+    {
+     "tier": 6,
+     "slug": "staple",
+     "title": "UltraSculpt 6-Pack · The Staple",
+     "colours": [
+      "Black",
+      "Carbon",
+      "Mood Indigo",
+      "Hot Fudge",
+      "Volcanic Ash",
+      "Almond Milk"
+     ],
+     "badge": "Top Seller",
+     "hero": "[pack:6:staple]",
+     "tile_asset": "assets/clx-pack-us-6pack-staple.jpg"
+    },
+    {
+     "tier": 6,
+     "slug": "duo",
+     "title": "UltraSculpt 6-Pack · Dark & Light",
+     "colours": [
+      "Black",
+      "Black",
+      "Black",
+      "Almond Milk",
+      "Almond Milk",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:6:duo]",
+     "tile_asset": "assets/clx-pack-us-6pack-black-light.jpg"
+    },
+    {
+     "tier": 6,
+     "slug": "mono",
+     "title": "UltraSculpt 6-Pack · All Black",
+     "colours": [
+      "Black"
+     ],
+     "badge": "",
+     "hero": "[pack:6:mono]",
+     "tile_asset": "assets/clx-pack-us-6pack-all-black.jpg"
+    },
+    {
+     "tier": 6,
+     "slug": "classic",
+     "title": "UltraSculpt 6-Pack · Classic",
+     "colours": [
+      "Black",
+      "Black",
+      "Carbon",
+      "Carbon",
+      "Almond Milk",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:6:classic]",
+     "tile_asset": "assets/clx-pack-us-6pack-classic.jpg"
+    },
+    {
+     "tier": 6,
+     "slug": "earth",
+     "title": "UltraSculpt 6-Pack · Earth Tones",
+     "colours": [
+      "Chocolate Torte",
+      "Hot Fudge",
+      "Thick Earthy Brown",
+      "Dawn Brown",
+      "Buckskin",
+      "Almond Milk"
+     ],
+     "badge": "",
+     "hero": "[pack:6:earth]",
+     "tile_asset": "assets/clx-pack-us-6pack-earth.jpg"
+    }
+   ],
+   "custom": {
+    "hero": "[pack:custom]",
+    "tile_asset": "assets/clx-pack-us-custom.jpg"
+   },
+   "gallery": {
+    "total": 8,
+    "max": 10,
+    "shared_media_ids": {
+     "default": [
+      29114799521843,
+      29114799587379
+     ],
+     "Dawn Brown": [
+      29086794743859,
+      29086794808883
+     ]
+    },
+    "exclude": "chips_80px + ghosts (see int_gallery_expected.json -> inventory)",
+    "lead": {
+     "Dawn Brown": 8
+    }
+   },
+   "aliases": {
+    "all-black": "mono",
+    "black-light": "duo"
+   }
+  }
+ },
+ "hero_media": {
+  "count": 12,
+  "source": "celeste-pack-hero-kit/outputs/final/celeste-ultrasculpt-*.png (1024x1188, ratio 0.862 = the store's 2414x2800 photo shape)",
+  "append_at": "positions 236-247, after every colour run, so first paint, featured image and the theme's filler never change",
+  "alt_pattern": "UltraSculpt <N>-Pack photo, <colour-free label> [pack:<tier>:<slug>]",
+  "lint": [
+   "no colour name (normalized) may appear in any [pack: alt - the theme filter is a SUBSTRING match",
+   "every registry hero resolves to exactly one media",
+   "media count <= 250"
+  ],
+  "media_budget": {
+   "now": 235,
+   "after": 247,
+   "cap": 250,
+   "headroom_if_chips_removed": 39
+  }
+ },
+ "expected_galleries": {
+  "presets": [
+   {
+    "tier": 3,
+    "slug": "top-seller",
+    "title": "UltraSculpt 3-Pack · Top Seller",
+    "colours": [
+     "Black",
+     "Mood Indigo",
+     "Hot Fudge"
+    ],
+    "badge": "Top Seller",
+    "asset_today": "assets/clx-pack-us-3pack-top-seller.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-top-seller.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Top Seller [pack:3:top-seller]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:top-seller]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 68,
+      "id": 29086796808243,
+      "alt": "Mood Indigo",
+      "role": "photo"
+     },
+     {
+      "pos": 36,
+      "id": 29086795759667,
+      "alt": "Hot Fudge",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 69,
+      "id": 29086796841011,
+      "alt": "Mood Indigo",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 3,
+    "slug": "mono",
+    "title": "UltraSculpt 3-Pack · All Black",
+    "colours": [
+     "Black"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-3pack-all-black.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-all-black.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Monochrome [pack:3:mono]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:mono]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 7,
+      "id": 29114799652915,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 8,
+      "id": 29114799685683,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 9,
+      "id": 29114799718451,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 3,
+    "slug": "core",
+    "title": "UltraSculpt 3-Pack · Core",
+    "colours": [
+     "Black",
+     "Volcanic Ash",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-3pack-core.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-core.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Core [pack:3:core]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:core]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 44,
+      "id": 29086796021811,
+      "alt": "Volcanic Ash",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 45,
+      "id": 29086796054579,
+      "alt": "Volcanic Ash",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 3,
+    "slug": "stealth",
+    "title": "UltraSculpt 3-Pack · Stealth",
+    "colours": [
+     "Black",
+     "Carbon",
+     "Deep Woodland Green"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-3pack-stealth.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-stealth.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Stealth [pack:3:stealth]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:stealth]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 52,
+      "id": 29086796283955,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 60,
+      "id": 29086796546099,
+      "alt": "Deep Woodland Green",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 53,
+      "id": 29086796316723,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 3,
+    "slug": "classic",
+    "title": "UltraSculpt 3-Pack · Classic",
+    "colours": [
+     "Black",
+     "Carbon",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-3pack-classic.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-classic.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Classic [pack:3:classic]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:classic]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 52,
+      "id": 29086796283955,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 53,
+      "id": 29086796316723,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 3,
+    "slug": "earth",
+    "title": "UltraSculpt 3-Pack · Earth Tones",
+    "colours": [
+     "Hot Fudge",
+     "Dawn Brown",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-3pack-earth.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-3pack-earth.png",
+    "hero_alt": "UltraSculpt 3-Pack photo, Earth Tones [pack:3:earth]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:3:earth]",
+     {
+      "pos": 36,
+      "id": 29086795759667,
+      "alt": "Hot Fudge",
+      "role": "photo"
+     },
+     {
+      "pos": 19,
+      "id": 29086794940467,
+      "alt": "Dawn Brown",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 37,
+      "id": 29086795792435,
+      "alt": "Hot Fudge",
+      "role": "photo"
+     },
+     {
+      "pos": 16,
+      "id": 29086794842163,
+      "alt": "Dawn Brown",
+      "role": "photo"
+     },
+     {
+      "pos": 13,
+      "id": 29086794743859,
+      "alt": "Dawn Brown",
+      "role": "callout"
+     },
+     {
+      "pos": 15,
+      "id": 29086794809395,
+      "alt": "Dawn Brown",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 6,
+    "slug": "staple",
+    "title": "UltraSculpt 6-Pack · The Staple",
+    "colours": [
+     "Black",
+     "Carbon",
+     "Mood Indigo",
+     "Hot Fudge",
+     "Volcanic Ash",
+     "Almond Milk"
+    ],
+    "badge": "Top Seller",
+    "asset_today": "assets/clx-pack-us-6pack-staple.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-6pack-staple.png",
+    "hero_alt": "UltraSculpt 6-Pack photo, The Staple [pack:6:staple]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:6:staple]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 52,
+      "id": 29086796283955,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 68,
+      "id": 29086796808243,
+      "alt": "Mood Indigo",
+      "role": "photo"
+     },
+     {
+      "pos": 36,
+      "id": 29086795759667,
+      "alt": "Hot Fudge",
+      "role": "photo"
+     },
+     {
+      "pos": 44,
+      "id": 29086796021811,
+      "alt": "Volcanic Ash",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 6,
+    "slug": "duo",
+    "title": "UltraSculpt 6-Pack · Dark & Light",
+    "colours": [
+     "Black",
+     "Black",
+     "Black",
+     "Almond Milk",
+     "Almond Milk",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-6pack-black-light.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-6pack-black-light.png",
+    "hero_alt": "UltraSculpt 6-Pack photo, Dark and Light [pack:6:duo]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:6:duo]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 29,
+      "id": 29086795268147,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 7,
+      "id": 29114799652915,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 6,
+    "slug": "mono",
+    "title": "UltraSculpt 6-Pack · All Black",
+    "colours": [
+     "Black"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-6pack-all-black.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-6pack-all-black.png",
+    "hero_alt": "UltraSculpt 6-Pack photo, Monochrome [pack:6:mono]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:6:mono]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 7,
+      "id": 29114799652915,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 8,
+      "id": 29114799685683,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 9,
+      "id": 29114799718451,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 6,
+    "slug": "classic",
+    "title": "UltraSculpt 6-Pack · Classic",
+    "colours": [
+     "Black",
+     "Black",
+     "Carbon",
+     "Carbon",
+     "Almond Milk",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-6pack-classic.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-6pack-classic.png",
+    "hero_alt": "UltraSculpt 6-Pack photo, Classic [pack:6:classic]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:6:classic]",
+     {
+      "pos": 1,
+      "id": 29165325811763,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 52,
+      "id": 29086796283955,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 6,
+      "id": 29114799620147,
+      "alt": "Black",
+      "role": "photo"
+     },
+     {
+      "pos": 53,
+      "id": 29086796316723,
+      "alt": "Carbon",
+      "role": "photo"
+     },
+     {
+      "pos": 3,
+      "id": 29114799521843,
+      "alt": "Black",
+      "role": "callout"
+     },
+     {
+      "pos": 5,
+      "id": 29114799587379,
+      "alt": "Black",
+      "role": "callout"
+     }
+    ]
+   },
+   {
+    "tier": 6,
+    "slug": "earth",
+    "title": "UltraSculpt 6-Pack · Earth Tones",
+    "colours": [
+     "Chocolate Torte",
+     "Hot Fudge",
+     "Thick Earthy Brown",
+     "Dawn Brown",
+     "Buckskin",
+     "Almond Milk"
+    ],
+    "badge": "",
+    "asset_today": "assets/clx-pack-us-6pack-earth.jpg",
+    "kit_final": "outputs/final/celeste-ultrasculpt-6pack-earth.png",
+    "hero_alt": "UltraSculpt 6-Pack photo, Earth Tones [pack:6:earth]",
+    "alt_colour_collisions": [],
+    "gallery_expected": [
+     "[pack:6:earth]",
+     {
+      "pos": 76,
+      "id": 29086797070387,
+      "alt": "Chocolate Torte",
+      "role": "photo"
+     },
+     {
+      "pos": 36,
+      "id": 29086795759667,
+      "alt": "Hot Fudge",
+      "role": "photo"
+     },
+     {
+      "pos": 108,
+      "id": 29086798118963,
+      "alt": "Thick Earthy Brown",
+      "role": "photo"
+     },
+     {
+      "pos": 19,
+      "id": 29086794940467,
+      "alt": "Dawn Brown",
+      "role": "photo"
+     },
+     {
+      "pos": 228,
+      "id": 29086802051123,
+      "alt": "Buckskin",
+      "role": "photo"
+     },
+     {
+      "pos": 28,
+      "id": 29086795235379,
+      "alt": "Almond Milk",
+      "role": "photo"
+     },
+     {
+      "pos": 13,
+      "id": 29086794743859,
+      "alt": "Dawn Brown",
+      "role": "callout"
+     }
+    ]
+   }
+  ],
+  "bundle_examples": {
+   "empty_custom_pack": [
+    "[pack:custom]",
+    {
+     "pos": 3,
+     "id": 29114799521843,
+     "alt": "Black",
+     "role": "callout"
+    }
+   ],
+   "one_colour_black_x3": [
+    {
+     "pos": 1,
+     "id": 29165325811763,
+     "alt": "Black",
+     "role": "photo"
+    },
+    {
+     "pos": 2,
+     "id": 29114799489075,
+     "alt": "Black",
+     "role": "callout"
+    },
+    {
+     "pos": 3,
+     "id": 29114799521843,
+     "alt": "Black",
+     "role": "callout"
+    },
+    {
+     "pos": 4,
+     "id": 29114799554611,
+     "alt": "Black",
+     "role": "callout"
+    },
+    {
+     "pos": 5,
+     "id": 29114799587379,
+     "alt": "Black",
+     "role": "callout"
+    },
+    {
+     "pos": 6,
+     "id": 29114799620147,
+     "alt": "Black",
+     "role": "photo"
+    }
+   ],
+   "customize_staple": [
+    {
+     "pos": 1,
+     "id": 29165325811763,
+     "alt": "Black",
+     "role": "photo"
+    },
+    {
+     "pos": 52,
+     "id": 29086796283955,
+     "alt": "Carbon",
+     "role": "photo"
+    },
+    {
+     "pos": 68,
+     "id": 29086796808243,
+     "alt": "Mood Indigo",
+     "role": "photo"
+    },
+    {
+     "pos": 36,
+     "id": 29086795759667,
+     "alt": "Hot Fudge",
+     "role": "photo"
+    },
+    {
+     "pos": 44,
+     "id": 29086796021811,
+     "alt": "Volcanic Ash",
+     "role": "photo"
+    },
+    {
+     "pos": 28,
+     "id": 29086795235379,
+     "alt": "Almond Milk",
+     "role": "photo"
+    }
+   ],
+   "two_colours_partial": [
+    {
+     "pos": 1,
+     "id": 29165325811763,
+     "alt": "Black",
+     "role": "photo"
+    },
+    {
+     "pos": 36,
+     "id": 29086795759667,
+     "alt": "Hot Fudge",
+     "role": "photo"
+    }
+   ]
+  },
+  "custom": {
+   "slug": "custom",
+   "hero_alt": "UltraSculpt Custom Pack [pack:custom]",
+   "kit_final": "outputs/final/celeste-ultrasculpt-custom-pack.png",
+   "asset_today": "assets/clx-pack-us-custom.jpg"
+  },
+  "inventory": {
+   "media_total": 235,
+   "shopify_media_cap_per_product": 250,
+   "free_slots": 15,
+   "chips_80px": [
+    27,
+    35,
+    43,
+    51,
+    59,
+    75,
+    83,
+    99,
+    107,
+    115,
+    123,
+    131,
+    147,
+    155,
+    163,
+    171,
+    179,
+    187,
+    195,
+    203,
+    211,
+    219,
+    227,
+    235
+   ],
+   "chip_media_ids": [
+    29086795202611,
+    29086795464755,
+    29086795989043,
+    29086796251187,
+    29086796513331,
+    29086797037619,
+    29086797299763,
+    29086797824051,
+    29086798086195,
+    29086798348339,
+    29086798610483,
+    29086798872627,
+    29086799396915,
+    29086799659059,
+    29086799921203,
+    29086800183347,
+    29086800445491,
+    29086800707635,
+    29086800969779,
+    29086801231923,
+    29086801494067,
+    29086801756211,
+    29086802018355,
+    29086802280499
+   ],
+   "callout_positions": [
+    2,
+    3,
+    4,
+    5,
+    12,
+    13,
+    14,
+    15
+   ],
+   "ghost_positions": [
+    11,
+    67
+   ],
+   "check_positions": [
+    91,
+    139
+   ],
+   "lead_overrides": {
+    "Dawn Brown": 8
+   },
+   "colours_per_media_run": {
+    "Black": 11,
+    "Dawn Brown": 8,
+    "Tibetan Red": 8,
+    "Almond Milk": 8,
+    "Hot Fudge": 8,
+    "Volcanic Ash": 8,
+    "Carbon": 8,
+    "Deep Woodland Green": 8,
+    "Mood Indigo": 8,
+    "Chocolate Torte": 8,
+    "Night's Purple": 8,
+    "Majolica Blue": 8,
+    "Aura Orange": 8,
+    "Thick Earthy Brown": 8,
+    "Evening Red": 8,
+    "June Bug": 8,
+    "Grass Grey Green": 8,
+    "Silent Blue": 8,
+    "Fusion Coral": 8,
+    "Blue Flower Gray": 8,
+    "Vallarta Blue": 8,
+    "Whale Blue": 8,
+    "Falling Gray Purple": 8,
+    "Red Plum": 8,
+    "Pink Power": 8,
+    "Kashmir": 8,
+    "Iceberg Green": 8,
+    "Woodsmoke": 8,
+    "Buckskin": 8
+   }
+  }
+ },
+ "event_contract": {
+  "name": "clx-pack:change (document CustomEvent, emitted at the end of render())",
+  "detail": {
+   "sid": "section id",
+   "tier": "1|3|6",
+   "mode": "single|preset|bundle",
+   "preset": "{id, slug, tier, title, colours, badge, hero} or null",
+   "items": "[{colour,len,size}] x N (currentItems())",
+   "colours": "unique colours in listing order (filled slots only in bundle mode)",
+   "filled": "int",
+   "totals": "totals() {unit,cmp,was,total,code}",
+   "promo": "bool",
+   "reason": "boot|tier|preset|customize|byo|slot|picker|promo"
+  },
+  "consumers": [
+   "gallery (G)",
+   "header title/price (H)",
+   "URL preset param (U)",
+   "analytics (A)"
+  ]
+ },
+ "url_contract": {
+  "pack": "3|6 (exists, replaceState)",
+  "preset": "a slug within the tier, or 'custom' (new)",
+  "precedence": "preset must belong to pack, else the tier's Top Seller",
+  "untouched": [
+   "variant (theme)",
+   "utm_*",
+   "fbclid",
+   "gclid"
+  ],
+  "canonical": "stays the product URL"
+ },
+ "cart_contract": {
+  "per_line_properties": {
+   "_celeste_bundle": "<productId>-<base36 time> (existing store convention)",
+   "Bundle": "visible, e.g. '6-Pack - The Staple' or '3-Pack - Custom'",
+   "_pack": "6:staple | 3:custom"
+  },
+  "form_inputs": "items[i][properties][_celeste_bundle] etc., written by sync() next to items[i][id] and items[i][quantity]",
+  "bag": "hl-bag-pack: when lines carry _celeste_bundle, group by it and use the hero resolved from item.product.media by the _pack token; lines without it render exactly as today",
+  "checkout": "per-line variant (colour) thumbnails stay; 'Bundle: ...' prints under each line; one TC-style pack line needs Cart Transform linesMerge or product-per-pack, which changes the pricing path (out of scope)",
+  "proof": "price_guard re-pointed to copy variants; every case run with and without properties; totals must be identical"
+ },
+ "phases": [
+  {
+   "id": 0,
+   "name": "Preconditions (dev only)",
+   "do": [
+    "sync dev product.buy-2-get-1-free.json back to live's (clx-qty-break)",
+    "re-point tools/price_guard.py to copy variants 44977...; set >6-unit expectations to the once-per-order bundle (12u $359.59, 13u $409.49, 18u $559.19); add --props",
+    "baseline captures: 29 singles galleries x 390/1440 (visible media-id lists + screenshots) and 3 other PDPs' gallery DOM hashes",
+    "add the pk_features render param (tc-pack template only); default allowlist in clx-pack -> copy handle only"
+   ],
+   "accept": [
+    "price_guard green on live carts (QA UA, cleared after each case)",
+    "dev/live checksum diff = only the intended files",
+    "baselines stored"
+   ]
+  },
+  {
+   "id": 1,
+   "name": "Hero media (inert data; owner OK - product data is shared by live and dev)",
+   "do": [
+    "upload the 12 finals as copy media, appended, alt pattern + lint",
+    "optional: registry v2 in custom.pack_config"
+   ],
+   "accept": [
+    "live singles galleries identical to baseline for all 29 colours at 390 and 1440",
+    "featured image and OG unchanged",
+    "/products/<h>.js media = 247",
+    "popup strips unchanged"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Gallery module (dev)",
+   "do": [
+    "event bus + gallery module + boot-guard section + preset URL param + mobile progress bar + popup chip filter"
+   ],
+   "accept": [
+    "every preset: visible ids == expected_galleries (in order), hero first, hero naturalWidth >= 1000, strip scrollLeft 0, first thumb .active",
+    "tier 1->3->6->3->1 follows state_rules; after ->1 the DOM-order hash equals the original",
+    "customize / custom / slot / size-only / length tests per state_rules (size-only edit: zero grid mutations)",
+    "theme interference: 40 random picker clicks in pack mode; a rAF sampler never sees a non-pack visible set",
+    "deep links: no frame shows Black singles before the pack gallery; invalid params degrade as specified",
+    "zoom: the hero opens with no model note; Escape closes",
+    "0 console errors; CLS < 0.05; LCP regression < 10%",
+    "other PDPs on dev: gallery DOM hash == baseline and window.ClxPackGallery is undefined"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Header title/price + pay-in-4 (dev)",
+   "accept": [
+    "top price == buy-box total == real cart total for 1/3/6 x presets x code on/off",
+    "theme variant updates never leave the single price showing in pack mode",
+    "pay-in-4 text == total/4, or removed"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Cart linking (dev; the shared bag file needs explicit owner OK)",
+   "accept": [
+    "price_guard --props == no-props for every case",
+    "bag: one card per pack instance with its hero and 'Show N items'; non-pack carts' bag HTML byte-identical (Section Rendering API diff)",
+    "checkout shows 'Bundle: ...' under each line (no purchase)"
+   ]
+  },
+  {
+   "id": 5,
+   "name": "So-much-more items, ranked",
+   "accept": [
+    "each item's own check"
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Live push (owner-gated)",
+   "do": [
+    "push_tc_pack.py (snippet + tc-pack template); hl-bag-pack only if Phase 4 is approved",
+    "read-back MD5",
+    "verify_live + price_guard + other-PDP DOM hashes"
+   ],
+   "rollback": [
+    "re-push the saved clx-pack backup + template backup",
+    "hero media are inert and may stay",
+    "metafield revert from the backup JSON"
+   ]
+  }
+ ],
+ "pseudocode": [
+  "// snippets/clx-pack.liquid - runs only when pk_features contains 'gallery' (tc-pack render call only)",
+  "G.init(sid, cfg):",
+  "  grid = #pdp-media-grid-<sid>; rail = #pdp-mobile-media-thumbs-<sid>; if !grid: return",
+  "  stamp data-pk-ord = original index on every grid item and thumb",
+  "  HERO = {token -> item} from data-media-alt =~ /\\[pack:(\\d+|custom):([a-z0-9-]+)\\]/  (fallback: <template data-pk-heroes> asset nodes, data-pk-synth)",
+  "  for hero items: img.alt = registry title (runtime only; data-media-alt untouched)",
+  "  mo = MutationObserver(grid, subtree, attributes:['class']) -> if want && sig(visibleIds()) != want.sig: paint(want, keepScroll); mo.takeRecords()",
+  "  on 'clx-pack:change' -> G.update(detail); on 'shopify:section:load' -> re-init; on resize -> re-add the strip class in pack mode",
+  "G.listFor(d):",
+  "  if d.mode == 'single': return null",
+  "  if d.mode == 'preset':",
+  "    U = uniq(d.preset.colours); T = min(10, even(max(cfg.total || 8, U.length + 2))); S = clamp(T - 1 - U.length, 0, 2)",
+  "    singles = roundRobin(U.map(photosOf), T - 1 - S)   // photosOf: lead (pack_colour_images) first, skip chip/callout/ghost",
+  "    return compact([HERO['[pack:' + d.tier + ':' + d.preset.slug + ']'], ...singles, ...sharedFor(U).slice(0, S)])",
+  "  U = uniq(filled(d.items).map(colour))                  // bundle: Customize, Custom Pack, slot edits",
+  "  L = U.length == 0 ? [HERO['[pack:custom]']] : U.length == 1 ? themeSinglesSet(U[0]) : U.map(c => photosOf(c)[0])",
+  "  if desktop && L.length is odd: L.push(sharedFor(U)[0])",
+  "  return compact(L)",
+  "G.update(d):",
+  "  L = listFor(d); if !L: return release()",
+  "  identity = [d.tier, d.mode, d.preset && d.preset.slug, uniq colours].join('|')",
+  "  want = {ids: L.map(id), sig: ids.join()}; paint(want, keepScroll = identity == lastIdentity); lastIdentity = identity",
+  "G.paint(w, keepScroll):",
+  "  grid.dataset.pkGal = 1; rail.dataset.pkGal = 1        // ID-scoped CSS in the snippet: rail nowrap + horizontal scroll",
+  "  prepend w.ids nodes to the grid in order; prepend the matching thumbs to the rail   // DOM order = visual order",
+  "  toggle .is-visible on exactly w.ids (items and thumbs; never zero); .active on the first thumb",
+  "  hero img: loading=eager, fetchpriority=high",
+  "  if !keepScroll: grid.scrollLeft = 0; progress()",
+  "  if matchMedia('(max-width:1023px)').matches: grid.classList.add('clx-gallery-fallback')",
+  "  html.classList.remove('clx-pk-pending'); mo.takeRecords()",
+  "G.release():",
+  "  if !grid.dataset.pkGal: return; want = null; delete grid/rail dataset.pkGal",
+  "  sort grid items and thumbs by data-pk-ord (restore)",
+  "  re-run the theme filter: click the active colour .pdp-option-selector under the widget's pushing guard",
+  "    (fallback: apply themeSinglesSet(mainColour()))",
+  "  mo.takeRecords()",
+  "themeSinglesSet(c): replica of updateProductMedia - substring match on normalized data-media-alt, variant-featured first, pad, slice(data-max-visible-media)",
+  "progress(): width = (round(scrollLeft / slideWidth) + 1) / visibleCount (mobile only; TC's 4px bar on the strip's bottom edge)"
+ ],
+ "risks": [
+  "R1 the theme alt filter is a substring match: any colour word in a hero alt leaks the hero into that colour's singles gallery (lint caught 'All Black' colliding with Black)",
+  "R2 250-media cap: 235 + 12 = 247; a 10-Pack line-up does not fit without pruning the 24 80x80 chips on the copy",
+  "R3 product media and metafields are shared by live and dev: 'dev first' covers theme code only; data steps must be inert and owner-approved",
+  "R4 dev still renders clx-pack on the original PDPs: gate every new feature by pk_features and sync dev to live before testing 'nothing changed'",
+  "R5 price_guard does not test the copy page (original variants) and expects a retired discount: fix it before using it as a gate",
+  "R6 boot order + theme re-filtering on every picker click: MutationObserver re-apply with takeRecords(), or the pack gallery flickers or is overwritten",
+  "R7 hero pixels: 1024 px wide vs 2414 px singles; zoom tops out at 1024; 0.862 images in 0.8 cells trim ~3.6% per side (the kit allows for it)",
+  "R8 the model note renders on every media tile and in zoom: hide it on hero tiles and when zooming a hero",
+  "R9 properties split cart lines and change bag grouping; the bag file is shared by every product: gate on _celeste_bundle and diff non-pack carts",
+  "R10 truthfulness: no TC exchange or Insiders copy, no 'Flash Deal' without a real time-boxed offer, no pack-level ratings; the static 'Pay in 4 of $9.99' is wrong on this page",
+  "R11 a 10-Pack is a trap tier under the current discounts (10 units $309.69 = $30.97/legging vs the 6-Pack's $26.67): pricing decision needed",
+  "R12 parallel sessions edit clx-pack.liquid: assert-once patches and an MD5 check before every push",
+  "R13 theme-editor section re-render and desktop->mobile resize: the module re-inits on shopify:section:load and re-adds the strip class on resize"
+ ]
+}

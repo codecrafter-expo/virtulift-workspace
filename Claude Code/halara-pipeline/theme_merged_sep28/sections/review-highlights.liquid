@@ -1,0 +1,318 @@
+{% comment %}
+  WHAT: Review-theme summary bar (e.g. "94% say it helped them sleep"), built
+  from manually curated or AI-summarized review themes with optional progress
+  bars.
+
+  USE WHEN: leading with review-derived stats rather than individual quotes.
+  Works even with a modest number of underlying reviews since nothing here
+  quotes a single customer by name.
+  DO NOT USE WHEN: the client wants to show off real named customers and their
+  words. Use reviews-wall.liquid for volume or testimonial-carousel.liquid for
+  a few standout quotes shown large.
+  KEY SETTINGS: Layout (grid shows 4 across, list stacks with wide progress
+  bars). Every percentage and label is typed in by hand, only publish numbers
+  the client can back up with real review data.
+  REQUIRES: nothing structurally, the preset ships four ready percentages.
+  Swap them for numbers pulled from the client's actual reviews before launch.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+  "
+>
+  <div class="review-highlights" data-reveal-group>
+    {% if section.settings.heading != blank or section.settings.subheading != blank or section.settings.aggregate_rating != blank %}
+      <div class="review-highlights__header">
+        {% if section.settings.heading != blank %}
+          <h2 class="review-highlights__heading h2 balance">{{ section.settings.heading }}</h2>
+        {% endif %}
+        {% if section.settings.subheading != blank %}
+          <p class="review-highlights__subheading text-lg muted">{{ section.settings.subheading }}</p>
+        {% endif %}
+        {% if section.settings.aggregate_rating != blank %}
+          {% render 'rating',
+            rating: section.settings.aggregate_rating,
+            count: section.settings.aggregate_count,
+            show_count: true,
+            show_value: true
+          %}
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="review-highlights__grid review-highlights__grid--{{ section.settings.layout }}">
+      {% for block in section.blocks %}
+        {% liquid
+          assign percentage = block.settings.percentage
+          assign theme_label = block.settings.theme_label
+          assign icon = block.settings.icon
+        %}
+        <div class="review-highlights__item" data-reveal {{ block.shopify_attributes }}>
+          {% if icon != blank and icon != 'none' %}
+            <span class="review-highlights__icon" aria-hidden="true">{% render 'icon', icon: icon, size: 24 %}</span>
+          {% endif %}
+
+          <span class="review-highlights__percent">{{ percentage }}%</span>
+
+          {% if theme_label != blank %}
+            <span class="review-highlights__label">{{ theme_label }}</span>
+          {% endif %}
+
+          {% if section.settings.show_progress_bars %}
+            <div
+              class="progress review-highlights__bar"
+              style="--progress: {{ percentage }}%;"
+              role="img"
+              aria-label="{{ percentage }}% {{ theme_label }}"
+            >
+              <div class="progress__fill"></div>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if section.settings.cta_text != blank and section.settings.cta_link != blank %}
+      <a href="{{ section.settings.cta_link }}" class="review-highlights__cta button button--secondary">
+        {{ section.settings.cta_text }}
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+{% stylesheet %}
+  .review-highlights {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-8);
+  }
+
+  .review-highlights__header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+    text-align: center;
+  }
+
+  .review-highlights__grid {
+    width: 100%;
+  }
+
+  .review-highlights__grid--grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8) var(--grid-gap);
+  }
+
+  @media screen and (min-width: 750px) {
+    .review-highlights__grid--grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .review-highlights__grid--grid .review-highlights__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    text-align: center;
+  }
+
+  .review-highlights__grid--grid .review-highlights__bar {
+    width: 100%;
+    margin-block-start: var(--space-2);
+  }
+
+  .review-highlights__grid--list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+  }
+
+  .review-highlights__grid--list .review-highlights__item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .review-highlights__grid--list .review-highlights__percent {
+    font-size: var(--text-xl);
+    min-width: 3.5ch;
+  }
+
+  .review-highlights__grid--list .review-highlights__label {
+    flex: 0 1 auto;
+  }
+
+  .review-highlights__grid--list .review-highlights__bar {
+    flex: 1 1 160px;
+  }
+
+  .review-highlights__icon {
+    color: var(--color-accent);
+  }
+
+  .review-highlights__percent {
+    font-family: var(--font-heading);
+    font-weight: var(--font-heading-weight);
+    font-size: var(--text-3xl);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review-highlights__label {
+    color: var(--color-text-muted);
+  }
+
+  .review-highlights__cta {
+    margin-block-start: var(--space-2);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Review highlights",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "What customers are saying"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Themes pulled from thousands of verified reviews."
+    },
+    {
+      "type": "number",
+      "id": "aggregate_rating",
+      "label": "Aggregate rating",
+      "default": 4.8
+    },
+    {
+      "type": "number",
+      "id": "aggregate_count",
+      "label": "Aggregate review count",
+      "default": 8562
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "grid", "label": "Grid" },
+        { "value": "list", "label": "List" }
+      ],
+      "default": "grid"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_progress_bars",
+      "label": "Show progress bars",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "CTA text",
+      "default": "Read all reviews"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "CTA link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "highlight",
+      "name": "Highlight",
+      "settings": [
+        {
+          "type": "range",
+          "id": "percentage",
+          "label": "Percentage",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "default": 94
+        },
+        {
+          "type": "text",
+          "id": "theme_label",
+          "label": "Theme label",
+          "default": "Say it helped them sleep better"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon (optional)",
+          "options": [
+            { "value": "none", "label": "None" },
+            { "value": "star", "label": "Star" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "flame", "label": "Flame" },
+            { "value": "users", "label": "Users" }
+          ],
+          "default": "none"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Review highlights",
+      "blocks": [
+        {
+          "type": "highlight",
+          "settings": { "percentage": 94, "theme_label": "Say it helped them sleep better", "icon": "sparkle" }
+        },
+        {
+          "type": "highlight",
+          "settings": { "percentage": 89, "theme_label": "Noticed a difference within 2 weeks", "icon": "clock" }
+        },
+        {
+          "type": "highlight",
+          "settings": { "percentage": 97, "theme_label": "Would repurchase", "icon": "heart" }
+        },
+        {
+          "type": "highlight",
+          "settings": { "percentage": 92, "theme_label": "Say it's now part of their daily routine", "icon": "check-circle" }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,1071 @@
+{% doc %}
+  Product media gallery.
+
+  The research puts a hard floor of 5-7 images on a product page and gives an
+  explicit shot order, so this gallery is built to make a long gallery pleasant
+  rather than to hide it: thumbnails are always visible, and the desktop layout
+  can stack every image so a shopper scrolls the story instead of hunting a
+  carousel.
+
+  Supports images, Shopify-hosted video, external video and 3D models.
+
+  @param {object} product - The product
+  @param {string} section_id - The parent section id
+  @param {string} [layout] - 'stacked', 'carousel' or 'grid' on desktop
+  @param {string} [thumb_position] - 'left' or 'below'
+  @param {string} [ratio] - Media aspect ratio
+  @param {string} [model_note] - Short model reference shown over the main image
+{% enddoc %}
+
+{%- liquid
+  assign layout = layout | default: 'carousel'
+  assign thumb_position = thumb_position | default: 'below'
+  assign ratio = ratio | default: 'square'
+  assign media_list = product.media
+  assign featured = product.selected_or_first_available_variant.featured_media | default: product.featured_media
+
+  comment
+    Colour grouping for the gallery.
+
+    A product here carries every colourway's photographs in one flat media list
+    (184 of them on the lead legging), so picking Black used to jump the main
+    image to a black legging while the thumbnail rail underneath still showed
+    the mauve colourway. The list has no native grouping, and each variant
+    points at only its own single featured image, so the variant is no help
+    either: 24 colours yield 24 images out of 184.
+
+    What does carry the grouping is the alt text. Every image is imported as
+    "<product title> - <Colour>", so the colour is the segment after the last
+    " - ". Verified against the live catalogue: 184/184, 173/173 and 152/152
+    images matched an actual option value on the three products checked, with
+    no unmatched images and no colour left without photographs.
+
+    The suffix is validated against the product's own colour option values
+    rather than trusted, so an image whose alt does not end in a real colour
+    (a size chart, a fabric close-up) gets an empty value and is treated as
+    belonging to every colour, which is the safe way to be wrong.
+  endcomment
+  assign color_option_position = 0
+  for option in product.options_with_values
+    assign option_name_check = option.name | downcase
+    if option_name_check contains 'color' or option_name_check contains 'colour'
+      assign color_option_position = forloop.index
+      assign color_values = option.values
+    endif
+  endfor
+
+  comment
+    Declared up front: both are running totals over the media loops below, and
+    Liquid treats a first `plus` on an unset variable as nil rather than zero.
+  endcomment
+  assign hero_assigned = false
+  assign thumb_number = 0
+
+  assign selected_media_color = ''
+  assign selected_color_raw = ''
+  if color_option_position > 0
+    assign color_value_index = color_option_position | minus: 1
+    assign selected_color_raw = product.selected_or_first_available_variant.options[color_value_index]
+    assign selected_media_color = selected_color_raw | downcase | strip
+  endif
+
+  comment
+    Per-colour model reference. The product may carry a custom.model_notes
+    JSON metafield, {"Carbon": "Model is 5'8\" | Size S.", ...}: the entry
+    whose key matches the selected colour (compared case-insensitively)
+    replaces the section's single model_note, which stays the text for every
+    colour without an entry. The whole map is also written onto the note
+    element (data-model-notes) so theme.js can swap the text when the shopper
+    picks another colour without a page load. The exact-case lookup comes
+    first so a map keyed by the option values themselves needs no loop.
+  endcomment
+  assign model_notes_map = product.metafields.custom.model_notes.value
+  assign model_note_text = model_note
+  if model_notes_map != blank and selected_media_color != blank
+    assign direct_note = model_notes_map[selected_color_raw]
+    if direct_note != blank
+      assign model_note_text = direct_note
+    else
+      for note_pair in model_notes_map
+        assign note_key = note_pair[0] | downcase | strip
+        if note_key == selected_media_color and note_pair[1] != blank
+          assign model_note_text = note_pair[1]
+        endif
+      endfor
+    endif
+  endif
+-%}
+
+{%- comment -%}
+  One delimited string, so matching an image's colour is a single `contains`
+  rather than a nested loop over 25 colours for each of 184 images.
+{%- endcomment -%}
+{%- capture color_lookup -%}
+  {%- if color_option_position > 0 -%}
+    {%- for value in color_values -%}|{{ value | downcase | strip }}{%- endfor -%}|
+  {%- endif -%}
+{%- endcapture -%}
+{%- assign color_lookup = color_lookup | strip -%}
+
+{%- comment -%}
+  Variant featured images, in the same delimited shape: "|<media id>><colour>|"
+  per variant. A photograph a variant points at belongs to that variant's
+  colour whatever its alt says. Photographs uploaded through the admin and
+  assigned to a variant there arrive with an empty alt, and an empty alt means
+  "every colour", so the Black and Carbon face photos were leading every other
+  colourway. Checked before the alt tail in both media loops below.
+{%- endcomment -%}
+{%- capture variant_media_lookup -%}
+  {%- if color_option_position > 0 -%}
+    {%- for variant in product.variants -%}
+      {%- if variant.featured_media -%}|{{ variant.featured_media.id }}>{{ variant.options[color_value_index] | downcase | strip }}|{%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
+{%- endcapture -%}
+{%- assign variant_media_lookup = variant_media_lookup | strip -%}
+
+{%- comment -%}
+  One frame ratio for the whole phone carousel: the most common ratio across
+  the product's media, rounded to two decimals, set as --gallery-ratio on the
+  <media-gallery> element. The frame used to take each photograph's own ratio,
+  so the 0.80 face photos stood taller than the 0.86 catalogue photos beside
+  them and the frame jumped on every swipe; an odd ratio is now cover-cropped
+  into the shared frame instead. Occurrences are counted in a delimited string
+  ("|0.86||0.86||0.8|end": double bars so one key cannot straddle two entries,
+  the sentinel so split keeps a trailing empty piece). Falls back to the
+  featured image's ratio when nothing has one.
+{%- endcomment -%}
+{%- liquid
+  assign gallery_ratio = featured.preview_image.aspect_ratio | default: 0.75 | round: 2
+  assign gallery_ratio_count = 0
+  assign ratio_bag = ''
+  for media in media_list
+    assign media_ratio = media.preview_image.aspect_ratio | default: 0 | round: 2
+    if media_ratio > 0
+      assign ratio_bag = ratio_bag | append: '|' | append: media_ratio | append: '|'
+    endif
+  endfor
+  assign ratio_bag = ratio_bag | append: 'end'
+  assign ratios_checked = ''
+  for media in media_list
+    assign media_ratio = media.preview_image.aspect_ratio | default: 0 | round: 2
+    if media_ratio == 0
+      continue
+    endif
+    assign ratio_key = '|' | append: media_ratio | append: '|'
+    if ratios_checked contains ratio_key
+      continue
+    endif
+    assign ratios_checked = ratios_checked | append: ratio_key
+    assign ratio_count = ratio_bag | split: ratio_key | size | minus: 1
+    if ratio_count > gallery_ratio_count
+      assign gallery_ratio_count = ratio_count
+      assign gallery_ratio = media_ratio
+    endif
+  endfor
+-%}
+
+{%- comment -%}
+  Funnel fix L4 (2026-09-17). Only the colourway on screen is rendered in
+  full. Every other colour's photographs and thumbnails arrive as one-line
+  placeholders (data-deferred; a slide keeps its zoom URL, alt and size, a
+  thumbnail borrows them from its slide), and theme.js
+  (MediaGallery.hydrate) builds the same markup snippets/image.liquid would
+  have, the first time that colour is shown. On the lead legging this took
+  119 hidden slides (280 KB) and 119 hidden thumbnails (86 KB) out of a
+  1.0 MB page. data-ratio-class and data-slide-sizes carry what the image
+  snippet would have used.
+{%- endcomment -%}
+<media-gallery
+  class="pdp-gallery pdp-gallery--{{ layout }} pdp-gallery--thumbs-{{ thumb_position }}"
+  data-section="{{ section_id }}"
+  {%- if color_option_position > 0 %} data-color-option-index="{{ color_option_position | minus: 1 }}"{% endif %}
+  data-selected-color="{{ selected_media_color | escape }}"
+  data-ratio-class="{% if ratio != 'adapt' %}media--{{ ratio }}{% else %}media--adapt{% endif %}"
+  data-slide-sizes="(min-width: 990px) 50vw, 100vw"
+  style="--gallery-ratio: {{ gallery_ratio }};"
+>
+  <div class="pdp-gallery__main">
+    {%- if media_list.size > 0 -%}
+      {%- comment -%}
+        The viewport is a very wide horizontal scroll region (184 slides on this
+        product). Without tabindex a keyboard user cannot scroll it at all, so it
+        is a focusable named region - the same tabindex="0" + role="region"
+        pattern the comparison table uses - and the arrow keys scroll it natively.
+      {%- endcomment -%}
+      <div
+        class="pdp-gallery__viewport {% if layout == 'carousel' %}scroller{% endif %}"
+        data-gallery-viewport
+        tabindex="0"
+        role="region"
+        aria-label="Product images"
+      >
+        {%- for media in media_list -%}
+          {%- liquid
+            comment
+              A variant's featured image belongs to that variant's colour whatever
+              its alt says; only an image no variant points at falls back to the
+              alt tail. An empty result still means every colour (size charts).
+            endcomment
+            assign media_color = ''
+            assign alt_tail = media.alt | default: '' | split: ' - ' | last | downcase | strip
+            assign color_probe = '|' | append: alt_tail | append: '|'
+            if alt_tail != blank and color_lookup contains color_probe
+              assign media_color = alt_tail
+            endif
+            comment
+              An explicit colour in the alt text wins. Only an UNTAGGED photo takes
+              the colour of the variant it is the featured image of (the admin
+              upload path leaves alt empty). Variant images are not trusted over
+              alt: three colours pointed at another colour's photo, and that
+              would drag the wrong photo into their galleries.
+            endcomment
+            if media_color == blank
+              assign media_probe = '|' | append: media.id | append: '>'
+              if variant_media_lookup contains media_probe
+                assign media_color = variant_media_lookup | split: media_probe | last | split: '|' | first | strip
+              endif
+            endif
+
+            comment
+              The filter is applied here, not only in the script, so the first
+              paint is already the right colourway. Otherwise every colour's
+              photographs render visible and the script hides them a moment
+              later, and with JavaScript off the shopper sees all 184.
+            endcomment
+            assign slide_visible = true
+            if selected_media_color != blank and media_color != blank and media_color != selected_media_color
+              assign slide_visible = false
+            endif
+
+            comment
+              The eager, high priority image has to be the one actually on
+              screen. It used to be forloop.first, which is only the right slide
+              when the shopper landed on the first colour: on any other variant
+              link that image was hidden and the real hero loaded lazily.
+            endcomment
+            assign is_hero = false
+            if hero_assigned != true and slide_visible
+              assign is_hero = true
+              assign hero_assigned = true
+            endif
+
+            comment
+              Funnel fix L4: another colourway's photograph is sent as a bare
+              placeholder; theme.js builds its image and zoom button when that
+              colour is shown. Video and 3D media always render in full.
+            endcomment
+            assign defer_slide = false
+            if slide_visible == false and media.media_type == 'image'
+              assign defer_slide = true
+            endif
+          -%}
+          {%- if defer_slide -%}
+            <div class="pdp-gallery__slide" data-gallery-slide data-media-id="{{ media.id }}" data-media-color="{{ media_color | escape }}" data-zoom-src="{{ media | image_url: width: 1800 }}" data-zoom-alt="{{ media.alt | escape }}" data-zoom-width="{{ media.preview_image.width }}" data-zoom-height="{{ media.preview_image.height }}" hidden data-deferred></div>
+            {%- continue -%}
+          {%- endif -%}
+          {%- comment -%}
+            On a phone the frame is the gallery-wide --gallery-ratio set on
+            <media-gallery> (the most common photograph ratio), not this
+            photograph's own, so every slide is the same size and an odd ratio
+            is cover-cropped rather than changing the frame height mid swipe.
+            data-zoom-* feed the full-screen viewer at the bottom of this element.
+          {%- endcomment -%}
+          <div
+            class="pdp-gallery__slide"
+            data-gallery-slide
+            data-media-id="{{ media.id }}"
+            data-media-color="{{ media_color | escape }}"
+            {%- if media.media_type == 'image' %} data-zoom-src="{{ media | image_url: width: 1800 }}" data-zoom-alt="{{ media.alt | escape }}" data-zoom-width="{{ media.preview_image.width }}" data-zoom-height="{{ media.preview_image.height }}"{% endif %}
+            {% unless slide_visible %}hidden{% endunless %}
+          >
+            {%- case media.media_type -%}
+              {%- when 'image' -%}
+                {% render 'image',
+                  image: media,
+                  ratio: ratio,
+                  width: 1600,
+                  sizes: '(min-width: 990px) 50vw, 100vw',
+                  eager: is_hero,
+                  class: 'pdp-gallery__media'
+                %}
+
+              {%- when 'video' -%}
+                <div class="media media--{{ ratio }} pdp-gallery__media">
+                  {{
+                    media
+                    | video_tag:
+                      class: 'pdp-gallery__video',
+                      controls: true,
+                      muted: true,
+                      playsinline: true,
+                      preload: 'metadata',
+                      image_size: '1200x'
+                  }}
+                </div>
+
+              {%- when 'external_video' -%}
+                <div class="media media--wide pdp-gallery__media">
+                  {%- if media.host == 'youtube' -%}
+                    {{ media | external_video_url: loop: '1', playlist: media.external_id | external_video_tag: loading: 'lazy' }}
+                  {%- else -%}
+                    {{ media | external_video_tag: loading: 'lazy' }}
+                  {%- endif -%}
+                </div>
+
+              {%- when 'model' -%}
+                <div class="media media--{{ ratio }} pdp-gallery__media">
+                  {{ media | model_viewer_tag }}
+                </div>
+
+              {%- else -%}
+                {{ media | media_tag: class: 'pdp-gallery__media' }}
+            {%- endcase -%}
+
+            {%- if media.media_type == 'image' -%}
+              <button
+                type="button"
+                class="pdp-gallery__zoom"
+                data-gallery-zoom
+                aria-label="{{ 'products.product.media.zoom' | t }}"
+              >
+                {% render 'icon', icon: 'expand', size: 16 %}
+              </button>
+            {%- endif -%}
+
+            {%- if media.media_type == 'video' or media.media_type == 'external_video' -%}
+              <span class="pdp-gallery__media-badge badge badge--outline">
+                {% render 'icon', icon: 'play', size: 12 %}
+                Video
+              </span>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- else -%}
+      <div class="media media--{{ ratio }}">
+        {{ 'product-1' | placeholder_svg_tag: 'placeholder-svg' }}
+      </div>
+    {%- endif -%}
+
+    {%- if media_list.size > 0 -%}
+      {%- if model_note != blank or model_notes_map != blank -%}
+        {%- comment -%}
+          Sits over the bottom right corner of the main image rather than under
+          it, so the height reference is read while the shopper is looking at the
+          garment on the model instead of after they have scrolled past it. It is
+          a caption for the image, so it stays inside .pdp-gallery__main and moves
+          with it, including when that column is pinned on desktop.
+
+          data-model-notes carries the product's per-colour map and
+          data-model-note-default the section's text; theme.js
+          (MediaGallery.updateModelNote) picks the entry for whichever colour the
+          gallery is filtered to. Rendered even when the current colour resolves
+          to nothing (hidden), so another colour with a note has an element to
+          fill.
+        {%- endcomment -%}
+        <p
+          class="pdp-gallery__model-note"
+          data-model-note
+          data-model-note-default="{{ model_note | escape }}"
+          {% if model_notes_map != blank %}data-model-notes="{{ model_notes_map | json | escape }}"{% endif %}
+          {% if model_note_text == blank %}hidden{% endif %}
+        >{{ model_note_text | escape }}</p>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+
+  {%- if media_list.size > 1 -%}
+    {%- comment -%}
+      Phone-only scroll indicator under the carousel (the Vuori pattern): a thin
+      track whose thumb mirrors the viewport's horizontal scroll, so the shopper
+      can see there are more photographs to swipe to. Decorative for assistive
+      tech; the live text beside it announces "Image 3 of 9" instead.
+    {%- endcomment -%}
+    <div class="pdp-gallery__progress" data-gallery-progress aria-hidden="true">
+      <span class="pdp-gallery__progress-thumb" data-gallery-progress-thumb></span>
+    </div>
+    <p
+      class="visually-hidden"
+      data-gallery-progress-text
+      aria-live="polite"
+      data-template="{{ 'products.product.media.progress' | t: index: '[i]', count: '[n]' }}"
+    ></p>
+  {%- endif -%}
+
+  {%- if media_list.size > 1 -%}
+    {%- comment -%}
+      A thumbnail per media item means 184 consecutive tab stops on this product,
+      which buried Add to bag at tab stop 231. The rail is therefore a listbox
+      navigated with a roving tabindex: one tab stop in, arrow keys / Home / End
+      move between thumbnails. Every thumbnail stays in the DOM and stays
+      reachable; only the tab ORDER changes. The roving tabindex is applied by
+      the script below rather than in markup, so with JS disabled the rail
+      degrades to exactly its previous behaviour instead of losing 183 thumbs.
+    {%- endcomment -%}
+    <div
+      class="pdp-gallery__thumbs no-scrollbar"
+      role="listbox"
+      aria-label="{{ 'products.product.media.gallery' | t }}"
+      data-gallery-thumb-rail
+    >
+      {%- for media in media_list -%}
+        {%- liquid
+          comment
+            Same resolution as the slides: variant featured image first, alt
+            tail only for an image no variant points at.
+          endcomment
+          assign media_color = ''
+          assign alt_tail = media.alt | default: '' | split: ' - ' | last | downcase | strip
+          assign color_probe = '|' | append: alt_tail | append: '|'
+          if alt_tail != blank and color_lookup contains color_probe
+            assign media_color = alt_tail
+          endif
+          comment
+            An explicit colour in the alt text wins. Only an UNTAGGED photo takes
+            the colour of the variant it is the featured image of (the admin
+            upload path leaves alt empty). Variant images are not trusted over
+            alt: three colours pointed at another colour's photo, and that
+            would drag the wrong photo into their galleries.
+          endcomment
+          if media_color == blank
+            assign media_probe = '|' | append: media.id | append: '>'
+            if variant_media_lookup contains media_probe
+              assign media_color = variant_media_lookup | split: media_probe | last | split: '|' | first | strip
+            endif
+          endif
+
+          assign thumb_visible = true
+          if selected_media_color != blank and media_color != blank and media_color != selected_media_color
+            assign thumb_visible = false
+          endif
+
+          comment
+            Numbered within the colourway the shopper is actually looking at.
+            Counting over all 184 media meant a rail of seven thumbnails
+            announced itself as "Show image 178" through "Show image 184",
+            which tells a screen reader user nothing about where they are.
+          endcomment
+          if thumb_visible
+            assign thumb_number = thumb_number | plus: 1
+          endif
+
+          # Funnel fix L4: another colourway's thumbnail is a bare placeholder
+          # until theme.js builds it from the matching slide (phones hide the
+          # rail altogether).
+          assign defer_thumb = false
+          if thumb_visible == false and media.media_type == 'image'
+            assign defer_thumb = true
+          endif
+        -%}
+        {%- if defer_thumb -%}
+          <button type="button" role="option" class="pdp-gallery__thumb" data-gallery-thumb="{{ media.id }}" data-media-color="{{ media_color | escape }}" hidden data-deferred aria-label="{{ 'products.product.media.thumbnail' | t: index: thumb_number }}"></button>
+          {%- continue -%}
+        {%- endif -%}
+        <button
+          type="button"
+          role="option"
+          class="pdp-gallery__thumb{% if media.id == featured.id %} is-active{% endif %}"
+          data-gallery-thumb="{{ media.id }}"
+          data-media-color="{{ media_color | escape }}"
+          {% unless thumb_visible %}hidden{% endunless %}
+          aria-label="{{ 'products.product.media.thumbnail' | t: index: thumb_number }}"
+          aria-current="{% if media.id == featured.id %}true{% else %}false{% endif %}"
+          aria-selected="{% if media.id == featured.id %}true{% else %}false{% endif %}"
+        >
+          {% render 'image',
+            image: media.preview_image,
+            ratio: 'square',
+            width: 200,
+            sizes: '80px'
+          %}
+          {%- if media.media_type != 'image' -%}
+            <span class="pdp-gallery__thumb-icon">
+              {% render 'icon', icon: 'play', size: 12 %}
+            </span>
+          {%- endif -%}
+        </button>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+
+  {%- comment -%}
+    Full-screen viewer. A native <dialog> opened with showModal(): focus trap,
+    Escape and the top layer come from the browser. theme.js fills the scroller
+    with the selected colour's photographs (from each slide's data-zoom-src)
+    when a photograph or its zoom button is tapped, and scrolls to the one that
+    was tapped. Close button, Escape, or a tap beside the images closes it.
+  {%- endcomment -%}
+  <dialog
+    class="pdp-lightbox"
+    data-gallery-lightbox
+    aria-label="{{ 'products.product.media.lightbox' | t }}"
+    data-counter-template="{{ 'products.product.media.progress' | t: index: '[i]', count: '[n]' }}"
+  >
+    <button type="button" class="pdp-lightbox__close" data-lightbox-close aria-label="{{ 'accessibility.close' | t }}">
+      {% render 'icon', icon: 'close', size: 22 %}
+    </button>
+    <div class="pdp-lightbox__scroller" data-lightbox-scroller tabindex="-1"></div>
+    <p class="pdp-lightbox__counter" data-lightbox-counter aria-live="polite"></p>
+  </dialog>
+</media-gallery>
+
+{% stylesheet %}
+  .pdp-gallery {
+    display: grid;
+    /* Stated rather than implicit: an implicit `auto` track cannot shrink below
+       the max-content width of the carousel inside it, which on a phone is the
+       intrinsic width of a product photo. The thumbs-left rule below replaces
+       this with its two-column track from 990px up. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .pdp-gallery__main {
+    /* A grid item's automatic minimum size is its content width, so without
+       this the horizontal scroller never gets the chance to scroll: it just
+       makes its parent, and then the page, as wide as the widest slide. */
+    min-width: 0;
+    /* Anchor for the model note in the corner. */
+    position: relative;
+  }
+
+  /* Hiding a slide or a thumbnail that belongs to another colourway. Stated
+     explicitly because [hidden] is a UA rule any display declaration would
+     otherwise beat. */
+  .pdp-gallery__slide[hidden],
+  .pdp-gallery__thumb[hidden] {
+    display: none !important;
+  }
+
+  .pdp-gallery__model-note {
+    position: absolute;
+    inset-block-end: var(--space-3);
+    inset-inline-end: var(--space-3);
+    z-index: 2;
+    padding: 6px 10px;
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--color-text);
+    /* A plain overlay is unreadable against a light leg and a dark one on the
+       same page, so the chip carries its own surface. Blur where it is
+       supported, a solid surface where it is not. */
+    background-color: rgb(var(--color-background-rgb) / 0.82);
+    border-radius: var(--radius-pill);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+    pointer-events: none;
+  }
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .pdp-gallery__model-note {
+      background-color: rgb(var(--color-background-rgb) / 0.62);
+      -webkit-backdrop-filter: blur(8px) saturate(160%);
+      backdrop-filter: blur(8px) saturate(160%);
+    }
+  }
+
+  @media screen and (min-width: 990px) {
+    .pdp-gallery__model-note {
+      inset-block-end: var(--space-4);
+      inset-inline-end: var(--space-4);
+      font-size: var(--text-sm);
+      padding: 7px 13px;
+    }
+  }
+
+  .pdp-gallery__viewport {
+    border-radius: var(--radius-media);
+  }
+
+  /* The viewport is tabbable (see the markup note), so it needs a ring of its
+     own: base.css's :focus-visible would apply, but its 2px positive offset
+     paints outside the media box. Inset keeps the ring off the page's
+     scrollable overflow area. */
+  .pdp-gallery__viewport:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
+  .pdp-gallery__slide {
+    position: relative;
+  }
+
+  .pdp-gallery__media {
+    border-radius: var(--radius-media);
+  }
+
+  .pdp-gallery__video,
+  .pdp-gallery__media iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border: 0;
+  }
+
+  .pdp-gallery__media-badge {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    background-color: rgb(var(--color-background-rgb) / 0.85);
+    backdrop-filter: blur(6px);
+  }
+
+  /* On mobile every layout collapses to a snapping horizontal carousel. */
+  .pdp-gallery__viewport.scroller,
+  .pdp-gallery--stacked .pdp-gallery__viewport,
+  .pdp-gallery--grid .pdp-gallery__viewport {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    gap: var(--space-2);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .pdp-gallery__viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pdp-gallery__slide {
+    scroll-snap-align: center;
+  }
+
+  .pdp-gallery__thumbs {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    /* The rail is a horizontal strip on a phone and the page scrolls
+       vertically, so a sideways flick must not chain into the page, and
+       reaching the end of the rail must not start scrolling the page. */
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--space-2);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pdp-gallery__thumb {
+    scroll-snap-align: start;
+  }
+
+  .pdp-gallery__thumb {
+    position: relative;
+    flex: 0 0 auto;
+    width: 68px;
+    border-radius: calc(var(--radius-media) * 0.6);
+    overflow: hidden;
+    opacity: 0.55;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    transition:
+      opacity var(--transition-fast),
+      outline-color var(--transition-fast);
+  }
+
+  .pdp-gallery__thumb:hover {
+    opacity: 0.85;
+  }
+
+  .pdp-gallery__thumb.is-active {
+    opacity: 1;
+    outline-color: var(--color-text);
+  }
+
+  /* .pdp-gallery__thumb declares `outline` itself, which beats base.css's
+     one-class :focus-visible rule, so the arrow-key cursor would otherwise be
+     invisible. Listed after .is-active so the focused thumb wins at equal
+     specificity. */
+  .pdp-gallery__thumb:focus-visible {
+    opacity: 1;
+    outline-color: var(--color-accent);
+  }
+
+  .pdp-gallery__thumb-icon {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background-color: rgb(0 0 0 / 0.28);
+  }
+
+  @media screen and (min-width: 990px) {
+    /* Stacked: every image visible in one scroll, which suits a 5-7 shot story. */
+    .pdp-gallery--stacked .pdp-gallery__viewport {
+      display: grid;
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      gap: var(--space-3);
+      overflow: visible;
+    }
+
+    .pdp-gallery--grid .pdp-gallery__viewport {
+      display: grid;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-columns: auto;
+      gap: var(--space-3);
+      overflow: visible;
+    }
+
+    .pdp-gallery--grid .pdp-gallery__slide:first-child {
+      grid-column: 1 / -1;
+    }
+
+    .pdp-gallery--stacked .pdp-gallery__thumbs,
+    .pdp-gallery--grid .pdp-gallery__thumbs {
+      display: none;
+    }
+
+    .pdp-gallery--thumbs-left {
+      grid-template-columns: 68px minmax(0, 1fr);
+      align-items: start;
+    }
+
+    .pdp-gallery--thumbs-left .pdp-gallery__thumbs {
+      flex-direction: column;
+      order: -1;
+      max-height: 34rem;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scroll-snap-type: y proximity;
+    }
+
+    .pdp-gallery--thumbs-left .pdp-gallery__main {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    /* Only the thumbs-left rail stretches thumbs to its 68px column.
+       Unscoped, this blew every thumbs-below thumbnail up to the full
+       gallery width: an 80px image at ~700px = the giant blurry
+       duplicate of slide one. */
+    .pdp-gallery--thumbs-left .pdp-gallery__thumb {
+      width: 100%;
+    }
+  }
+
+  /* ---------- zoom button on each photograph ---------- */
+
+  .pdp-gallery__slide[data-zoom-src] .pdp-gallery__media {
+    cursor: zoom-in;
+  }
+
+  .pdp-gallery__zoom {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--color-text);
+    background-color: rgb(var(--color-background-rgb) / 0.82);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+    cursor: zoom-in;
+  }
+
+  .pdp-gallery__zoom:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* ---------- phone scroll indicator ---------- */
+
+  .pdp-gallery__progress {
+    display: none;
+    position: relative;
+    height: 3px;
+    margin: 2px var(--page-margin) 0;
+    border-radius: 2px;
+    background-color: rgb(var(--color-text-rgb) / 0.12);
+    overflow: hidden;
+  }
+
+  .pdp-gallery__progress.is-hidden {
+    visibility: hidden;
+  }
+
+  .pdp-gallery__progress-thumb {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: var(--thumb-w, 33%);
+    transform: translateX(var(--thumb-x, 0px));
+    border-radius: 2px;
+    background-color: var(--color-text);
+  }
+
+  /* ---------- full-screen viewer ---------- */
+
+  .pdp-lightbox {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--color-text);
+    background-color: var(--color-background);
+  }
+
+  .pdp-lightbox:not([open]) {
+    display: none;
+  }
+
+  .pdp-lightbox::backdrop {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+
+  .pdp-lightbox__scroller {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: y proximity;
+  }
+
+  .pdp-lightbox__img {
+    display: block;
+    width: 100%;
+    height: auto;
+    scroll-snap-align: start;
+    cursor: zoom-in;
+    /* Pan and pinch stay native; only the double-tap zoom delay goes, so a
+       tap answers at once. */
+    touch-action: manipulation;
+  }
+
+  /*
+   * Funnel fix V5: a tapped photograph shows at 2.5x (theme.js toggleZoom
+   * keeps the tapped point under the finger) and the scroller pans it both
+   * ways. Snapping is off while zoomed so it cannot fight the pan.
+   */
+  .pdp-lightbox__scroller {
+    overflow-x: auto;
+  }
+
+  .pdp-lightbox__scroller.is-zoomed {
+    scroll-snap-type: none;
+  }
+
+  .pdp-lightbox__img.is-zoomed {
+    width: 250%;
+    max-width: none;
+    margin: 0;
+    cursor: zoom-out;
+    scroll-snap-align: none;
+  }
+
+  .pdp-lightbox__close {
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--color-text);
+    background-color: rgb(var(--color-background-rgb) / 0.9);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    cursor: pointer;
+  }
+
+  .pdp-lightbox__close:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .pdp-lightbox__counter {
+    position: fixed;
+    bottom: var(--space-4);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    background-color: rgb(var(--color-background-rgb) / 0.9);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    pointer-events: none;
+  }
+
+  @media screen and (min-width: 750px) {
+    .pdp-lightbox__img {
+      width: min(100%, 1100px);
+      margin: 0 auto;
+    }
+
+    .pdp-lightbox__img.is-zoomed {
+      width: min(250%, 2750px);
+      margin: 0;
+    }
+  }
+
+  /*
+   * Phones do not get the thumbnail rail.
+   *
+   * Alo and lululemon both drop it on mobile and let the main image be swiped,
+   * which is what this carousel already does. Keeping it cost 68px of rail plus
+   * its gap directly above the product title, and on a 390x844 phone the title
+   * was starting at 851px, i.e. below the fold, with nothing but a photograph
+   * on the first screen. The rail is display:none rather than removed from the
+   * markup, so nothing is lost: every image is still in the carousel, still
+   * swipeable, still filtered to the selected colour, and the full rail comes
+   * back at 750px where there is room for it.
+   */
+  @media screen and (max-width: 749px) {
+    .pdp-gallery__thumbs {
+      display: none;
+    }
+
+    .pdp-gallery__progress {
+      display: block;
+    }
+
+    /*
+     * Every frame is the same size: the gallery-wide --gallery-ratio (set on
+     * <media-gallery>: the most common photograph ratio on the product) at the
+     * full width of the screen. A photograph with another ratio is
+     * cover-cropped into that frame by the img rule below rather than changing
+     * the frame's height mid swipe (the 0.80 face photos beside the 0.86
+     * catalogue photos). The previous 58svh cap on a 3:4 frame made the frame
+     * derive its width from its height, so on a real iPhone (less viewport
+     * height than the emulator) the picture shrank to ~79% of the screen and
+     * left a white band on the right. Two classes so this beats base.css's
+     * .media--tall, which loads after section CSS.
+     */
+    .pdp-gallery__slide .pdp-gallery__media {
+      aspect-ratio: var(--gallery-ratio, 3 / 4);
+      max-height: none;
+      width: 100%;
+    }
+
+    .pdp-gallery__media img {
+      height: 100%;
+      object-fit: cover;
+      object-position: center 40%;
+    }
+  }
+{% endstylesheet %}
+
+<script>
+  /* Roving tabindex for the thumbnail rail.
+
+     theme.js owns click-to-select and the .is-active / aria-current bookkeeping.
+     This only collapses the rail's N tab stops into one and adds arrow-key
+     movement, mirroring theme.js's active thumb into aria-selected and into the
+     single tabbable thumb. It never adds or removes a thumbnail. */
+  (function () {
+    var READY = 'pdpGalleryRoving';
+
+    function initRail(rail) {
+      if (!rail || rail.dataset[READY] === 'true') return;
+      rail.dataset[READY] = 'true';
+
+      var thumbs = Array.prototype.slice.call(rail.querySelectorAll('[data-gallery-thumb]'));
+      if (thumbs.length < 2) return;
+
+      var roving = null;
+
+      function setRoving(next) {
+        if (!next) return;
+        if (roving && roving !== next) roving.tabIndex = -1;
+        next.tabIndex = 0;
+        roving = next;
+      }
+
+      /* Mirror whatever theme.js marked active (click, scroll sync or a variant
+         change) onto aria-selected and onto the rail's one tab stop. */
+      function sync() {
+        var active = null;
+        for (var i = 0; i < thumbs.length; i++) {
+          var on = thumbs[i].classList.contains('is-active');
+          thumbs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+          if (on && !active) active = thumbs[i];
+        }
+        setRoving(active || roving || thumbs[0]);
+      }
+
+      for (var i = 0; i < thumbs.length; i++) thumbs[i].tabIndex = -1;
+      sync();
+
+      function orient() {
+        var column = window.getComputedStyle(rail).flexDirection === 'column';
+        rail.setAttribute('aria-orientation', column ? 'vertical' : 'horizontal');
+      }
+      orient();
+      var wide = window.matchMedia('(min-width: 990px)');
+      if (wide.addEventListener) wide.addEventListener('change', orient);
+      else if (wide.addListener) wide.addListener(orient);
+
+      rail.addEventListener('keydown', function (event) {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        var thumb = event.target && event.target.closest && event.target.closest('[data-gallery-thumb]');
+        if (!thumb) return;
+        var index = thumbs.indexOf(thumb);
+        if (index < 0) return;
+
+        var next;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = Math.min(index + 1, thumbs.length - 1);
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = Math.max(index - 1, 0);
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = thumbs.length - 1;
+        else return;
+
+        event.preventDefault();
+        var target = thumbs[next];
+        setRoving(target);
+        target.focus();
+        /* Selection follows focus, so the main image tracks the arrow keys.
+           theme.js's own click handler does the scrolling and the bookkeeping. */
+        target.click();
+      });
+
+      rail.addEventListener('click', function (event) {
+        var thumb = event.target && event.target.closest && event.target.closest('[data-gallery-thumb]');
+        if (thumb) setRoving(thumb);
+      });
+
+      if (window.MutationObserver) {
+        new MutationObserver(sync).observe(rail, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+      }
+    }
+
+    function initAll(root) {
+      var rails = (root || document).querySelectorAll('[data-gallery-thumb-rail]');
+      for (var i = 0; i < rails.length; i++) initRail(rails[i]);
+    }
+
+    initAll(document);
+
+    if (!window.__pdpGalleryRovingBound) {
+      window.__pdpGalleryRovingBound = true;
+      document.addEventListener('shopify:section:load', function (event) {
+        initAll(event.target);
+      });
+    }
+  })();
+</script>

@@ -1,0 +1,554 @@
+{% comment %}
+  WHAT: Full-bleed horizontal rail of tall portrait fashion frames in three
+  widths (narrow, standard, wide) for editorial rhythm, native CSS
+  scroll-snap, optional prev/next arrows and a thin scroll-position rule.
+  Each frame optionally links to a product or collection. The Alo Yoga
+  "Studio to Street" moment: a mood piece that still sells.
+
+  USE WHEN: the page needs a scroll-through outfit story between the fabric
+  story and the harder-selling proof sections, letting a shopper drag
+  through a lookbook and tap any frame straight to the piece shown.
+  DO NOT USE WHEN: the goal is one image with several products pinned to it,
+  use shoppable-image.liquid, or the content is short vertical UGC video,
+  use ugc-video-gallery.liquid instead.
+  KEY SETTINGS: Frame height sets a fixed row height, each block's Width
+  (narrow/standard/wide) then sets that frame's own aspect ratio so the rail
+  reads as editorial rhythm rather than uniform tiles. Full bleed breaks the
+  rail to the true viewport edge while the heading stays on the page grid.
+  REQUIRES: nothing structurally, every frame renders with Shopify
+  placeholder art until a real photo is uploaded, replace every placeholder
+  before shipping.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <lookbook-rail
+    class="lookbook"
+    data-reveal-group
+    style="
+      --lookbook-frame-height: {{ section.settings.frame_height }}px;
+      --lookbook-gap: {{ section.settings.gap }}px;
+    "
+  >
+    {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank or section.settings.cta_text != blank -%}
+      <div class="lookbook__header" data-reveal>
+        <div class="lookbook__header-text">
+          {%- if section.settings.eyebrow != blank -%}
+            <p class="lookbook__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+          {%- endif -%}
+          {%- if section.settings.heading != blank -%}
+            <h2 class="lookbook__heading h2 balance">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="lookbook__subheading text-lg muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+
+        {%- if section.settings.cta_text != blank and section.settings.cta_link != blank -%}
+          <a href="{{ section.settings.cta_link }}" class="lookbook__cta">
+            {{ section.settings.cta_text }}
+            <span class="lookbook__cta-icon" aria-hidden="true">
+              {% render 'icon', icon: 'arrow-right', size: 14 %}
+            </span>
+          </a>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="lookbook__viewport">
+      <div
+        class="lookbook__rail scroller no-scrollbar{% if section.settings.full_bleed %} scroller--bleed{% endif %}"
+        data-lookbook-rail
+        tabindex="0"
+        aria-label="{{ section.settings.heading | default: 'Lookbook' | escape }}"
+        style="--scroller-item-width: max-content;"
+      >
+        {%- for block in section.blocks -%}
+          {%- if block.type == 'frame' -%}
+            {%- liquid
+              assign frame_width = block.settings.width | default: 'standard'
+              assign frame_link = block.settings.link
+              assign frame_caption = block.settings.caption
+
+              if frame_link == blank and block.settings.product != blank
+                assign frame_link = block.settings.product.url
+                if frame_caption == blank
+                  assign frame_caption = block.settings.product.title
+                endif
+              endif
+
+              if frame_link != blank
+                assign frame_tag = 'a'
+              else
+                assign frame_tag = 'div'
+              endif
+            -%}
+            <{{ frame_tag }}
+              class="lookbook__frame lookbook__frame--{{ frame_width }}"
+              {%- if frame_tag == 'a' %} href="{{ frame_link }}"{% endif %}
+              data-reveal
+              {{ block.shopify_attributes }}
+            >
+              {% render 'image',
+                image: block.settings.image,
+                class: 'lookbook__frame-media',
+                image_class: 'lookbook__frame-image',
+                width: 1200,
+                sizes: '(min-width: 990px) 480px, (min-width: 750px) 360px, 70vw',
+                eager: forloop.first,
+                placeholder: 'lifestyle-1'
+              %}
+
+              {%- if section.settings.show_captions and frame_caption != blank -%}
+                <span class="lookbook__caption label">{{ frame_caption }}</span>
+              {%- endif -%}
+            </{{ frame_tag }}>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+
+      {%- if section.settings.show_controls -%}
+        <div class="lookbook__controls">
+          <button type="button" class="icon-button lookbook__arrow" data-lookbook-prev aria-label="Previous frame">
+            {% render 'icon', icon: 'chevron-left' %}
+          </button>
+          <button type="button" class="icon-button lookbook__arrow" data-lookbook-next aria-label="Next frame">
+            {% render 'icon', icon: 'chevron-right' %}
+          </button>
+        </div>
+      {%- endif -%}
+    </div>
+
+    {%- if section.settings.show_progress -%}
+      <div class="lookbook__progress-track" aria-hidden="true">
+        <div class="lookbook__progress-fill" data-lookbook-progress></div>
+      </div>
+    {%- endif -%}
+  </lookbook-rail>
+</div>
+
+{% stylesheet %}
+  .lookbook {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .lookbook__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-5);
+  }
+
+  .lookbook__header-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+  }
+
+  .lookbook__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+    /* 31px tall before: padded to the 44px floor rather than resized, so
+       the label and its arrow are unchanged. */
+    min-height: 2.75rem;
+    padding-block-end: var(--space-2);
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
+  }
+
+  .lookbook__cta-icon {
+    display: inline-flex;
+    transition: transform var(--transition-fast);
+  }
+
+  @media (hover: hover) {
+    .lookbook__cta:hover .lookbook__cta-icon {
+      transform: translateX(3px);
+    }
+  }
+
+  .lookbook__viewport {
+    position: relative;
+  }
+
+  .lookbook__rail {
+    align-items: start;
+    gap: var(--lookbook-gap, var(--space-4));
+  }
+
+  /* The rail already pulls itself past the page margin (scroller--bleed). When
+     the whole section is full width the content column is the viewport, so
+     pulling the rail out further would overflow horizontally. */
+  .section-grid--bleed .lookbook__rail.scroller--bleed {
+    margin-inline: 0;
+  }
+
+  .lookbook__frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .lookbook__frame-media {
+    position: relative;
+    height: var(--lookbook-frame-height, 560px);
+    overflow: hidden;
+    border-radius: var(--radius-media);
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+  }
+
+  /* Fixed frame height plus an aspect-ratio per width variant lets the
+     browser compute each frame's own width automatically, so the rail
+     reads as varying editorial widths rather than a uniform grid. */
+  .lookbook__frame--narrow .lookbook__frame-media {
+    aspect-ratio: 3 / 5;
+  }
+
+  .lookbook__frame--standard .lookbook__frame-media {
+    aspect-ratio: 4 / 5;
+  }
+
+  .lookbook__frame--wide .lookbook__frame-media {
+    aspect-ratio: 5 / 6;
+  }
+
+  .lookbook__frame-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 600ms var(--ease-out);
+  }
+
+  @media (hover: hover) {
+    .lookbook__frame:hover .lookbook__frame-image,
+    .lookbook__frame:focus-visible .lookbook__frame-image {
+      transform: scale(1.035);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lookbook__frame-image {
+      transition: none;
+    }
+  }
+
+  .lookbook__caption {
+    display: block;
+  }
+
+  .lookbook__controls {
+    display: none;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-block-start: var(--space-4);
+  }
+
+  /* Progressive enhancement: arrows only ever appear once the custom
+     element has actually run and confirmed there is something to scroll
+     to. With JavaScript off, the rail still scrolls natively by touch,
+     trackpad or keyboard and the arrows simply never show up. */
+  lookbook-rail.is-ready .lookbook__controls {
+    display: flex;
+  }
+
+  .lookbook__arrow[disabled] {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .lookbook__progress-track {
+    display: none;
+    height: 1px;
+    margin-block-start: var(--space-6);
+    background-color: var(--color-border);
+    overflow: hidden;
+  }
+
+  lookbook-rail.is-ready .lookbook__progress-track {
+    display: block;
+  }
+
+  .lookbook__progress-fill {
+    height: 100%;
+    width: 0%;
+    background-color: var(--color-accent);
+    transition: width 150ms linear;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lookbook__progress-fill {
+      transition: none;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('lookbook-rail')) {
+    class LookbookRail extends HTMLElement {
+      connectedCallback() {
+        this.rail = this.querySelector('[data-lookbook-rail]');
+        if (!this.rail) return;
+
+        this.prevButton = this.querySelector('[data-lookbook-prev]');
+        this.nextButton = this.querySelector('[data-lookbook-next]');
+        this.progressFill = this.querySelector('[data-lookbook-progress]');
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        this.updateState = this.updateState.bind(this);
+        this.rail.addEventListener('scroll', this.updateState, { passive: true });
+        window.addEventListener('resize', this.updateState);
+
+        if (this.prevButton) {
+          this.prevButton.addEventListener('click', () => this.scrollByFrame(-1));
+        }
+        if (this.nextButton) {
+          this.nextButton.addEventListener('click', () => this.scrollByFrame(1));
+        }
+
+        this.classList.add('is-ready');
+        this.updateState();
+      }
+
+      disconnectedCallback() {
+        window.removeEventListener('resize', this.updateState);
+      }
+
+      scrollByFrame(direction) {
+        const frame = this.rail.querySelector('.lookbook__frame');
+        if (!frame) return;
+
+        const railStyle = window.getComputedStyle(this.rail);
+        const gap = parseFloat(railStyle.columnGap || railStyle.gap) || 0;
+        const distance = (frame.getBoundingClientRect().width + gap) * direction;
+
+        this.rail.scrollBy({
+          left: distance,
+          behavior: this.reducedMotion ? 'auto' : 'smooth',
+        });
+      }
+
+      updateState() {
+        const maxScroll = this.rail.scrollWidth - this.rail.clientWidth;
+        const atStart = this.rail.scrollLeft <= 2;
+        const atEnd = this.rail.scrollLeft >= maxScroll - 2;
+
+        if (this.prevButton) {
+          this.prevButton.disabled = atStart;
+          this.prevButton.setAttribute('aria-disabled', String(atStart));
+        }
+        if (this.nextButton) {
+          this.nextButton.disabled = atEnd;
+          this.nextButton.setAttribute('aria-disabled', String(atEnd));
+        }
+        if (this.progressFill) {
+          const ratio = maxScroll > 0 ? this.rail.scrollLeft / maxScroll : 0;
+          this.progressFill.style.width = (ratio * 100) + '%';
+        }
+      }
+    }
+    customElements.define('lookbook-rail', LookbookRail);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Lookbook rail",
+  "tag": "section",
+  "max_blocks": 12,
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Studio to street"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Worn for the rest of it"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "The kit that moves through your day without a wardrobe change. Studio, errands, dinner after."
+    },
+    {
+      "type": "checkbox",
+      "id": "full_bleed",
+      "label": "Full bleed",
+      "info": "Break the rail to the viewport edge instead of the page margin.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "frame_height",
+      "label": "Frame height",
+      "min": 320,
+      "max": 760,
+      "step": 20,
+      "unit": "px",
+      "default": 560
+    },
+    {
+      "type": "range",
+      "id": "gap",
+      "label": "Gap between frames",
+      "min": 0,
+      "max": 48,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "checkbox",
+      "id": "show_captions",
+      "label": "Show captions",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_controls",
+      "label": "Show arrow controls",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_progress",
+      "label": "Show progress rule",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "CTA text",
+      "default": "Shop the edit"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "CTA link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 88
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "frame",
+      "name": "Frame",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "select",
+          "id": "width",
+          "label": "Width",
+          "options": [
+            { "value": "narrow", "label": "Narrow" },
+            { "value": "standard", "label": "Standard" },
+            { "value": "wide", "label": "Wide" }
+          ],
+          "default": "standard"
+        },
+        {
+          "type": "text",
+          "id": "caption",
+          "label": "Caption"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link",
+          "info": "Takes priority over the product below."
+        },
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product",
+          "info": "Used as the link and caption fallback when no link above is set."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Lookbook rail",
+      "blocks": [
+        { "type": "frame", "settings": { "width": "narrow", "caption": "Flow legging, straight from class" } },
+        { "type": "frame", "settings": { "width": "wide", "caption": "Ink bra layered under everything" } },
+        { "type": "frame", "settings": { "width": "standard", "caption": "Restore hoodie, off the mat by six" } },
+        { "type": "frame", "settings": { "width": "wide", "caption": "Weightless jacket for the walk home" } },
+        { "type": "frame", "settings": { "width": "narrow", "caption": "Bone tank, worn on repeat" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

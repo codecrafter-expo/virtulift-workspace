@@ -1,0 +1,715 @@
+<title>Celeste Clean Analytics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ground:#f1f2f4; --surface:#ffffff; --surface-2:#fafbfb; --border:#dcdfe4; --border-strong:#c3c8d0;
+    --ink:#191b1d; --ink-2:#41464e; --muted:#69707c; --accent:#0b5cd5; --accent-soft:rgba(11,92,213,.12);
+    --pos:#0c7a48; --pos-soft:rgba(12,122,72,.12); --neg:#c0341a; --neg-soft:rgba(192,52,26,.12);
+    --warn:#8a5a00; --warn-soft:rgba(138,90,0,.14); --chart:#0b5cd5; --chart-2:#8f97a5; --grid:#e7e9ed;
+    --shadow:0 1px 2px rgba(20,24,31,.08),0 1px 6px rgba(20,24,31,.04);
+    --radius:10px; --gap:14px;
+  }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
+    --ground:#121417; --surface:#1b1e23; --surface-2:#22262c; --border:#2e333a; --border-strong:#3c424b;
+    --ink:#eceef1; --ink-2:#c3c8d0; --muted:#949ba6; --accent:#63a0ff; --accent-soft:rgba(99,160,255,.16);
+    --pos:#43c489; --pos-soft:rgba(67,196,137,.16); --neg:#ff7a5c; --neg-soft:rgba(255,122,92,.16);
+    --warn:#e0a53a; --warn-soft:rgba(224,165,58,.16); --chart:#63a0ff; --chart-2:#7c8595; --grid:#2b3037;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }}
+  :root[data-theme="dark"]{
+    --ground:#121417; --surface:#1b1e23; --surface-2:#22262c; --border:#2e333a; --border-strong:#3c424b;
+    --ink:#eceef1; --ink-2:#c3c8d0; --muted:#949ba6; --accent:#63a0ff; --accent-soft:rgba(99,160,255,.16);
+    --pos:#43c489; --pos-soft:rgba(67,196,137,.16); --neg:#ff7a5c; --neg-soft:rgba(255,122,92,.16);
+    --warn:#e0a53a; --warn-soft:rgba(224,165,58,.16); --chart:#63a0ff; --chart-2:#7c8595; --grid:#2b3037;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+  *{box-sizing:border-box}
+  body{background:var(--ground);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+       font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1420px;margin:0 auto;padding-inline:16px;padding-block:0 40px}
+  h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--ground);
+          padding-block:12px 10px;border-bottom:1px solid var(--border)}
+  .topbar-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .brand{display:flex;align-items:center;gap:9px;margin-right:auto;min-width:0}
+  .brand h1{font-size:15px}
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--pos);flex:none}
+  .brand small{color:var(--muted);font-size:11.5px;display:block;line-height:1.2}
+  .btn{appearance:none;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);
+       border-radius:8px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;
+       display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{background:var(--surface-2)}
+  .btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .btn.primary{background:var(--ink);color:var(--ground);border-color:var(--ink)}
+  .btn.primary:hover{opacity:.9}
+  .seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;background:var(--surface)}
+  .seg button{appearance:none;border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:12.5px;
+              font-weight:500;padding:6px 10px;cursor:pointer;border-right:1px solid var(--border)}
+  .seg button:last-child{border-right:0}
+  .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+  input[type="date"],select{border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);
+       border-radius:8px;padding:5px 8px;font:inherit;font-size:12.5px}
+  .range-label{color:var(--muted);font-size:12px}
+  .chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;padding:3px 8px;border-radius:999px;
+        background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
+
+  /* ---------- cards ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:var(--gap);margin-top:16px}
+  .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 13px;
+       box-shadow:var(--shadow);display:flex;flex-direction:column;gap:5px;min-width:0;cursor:default}
+  .kpi .k{font-size:11.5px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:5px}
+  .kpi .v{font-size:22px;font-weight:600;letter-spacing:-.02em}
+  .kpi .foot{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .delta{font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:999px}
+  .delta.up{color:var(--pos);background:var(--pos-soft)} .delta.down{color:var(--neg);background:var(--neg-soft)}
+  .delta.flat{color:var(--muted);background:var(--surface-2)}
+  .kpi.hero{grid-column:span 2}
+  @media (max-width:560px){.kpi.hero{grid-column:span 2}}
+  .spark{height:28px;width:100%;display:block;overflow:visible}
+
+  .panels{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap);margin-top:var(--gap);align-items:start}
+  @media (max-width:980px){.panels{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 14px 6px}
+  .card-h h2{font-size:13px}
+  .card-h .big{font-size:20px;font-weight:600;letter-spacing:-.02em}
+  .card-b{padding:4px 12px 14px}
+  .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+  @media (max-width:760px){.chart-row{grid-template-columns:1fr}}
+
+  /* ---------- chart ---------- */
+  .chart{position:relative}
+  .chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+  .tip{position:absolute;pointer-events:none;opacity:0;transform:translate(-50%,-100%);
+       background:var(--ink);color:var(--ground);border-radius:7px;padding:6px 9px;font-size:11.5px;
+       white-space:nowrap;z-index:5;transition:opacity .08s;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+  .tip b{font-weight:600} .tip .p{opacity:.72}
+  .legend{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:11.5px;padding:0 14px 10px}
+  .legend i{display:inline-block;width:14px;height:0;border-top:2px solid var(--chart);vertical-align:middle;margin-right:5px}
+  .legend i.prev{border-top:2px dashed var(--chart-2)}
+
+  /* ---------- funnel ---------- */
+  .funnel{display:flex;flex-direction:column;gap:2px;padding:6px 14px 14px}
+  .step{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:7px 0}
+  .step .lab{font-size:12px;color:var(--ink-2);font-weight:500}
+  .step .val{font-size:12.5px;font-weight:600}
+  .bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;border:1px solid var(--border)}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+  .rate{font-size:11.5px;color:var(--muted);grid-column:1/-1;margin-top:2px}
+  .rate b{color:var(--ink-2);font-weight:600}
+
+  /* ---------- table ---------- */
+  .tablewrap{overflow-x:auto;border-radius:var(--radius)}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:1120px}
+  th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+  th{position:sticky;top:0;background:var(--surface-2);color:var(--muted);font-weight:600;font-size:11.5px;
+     cursor:pointer;user-select:none;z-index:2;border-bottom:1px solid var(--border-strong)}
+  th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1}
+  th:first-child{z-index:3;background:var(--surface-2)}
+  tbody tr:hover td{background:var(--surface-2)}
+  tbody tr.sel td{background:var(--accent-soft)}
+  td.pos{color:var(--pos)} td.neg{color:var(--neg)}
+  .rowbtn{border:1px solid var(--border-strong);background:var(--surface);border-radius:6px;padding:2px 7px;
+          font:inherit;font-size:11.5px;cursor:pointer;color:var(--ink-2)}
+  .empty{padding:36px 16px;text-align:center;color:var(--muted)}
+
+  /* ---------- modal ---------- */
+  dialog{border:1px solid var(--border);border-radius:12px;padding:0;background:var(--surface);color:var(--ink);
+         width:min(660px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.28)}
+  dialog::backdrop{background:rgba(12,14,18,.45)}
+  .m-h{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .m-b{padding:14px 16px;max-height:66vh;overflow:auto}
+  .m-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--border);
+       background:var(--surface-2);border-radius:0 0 12px 12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:620px){.grid2{grid-template-columns:1fr}}
+  fieldset{border:1px solid var(--border);border-radius:9px;padding:10px 12px 12px;margin:0}
+  legend{font-size:11.5px;color:var(--muted);font-weight:600;padding:0 5px}
+  .f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0}
+  .f label{font-size:12px;color:var(--ink-2)}
+  .f input{width:112px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);
+           border-radius:7px;padding:4px 7px;font:inherit;font-size:12.5px;text-align:right}
+  .hint{color:var(--muted);font-size:11.5px;margin-top:8px}
+  .banner{margin-top:14px;padding:11px 13px;border-radius:var(--radius);border:1px solid var(--border);
+          background:var(--warn-soft);color:var(--ink-2);font-size:12.5px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <div><h1>Clean Analytics</h1><small id="shopLine">celestelamour.com · bots &amp; internal sessions removed</small></div>
+      </div>
+      <div class="seg" role="group" aria-label="Traffic source">
+        <button type="button" id="tClean" aria-pressed="true">Ad traffic</button>
+        <button type="button" id="tRaw" aria-pressed="false">All traffic</button>
+      </div>
+      <div class="seg" role="group" aria-label="Date range preset">
+        <button type="button" data-preset="1" aria-pressed="false">Yesterday</button>
+        <button type="button" data-preset="7" aria-pressed="false">7 days</button>
+        <button type="button" data-preset="30" aria-pressed="true">30 days</button>
+      </div>
+      <label class="sr" for="fromDate">Start date</label>
+      <input type="date" id="fromDate">
+      <span class="range-label">to</span>
+      <label class="sr" for="toDate">End date</label>
+      <input type="date" id="toDate">
+      <button type="button" class="btn" id="cmpBtn" aria-pressed="true">Compare previous</button>
+      <button type="button" class="btn" id="setBtn">Costs</button>
+      <button type="button" class="btn primary" id="addBtn">Add day</button>
+    </div>
+    <div class="topbar-row" style="margin-top:8px">
+      <span class="chip" id="rangeChip">—</span>
+      <span class="chip" id="cmpChip">—</span>
+      <span class="chip" id="srcChip">—</span>
+      <span class="chip" id="savedChip" hidden>Saved</span>
+    </div>
+  </header>
+
+  <div id="dbBanner" class="banner" hidden></div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="panels">
+    <div style="display:flex;flex-direction:column;gap:var(--gap)">
+      <div class="card">
+        <div class="card-h"><h2>Sales over time</h2><span class="big num" id="salesTotal">—</span></div>
+        <div class="card-b"><div class="chart" id="cSales"></div></div>
+        <div class="legend"><span><i></i>Selected</span><span id="legPrev" hidden><i class="prev"></i>Previous period</span></div>
+      </div>
+      <div class="chart-row">
+        <div class="card">
+          <div class="card-h"><h2>Sessions</h2><span class="big num" id="sessTotal">—</span></div>
+          <div class="card-b"><div class="chart" id="cSessions"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Conversion rate</h2><span class="big num" id="crTotal">—</span></div>
+          <div class="card-b"><div class="chart" id="cCr"></div></div>
+        </div>
+      </div>
+      <div class="chart-row">
+        <div class="card">
+          <div class="card-h"><h2>Ad spend vs sales</h2><span class="big num" id="roasTotal">—</span></div>
+          <div class="card-b"><div class="chart" id="cSpend"></div></div>
+          <div class="legend"><span><i></i>Sales</span><span><i style="border-top-color:var(--chart-2)"></i>Meta spend</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Cost per order</h2><span class="big num" id="cpaTotal">—</span></div>
+          <div class="card-b"><div class="chart" id="cCpa"></div></div>
+          <div class="legend"><span id="beLegend">Break-even line from your costs</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:var(--gap)">
+      <div class="card">
+        <div class="card-h"><h2>Conversion funnel</h2><span class="big num" id="funnelCr">—</span></div>
+        <div class="funnel" id="funnel"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Meta ads</h2><span class="chip" id="metaDays">—</span></div>
+        <div class="card-b"><div id="metaGrid"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Unit economics</h2></div>
+        <div class="card-b"><div id="econ"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:var(--gap)">
+    <div class="card-h">
+      <h2>Day by day</h2>
+      <span class="range-label">Click a row to view that day · Edit to change any number</span>
+    </div>
+    <div class="tablewrap"><table id="tbl"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  </div>
+
+  <p class="hint" id="footNote"></p>
+</div>
+
+<dialog id="dayDlg">
+  <form method="dialog">
+    <div class="m-h"><h3 id="dlgTitle">Add a day</h3><button class="btn" value="cancel" type="submit">Close</button></div>
+    <div class="m-b">
+      <div class="f" style="padding-bottom:10px">
+        <label for="dDate"><b>Date</b></label><input type="date" id="dDate" style="width:150px">
+      </div>
+      <div class="grid2">
+        <fieldset>
+          <legend>Store (real humans)</legend>
+          <div class="f"><label for="dSessions">Sessions</label><input type="number" id="dSessions" min="0" step="1"></div>
+          <div class="f"><label for="dCarts">Sessions with cart adds</label><input type="number" id="dCarts" min="0" step="1"></div>
+          <div class="f"><label for="dCheckouts">Reached checkout</label><input type="number" id="dCheckouts" min="0" step="1"></div>
+          <div class="f"><label for="dCompleted">Completed checkout</label><input type="number" id="dCompleted" min="0" step="1"></div>
+          <div class="f"><label for="dOrders">Orders</label><input type="number" id="dOrders" min="0" step="1"></div>
+          <div class="f"><label for="dGross">Gross sales</label><input type="number" id="dGross" step="0.01"></div>
+          <div class="f"><label for="dDiscounts">Discounts (negative)</label><input type="number" id="dDiscounts" step="0.01"></div>
+          <div class="f"><label for="dNet">Net sales</label><input type="number" id="dNet" step="0.01"></div>
+          <div class="f"><label for="dShipping">Shipping charged</label><input type="number" id="dShipping" step="0.01"></div>
+          <div class="f"><label for="dTotal">Total sales</label><input type="number" id="dTotal" step="0.01"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Meta ads</legend>
+          <div class="f"><label for="mSpend">Spend</label><input type="number" id="mSpend" step="0.01"></div>
+          <div class="f"><label for="mImpressions">Impressions</label><input type="number" id="mImpressions" min="0" step="1"></div>
+          <div class="f"><label for="mReach">Reach</label><input type="number" id="mReach" min="0" step="1"></div>
+          <div class="f"><label for="mClicks">Link clicks</label><input type="number" id="mClicks" min="0" step="1"></div>
+          <div class="f"><label for="mLpv">Landing page views</label><input type="number" id="mLpv" min="0" step="1"></div>
+          <div class="f"><label for="mAtc">Add to carts</label><input type="number" id="mAtc" min="0" step="1"></div>
+          <div class="f"><label for="mIc">Checkouts started</label><input type="number" id="mIc" min="0" step="1"></div>
+          <div class="f"><label for="mPurchases">Purchases</label><input type="number" id="mPurchases" min="0" step="1"></div>
+          <div class="f"><label for="mRevenue">Revenue</label><input type="number" id="mRevenue" step="0.01"></div>
+          <p class="hint">Meta's own numbers, for comparison. Store orders above are what the money math uses.</p>
+        </fieldset>
+      </div>
+      <p class="hint" id="dlgHint"></p>
+    </div>
+    <div class="m-f">
+      <button class="btn" id="delDay" value="delete" type="submit" hidden>Delete day</button>
+      <button class="btn primary" id="saveDay" value="save" type="submit">Save day</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="setDlg">
+  <form method="dialog">
+    <div class="m-h"><h3>Costs behind the profit math</h3><button class="btn" value="cancel" type="submit">Close</button></div>
+    <div class="m-b">
+      <fieldset>
+        <legend>Per order</legend>
+        <div class="f"><label for="sCogs">Cost per pair (shipped)</label><input type="number" id="sCogs" step="0.01"></div>
+        <div class="f"><label for="sPairs">Pairs per order</label><input type="number" id="sPairs" step="0.01"></div>
+        <div class="f"><label for="sFeePct">Payment fee %</label><input type="number" id="sFeePct" step="0.01"></div>
+        <div class="f"><label for="sFeeFix">Payment fee fixed</label><input type="number" id="sFeeFix" step="0.01"></div>
+      </fieldset>
+      <p class="hint">Profit = total sales − product cost − payment fees − ad spend. Break-even cost per order is what you can pay Meta and still come out even.</p>
+    </div>
+    <div class="m-f"><button class="btn primary" value="save" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const DEFAULT_SETTINGS = { cogsPerPair: 15.77, pairsPerOrder: 1.9, feePct: 2.9, feeFixed: 0.30 };
+  const state = {
+    days: [], settings: { ...DEFAULT_SETTINGS }, traffic: "clean", compare: true,
+    from: null, to: null, sort: { col: "date", dir: "desc" }, selected: null, db: null
+  };
+
+  /* ---------- helpers ---------- */
+  const money = (n, d = 2) => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const money0 = (n) => money(n, n >= 1000 ? 0 : 2);
+  const int = (n) => Math.round(n).toLocaleString("en-US");
+  const pct = (n, d = 2) => (isFinite(n) ? n.toFixed(d) : "0.00") + "%";
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const addDays = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+  const fmtDay = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const fmtDayFull = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const blankDay = (date) => ({
+    date, clean: { sessions: 0, carts: 0, checkouts: 0, completed: 0, orders: 0, gross: 0, discounts: 0, net: 0, shipping: 0, total: 0 },
+    raw: { sessions: 0, carts: 0, checkouts: 0, completed: 0, orders: 0, gross: 0, discounts: 0, net: 0, shipping: 0, total: 0 },
+    meta: { spend: 0, impressions: 0, reach: 0, clicks: 0, lpv: 0, atc: 0, ic: 0, purchases: 0, revenue: 0 }
+  });
+
+  /* ---------- aggregation ---------- */
+  function inRange(from, to) { return state.days.filter(d => d.date >= from && d.date <= to).sort((a, b) => a.date < b.date ? -1 : 1); }
+
+  function totals(rows) {
+    const t = { ...blankDay("").clean, spend: 0, impressions: 0, reach: 0, clicks: 0, lpv: 0, atc: 0, ic: 0, mPurchases: 0, mRevenue: 0, days: rows.length };
+    for (const r of rows) {
+      const s = r[state.traffic] || r.clean;
+      for (const k of ["sessions", "carts", "checkouts", "completed", "orders", "gross", "discounts", "net", "shipping", "total"]) t[k] += num(s[k]);
+      for (const k of ["spend", "impressions", "reach", "clicks", "lpv", "atc", "ic"]) t[k] += num(r.meta[k]);
+      t.mPurchases += num(r.meta.purchases); t.mRevenue += num(r.meta.revenue);
+    }
+    return derive(t);
+  }
+
+  function derive(t) {
+    const st = state.settings;
+    t.cr = t.sessions ? (t.orders / t.sessions) * 100 : 0;
+    t.crCheckout = t.sessions ? (t.completed / t.sessions) * 100 : 0;
+    t.aov = t.orders ? t.total / t.orders : 0;
+    t.cartRate = t.sessions ? (t.carts / t.sessions) * 100 : 0;
+    t.cartToCheckout = t.carts ? (t.checkouts / t.carts) * 100 : 0;
+    t.checkoutToOrder = t.checkouts ? (t.completed / t.checkouts) * 100 : 0;
+    t.cpm = t.impressions ? (t.spend / t.impressions) * 1000 : 0;
+    t.ctr = t.impressions ? (t.clicks / t.impressions) * 100 : 0;
+    t.cpc = t.clicks ? t.spend / t.clicks : 0;
+    t.cpa = t.orders ? t.spend / t.orders : 0;
+    t.metaCpa = t.mPurchases ? t.spend / t.mPurchases : 0;
+    t.roas = t.spend ? t.total / t.spend : 0;
+    t.cogs = t.orders * st.pairsPerOrder * st.cogsPerPair;
+    t.fees = t.orders * st.feeFixed + t.total * (st.feePct / 100);
+    t.contribution = t.total - t.cogs - t.fees;
+    t.profit = t.contribution - t.spend;
+    t.breakEvenCpa = t.orders ? t.contribution / t.orders : 0;
+    t.breakEvenRoas = t.contribution > 0 && t.total ? t.total / t.contribution : 0;
+    return t;
+  }
+
+  function dayMetrics(r) {
+    const s = r[state.traffic] || r.clean;
+    const t = derive({ ...s, spend: num(r.meta.spend), impressions: num(r.meta.impressions), reach: num(r.meta.reach),
+      clicks: num(r.meta.clicks), lpv: num(r.meta.lpv), atc: num(r.meta.atc), ic: num(r.meta.ic),
+      mPurchases: num(r.meta.purchases), mRevenue: num(r.meta.revenue), days: 1 });
+    t.date = r.date; return t;
+  }
+
+  /* ---------- chart ---------- */
+  function lineChart(el, opts) {
+    const { points, prev, fmt, height = 132, second } = opts;
+    const W = 640, H = height, padL = 46, padR = 26, padT = 12, padB = 22;
+    if (!points.length) { el.innerHTML = '<p class="empty">No data in this range</p>'; return; }
+    const vals = points.map(p => p.v).concat(prev ? prev.map(p => p.v) : [], second ? second.map(p => p.v) : []);
+    let max = Math.max(...vals, 0.0001); let min = Math.min(...vals, 0);
+    if (max === min) max = min + 1;
+    const pad = (max - min) * 0.12; max += pad;
+    const n = points.length;
+    const x = (i) => padL + (n === 1 ? (W - padL - padR) / 2 : (i * (W - padL - padR)) / (n - 1));
+    const y = (v) => H - padB - ((v - min) / (max - min)) * (H - padT - padB);
+    const path = (arr) => arr.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
+    const area = (arr) => path(arr) + ` L${x(arr.length - 1).toFixed(1)} ${(H - padB).toFixed(1)} L${x(0).toFixed(1)} ${(H - padB).toFixed(1)} Z`;
+    const ticks = [min, min + (max - min) / 2, max];
+    const step = Math.max(1, Math.ceil(n / 7));
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="chart">`;
+    svg += `<defs><linearGradient id="g${el.id}" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="var(--chart)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--chart)" stop-opacity="0"/></linearGradient></defs>`;
+    ticks.forEach(t => { svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>
+      <text x="${padL - 6}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--muted)">${fmt(t, true)}</text>`; });
+    points.forEach((p, i) => {
+      if (i % step !== 0 && i !== n - 1) return;
+      const anchor = i === n - 1 ? "end" : i === 0 ? "start" : "middle";
+      svg += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${anchor}" font-size="9.5" fill="var(--muted)">${fmtDay(p.d)}</text>`;
+    });
+    if (prev && prev.length) svg += `<path d="${path(prev)}" fill="none" stroke="var(--chart-2)" stroke-width="1.6" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
+    if (second && second.length) svg += `<path d="${path(second)}" fill="none" stroke="var(--chart-2)" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`;
+    if (opts.rule !== undefined && opts.rule > min && opts.rule < max)
+      svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(opts.rule).toFixed(1)}" y2="${y(opts.rule).toFixed(1)}" stroke="var(--pos)" stroke-width="1.4" stroke-dasharray="5 3"/>`;
+    svg += `<path d="${area(points)}" fill="url(#g${el.id})" stroke="none"/>`;
+    svg += `<path d="${path(points)}" fill="none" stroke="var(--chart)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    svg += `<circle cx="${x(n - 1).toFixed(1)}" cy="${y(points[n - 1].v).toFixed(1)}" r="3" fill="var(--chart)"/>`;
+    svg += `<line id="gl${el.id}" x1="0" x2="0" y1="${padT}" y2="${H - padB}" stroke="var(--border-strong)" stroke-width="1" opacity="0"/>`;
+    svg += `<circle id="gd${el.id}" r="3.5" fill="var(--chart)" stroke="var(--surface)" stroke-width="1.5" opacity="0"/>`;
+    svg += `<rect id="hit${el.id}" x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent"/></svg>`;
+    el.innerHTML = svg + '<div class="tip"></div>';
+    const svgEl = el.querySelector("svg"), tip = el.querySelector(".tip");
+    const gl = el.querySelector("#gl" + el.id), gd = el.querySelector("#gd" + el.id);
+    const move = (ev) => {
+      const r = svgEl.getBoundingClientRect();
+      const px = ((ev.clientX - r.left) / r.width) * W;
+      let i = Math.round(((px - padL) / (W - padL - padR)) * (n - 1));
+      i = Math.max(0, Math.min(n - 1, i));
+      const p = points[i];
+      gl.setAttribute("x1", x(i)); gl.setAttribute("x2", x(i)); gl.setAttribute("opacity", "1");
+      gd.setAttribute("cx", x(i)); gd.setAttribute("cy", y(p.v)); gd.setAttribute("opacity", "1");
+      let html = `<b>${fmtDayFull(p.d)}</b> · ${fmt(p.v)}`;
+      if (second && second[i]) html += `<br><span class="p">${opts.secondLabel || "Second"}: ${(opts.secondFmt || fmt)(second[i].v)}</span>`;
+      if (prev && prev[i]) html += `<br><span class="p">Previous: ${fmt(prev[i].v)} (${fmtDay(prev[i].d)})</span>`;
+      tip.innerHTML = html;
+      tip.style.left = Math.max(60, Math.min(r.width - 60, (x(i) / W) * r.width)) + "px";
+      tip.style.top = ((y(p.v) / H) * r.height - 8) + "px";
+      tip.style.opacity = "1";
+    };
+    svgEl.addEventListener("pointermove", move);
+    svgEl.addEventListener("pointerleave", () => { tip.style.opacity = "0"; gl.setAttribute("opacity", "0"); gd.setAttribute("opacity", "0"); });
+  }
+
+  function sparkline(values, positive) {
+    if (!values.length) return "";
+    const W = 120, H = 28, max = Math.max(...values, 0.0001), min = Math.min(...values, 0);
+    const span = max - min || 1;
+    const pts = values.map((v, i) => `${(i * W / Math.max(1, values.length - 1)).toFixed(1)},${(H - 2 - ((v - min) / span) * (H - 6)).toFixed(1)}`).join(" ");
+    const col = positive === false ? "var(--chart-2)" : "var(--chart)";
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  /* ---------- render ---------- */
+  function deltaTag(cur, prev, lowerIsBetter) {
+    if (!isFinite(prev) || prev === 0) return `<span class="delta flat">—</span>`;
+    const ch = ((cur - prev) / Math.abs(prev)) * 100;
+    const good = lowerIsBetter ? ch < 0 : ch > 0;
+    const cls = Math.abs(ch) < 0.5 ? "flat" : good ? "up" : "down";
+    return `<span class="delta ${cls}">${ch > 0 ? "+" : ""}${ch.toFixed(0)}%</span>`;
+  }
+
+  function render() {
+    const rows = inRange(state.from, state.to);
+    const len = Math.max(1, rows.length);
+    const prevTo = addDays(state.from, -1), prevFrom = addDays(prevTo, -(len - 1));
+    const prevRows = inRange(prevFrom, prevTo);
+    const t = totals(rows), p = totals(prevRows);
+    const series = (f) => rows.map(r => ({ d: r.date, v: f(dayMetrics(r)) }));
+    const prevSeries = (f) => prevRows.map(r => ({ d: r.date, v: f(dayMetrics(r)) }));
+    const cmp = state.compare && prevRows.length > 0;
+
+    $("rangeChip").textContent = rows.length === 1 ? fmtDayFull(state.from)
+      : `${fmtDayFull(state.from)} – ${fmtDayFull(state.to)} · ${rows.length} days`;
+    $("cmpChip").textContent = cmp ? `vs ${fmtDay(prevFrom)} – ${fmtDay(prevTo)}` : "No comparison";
+    $("cmpChip").hidden = false;
+    $("srcChip").textContent = state.traffic === "clean"
+      ? "Ad traffic only · bots, direct and internal removed" : "All traffic · includes bots and internal sessions";
+    $("legPrev").hidden = !cmp;
+
+    const K = [
+      { k: "Total sales", v: money0(t.total), d: deltaTag(t.total, p.total), s: series(x => x.total) },
+      { k: "Orders", v: int(t.orders), d: deltaTag(t.orders, p.orders), s: series(x => x.orders) },
+      { k: "Conversion rate", v: pct(t.cr), d: deltaTag(t.cr, p.cr), s: series(x => x.cr) },
+      { k: "Average order", v: money(t.aov), d: deltaTag(t.aov, p.aov), s: series(x => x.aov) },
+      { k: "Sessions", v: int(t.sessions), d: deltaTag(t.sessions, p.sessions), s: series(x => x.sessions) },
+      { k: "Ad spend", v: money0(t.spend), d: deltaTag(t.spend, p.spend, true), s: series(x => x.spend) },
+      { k: "Cost per order", v: t.orders ? money(t.cpa) : "—", d: deltaTag(t.cpa, p.cpa, true), s: series(x => x.cpa) },
+      { k: "ROAS", v: t.spend ? t.roas.toFixed(2) : "—", d: deltaTag(t.roas, p.roas), s: series(x => x.roas) },
+      { k: "Profit after ads", v: money0(t.profit), d: deltaTag(t.profit, p.profit), s: series(x => x.profit), tone: t.profit >= 0 ? "pos" : "neg" },
+      { k: "Discounts", v: money0(Math.abs(t.discounts)), d: deltaTag(Math.abs(t.discounts), Math.abs(p.discounts), true), s: series(x => Math.abs(x.discounts)) }
+    ];
+    $("kpis").innerHTML = K.map(c => `<article class="kpi">
+        <span class="k">${c.k}</span>
+        <span class="v num" ${c.tone ? `style="color:var(--${c.tone})"` : ""}>${c.v}</span>
+        <span class="foot">${state.compare ? c.d : '<span class="delta flat">—</span>'}${sparkline(c.s.map(x => x.v))}</span>
+      </article>`).join("");
+
+    $("salesTotal").textContent = money0(t.total);
+    $("sessTotal").textContent = int(t.sessions);
+    $("crTotal").textContent = pct(t.cr);
+    $("roasTotal").textContent = t.spend ? t.roas.toFixed(2) + "×" : "—";
+    $("cpaTotal").textContent = t.orders ? money(t.cpa) : "—";
+
+    lineChart($("cSales"), { points: series(x => x.total), prev: cmp ? prevSeries(x => x.total) : null, fmt: (v, ax) => ax ? "$" + int(v) : money(v) });
+    lineChart($("cSessions"), { points: series(x => x.sessions), prev: cmp ? prevSeries(x => x.sessions) : null, fmt: (v, ax) => int(v), height: 118 });
+    lineChart($("cCr"), { points: series(x => x.cr), prev: cmp ? prevSeries(x => x.cr) : null, fmt: (v) => pct(v), height: 118 });
+    lineChart($("cSpend"), { points: series(x => x.total), second: series(x => x.spend), secondLabel: "Meta spend", fmt: (v, ax) => ax ? "$" + int(v) : money(v), height: 118 });
+    lineChart($("cCpa"), { points: series(x => x.cpa), fmt: (v, ax) => ax ? "$" + int(v) : money(v), height: 118, rule: t.breakEvenCpa });
+    $("beLegend").textContent = t.orders ? `Break-even ${money(t.breakEvenCpa)} per order (green line)` : "Break-even line from your costs";
+
+    const steps = [
+      { lab: "Sessions", val: t.sessions, rate: "" },
+      { lab: "Added to cart", val: t.carts, rate: `<b>${pct(t.cartRate, 1)}</b> of sessions` },
+      { lab: "Reached checkout", val: t.checkouts, rate: `<b>${pct(t.cartToCheckout, 1)}</b> of carts` },
+      { lab: "Completed checkout", val: t.completed, rate: `<b>${pct(t.checkoutToOrder, 1)}</b> of checkouts` }
+    ];
+    const base = Math.max(1, t.sessions);
+    $("funnel").innerHTML = steps.map(s => `<div class="step">
+        <span class="lab">${s.lab}</span><span class="val num">${int(s.val)}</span>
+        <span class="bar"><i style="width:${Math.max(1.5, (s.val / base) * 100).toFixed(1)}%"></i></span>
+        ${s.rate ? `<span class="rate">${s.rate}</span>` : ""}
+      </div>`).join("");
+    $("funnelCr").textContent = pct(t.crCheckout);
+
+    const M = [
+      ["Spend", money0(t.spend)], ["Impressions", int(t.impressions)], ["Reach", int(t.reach)],
+      ["CPM", money(t.cpm)], ["Link CTR", pct(t.ctr)], ["CPC", money(t.cpc)],
+      ["Landing page views", int(t.lpv)], ["Meta add to carts", int(t.atc)], ["Meta checkouts", int(t.ic)],
+      ["Meta purchases", int(t.mPurchases)], ["Meta CPA", t.mPurchases ? money(t.metaCpa) : "—"],
+      ["Store orders", int(t.orders)]
+    ];
+    $("metaGrid").innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">` +
+      M.map(([k, v]) => `<div class="f" style="padding:2px 0"><span style="color:var(--muted);font-size:12px">${k}</span><b class="num">${v}</b></div>`).join("") +
+      `</div><p class="hint">Meta counted ${int(t.mPurchases)} purchases; your store recorded ${int(t.orders)} orders from ads${t.mPurchases && t.orders ? ` (${((t.mPurchases / t.orders - 1) * 100).toFixed(0)}% difference)` : ""}.</p>`;
+    $("metaDays").textContent = `${rows.length} day${rows.length === 1 ? "" : "s"}`;
+
+    const st = state.settings;
+    const perOrder = t.orders ? t.total / t.orders : 0;
+    const E = [
+      ["Revenue per order", money(perOrder)],
+      [`Product cost (${st.pairsPerOrder} × ${money(st.cogsPerPair)})`, "−" + money(t.orders ? t.cogs / t.orders : st.pairsPerOrder * st.cogsPerPair)],
+      ["Payment fees", "−" + money(t.orders ? t.fees / t.orders : 0)],
+      ["Profit before ads", money(t.orders ? t.contribution / t.orders : 0)],
+      ["Break-even cost per order", money(t.breakEvenCpa)],
+      ["You actually pay", t.orders ? money(t.cpa) : "—"],
+      ["Profit per order", money(t.orders ? t.profit / t.orders : 0)]
+    ];
+    $("econ").innerHTML = E.map(([k, v], i) => `<div class="f" style="padding:3px 0;${i === 3 || i === 6 ? "border-top:1px solid var(--border);margin-top:4px;padding-top:6px;" : ""}">
+        <span style="color:${i >= 4 ? "var(--ink-2)" : "var(--muted)"};font-size:12px">${k}</span>
+        <b class="num" style="${i === 6 ? `color:var(--${t.profit >= 0 ? "pos" : "neg"})` : ""}">${v}</b></div>`).join("") +
+      `<p class="hint">Break-even ROAS ${t.breakEvenRoas ? t.breakEvenRoas.toFixed(2) + "×" : "—"} · you are at ${t.roas ? t.roas.toFixed(2) + "×" : "—"}</p>`;
+
+    const cols = [
+      ["date", "Date"], ["sessions", "Sessions"], ["carts", "Carts"], ["checkouts", "Checkouts"], ["orders", "Orders"],
+      ["cr", "CR"], ["total", "Total sales"], ["aov", "AOV"], ["discounts", "Discounts"], ["spend", "Ad spend"],
+      ["clicks", "Clicks"], ["cpc", "CPC"], ["mPurchases", "Meta purch."], ["cpa", "Cost/order"], ["roas", "ROAS"], ["profit", "Profit"], ["_", ""]
+    ];
+    $("thead").innerHTML = "<tr>" + cols.map(([k, l]) => `<th data-col="${k}">${l}${state.sort.col === k ? (state.sort.dir === "asc" ? " ↑" : " ↓") : ""}</th>`).join("") + "</tr>";
+    const dayRows = rows.map(dayMetrics).sort((a, b) => {
+      const c = state.sort.col, dir = state.sort.dir === "asc" ? 1 : -1;
+      if (c === "date" || c === "_") return a.date < b.date ? -dir : dir;
+      return (num(a[c]) - num(b[c])) * dir;
+    });
+    $("tbody").innerHTML = dayRows.length ? dayRows.map(d => `<tr data-date="${d.date}" class="${state.selected === d.date ? "sel" : ""}">
+        <td>${fmtDayFull(d.date)}</td>
+        <td class="num">${int(d.sessions)}</td><td class="num">${int(d.carts)}</td><td class="num">${int(d.checkouts)}</td>
+        <td class="num">${int(d.orders)}</td><td class="num">${pct(d.cr, 2)}</td><td class="num">${money0(d.total)}</td>
+        <td class="num">${d.orders ? money(d.aov) : "—"}</td><td class="num">${money0(Math.abs(d.discounts))}</td>
+        <td class="num">${money0(d.spend)}</td><td class="num">${int(d.clicks)}</td><td class="num">${d.clicks ? money(d.cpc) : "—"}</td>
+        <td class="num">${int(d.mPurchases)}</td><td class="num">${d.orders ? money(d.cpa) : "—"}</td>
+        <td class="num">${d.spend ? d.roas.toFixed(2) : "—"}</td>
+        <td class="num ${d.profit >= 0 ? "pos" : "neg"}">${money0(d.profit)}</td>
+        <td><button class="rowbtn" data-edit="${d.date}" type="button">Edit</button></td>
+      </tr>`).join("") : `<tr><td colspan="17"><p class="empty">No days in this range. Use “Add day” to record one.</p></td></tr>`;
+
+    $("footNote").textContent = `Clean data = Shopify sessions and orders whose referrer is social (your Meta ads), plus Meta's own daily numbers. `
+      + `Direct traffic is excluded because it carries the bot floods and our own testing: across the last 30 days it logged 16,223 sessions and 29 orders, `
+      + `and in the last 7 days it produced 316 cart adds with zero purchases. Switch to “All traffic” to see the unfiltered Shopify totals.`;
+  }
+
+  /* ---------- data loading ---------- */
+  async function load() {
+    const db = state.db;
+    if (!db) return;
+    const [days, settings] = await Promise.all([
+      db.collection("days").orderBy("date", "asc").limit(400).get().catch(() => ({ docs: [] })),
+      db.doc("settings/economics").get().catch(() => null)
+    ]);
+    const list = (days.docs || days || []).map(d => (d.data ? d.data() : d));
+    state.days = list.filter(Boolean).map(d => ({ ...blankDay(d.date), ...d, clean: { ...blankDay(d.date).clean, ...(d.clean || {}) }, raw: { ...blankDay(d.date).raw, ...(d.raw || {}) }, meta: { ...blankDay(d.date).meta, ...(d.meta || {}) } }));
+    const s = settings && (settings.data ? settings.data() : settings);
+    if (s) state.settings = { ...DEFAULT_SETTINGS, ...s };
+  }
+
+  function setPreset(nDays) {
+    const last = state.days.length ? state.days[state.days.length - 1].date : iso(new Date());
+    state.to = last; state.from = addDays(last, -(nDays - 1)); state.selected = null;
+    $("fromDate").value = state.from; $("toDate").value = state.to;
+    document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.preset === nDays)));
+  }
+
+  /* ---------- events ---------- */
+  function wire() {
+    document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => { setPreset(+b.dataset.preset); render(); }));
+    $("fromDate").addEventListener("change", e => { state.from = e.target.value || state.from; state.selected = null; document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false")); render(); });
+    $("toDate").addEventListener("change", e => { state.to = e.target.value || state.to; state.selected = null; document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false")); render(); });
+    $("cmpBtn").addEventListener("click", () => { state.compare = !state.compare; $("cmpBtn").setAttribute("aria-pressed", String(state.compare)); $("cmpBtn").textContent = state.compare ? "Compare previous" : "Comparison off"; render(); });
+    $("tClean").addEventListener("click", () => { state.traffic = "clean"; $("tClean").setAttribute("aria-pressed", "true"); $("tRaw").setAttribute("aria-pressed", "false"); render(); });
+    $("tRaw").addEventListener("click", () => { state.traffic = "raw"; $("tRaw").setAttribute("aria-pressed", "true"); $("tClean").setAttribute("aria-pressed", "false"); render(); });
+    $("thead").addEventListener("click", e => {
+      const th = e.target.closest("th"); if (!th || !th.dataset.col || th.dataset.col === "_") return;
+      const c = th.dataset.col;
+      state.sort = { col: c, dir: state.sort.col === c && state.sort.dir === "desc" ? "asc" : "desc" };
+      render();
+    });
+    $("tbody").addEventListener("click", e => {
+      const edit = e.target.closest("[data-edit]");
+      if (edit) { openDay(edit.dataset.edit); return; }
+      const tr = e.target.closest("tr[data-date]"); if (!tr) return;
+      const d = tr.dataset.date;
+      if (state.selected === d) { setPreset(30); } else { state.selected = d; state.from = d; state.to = d; $("fromDate").value = d; $("toDate").value = d; document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false")); }
+      render();
+    });
+    $("addBtn").addEventListener("click", () => {
+      const last = state.days.length ? state.days[state.days.length - 1].date : iso(new Date());
+      openDay(addDays(last, 1), true);
+    });
+    $("setBtn").addEventListener("click", () => {
+      $("sCogs").value = state.settings.cogsPerPair; $("sPairs").value = state.settings.pairsPerOrder;
+      $("sFeePct").value = state.settings.feePct; $("sFeeFix").value = state.settings.feeFixed;
+      $("setDlg").showModal();
+    });
+    $("setDlg").addEventListener("close", async () => {
+      if ($("setDlg").returnValue !== "save") return;
+      state.settings = { cogsPerPair: num($("sCogs").value), pairsPerOrder: num($("sPairs").value), feePct: num($("sFeePct").value), feeFixed: num($("sFeeFix").value) };
+      render(); flash();
+      if (state.db) await state.db.doc("settings/economics").set(state.settings).catch(err => warn(err));
+    });
+    $("dayDlg").addEventListener("close", onDayClose);
+  }
+
+  function openDay(date, isNew) {
+    const row = state.days.find(d => d.date === date) || blankDay(date);
+    $("dlgTitle").textContent = isNew || !state.days.some(d => d.date === date) ? "Add a day" : "Edit " + fmtDayFull(date);
+    $("dDate").value = date;
+    const c = row.clean, m = row.meta;
+    $("dSessions").value = c.sessions; $("dCarts").value = c.carts; $("dCheckouts").value = c.checkouts;
+    $("dCompleted").value = c.completed; $("dOrders").value = c.orders; $("dGross").value = c.gross;
+    $("dDiscounts").value = c.discounts; $("dNet").value = c.net; $("dShipping").value = c.shipping; $("dTotal").value = c.total;
+    $("mSpend").value = m.spend; $("mImpressions").value = m.impressions; $("mReach").value = m.reach;
+    $("mClicks").value = m.clicks; $("mLpv").value = m.lpv; $("mAtc").value = m.atc; $("mIc").value = m.ic;
+    $("mPurchases").value = m.purchases; $("mRevenue").value = m.revenue;
+    $("delDay").hidden = !state.days.some(d => d.date === date);
+    $("dlgHint").textContent = state.db ? "Saved for everyone who opens this page." : "Read-only: this view cannot save.";
+    $("saveDay").disabled = !state.db;
+    $("dayDlg").showModal();
+  }
+
+  async function onDayClose() {
+    const v = $("dayDlg").returnValue;
+    if (v !== "save" && v !== "delete") return;
+    const date = $("dDate").value; if (!date) return;
+    if (v === "delete") {
+      state.days = state.days.filter(d => d.date !== date);
+      render(); flash();
+      if (state.db) await state.db.doc("days/" + date).delete().catch(err => warn(err));
+      return;
+    }
+    const existing = state.days.find(d => d.date === date) || blankDay(date);
+    const rec = {
+      date,
+      clean: { sessions: num($("dSessions").value), carts: num($("dCarts").value), checkouts: num($("dCheckouts").value),
+               completed: num($("dCompleted").value), orders: num($("dOrders").value), gross: num($("dGross").value),
+               discounts: num($("dDiscounts").value), net: num($("dNet").value), shipping: num($("dShipping").value), total: num($("dTotal").value) },
+      raw: existing.raw,
+      meta: { spend: num($("mSpend").value), impressions: num($("mImpressions").value), reach: num($("mReach").value),
+              clicks: num($("mClicks").value), lpv: num($("mLpv").value), atc: num($("mAtc").value), ic: num($("mIc").value),
+              purchases: num($("mPurchases").value), revenue: num($("mRevenue").value) }
+    };
+    const i = state.days.findIndex(d => d.date === date);
+    if (i >= 0) state.days[i] = rec; else state.days.push(rec);
+    state.days.sort((a, b) => a.date < b.date ? -1 : 1);
+    if (date > state.to) { state.to = date; $("toDate").value = date; }
+    render(); flash();
+    if (state.db) await state.db.doc("days/" + date).set(rec).catch(err => warn(err));
+  }
+
+  let flashT;
+  function flash() { const c = $("savedChip"); c.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => { c.hidden = true; }, 1600); }
+  function warn(err) { const b = $("dbBanner"); b.hidden = false; b.textContent = "Could not save to the shared store: " + (err && err.message ? err.message : err); }
+
+  /* ---------- boot ---------- */
+  function paintEmpty(msg) {
+    const b = $("dbBanner"); b.hidden = false; b.textContent = msg;
+    $("kpis").innerHTML = ""; $("tbody").innerHTML = `<tr><td colspan="17"><p class="empty">No data loaded</p></td></tr>`;
+  }
+
+  async function start() {
+    wire();
+    $("fromDate").value = ""; $("toDate").value = "";
+    try {
+      state.db = await window.claude?.use?.("db") ?? null;
+    } catch (e) { state.db = null; }
+    if (!state.db) { paintEmpty("This view can't reach the saved data. Open the artifact while signed in to see and edit the numbers."); return; }
+    try { await load(); } catch (e) { warn(e); }
+    if (!state.days.length) { paintEmpty("No days saved yet. Use “Add day” to record the first one."); return; }
+    $("dbBanner").hidden = true;
+    setPreset(30);
+    render();
+    // One subscription for the whole page: another tab's edit shows up here without a reload.
+    state.db.collection("days").orderBy("date", "asc").limit(400).onSnapshot(
+      (snap) => {
+        const next = snap.docs.map(d => d.data()).filter(d => d && d.date);
+        if (!next.length) return;
+        state.days = next.map(d => ({ ...blankDay(d.date), ...d,
+          clean: { ...blankDay(d.date).clean, ...(d.clean || {}) },
+          raw: { ...blankDay(d.date).raw, ...(d.raw || {}) },
+          meta: { ...blankDay(d.date).meta, ...(d.meta || {}) } }));
+        if (!state.from || !state.to) setPreset(30);
+        render();
+      },
+      (err) => warn(err)
+    );
+  }
+  start();
+})();
+</script>

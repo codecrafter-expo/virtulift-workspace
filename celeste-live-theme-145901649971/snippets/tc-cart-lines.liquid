@@ -1,0 +1,29 @@
+{% doc %}
+  Line list of the True Classic bag. Lines sharing a `_celeste_bundle` property become one pack card
+  (snippets/tc-cart-pack.liquid) at the position of their first line. Every other line renders through
+  snippets/tc-cart-line.liquid. The shipping-protection fee line is skipped (it is a switch, not an item).
+
+  @param {object} s - settings of sections/tc-cart-drawer.liquid
+  @param {number} protection_variant_id - variant id of the protection fee (0 = none)
+
+  @example
+  {% render 'tc-cart-lines', s: section.settings, protection_variant_id: 0 %}
+{% enddoc %}
+{%- assign tc_done = '|' -%}
+<ul class="tc-lines" role="list" data-tc-lines>
+  {%- for item in cart.items -%}
+    {%- if item.variant_id == protection_variant_id -%}
+      {%- continue -%}
+    {%- endif -%}
+    {%- assign bid = item.properties['_celeste_bundle'] -%}
+    {%- if bid != blank -%}
+      {%- assign probe = '|' | append: bid | append: '|' -%}
+      {%- unless tc_done contains probe -%}
+        {%- assign tc_done = tc_done | append: bid | append: '|' -%}
+        {% render 'tc-cart-pack', bid: bid, s: s %}
+      {%- endunless -%}
+    {%- else -%}
+      {% render 'tc-cart-line', item: item, s: s %}
+    {%- endif -%}
+  {%- endfor -%}
+</ul>

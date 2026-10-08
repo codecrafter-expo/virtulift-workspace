@@ -1,0 +1,107 @@
+{%- comment -%}
+  snippets/bsc-review-address.liquid
+  Email + shipping address, collected ON the Order Confirmation page (Best Seller Clone journey).
+
+  WHY IT IS HERE. The reference flow sends the shopper bag -> /cart?view=address -> /cart?view=review,
+  and sections/hl-review.liquid deliberately carries no inputs - it reads back what the address step
+  stored. The journey removes that hop: the shopper lands on Order Confirmation and fills it in
+  there, which is one less page between the bag and checkout.
+
+  WHY IT WRITES THE SAME KEYS. Everything downstream already reads these and is left untouched:
+    localStorage 'hl-review-address'  -> assets/hl-review.js:474 storedAddress()
+    localStorage 'hl-review-email'    -> assets/hl-review.js:490
+    cart attribute  _hl_addr          -> assets/hl-review.js:481 (storage-denied fallback)
+    cart attributes Email / Shipping name / Shipping address -> read at :776 and by checkout
+  So the summary card, the shipping estimate and the checkout prefill keep working as-is. This is a
+  second WRITER of one address, never a second copy of it - the moment it saves, the existing
+  summary renders from the same source of truth and the form collapses.
+
+  Rendered only inside html.bsc-on (CSS-gated, see hl-review's style block), so /cart?view=review
+  is byte-identical for everyone else.
+{%- endcomment -%}
+{%- liquid
+  assign sid = section.id
+  assign c = country | default: 'United States'
+-%}
+  {%- comment -%}
+    The Add New Address step (sections/hl-checkout.liquid) gets these field styles from
+    assets/hl-checkout.css, which sections/hl-review.liquid never loads - so on Order Confirmation
+    the same markup rendered as raw boxed inputs with the label sitting BELOW each one, which is
+    what a shopper reported. Loading that whole stylesheet here is not safe: it carries
+    `body:has(.hl-co)` rules that would recolour this page.
+
+    So the field rules are lifted from it verbatim and rescoped to .bsc-rv-form, together with the
+    --hl-co-* variables they reference. Generated from hl-checkout.css rather than retyped, so the
+    two screens cannot drift apart.
+  {%- endcomment -%}
+  <style>
+    .bsc-rv-form{--hl-co-rule:#ECECEC;--hl-co-err:#B40A0A;--hl-co-green:#244317;--hl-co-muted:#6E6E6E;
+      --hl-co-head:'Figtree','Mukta',-apple-system,BlinkMacSystemFont,Roboto,sans-serif}
+    .bsc-rv-form .hl-f__input, .bsc-rv-form input[type="text"], .bsc-rv-form input[type="email"], .bsc-rv-form input[type="tel"], .bsc-rv-form input[type="number"] { -webkit-appearance: none; appearance: none; width: 100% !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: transparent !important; background-image: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline-offset: 2px; font: 400 16px/22px 'Mukta', sans-serif !important; color: #121212 !important; caret-color: #121212; letter-spacing: normal !important; text-transform: none !important; }
+    .bsc-rv-form .hl-f__input:-webkit-autofill { -webkit-text-fill-color: #121212; transition: background-color 100000s ease-in-out 0s; }
+    .bsc-rv-form .hl-f { position: relative; border-bottom: 1px solid var(--hl-co-rule); }
+    .bsc-rv-form .hl-f:last-child { border-bottom: 0; }
+    .bsc-rv-form .hl-f__row { position: relative; display: flex; align-items: flex-end; gap: 8px; width: 100%; min-height: 59px; padding: 22px 0 8px; text-align: left; background: transparent; }
+    .bsc-rv-form .hl-f__label { position: absolute; left: 0; top: 50%; transform: translateY(-50%); transform-origin: left top; font: 400 14px/18px 'Mukta', sans-serif; color: var(--hl-co-muted); pointer-events: none; transition: transform .15s ease, font-size .15s ease, color .15s ease; white-space: nowrap; }
+    .bsc-rv-form .hl-f__label--up, .bsc-rv-form .hl-f__row:focus-within .hl-f__label, .bsc-rv-form .hl-f__row:has(.hl-f__input:not(:placeholder-shown)) .hl-f__label, .bsc-rv-form .hl-f--pick .hl-f__label { top: 8px; transform: none; font-size: 13px; line-height: 16px; color: #666; }
+    .bsc-rv-form .hl-f__input { flex: 1; min-width: 0; font: 400 16px/22px 'Mukta', sans-serif; color: #121212; }
+    .bsc-rv-form .hl-f__input::placeholder { color: transparent; }
+    .bsc-rv-form .hl-f__value { flex: 1; min-width: 0; font: 400 16px/22px 'Mukta', sans-serif; color: #121212; }
+    .bsc-rv-form .hl-f__value--strong { font-weight: 700; }
+    .bsc-rv-form .hl-f__value:empty { display: none; }
+    .bsc-rv-form .hl-f__placeholder { flex: 1; font: 400 16px/22px 'Mukta', sans-serif; color: #757575; }
+    .bsc-rv-form .hl-f__clear { flex: none; width: 44px; height: 44px; margin: -11px 0; display: inline-flex; align-items: center; justify-content: flex-end; }
+    .bsc-rv-form .hl-f__hint { margin: -4px 0 8px; font: 400 12px/16px 'Mukta', sans-serif; color: #6E6E6E; }
+    .bsc-rv-form .hl-f__hint--link { margin-top: 2px; }
+    .bsc-rv-form .hl-f__hint--link a { color: var(--hl-co-green); text-decoration: underline; }
+    .bsc-rv-form .hl-f__err { margin: -2px 0 8px; font: 400 12px/16px 'Mukta', sans-serif; color: var(--hl-co-err); }
+    .bsc-rv-form .hl-f.is-invalid { border-bottom-color: var(--hl-co-err); }
+    .bsc-rv-form .hl-f.is-invalid .hl-f__label { color: var(--hl-co-err); }
+    .bsc-rv-form .hl-f__pick { cursor: pointer; }
+    .bsc-rv-form .hl-f--static .hl-f__row { min-height: 52px; }
+    /* Each two-column row makes its right-hand field a :last-child, so the lifted
+       `.hl-f:last-child{border-bottom:0}` rule erased the underline under Last Name, State and
+       Phone. That exception is meant to drop the rule under the FINAL field of a card, not under
+       half of every pair, so it is put back inside the pairs. */
+    .bsc-rv-form .bsc-rv-form__two .hl-f:last-child{border-bottom:1px solid var(--hl-co-rule)}
+    /* The theme's own button styling was painting SAVE & CONTINUE orange; Halara's is the same
+       full-width dark action the Add New Address step uses. */
+    .bsc-rv-form .bsc-rv-form__save{display:flex;align-items:center;justify-content:center;width:100%;
+      height:44px;margin-top:18px;border:0;border-radius:5px;background:var(--hl-co-green);color:#fff;
+      font:700 14px/1 var(--hl-co-head);letter-spacing:.02em;cursor:pointer}
+    .bsc-rv-form .bsc-rv-form__save:hover{background:#1B330F}
+  </style>
+<div class="bsc-rv-form" data-bsc-rv-form>
+  <p class="bsc-rv-form__lead">{{ email_lead | default: 'Enter your email and shipping address to continue.' }}</p>
+
+  {%- render 'hl-checkout-field', id: 'email', sid: sid, label: 'Email Address', required: true,
+      type: 'email', autocomplete: 'email', inputmode: 'email' -%}
+
+  <div class="bsc-rv-form__two">
+    {%- render 'hl-checkout-field', id: 'first_name', sid: sid, label: 'First Name', required: true, autocomplete: 'given-name' -%}
+    {%- render 'hl-checkout-field', id: 'last_name', sid: sid, label: 'Last Name', required: true, autocomplete: 'family-name' -%}
+  </div>
+
+  {%- render 'hl-checkout-field', id: 'address1', sid: sid, label: 'Address', required: true,
+      autocomplete: 'address-line1', hint: 'Street, Address, Company Name, C/O' -%}
+  {%- render 'hl-checkout-field', id: 'address2', sid: sid, label: 'Apt, Suite, etc (optional)', autocomplete: 'address-line2' -%}
+
+  <div class="bsc-rv-form__two">
+    {%- render 'hl-checkout-field', id: 'city', sid: sid, label: 'City', required: true, autocomplete: 'address-level2' -%}
+    {%- render 'hl-checkout-state', sid: sid, label: 'State', required: true -%}
+  </div>
+
+  <div class="bsc-rv-form__two">
+    {%- render 'hl-checkout-field', id: 'zip', sid: sid, label: 'ZIP Code', required: true,
+        autocomplete: 'postal-code', inputmode: 'numeric', maxlength: 10, hint: '5 digits, such as 10001' -%}
+    {%- render 'hl-checkout-field', id: 'phone', sid: sid, label: 'Phone', autocomplete: 'tel',
+        inputmode: 'tel', hint: 'A 10-digit number' -%}
+  </div>
+
+  <input type="hidden" data-bsc-rv-country value="{{ c }}">
+
+  <button type="button" class="hl-rv__btn bsc-rv-form__save" data-bsc-rv-save>
+    {{ save_label | default: 'SAVE &amp; CONTINUE' }}
+  </button>
+  <p class="bsc-rv-form__err" data-bsc-rv-err role="alert" hidden></p>
+</div>

@@ -1,0 +1,423 @@
+/*
+  gs-gallery.css — styles for <gs-gallery> (grid / carousel / index rail / dots / social-proof chip) and
+  <gs-zoom-viewer> (full-screen <dialog> zoom viewer).
+  Owner: GALLERY (BUILD-CONTRACT §4). Events: none (CSS only) — see assets/gs-gallery.js.
+
+  Tokens consumed from assets/gs-tokens.css (every one has a literal fallback so the gallery renders even if a token is
+  renamed): --gs-color-surface, --gs-color-placeholder, --gs-color-text, --gs-color-text-rgb, --gs-color-accent (focus),
+  --gs-font-body, --gs-text-xs, --gs-radius-pill, --gs-shadow-sm, --gs-motion-base, --gs-ease, --gs-z-zoom,
+  --gs-header-offset (as scroll-margin-top on items so rail/viewer scrolling clears the sticky header).
+  The sr-only helper `.gs-sr-only` comes from gs-ui.css (UI owns it; loaded before this file).
+  Breakpoints: 750px and 990px only. Desktop grid ≥ 990px; scroll-snap carousel below.
+  Live-theme globals we deliberately beat: `img,video{height:auto}` (cover images need height:100%),
+  `dialog{max-width:100%;max-height:100%;background:var(--color-background)}` and `dialog::backdrop` (full-screen viewer).
+*/
+
+/* ---------- gallery shell ---------- */
+.gs-gallery {
+  --gs-gallery-gap: 8px;
+  --gs-gallery-progress: 0;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--gs-font-body, var(--font-body, system-ui, sans-serif));
+  color: var(--gs-color-text, var(--color-text, #1c1226));
+}
+
+/* ---------- media list: carousel (< 990px) ---------- */
+.gs-gallery__grid {
+  position: relative;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.gs-gallery__grid::-webkit-scrollbar { display: none; }
+
+.gs-gallery__item {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scroll-margin-top: calc(var(--gs-header-offset, 96px) + var(--gs-gallery-gap)); /* desktop rail / viewer scrollIntoView clears the sticky header */
+}
+/* The `hidden` attribute must win over any display rule we set on items (colour filtering relies on it). */
+.gs-gallery__item[hidden] { display: none; }
+
+.gs-gallery__tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--gs-color-placeholder, rgb(28 18 38 / 0.08));
+  color: inherit;
+  text-decoration: none;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+  outline-offset: -4px;
+}
+.gs-gallery__tile--video,
+.gs-gallery__tile--placeholder { cursor: default; }
+.gs-gallery__tile:focus-visible {
+  outline: 2px solid var(--gs-color-accent, var(--gs-color-text, #1c1226));
+  outline-offset: -4px;
+  border-radius: 0;
+}
+
+.gs-gallery__img,
+.gs-gallery__video,
+.gs-gallery__placeholder {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%; /* beats the live theme's `img,video{height:auto}` (class selector > type selector) */
+  max-width: none;
+  object-fit: cover;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.gs-gallery__video { background: #000; object-fit: contain; }
+
+/* ---------- social-proof chip (over the first visible image) ---------- */
+.gs-gallery__proof {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: var(--gs-radius-pill, 999px);
+  background: var(--gs-color-surface, #fff);
+  color: rgb(var(--gs-color-text-rgb, 28 18 38) / 0.7);
+  font-size: var(--gs-text-xs, 12px);
+  line-height: 1.3;
+  box-shadow: var(--gs-shadow-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+  pointer-events: none;
+  white-space: nowrap;
+}
+.gs-gallery__proof-count {
+  color: var(--gs-color-text, #1c1226);
+  font-weight: 600;
+}
+
+/* ---------- pagination dots (< 990px) ---------- */
+.gs-gallery__dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  pointer-events: none;
+}
+.gs-gallery__dots[hidden] { display: none; }
+.gs-gallery__dot {
+  position: relative;
+  width: 24px;  /* 24px hit area, 6px visual */
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.gs-gallery__dot::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(var(--gs-color-text-rgb, 28 18 38) / 0.3);
+  transform: translate(-50%, -50%);
+  transition: width var(--gs-motion-base, 250ms) var(--gs-ease, ease), background-color var(--gs-motion-base, 250ms) var(--gs-ease, ease);
+}
+.gs-gallery__dot[aria-current="true"]::before {
+  width: 20px;
+  background: var(--gs-color-text, #1c1226);
+}
+
+/* ---------- index rail (hidden < 990px) ---------- */
+.gs-gallery__rail-col { display: none; }
+
+/* ---------- embeds (external video / 3D) after the grid ---------- */
+.gs-gallery__embeds {
+  display: grid;
+  gap: var(--gs-gallery-gap);
+  margin-top: var(--gs-gallery-gap);
+}
+.gs-gallery__embed {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--gs-color-placeholder, rgb(28 18 38 / 0.08));
+}
+.gs-gallery__embed--model { aspect-ratio: 4 / 5; }
+.gs-gallery__embed iframe,
+.gs-gallery__embed video,
+.gs-gallery__embed model-viewer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* ---------- desktop grid (≥ 990px) ---------- */
+@media (min-width: 990px) {
+  .gs-gallery__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gs-gallery-gap);
+    overflow: visible;
+    scroll-snap-type: none;
+    overscroll-behavior-x: auto;
+  }
+  .gs-gallery__item {
+    flex: none;
+    scroll-snap-align: none;
+  }
+  .gs-gallery__item--full { grid-column: 1 / -1; }
+  .gs-gallery__dots { display: none; }
+
+  /* Rail: absolutely positioned column spanning the whole gallery height; the rail box is sticky inside it. */
+  .gs-gallery__rail-col {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 12px;
+    bottom: 0;
+    z-index: 3;
+    width: 40px;
+    pointer-events: none;
+  }
+  .gs-gallery__rail-col[hidden] { display: none; }
+  .gs-gallery__rail {
+    position: sticky;
+    top: max(calc(var(--gs-header-offset, 96px) + 16px), calc(50vh - 120px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 40px;
+    pointer-events: auto;
+  }
+  .gs-gallery__rail-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--gs-color-surface, #fff);
+    color: var(--gs-color-text, #1c1226);
+    box-shadow: var(--gs-shadow-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+    cursor: pointer;
+    transition: transform var(--gs-motion-base, 250ms) var(--gs-ease, ease), opacity var(--gs-motion-base, 250ms) var(--gs-ease, ease);
+  }
+  .gs-gallery__rail-btn svg { width: 20px; height: 20px; }
+  .gs-gallery__rail-btn[aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .gs-gallery__rail-btn:focus-visible {
+    outline: 2px solid var(--gs-color-accent, var(--gs-color-text, #1c1226));
+    outline-offset: 2px;
+  }
+  .gs-gallery__rail[data-gs-active] .gs-gallery__rail-btn[data-gs-rail-up]:not([aria-disabled="true"]) { transform: translateY(-4px); }
+  .gs-gallery__rail[data-gs-active] .gs-gallery__rail-btn[data-gs-rail-down]:not([aria-disabled="true"]) { transform: translateY(4px); }
+
+  .gs-gallery__track {
+    position: relative;
+    width: 4px;
+    height: 96px;
+    border-radius: 2px;
+    background: rgb(var(--gs-color-text-rgb, 28 18 38) / 0.2);
+    overflow: hidden;
+  }
+  .gs-gallery__pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 28px;
+    border-radius: 2px;
+    background: rgb(var(--gs-color-text-rgb, 28 18 38) / 0.85);
+    transform: translateY(calc(var(--gs-gallery-progress, 0) * 68px));
+    transition: transform var(--gs-motion-base, 250ms) var(--gs-ease, ease);
+  }
+  .gs-gallery__rail-count {
+    display: inline-block;
+    min-width: 40px;
+    padding: 2px 0;
+    border-radius: var(--gs-radius-pill, 999px);
+    background: var(--gs-color-surface, #fff);
+    color: var(--gs-color-text, #1c1226);
+    font-size: var(--gs-text-xs, 12px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-align: center;
+    box-shadow: var(--gs-shadow-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+  }
+}
+
+/* ---------- zoom viewer (<dialog>) ---------- */
+.gs-zoom-viewer { display: contents; }
+
+.gs-zoom {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;   /* beats the live theme's dialog{max-width:100%;max-height:100%} */
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--gs-color-surface, #fff);
+  color: var(--gs-color-text, #1c1226);
+  overflow: hidden;
+  z-index: var(--gs-z-zoom, 1100);
+}
+.gs-zoom:not([open]) { display: none; }
+.gs-zoom::backdrop { background: transparent; }
+.gs-zoom[open] { animation: gs-zoom-fade var(--gs-motion-base, 250ms) var(--gs-ease, ease); }
+@keyframes gs-zoom-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.gs-zoom__stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--gs-color-surface, #fff);
+}
+.gs-zoom__stage[data-gs-dragging] { cursor: grabbing; }
+.gs-zoom__stage[data-gs-scale="1"] { cursor: zoom-in; }
+
+.gs-zoom__img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  transform: translate(-50%, -50%);
+  transform-origin: center center;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--gs-motion-base, 250ms) var(--gs-ease, ease);
+}
+.gs-zoom__img[data-gs-loaded] { opacity: 1; }
+
+.gs-zoom__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 0;
+  pointer-events: none;
+}
+.gs-zoom__count {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: var(--gs-radius-pill, 999px);
+  background: var(--gs-color-surface, #fff);
+  font-size: var(--gs-text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  box-shadow: var(--gs-shadow-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+}
+.gs-zoom__close,
+.gs-zoom__nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gs-color-surface, #fff);
+  color: var(--gs-color-text, #1c1226);
+  box-shadow: var(--gs-shadow-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+  cursor: pointer;
+  pointer-events: auto;
+}
+.gs-zoom__close svg,
+.gs-zoom__nav svg { width: 20px; height: 20px; }
+.gs-zoom__close:focus-visible,
+.gs-zoom__nav:focus-visible {
+  outline: 2px solid var(--gs-color-accent, var(--gs-color-text, #1c1226));
+  outline-offset: 2px;
+}
+.gs-zoom__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+}
+.gs-zoom__nav--prev { left: 12px; }
+.gs-zoom__nav--next { right: 12px; }
+.gs-zoom__nav[hidden] { display: none; }
+.gs-zoom__nav[aria-disabled="true"] {
+  opacity: 0.3;
+  cursor: default;
+}
+
+@media (min-width: 750px) {
+  .gs-zoom__bar { padding: 20px 20px 0; }
+  .gs-zoom__nav--prev { left: 20px; }
+  .gs-zoom__nav--next { right: 20px; }
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .gs-gallery__dot::before,
+  .gs-gallery__rail-btn,
+  .gs-gallery__pill,
+  .gs-zoom__img { transition: none; }
+  .gs-zoom[open] { animation: none; }
+}

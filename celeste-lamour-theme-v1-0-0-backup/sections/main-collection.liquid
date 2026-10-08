@@ -1,0 +1,908 @@
+{% comment %}
+  WHAT: The collection template's main grid, native Search & Discovery
+  filters (collection.filters), sort, active filter pills, pagination and the
+  product grid. Filters are a real GET form that works with zero JS,
+  <facet-filters> progressively enhances it into an AJAX section re-render
+  with history.pushState when "Enable AJAX filtering" is on.
+
+  USE WHEN: always present on templates/collection.json, this is required
+  infrastructure, not an optional content pick. Pairs with
+  sections/collection-banner.liquid above it for the title/description/breadcrumb.
+  DO NOT USE WHEN: never placed anywhere but the collection template, it
+  reads entirely from the collection object.
+  KEY SETTINGS: Filter_layout (sidebar/horizontal/drawer) changes where
+  filters live. Enable_ajax_filtering turns on the no-reload experience,
+  turning it off still works via full page GET requests.
+  REQUIRES: a collection context. Show_filters only has an effect when the
+  collection actually has filterable options (collection.filters.size > 0).
+{% endcomment %}
+
+{%- liquid
+  assign layout = section.settings.filter_layout
+  assign columns_desktop = section.settings.columns_desktop
+  assign columns_mobile = section.settings.columns_mobile
+  assign show_filters = section.settings.show_filters
+  assign show_sort = section.settings.show_sort
+  assign show_count = section.settings.show_product_count
+  assign ajax_enabled = section.settings.enable_ajax_filtering
+  assign per_page = section.settings.products_per_page
+
+  assign has_filters = false
+  if show_filters and collection.filters.size > 0
+    assign has_filters = true
+  endif
+
+  assign active_count = 0
+  for filter in collection.filters
+    assign active_count = active_count | plus: filter.active_values.size
+  endfor
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  {% paginate collection.products by per_page %}
+    <facet-filters
+      class="facets {% unless has_filters %}facets--no-filters{% endunless %}"
+      data-layout="{{ layout }}"
+      data-section-id="{{ section.id }}"
+      data-ajax-enabled="{{ ajax_enabled }}"
+      data-reveal-group
+    >
+      {%- if has_filters -%}
+        <input type="checkbox" id="FacetsToggle-{{ section.id }}" class="facets-toggle-input visually-hidden" data-facets-toggle-input>
+      {%- endif -%}
+
+      <div class="facets-toolbar">
+        {%- if has_filters -%}
+          <label
+            for="FacetsToggle-{{ section.id }}"
+            class="button button--secondary facets-toolbar__toggle"
+            data-facets-toggle-label
+            aria-controls="FacetsPanel-{{ section.id }}"
+          >
+            {% render 'icon', icon: 'filter', size: 16 %}
+            <span>{{ 'products.facets.filter_by' | t }}</span>
+            {%- if active_count > 0 -%}
+              <span class="badge badge--accent facets-toolbar__badge">{{ active_count }}</span>
+            {%- endif -%}
+          </label>
+        {%- endif -%}
+
+        {%- if show_count -%}
+          <p class="facets-toolbar__count muted" data-facets-count aria-live="polite">
+            {{ 'products.facets.results' | t: count: paginate.items }}
+          </p>
+        {%- endif -%}
+
+        {%- if show_sort -%}
+          <div class="facets-toolbar__sort">
+            <label class="visually-hidden" for="SortBy-{{ section.id }}">{{ 'products.facets.sort_by' | t }}</label>
+            <select
+              id="SortBy-{{ section.id }}"
+              name="sort_by"
+              class="input facets-sort__select"
+              form="FacetFiltersForm-{{ section.id }}"
+              data-facets-sort
+            >
+              {%- for option in collection.sort_options -%}
+                <option value="{{ option.value }}" {% if option.value == collection.sort_by %}selected{% endif %}>
+                  {{ option.name }}
+                </option>
+              {%- endfor -%}
+            </select>
+            <button
+              type="submit"
+              form="FacetFiltersForm-{{ section.id }}"
+              class="button button--small facets-sort__apply"
+              data-facets-sort-submit
+            >
+              {{ 'products.facets.apply' | t }}
+            </button>
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if active_count > 0 -%}
+        <div class="facets-active" data-facets-active aria-live="polite">
+          {%- for filter in collection.filters -%}
+            {%- for value in filter.active_values -%}
+              <a href="{{ value.url_to_remove }}" class="facets-pill" data-facets-remove>
+                <span>{{ value.label }}</span>
+                {% render 'icon', icon: 'close', size: 12 %}
+              </a>
+            {%- endfor -%}
+          {%- endfor -%}
+          <a href="{{ collection.url }}?sort_by={{ collection.sort_by }}" class="facets-active__clear" data-facets-clear>
+            {{ 'products.facets.clear_all' | t }}
+          </a>
+        </div>
+      {%- endif -%}
+
+      {%- if has_filters -%}
+        <label
+          for="FacetsToggle-{{ section.id }}"
+          class="facets-scrim"
+          data-facets-scrim
+          aria-hidden="true"
+          tabindex="-1"
+        ></label>
+      {%- endif -%}
+
+      <div class="facets-layout">
+        {%- if has_filters -%}
+          <aside
+            class="facets-panel"
+            id="FacetsPanel-{{ section.id }}"
+            data-facets-panel
+            aria-label="{{ 'products.facets.filter_and_sort' | t }}"
+          >
+            <div class="facets-panel__header hide-desktop">
+              <span class="label">{{ 'products.facets.filter_by' | t }}</span>
+              <label
+                for="FacetsToggle-{{ section.id }}"
+                class="icon-button"
+                aria-label="{{ 'accessibility.close' | t }}"
+              >
+                {% render 'icon', icon: 'close' %}
+              </label>
+            </div>
+
+            <form
+              id="FacetFiltersForm-{{ section.id }}"
+              action="{{ collection.url }}"
+              method="get"
+              data-facets-form
+            >
+              {%- for filter in collection.filters -%}
+                <details class="facets-group" {% if filter.active_values.size > 0 %}open{% endif %}>
+                  <summary class="facets-group__summary">
+                    <span>{{ filter.label }}</span>
+                    {% render 'icon', icon: 'chevron-down', class: 'facets-group__chevron' %}
+                  </summary>
+                  <div class="facets-group__panel">
+                    {%- case filter.type -%}
+                      {%- when 'price_range' -%}
+                        <div class="facets-price">
+                          <div class="field">
+                            <label class="visually-hidden" for="{{ filter.min_value.param_name }}-{{ section.id }}">
+                              {{ 'products.facets.price_from' | t }}
+                            </label>
+                            <input
+                              type="number"
+                              inputmode="decimal"
+                              min="0"
+                              class="input"
+                              id="{{ filter.min_value.param_name }}-{{ section.id }}"
+                              name="{{ filter.min_value.param_name }}"
+                              value="{{ filter.min_value.value }}"
+                              placeholder="{{ 'products.facets.price_from' | t }}"
+                            >
+                          </div>
+                          <span class="facets-price__sep" aria-hidden="true">to</span>
+                          <div class="field">
+                            <label class="visually-hidden" for="{{ filter.max_value.param_name }}-{{ section.id }}">
+                              {{ 'products.facets.price_to' | t }}
+                            </label>
+                            <input
+                              type="number"
+                              inputmode="decimal"
+                              min="0"
+                              class="input"
+                              id="{{ filter.max_value.param_name }}-{{ section.id }}"
+                              name="{{ filter.max_value.param_name }}"
+                              value="{{ filter.max_value.value }}"
+                              placeholder="{{ 'products.facets.price_to' | t }}"
+                            >
+                          </div>
+                        </div>
+                      {%- when 'boolean' -%}
+                        <label class="facets-option">
+                          <input
+                            type="checkbox"
+                            name="{{ filter.true_value.param_name }}"
+                            value="{{ filter.true_value.value }}"
+                            {% if filter.true_value.active %}checked{% endif %}
+                          >
+                          <span>{{ filter.label }}</span>
+                        </label>
+                      {%- else -%}
+                        {%- for value in filter.values -%}
+                          <label class="facets-option {% if value.count == 0 and value.active == false %}facets-option--disabled{% endif %}">
+                            <input
+                              type="checkbox"
+                              name="{{ value.param_name }}"
+                              value="{{ value.value }}"
+                              {% if value.active %}checked{% endif %}
+                              {% if value.count == 0 and value.active == false %}disabled{% endif %}
+                            >
+                            <span>{{ value.label }}</span>
+                            <span class="facets-option__count muted">({{ value.count }})</span>
+                          </label>
+                        {%- endfor -%}
+                    {%- endcase -%}
+                  </div>
+                </details>
+              {%- endfor -%}
+
+              <div class="facets-panel__actions">
+                <button type="submit" class="button button--full" data-facets-apply>
+                  {{ 'products.facets.apply' | t }}
+                </button>
+                <a href="{{ collection.url }}" class="button button--secondary button--full" data-facets-clear>
+                  {{ 'products.facets.clear_all' | t }}
+                </a>
+              </div>
+            </form>
+          </aside>
+        {%- else -%}
+          {%- comment -%}
+            No filters available: keep an empty, inert form around so the sort
+            <select>/button (form="FacetFiltersForm-{{ section.id }}") still submit.
+          {%- endcomment -%}
+          <form
+            id="FacetFiltersForm-{{ section.id }}"
+            action="{{ collection.url }}"
+            method="get"
+            data-facets-form
+            hidden
+          ></form>
+        {%- endif -%}
+
+        <div class="facets-results" data-facets-results>
+          {%- if collection.products.size == 0 and active_count == 0 and request.design_mode -%}
+            {%- comment -%}
+              Editor-only onboarding state: the collection genuinely has no
+              products yet. Shopify's own neutral placeholder artwork fills
+              the grid so the page reads as "add products here" while a
+              merchant is still building the store — never a fabricated
+              title, price, rating or review count, since none of this is a
+              real product. A filtered-to-zero-results state is deliberately
+              NOT given this treatment, and this never renders on the live
+              storefront either; both fall through to the plain empty
+              message below, because a real shopper must always see a real
+              empty state.
+            {%- endcomment -%}
+            <div
+              class="grid facets-grid"
+              style="--grid-columns-desktop: {{ columns_desktop }}; --grid-columns-mobile: {{ columns_mobile }};"
+              data-facets-grid
+              aria-hidden="true"
+            >
+              {%- for i in (1..6) -%}
+                <div class="product-card product-card--placeholder">
+                  <div class="product-card__media-wrap">
+                    <div class="media media--square product-card__media">
+                      {{ 'product-' | append: i | placeholder_svg_tag: 'placeholder-svg' }}
+                    </div>
+                  </div>
+                </div>
+              {%- endfor -%}
+            </div>
+            <p class="facets-empty__note muted text-center">{{ 'sections.collection.empty' | t }}</p>
+          {%- elsif collection.products.size == 0 -%}
+            <div class="facets-empty" data-reveal>
+              {%- if active_count > 0 -%}
+                <p class="h4">{{ 'products.facets.no_results' | t }}</p>
+                <a href="{{ collection.url }}" class="button button--secondary">{{ 'products.facets.clear_all' | t }}</a>
+              {%- else -%}
+                <p class="h4">{{ 'sections.collection.empty' | t }}</p>
+              {%- endif -%}
+            </div>
+          {%- else -%}
+            <div
+              class="grid facets-grid"
+              style="--grid-columns-desktop: {{ columns_desktop }}; --grid-columns-mobile: {{ columns_mobile }};"
+              data-facets-grid
+            >
+              {%- for product in collection.products -%}
+                {% render 'product-card', product: product, eager: forloop.index0 < 4, sizes: '(min-width: 990px) 25vw, (min-width: 750px) 33vw, 50vw' %}
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          {%- if paginate.pages > 1 -%}
+            <nav class="pagination" role="navigation" aria-label="{{ 'general.pagination.label' | t }}">
+              <ul class="pagination__list">
+                {%- if paginate.previous -%}
+                  <li>
+                    <a href="{{ paginate.previous.url }}" class="pagination__link pagination__link--prev" rel="prev">
+                      {% render 'icon', icon: 'arrow-left', size: 16 %}
+                      <span class="hide-mobile">{{ 'general.pagination.previous' | t }}</span>
+                    </a>
+                  </li>
+                {%- endif -%}
+                {%- for part in paginate.parts -%}
+                  <li>
+                    {%- if part.is_link -%}
+                      <a href="{{ part.url }}" class="pagination__link" aria-label="{{ 'general.pagination.page' | t: number: part.title }}">{{ part.title }}</a>
+                    {%- elsif part.title == paginate.current_page -%}
+                      <span class="pagination__link is-current" aria-current="page">{{ part.title }}</span>
+                    {%- else -%}
+                      <span class="pagination__ellipsis">{{ part.title }}</span>
+                    {%- endif -%}
+                  </li>
+                {%- endfor -%}
+                {%- if paginate.next -%}
+                  <li>
+                    <a href="{{ paginate.next.url }}" class="pagination__link pagination__link--next" rel="next">
+                      <span class="hide-mobile">{{ 'general.pagination.next' | t }}</span>
+                      {% render 'icon', icon: 'arrow-right', size: 16 %}
+                    </a>
+                  </li>
+                {%- endif -%}
+              </ul>
+            </nav>
+          {%- endif -%}
+        </div>
+      </div>
+    </facet-filters>
+  {% endpaginate %}
+</div>
+
+{% stylesheet %}
+  .facets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .facets-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .facets-toolbar__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .facets-toolbar__badge {
+    min-width: 1.4em;
+    padding: 0.15em 0.5em;
+  }
+
+  .facets-toolbar__count {
+    font-size: var(--text-sm);
+  }
+
+  .facets-toolbar__sort {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+  }
+
+  .facets-sort__select {
+    min-height: calc(var(--button-height) * 0.85);
+    width: auto;
+  }
+
+  /* Enhanced JS hides the redundant apply button once auto-submit is active. */
+  facet-filters.is-enhanced .facets-sort__apply {
+    display: none;
+  }
+
+  .facets-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .facets-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+    background-color: rgb(var(--color-text-rgb) / 0.05);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    text-decoration: none;
+    transition: background-color var(--transition-fast);
+  }
+
+  .facets-pill:hover {
+    background-color: rgb(var(--color-text-rgb) / 0.1);
+  }
+
+  .facets-active__clear {
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    color: var(--color-text-muted);
+  }
+
+  .facets-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background-color: rgb(0 0 0 / 0.45);
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    transition: opacity var(--transition-base);
+  }
+
+  .facets-toggle-input:checked ~ .facets-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .facets-layout {
+    display: block;
+  }
+
+  .facets-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 70;
+    width: min(360px, 88vw);
+    overflow-y: auto;
+    background-color: var(--color-background);
+    box-shadow: var(--shadow-lg);
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform var(--transition-slow),
+      visibility 0s linear var(--transition-slow);
+  }
+
+  .facets-toggle-input:checked ~ .facets-layout .facets-panel {
+    visibility: visible;
+    transform: none;
+    transition: transform var(--transition-slow);
+  }
+
+  .facets-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block-end: var(--space-3);
+    border-block-end: 1px solid var(--color-border);
+    margin-block-end: var(--space-2);
+  }
+
+  .facets-group {
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .facets-group:first-of-type {
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .facets-group__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .facets-group__summary > span {
+    min-width: 0;
+  }
+
+  .facets-group__chevron {
+    flex-shrink: 0;
+    transition: transform var(--transition-base);
+  }
+
+  .facets-group[open] .facets-group__chevron {
+    transform: rotate(180deg);
+  }
+
+  .facets-group__panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-block-end: var(--space-4);
+  }
+
+  .facets-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .facets-option input {
+    width: 1.1em;
+    height: 1.1em;
+    accent-color: var(--color-accent);
+  }
+
+  .facets-option--disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .facets-option__count {
+    font-size: var(--text-xs);
+  }
+
+  .facets-price {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .facets-panel__actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    position: sticky;
+    bottom: 0;
+    background-color: var(--color-background);
+  }
+
+  .facets-results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .facets-grid {
+    grid-template-columns: repeat(var(--grid-columns-mobile, 2), minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .facets-grid {
+      grid-template-columns: repeat(var(--grid-columns-desktop, 3), minmax(0, 1fr));
+    }
+  }
+
+  .facets-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-16);
+    text-align: center;
+  }
+
+  .pagination__list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .pagination__link,
+  .pagination__ellipsis {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 2.5rem;
+    height: 2.5rem;
+    padding-inline: var(--space-3);
+    justify-content: center;
+    border-radius: var(--radius-button);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .pagination__link:hover {
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+  }
+
+  .pagination__link.is-current {
+    background-color: var(--color-text);
+    color: var(--color-background);
+  }
+
+  @media screen and (min-width: 750px) {
+    .facets[data-layout='sidebar'] .facets-layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: var(--space-8);
+      align-items: start;
+    }
+
+    .facets:not([data-layout='drawer']) .facets-toolbar__toggle,
+    .facets:not([data-layout='drawer']) .facets-scrim {
+      display: none;
+    }
+
+    .facets:not([data-layout='drawer']) .facets-panel {
+      position: static;
+      inset: auto;
+      width: auto;
+      z-index: auto;
+      overflow: visible;
+      box-shadow: none;
+      padding: 0;
+      visibility: visible;
+      transform: none;
+      transition: none;
+    }
+
+    .facets[data-layout='sidebar'] .facets-panel {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-4));
+    }
+
+    .facets[data-layout='horizontal'] .facets-panel {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: var(--space-3);
+    }
+
+    .facets[data-layout='horizontal'] .facets-group {
+      position: relative;
+      border: 0;
+    }
+
+    .facets[data-layout='horizontal'] .facets-group__summary {
+      padding: var(--space-2) var(--space-4);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-pill);
+    }
+
+    .facets[data-layout='horizontal'] .facets-group__panel {
+      position: absolute;
+      top: calc(100% + var(--space-2));
+      left: 0;
+      z-index: 20;
+      min-width: 260px;
+      padding: var(--space-4);
+      background-color: var(--color-background);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-md);
+    }
+
+    .facets[data-layout='horizontal'] .facets-panel__actions {
+      flex-direction: row;
+      margin-inline-start: auto;
+      position: static;
+      padding: 0;
+    }
+
+    .facets[data-layout='horizontal'] .facets-panel__actions .button--full {
+      width: auto;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('facet-filters')) {
+    class FacetFilters extends HTMLElement {
+      connectedCallback() {
+        this.sectionId = this.dataset.sectionId;
+        this.ajaxEnabled = this.dataset.ajaxEnabled === 'true';
+        this.debounceTimer = null;
+
+        if (!this.ajaxEnabled) return;
+
+        this.classList.add('is-enhanced');
+        this.bind();
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+
+      /**
+       * Attaches every delegated listener through one AbortController.
+       *
+       * applyUrl() below replaces this.innerHTML after each AJAX filter
+       * interaction and calls bind() again to re-wire the fresh markup —
+       * but the listeners here live on `this`, the persistent outer
+       * <facet-filters> element, not on the replaced innerHTML. Re-running
+       * bind() without first tearing down the previous pass used to stack
+       * a fresh, duplicate set of submit/change/click/keydown listeners on
+       * every interaction, so a single filter click could fire its
+       * fetch()/history.pushState() call multiple times after a few
+       * rounds of filtering. Aborting the previous controller before
+       * attaching new listeners keeps exactly one set live at all times.
+       */
+      bind() {
+        if (this.listeners) this.listeners.abort();
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
+        this.addEventListener('submit', (event) => {
+          const form = event.target.closest('[data-facets-form]');
+          if (!form) return;
+          event.preventDefault();
+          this.applyForm(form, true);
+        }, { signal });
+
+        this.addEventListener('change', (event) => {
+          const field = event.target.closest('[data-facets-form] input, [data-facets-form] select');
+          if (!field) return;
+          const form = field.closest('form') || this.querySelector('[data-facets-form]');
+          window.clearTimeout(this.debounceTimer);
+          this.debounceTimer = window.setTimeout(() => this.applyForm(form, false), 150);
+        }, { signal });
+
+        this.addEventListener('click', (event) => {
+          const link = event.target.closest('[data-facets-remove], [data-facets-clear]');
+          if (!link) return;
+          event.preventDefault();
+          this.applyUrl(link.href, true);
+        }, { signal });
+
+        const toggle = this.querySelector('[data-facets-toggle-input]');
+        if (toggle) {
+          toggle.addEventListener('change', () => {
+            if (toggle.checked) {
+              this.lockScroll(true);
+              window.requestAnimationFrame(() => {
+                const panel = this.querySelector('[data-facets-panel]');
+                const focusable = panel && panel.querySelector('a, button, input, select');
+                if (focusable) focusable.focus();
+              });
+            } else {
+              this.lockScroll(false);
+              const trigger = this.querySelector('[data-facets-toggle-label]');
+              if (trigger) trigger.focus();
+            }
+          }, { signal });
+
+          this.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && toggle.checked) {
+              toggle.checked = false;
+              toggle.dispatchEvent(new Event('change'));
+            }
+          }, { signal });
+        }
+      }
+
+      lockScroll(locked) {
+        document.documentElement.classList.toggle('scroll-locked', locked);
+      }
+
+      applyForm(form, closeDrawer) {
+        if (!form) return;
+        const params = new URLSearchParams(new FormData(form));
+        const url = `${form.getAttribute('action')}?${params.toString()}`;
+        this.applyUrl(url, closeDrawer);
+      }
+
+      applyUrl(url, closeDrawer) {
+        const fetchUrl = new URL(url, window.location.origin);
+        fetchUrl.searchParams.set('section_id', this.sectionId);
+
+        this.classList.add('is-loading');
+
+        fetch(fetchUrl.toString())
+          .then((response) => response.text())
+          .then((html) => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const next = doc.querySelector('facet-filters');
+            if (!next) return;
+
+            const toggle = this.querySelector('[data-facets-toggle-input]');
+            const wasOpen = toggle ? toggle.checked : false;
+
+            this.innerHTML = next.innerHTML;
+            this.classList.add('is-enhanced');
+            this.bind();
+
+            const newToggle = this.querySelector('[data-facets-toggle-input]');
+            if (newToggle) newToggle.checked = closeDrawer ? false : wasOpen;
+            if (closeDrawer) this.lockScroll(false);
+
+            const cleanUrl = new URL(url, window.location.origin);
+            cleanUrl.searchParams.delete('section_id');
+            window.history.pushState({ facets: true }, '', cleanUrl.pathname + cleanUrl.search);
+          })
+          .catch(() => {
+            window.location.href = url;
+          })
+          .finally(() => {
+            this.classList.remove('is-loading');
+          });
+      }
+    }
+
+    customElements.define('facet-filters', FacetFilters);
+
+    window.addEventListener('popstate', () => window.location.reload());
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Collection grid",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "filter_layout",
+      "label": "Filter layout",
+      "options": [
+        { "value": "sidebar", "label": "Sidebar (desktop)" },
+        { "value": "horizontal", "label": "Horizontal bar (desktop)" },
+        { "value": "drawer", "label": "Drawer only (all devices)" }
+      ],
+      "default": "sidebar"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns on desktop",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "select",
+      "id": "columns_mobile",
+      "label": "Columns on mobile",
+      "options": [
+        { "value": "1", "label": "1 column" },
+        { "value": "2", "label": "2 columns" }
+      ],
+      "default": "2"
+    },
+    {
+      "type": "range",
+      "id": "products_per_page",
+      "label": "Products per page",
+      "min": 4,
+      "max": 48,
+      "step": 4,
+      "default": 24
+    },
+    {
+      "type": "checkbox",
+      "id": "show_filters",
+      "label": "Show filters",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sort",
+      "label": "Show sort",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_product_count",
+      "label": "Show product count",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_ajax_filtering",
+      "label": "Enable AJAX filtering",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

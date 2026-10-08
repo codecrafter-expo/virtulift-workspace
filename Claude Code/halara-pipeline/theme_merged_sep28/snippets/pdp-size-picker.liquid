@@ -1,0 +1,175 @@
+{%- comment -%}
+  snippets/pdp-size-picker.liquid — Vuori PDP size picker (build spec 3.7 + 4.2)
+  and the size-chart bottom drawer that reads the measurements metafield.
+
+  WHAT (part: 'picker'): header row ("Size" label left; "Find My Size" and
+  "Size Chart" text buttons right, underlined by a 1px border), the helper
+  sentence directly above the control (section helper text + the inseam from
+  custom.pdp_size_chart_body_measurements when every row agrees + the model
+  note for the selected colour from custom.model_notes), then one real radio per
+  size rendered as a 44px chip: SHORT label visible ("XS"), FULL value in
+  value / data-option-value / aria-label. Sizes with no in-stock variant in
+  the selected colour carry aria-disabled="true" but stay focusable.
+
+  WHAT (part: 'drawer'): the Women's Size Guide dialog (v2) - renders
+  snippets/pdp-size-guide.liquid, a <dialog class="pdp-sheet pdp-sg"> on the
+  shared pdp-sheet shell with id PdpSizeChart-<section id> (the two toggles'
+  aria-controls). Reads custom.pdp_size_chart_body_measurements (schema
+  "pdp-size-guide/v2"; a legacy row array still renders). Render it OUTSIDE
+  .pdp-v__core so it is never a grid child. The toggles are plain buttons
+  with data-pdp-sheet-open (assets/pdp-sheet.js), not drawer-toggle.
+
+  WHAT (part: 'extra'): a generic third option group (spec 3.8, e.g. Length)
+  rendered as 44px chips with 8px 16px padding. Off unless the section enables
+  it AND the product has a third option.
+
+  PARAMS:
+    product, section_id                 (required)
+    part                                'picker' (default) | 'drawer' | 'extra'
+    size_option, size_index             the Size product_option and its 0-based index
+    colour_index, selected_colour       to compute per-colour availability + the model note
+    selected_size                       full size value to render checked (blank = none)
+    show_size_chart, find_url, helper_text
+    size_row_source                     'vuori' | 'celeste_variant_labels' (part 'drawer')
+    extra_option, extra_index, extra_helper   for part 'extra'
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign part = part | default: 'picker'
+  assign chart = product.metafields.custom.pdp_size_chart_body_measurements.value
+  # the metafield is the v2 guide object (schema "pdp-size-guide/v2") or the legacy row array
+  assign chart_enabled = false
+  if show_size_chart and product.metafields.custom.pdp_enable_size_chart.value and chart
+    if chart.schema == 'pdp-size-guide/v2'
+      assign chart_enabled = true
+    elsif chart[0]
+      assign chart_enabled = true
+    endif
+  endif
+  assign chart_title = product.metafields.custom.pdp_size_chart_title.value | default: 'Size Chart'
+  assign chart_id = 'PdpSizeChart-' | append: section_id
+
+  assign model_note = ''
+  assign notes = product.metafields.custom.model_notes.value
+  if notes and selected_colour != blank
+    assign model_note = notes[selected_colour]
+  endif
+  assign selected_short = selected_size | split: '(' | first | strip
+
+  # helper_text arrives already derived by the section (setting text · inseam from the chart)
+  assign helper_line = helper_text
+-%}
+
+{%- if part == 'picker' and size_option -%}
+  {%- liquid
+    assign size_position = size_index | plus: 1
+    # colour/size pairs that have an in-stock variant (one pass over the variants)
+    assign avail_map = ''
+    for v in product.variants
+      if v.available
+        assign akey = '|' | append: v.options[colour_index] | append: '/' | append: v.options[size_index] | append: '>'
+        assign avail_map = avail_map | append: akey | append: '|'
+      endif
+    endfor
+  -%}
+  <div class="pdp-size" data-pdp-size data-option-position="{{ size_position }}">
+    <div class="pdp-size__head">
+      <span class="pdp-label" id="PdpSizeLabel-{{ section_id }}">{{ size_option.name }}</span>
+      <div class="pdp-size__links">
+        {%- if find_url != blank -%}
+          <a class="pdp-textlink" href="{{ find_url }}" data-pdp-find-size>Find My Size</a>
+        {%- endif -%}
+        {%- if chart_enabled -%}
+          <button type="button" class="pdp-textlink" data-pdp-sheet-open="#{{ chart_id }}" aria-haspopup="dialog" aria-expanded="false" aria-controls="{{ chart_id }}" data-pdp-size-chart>{{ chart_title }}</button>
+        {%- endif -%}
+      </div>
+    </div>
+
+    {%- if helper_line != blank or notes -%}
+      <p class="pdp-size__helper" data-pdp-size-helper data-pdp-helper{% if helper_line == blank and model_note == blank %} hidden{% endif %}>
+        {%- if helper_line != blank -%}<span data-pdp-size-helper-text>{{ helper_line }}</span>{%- endif -%}
+        <span class="pdp-size__helper-sep"{% if helper_line == blank or model_note == blank %} hidden{% endif %}> · </span>
+        <span data-pdp-model-note{% if model_note == blank %} hidden{% endif %}>{{ model_note }}</span>
+      </p>
+    {%- endif -%}
+
+    <div class="pdp-chip-row" role="radiogroup" aria-labelledby="PdpSizeLabel-{{ section_id }}" data-pdp-sizes>
+      {%- for value in size_option.values -%}
+        {%- liquid
+          assign full = value.name
+          assign short = full | split: '(' | first | strip
+          assign pair = '|' | append: selected_colour | append: '/' | append: full | append: '>'
+          assign available = false
+          if avail_map contains pair
+            assign available = true
+          endif
+          assign checked = false
+          if full == selected_size
+            assign checked = true
+          endif
+          assign input_id = section_id | append: '-pdps-' | append: forloop.index
+        -%}
+        <input
+          type="radio"
+          class="pdp-chip-input visually-hidden"
+          id="{{ input_id }}"
+          name="pdp-size-{{ section_id }}"
+          value="{{ full | escape }}"
+          data-option-position="{{ size_position }}"
+          data-option-value="{{ full | escape }}"
+          aria-label="{{ full | escape }}{% unless available %} (Sold out){% endunless %}"
+          aria-disabled="{% if available %}false{% else %}true{% endif %}"
+          {% if checked %}checked{% endif %}
+        >
+        <label
+          class="pdp-chip"
+          for="{{ input_id }}"
+          data-option-value="{{ full | escape }}"
+          data-short-label="{{ short | escape }}"
+          data-unavailable="{% if available %}false{% else %}true{% endif %}"
+        >{{ short }}</label>
+      {%- endfor -%}
+    </div>
+  </div>
+
+{%- elsif part == 'extra' and extra_option -%}
+  {%- assign extra_position = extra_index | plus: 1 -%}
+  <div class="pdp-size pdp-size--extra" data-pdp-extra data-option-position="{{ extra_position }}">
+    <div class="pdp-size__head">
+      <span class="pdp-label" id="PdpExtraLabel-{{ section_id }}">{{ extra_option.name }}</span>
+    </div>
+    {%- if extra_helper != blank -%}
+      <p class="pdp-size__helper" data-pdp-extra-helper>{{ extra_helper }}</p>
+    {%- endif -%}
+    <div class="pdp-chip-row" role="radiogroup" aria-labelledby="PdpExtraLabel-{{ section_id }}">
+      {%- for value in extra_option.values -%}
+        {%- assign input_id = section_id | append: '-pdpx-' | append: forloop.index -%}
+        <input
+          type="radio"
+          class="pdp-chip-input visually-hidden"
+          id="{{ input_id }}"
+          name="pdp-extra-{{ section_id }}"
+          value="{{ value.name | escape }}"
+          data-option-position="{{ extra_position }}"
+          data-option-value="{{ value.name | escape }}"
+          aria-label="{{ value.name | escape }}"
+          {% if value.selected %}checked{% endif %}
+        >
+        <label class="pdp-chip pdp-chip--length" for="{{ input_id }}" data-option-value="{{ value.name | escape }}">{{ value.name }}</label>
+      {%- endfor -%}
+    </div>
+  </div>
+
+{%- elsif part == 'drawer' and chart_enabled -%}
+  {%- comment -%} Women's Size Guide dialog on the shared pdp-sheet shell; id PdpSizeChart-<section id> is what the toggles control {%- endcomment -%}
+  {%- render 'pdp-size-guide',
+    product: product,
+    section_id: section_id,
+    chart: chart,
+    selected_colour: selected_colour,
+    selected_size: selected_size,
+    size_row_source: size_row_source,
+    find_url: find_url
+  -%}
+{%- endif -%}

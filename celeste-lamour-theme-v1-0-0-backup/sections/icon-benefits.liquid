@@ -1,0 +1,317 @@
+{% comment %}
+  WHAT: Icon plus heading plus a sentence of copy, in 2-4 columns. A full
+  section with its own heading, meant to explain real product benefits. Each
+  block can use a theme icon or a merchant-uploaded image.
+
+  USE WHEN: there are 3-4 genuine benefits worth a heading and a sentence
+  each, as a dedicated mid-page section.
+  DO NOT USE WHEN: only a thin one-line trust strip (free shipping, guarantee,
+  ships fast) with no heading of its own is needed. Use
+  value-props-bar.liquid instead, it is built for that lower-weight placement.
+  KEY SETTINGS: Columns (desktop/mobile) and icon_style (outline circle/
+  filled/plain) set the visual weight.
+  REQUIRES: nothing structurally, the preset ships three real benefit blocks
+  and is presentable as shipped, replace the copy with the client's own claims.
+{% endcomment %}
+
+{%- liquid
+  assign scroller_mode = false
+  if section.settings.layout == 'scroller'
+    assign scroller_mode = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="icon-benefits icon-benefits--{{ section.settings.alignment }}">
+    {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="icon-benefits__header" data-reveal>
+        {%- if section.settings.heading != blank -%}
+          <h2 class="icon-benefits__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="icon-benefits__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div
+      class="icon-benefits__list {% if scroller_mode %}scroller{% endif %}"
+      style="
+        --cols-mobile: {{ section.settings.columns_mobile }};
+        --cols-desktop: {{ section.settings.columns_desktop }};
+      "
+      data-reveal-group
+    >
+      {%- for block in section.blocks -%}
+        {%- if block.type == 'benefit' -%}
+          <div class="icon-benefits__item" {{ block.shopify_attributes }}>
+            <span class="icon-benefits__icon-wrap icon-benefits__icon-wrap--{{ section.settings.icon_style }}">
+              {%- if block.settings.icon_source == 'custom_image' and block.settings.custom_image != blank -%}
+                {% render 'image', image: block.settings.custom_image, ratio: 'adapt', width: 120, sizes: '48px', class: 'icon-benefits__custom-image' %}
+              {%- else -%}
+                {% render 'icon', icon: block.settings.icon, size: 28 %}
+              {%- endif -%}
+            </span>
+            {%- if block.settings.heading != blank -%}
+              <h3 class="icon-benefits__item-heading h5">{{ block.settings.heading }}</h3>
+            {%- endif -%}
+            {%- if block.settings.text != blank -%}
+              <p class="icon-benefits__item-text muted">{{ block.settings.text }}</p>
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .icon-benefits__header {
+    max-width: var(--narrow-width);
+    margin-block-end: var(--space-8);
+  }
+
+  .icon-benefits--center .icon-benefits__header {
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .icon-benefits__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .icon-benefits__list {
+    gap: var(--grid-gap);
+  }
+
+  .icon-benefits__list:not(.scroller) {
+    display: grid;
+    grid-template-columns: repeat(var(--cols-mobile, 1), minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .icon-benefits__list:not(.scroller) {
+      grid-template-columns: repeat(var(--cols-desktop, 3), minmax(0, 1fr));
+    }
+
+    .icon-benefits__list.scroller {
+      display: grid;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(var(--cols-desktop, 3), minmax(0, 1fr));
+      overflow-x: visible;
+      scroll-snap-type: none;
+    }
+  }
+
+  .icon-benefits__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .icon-benefits--center .icon-benefits__item {
+    align-items: center;
+    text-align: center;
+  }
+
+  .icon-benefits__icon-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    color: var(--color-accent);
+  }
+
+  .icon-benefits__icon-wrap--outline_circle {
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+  }
+
+  .icon-benefits__icon-wrap--filled {
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    color: var(--color-background);
+  }
+
+  .icon-benefits__icon-wrap--plain {
+    width: auto;
+    height: auto;
+  }
+
+  .icon-benefits__custom-image {
+    width: 1.75rem;
+  }
+
+  .icon-benefits__item-text {
+    font-size: var(--text-sm);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Icon benefits",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Why you'll love it"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Everything we build is designed around these three things."
+    },
+    {
+      "type": "select",
+      "id": "columns_desktop",
+      "label": "Columns (desktop)",
+      "options": [
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" }
+      ],
+      "default": "3"
+    },
+    {
+      "type": "select",
+      "id": "columns_mobile",
+      "label": "Columns (mobile)",
+      "options": [
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" }
+      ],
+      "default": "1"
+    },
+    {
+      "type": "select",
+      "id": "icon_style",
+      "label": "Icon style",
+      "options": [
+        { "value": "outline_circle", "label": "Outline circle" },
+        { "value": "filled", "label": "Filled circle" },
+        { "value": "plain", "label": "Plain" }
+      ],
+      "default": "outline_circle"
+    },
+    {
+      "type": "select",
+      "id": "alignment",
+      "label": "Alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" }
+      ],
+      "default": "center"
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Mobile layout",
+      "options": [
+        { "value": "grid", "label": "Grid" },
+        { "value": "scroller", "label": "Scroller" }
+      ],
+      "default": "grid"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "benefit",
+      "name": "Benefit",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon_source",
+          "label": "Icon source",
+          "options": [
+            { "value": "theme_icon", "label": "Theme icon" },
+            { "value": "custom_image", "label": "Custom image" }
+          ],
+          "default": "theme_icon"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Theme icon",
+          "options": [
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "shield-check", "label": "Shield check" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "award", "label": "Award" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "lock", "label": "Lock" },
+            { "value": "clock", "label": "Clock" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "flame", "label": "Flame" },
+            { "value": "users", "label": "Users" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "star", "label": "Star" }
+          ],
+          "default": "check-circle"
+        },
+        {
+          "type": "image_picker",
+          "id": "custom_image",
+          "label": "Custom image"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Built to last"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Premium materials tested to outlast the competition, backed by our warranty."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Icon benefits",
+      "blocks": [
+        {
+          "type": "benefit",
+          "settings": { "icon": "shield-check", "heading": "Built to last", "text": "Premium materials tested to outlast the competition." }
+        },
+        {
+          "type": "benefit",
+          "settings": { "icon": "truck", "heading": "Fast, free shipping", "text": "Every order ships free and arrives within 3-5 days." }
+        },
+        {
+          "type": "benefit",
+          "settings": { "icon": "heart", "heading": "Loved by our customers", "text": "Join a growing community of happy customers." }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

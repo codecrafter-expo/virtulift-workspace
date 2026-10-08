@@ -1,0 +1,379 @@
+{% comment %}
+  WHAT: Promo banner/CTA section for the bundle builder — a smaller,
+  scannable teaser (savings badge, a couple of value-prop bullets, one
+  button) that links through to wherever sections/bundle-builder.liquid
+  actually lives, for placement on the home page, a collection page or
+  anywhere else the full builder would be too heavy. Two layouts: Split
+  (image beside copy, like image-with-text.liquid) and Banner (full-bleed
+  background image with a scrim, copy overlaid).
+
+  USE WHEN: driving traffic to a bundle-builder page from elsewhere on the
+  site — a home page module, a collection page banner, an announcement
+  destination.
+  DO NOT USE WHEN: this is the builder itself, use sections/bundle-builder.liquid
+  for that. Not for generic image+text content unrelated to bundling, use
+  image-with-text.liquid.
+  KEY SETTINGS: Savings badge and the Highlight blocks are both manual copy
+  you write yourself — this section has no live connection to any specific
+  bundle-builder section's tier settings (two separate section instances,
+  possibly on two different pages, can't read each other's settings), so
+  keep the wording here in sync with whatever bundle-builder instance it
+  links to.
+  REQUIRES: a link (Button link) or the button doesn't render at all —
+  nothing here defaults to a dead "#" href.
+{% endcomment %}
+
+{%- liquid
+  assign highlight_blocks = section.blocks | where: 'type', 'highlight'
+  assign is_banner = false
+  if section.settings.layout == 'banner'
+    assign is_banner = true
+  endif
+  assign has_link = false
+  if section.settings.link != blank
+    assign has_link = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="
+    --section-padding-block: {{ section.settings.padding_block }}px;
+    --bp-media-width: {{ section.settings.media_width }}%;
+    --bp-overlay: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};
+  "
+>
+  {%- if is_banner -%}
+    <a
+      {% if has_link %}href="{{ section.settings.link }}"{% else %}role="group"{% endif %}
+      class="bundle-promo bundle-promo--banner"
+      data-reveal-group
+    >
+      <div class="bundle-promo__media bundle-promo__media--banner">
+        {% render 'image', image: section.settings.image, class: 'bundle-promo__image hide-mobile', ratio: 'wide', width: 1600, sizes: '100vw' %}
+        {% render 'image', image: section.settings.image_mobile | default: section.settings.image, class: 'bundle-promo__image hide-desktop', ratio: 'landscape', width: 900, sizes: '100vw' %}
+        <div class="bundle-promo__scrim" aria-hidden="true"></div>
+      </div>
+
+      <div class="bundle-promo__content bundle-promo__content--banner">
+        {%- if section.settings.savings_badge_text != blank -%}
+          <span class="badge badge--accent" data-reveal>{{ section.settings.savings_badge_text }}</span>
+        {%- endif -%}
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="bundle-promo__eyebrow eyebrow" data-reveal>{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="bundle-promo__heading h2" data-reveal>{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.body != blank -%}
+          <div class="bundle-promo__body rte" data-reveal>{{ section.settings.body }}</div>
+        {%- endif -%}
+
+        {%- if highlight_blocks.size > 0 -%}
+          <ul class="bundle-promo__highlights" data-reveal>
+            {%- for block in highlight_blocks -%}
+              <li class="bundle-promo__highlight" {{ block.shopify_attributes }}>
+                {% render 'icon', icon: block.settings.icon, class: 'bundle-promo__highlight-icon' %}
+                <span>{{ block.settings.text }}</span>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+
+        {%- if has_link and section.settings.cta_text != blank -%}
+          <span class="button button--accent bundle-promo__cta" data-reveal>{{ section.settings.cta_text }}</span>
+        {%- endif -%}
+      </div>
+    </a>
+  {%- else -%}
+    <div class="bundle-promo bundle-promo--{{ section.settings.media_position }}" data-reveal-group>
+      {%- if section.settings.media_position == 'left' -%}
+        <div class="bundle-promo__media">
+          {% render 'image', image: section.settings.image, class: 'bundle-promo__image hide-mobile', ratio: 'square', width: 1200, sizes: '(min-width: 750px) 50vw, 100vw' %}
+          {% render 'image', image: section.settings.image_mobile | default: section.settings.image, class: 'bundle-promo__image hide-desktop', ratio: 'landscape', width: 900, sizes: '100vw' %}
+        </div>
+      {%- endif -%}
+
+      <div class="bundle-promo__content">
+        {%- if section.settings.savings_badge_text != blank -%}
+          <span class="badge badge--accent" data-reveal>{{ section.settings.savings_badge_text }}</span>
+        {%- endif -%}
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="bundle-promo__eyebrow eyebrow" data-reveal>{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="bundle-promo__heading h2" data-reveal>{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.body != blank -%}
+          <div class="bundle-promo__body rte" data-reveal>{{ section.settings.body }}</div>
+        {%- endif -%}
+
+        {%- if highlight_blocks.size > 0 -%}
+          <ul class="bundle-promo__highlights" data-reveal>
+            {%- for block in highlight_blocks -%}
+              <li class="bundle-promo__highlight" {{ block.shopify_attributes }}>
+                {% render 'icon', icon: block.settings.icon, class: 'bundle-promo__highlight-icon' %}
+                <span>{{ block.settings.text }}</span>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+
+        {%- if has_link and section.settings.cta_text != blank -%}
+          <a href="{{ section.settings.link }}" class="button button--accent bundle-promo__cta" data-reveal>
+            {{ section.settings.cta_text }}
+          </a>
+        {%- endif -%}
+      </div>
+
+      {%- if section.settings.media_position == 'right' -%}
+        <div class="bundle-promo__media">
+          {% render 'image', image: section.settings.image, class: 'bundle-promo__image hide-mobile', ratio: 'square', width: 1200, sizes: '(min-width: 750px) 50vw, 100vw' %}
+          {% render 'image', image: section.settings.image_mobile | default: section.settings.image, class: 'bundle-promo__image hide-desktop', ratio: 'landscape', width: 900, sizes: '100vw' %}
+        </div>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+</div>
+
+{% stylesheet %}
+  .bundle-promo {
+    display: grid;
+    gap: var(--space-8);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .bundle-promo__media {
+    width: 100%;
+  }
+
+  .bundle-promo__image {
+    border-radius: var(--radius-media);
+  }
+
+  .bundle-promo__content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .bundle-promo__eyebrow {
+    margin: 0;
+  }
+
+  .bundle-promo__heading {
+    margin: 0;
+  }
+
+  .bundle-promo__body {
+    color: var(--color-text-muted);
+  }
+
+  .bundle-promo__highlights {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .bundle-promo__highlight {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .bundle-promo__highlight-icon {
+    flex-shrink: 0;
+    margin-block-start: 0.15em;
+    color: var(--color-accent);
+  }
+
+  .bundle-promo__cta {
+    margin-block-start: var(--space-2);
+  }
+
+  @media screen and (min-width: 750px) {
+    .bundle-promo--left {
+      grid-template-columns: var(--bp-media-width, 50%) minmax(0, 1fr);
+      align-items: center;
+    }
+    .bundle-promo--right {
+      grid-template-columns: minmax(0, 1fr) var(--bp-media-width, 50%);
+      align-items: center;
+    }
+  }
+
+  /* ---------------- Banner layout ---------------- */
+
+  .bundle-promo--banner {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    min-height: 22rem;
+  }
+
+  .bundle-promo__media--banner {
+    position: absolute;
+    inset: 0;
+  }
+
+  .bundle-promo__media--banner .bundle-promo__image {
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .bundle-promo__media--banner img {
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .bundle-promo__scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--color-shadow-rgb) / var(--bp-overlay, 0.35));
+  }
+
+  .bundle-promo__content--banner {
+    position: relative;
+    z-index: 1;
+    max-width: 32rem;
+    padding: var(--space-8);
+    color: #fff;
+  }
+
+  .bundle-promo__content--banner .bundle-promo__body {
+    color: rgb(255 255 255 / 0.85);
+  }
+
+  .bundle-promo__content--banner .bundle-promo__highlight-icon {
+    color: #fff;
+  }
+
+  @media screen and (min-width: 750px) {
+    .bundle-promo--banner {
+      min-height: 26rem;
+    }
+    .bundle-promo__content--banner {
+      padding: var(--space-16);
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Bundle promo",
+  "tag": "section",
+  "settings": [
+    { "type": "header", "content": "Layout" },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "split", "label": "Split: image beside copy" },
+        { "value": "banner", "label": "Banner: full-bleed image" }
+      ],
+      "default": "split"
+    },
+    {
+      "type": "select",
+      "id": "media_position",
+      "label": "Image position",
+      "info": "Split layout only.",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "right"
+    },
+    {
+      "type": "select",
+      "id": "media_width",
+      "label": "Image width",
+      "info": "Split layout only.",
+      "options": [
+        { "value": "40", "label": "40%" },
+        { "value": "50", "label": "50%" },
+        { "value": "60", "label": "60%" }
+      ],
+      "default": "50"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Background overlay opacity",
+      "info": "Banner layout only. Keeps the copy readable over the photo.",
+      "min": 0,
+      "max": 80,
+      "step": 10,
+      "unit": "%",
+      "default": 40
+    },
+
+    { "type": "header", "content": "Image" },
+    { "type": "image_picker", "id": "image", "label": "Image" },
+    { "type": "image_picker", "id": "image_mobile", "label": "Mobile image", "info": "Optional. Falls back to the image above." },
+
+    { "type": "header", "content": "Content" },
+    { "type": "text", "id": "savings_badge_text", "label": "Savings badge, optional", "info": "Manual copy, for example \"Save up to 30%\". Keep it in sync with the bundle builder this links to, because the two sections can't read each other's settings.", "default": "Build & save" },
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow, optional" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Build your own bundle" },
+    { "type": "richtext", "id": "body", "label": "Body text", "default": "<p>Mix and match your favorites and unlock a better price the more you add.</p>" },
+
+    { "type": "header", "content": "Button" },
+    { "type": "text", "id": "cta_text", "label": "Button label", "default": "Start building" },
+    { "type": "url", "id": "link", "label": "Button link", "info": "Required for the button to appear. Link to your bundle builder page." },
+
+    { "type": "header", "content": "Style" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "Color scheme", "default": "scheme-1" },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 0, "max": 120, "step": 4, "unit": "px", "default": 64 }
+  ],
+  "blocks": [
+    {
+      "type": "highlight",
+      "name": "Highlight",
+      "limit": 4,
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "check", "label": "Check" },
+            { "value": "sparkle", "label": "Sparkle" },
+            { "value": "truck", "label": "Truck" },
+            { "value": "gift", "label": "Gift" },
+            { "value": "refresh", "label": "Refresh" },
+            { "value": "shield-check", "label": "Shield" }
+          ],
+          "default": "check"
+        },
+        { "type": "text", "id": "text", "label": "Text", "default": "Free shipping on every bundle" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Bundle promo: split",
+      "settings": { "layout": "split" },
+      "blocks": [
+        { "type": "highlight", "settings": { "icon": "check", "text": "Mix and match any items" } },
+        { "type": "highlight", "settings": { "icon": "truck", "text": "Free shipping at the top tier" } }
+      ]
+    },
+    {
+      "name": "Bundle promo: banner",
+      "settings": { "layout": "banner" },
+      "blocks": [
+        { "type": "highlight", "settings": { "icon": "check", "text": "Mix and match any items" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

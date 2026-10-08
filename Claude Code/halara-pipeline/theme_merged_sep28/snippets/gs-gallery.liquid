@@ -1,0 +1,265 @@
+{%- comment -%}
+  gs-gallery.liquid — product media gallery for the GS-style PDP (<gs-gallery> + <gs-zoom-viewer>).
+  Owner: GALLERY (BUILD-CONTRACT §4).
+
+  Renders EVERY product media item server-side (images + videos in the grid; external videos / 3D models as plain
+  embeds after the grid) so the first paint already shows the selected variant's colour set: items whose alt text does
+  not end with " - {Colour}" (and are not the variant's featured media) get the `hidden` attribute, which a <noscript>
+  style reverts so a no-JS visitor sees everything. assets/gs-gallery.js confirms and re-applies the filter.
+
+  Events (see assets/gs-gallery.js): consumes `gs:variant:change`; emits `gs:gallery:index`.
+
+  Usage (BUYBOX): {% render 'gs-gallery', product: product, section_id: section.id, social_proof: section.settings.social_proof_count %}
+  Params:
+    product        (required) product object
+    section_id     (required) section.id — used for element ids
+    social_proof   (optional) text; when non-blank a "{social_proof} viewed" chip sits over the first image
+    social_proof_label, label_region, label_zoom, label_prev, label_next, label_close, label_viewer,
+    text_image_of ("Image {n} of {m}"), text_showing ("Showing {colour} images"), text_viewer_help
+                   (optional) merchant-editable strings — pass them from section settings; English defaults below
+{%- endcomment -%}
+{%- liquid
+  assign gallery_id = 'gs-gallery-' | append: section_id
+  assign zoom_id = 'gs-zoom-' | append: section_id
+
+  assign label_region = label_region | default: 'Product images'
+  assign label_zoom = label_zoom | default: 'Zoom image'
+  assign label_prev = label_prev | default: 'Previous image'
+  assign label_next = label_next | default: 'Next image'
+  assign label_close = label_close | default: 'Close image viewer'
+  assign label_viewer = label_viewer | default: 'Image viewer'
+  assign text_image_of = text_image_of | default: 'Image {n} of {m}'
+  assign text_showing = text_showing | default: 'Showing {colour} images'
+  assign text_viewer_help = text_viewer_help | default: 'Use the left and right arrow keys to change image. Drag, scroll or pinch to zoom and pan. Press Escape to close.'
+  if social_proof_label == nil
+    assign social_proof_label = 'viewed'
+  endif
+
+  # Which option is the colour? (option values live on variant.options in the same order as options_with_values)
+  assign colour_index = -1
+  for opt in product.options_with_values
+    assign opt_name = opt.name | downcase | strip
+    if opt_name == 'color' or opt_name == 'colour'
+      assign colour_index = forloop.index0
+      break
+    endif
+  endfor
+
+  assign variant = product.selected_or_first_available_variant
+  assign initial_colour = ''
+  if colour_index > -1
+    assign initial_colour = variant.options[colour_index] | strip
+  endif
+  assign initial_colour_dc = initial_colour | downcase
+  assign featured_id = variant.featured_media.id
+
+  # Pass 1: count grid media and how many belong to the initial colour set.
+  assign total = 0
+  assign match_count = 0
+  assign embed_count = 0
+  for m in product.media
+    if m.media_type == 'external_video' or m.media_type == 'model'
+      assign embed_count = embed_count | plus: 1
+      continue
+    endif
+    assign total = total | plus: 1
+    assign m_colour_dc = ''
+    if m.alt contains ' - '
+      assign m_colour_dc = m.alt | split: ' - ' | last | strip | downcase
+    endif
+    if initial_colour_dc != '' and m_colour_dc == initial_colour_dc
+      assign match_count = match_count | plus: 1
+    elsif initial_colour_dc != '' and featured_id != blank and m.id == featured_id
+      assign match_count = match_count | plus: 1
+    endif
+  endfor
+
+  # Filter only when the product has a colour option and the set is non-empty (contract §4: < 1 match → show all).
+  assign filter_active = false
+  assign visible_total = total
+  if initial_colour_dc != '' and match_count > 0 and match_count < total
+    assign filter_active = true
+    assign visible_total = match_count
+  endif
+  assign first_full = false
+  assign parity = visible_total | modulo: 2
+  if parity == 1
+    assign first_full = true
+  endif
+
+  # Desktop column ≈ 58% of a 1440px container; half tiles are half of that.
+  assign sizes_full = '(min-width: 1440px) 790px, (min-width: 990px) 58vw, (min-width: 750px) 50vw, 100vw'
+  assign sizes_half = '(min-width: 1440px) 391px, (min-width: 990px) 29vw, (min-width: 750px) 50vw, 100vw'
+-%}
+<gs-gallery
+  id="{{ gallery_id }}"
+  class="gs-gallery"
+  role="region"
+  aria-label="{{ label_region | escape }}"
+  aria-describedby="{{ gallery_id }}-help"
+  data-gs-gallery
+  data-gs-section-id="{{ section_id }}"
+  data-gs-product-id="{{ product.id }}"
+  data-gs-count="{{ visible_total }}"
+  data-gs-total="{{ total }}"
+  data-gs-colour-option-index="{{ colour_index }}"
+  data-gs-initial-colour="{{ initial_colour | escape }}"
+  data-gs-initial-media="{{ featured_id }}"
+  data-gs-text-image-of="{{ text_image_of | escape }}"
+  data-gs-text-showing="{{ text_showing | escape }}"
+>
+  <p id="{{ gallery_id }}-help" class="gs-sr-only">{{ label_zoom | escape }}: {{ text_viewer_help | escape }}</p>
+
+  <ul class="gs-gallery__grid" role="list" data-gs-grid aria-label="{{ label_region | escape }}">
+    {%- liquid
+      assign i = -1
+      assign visible_i = -1
+    -%}
+    {%- for m in product.media -%}
+      {%- if m.media_type == 'external_video' or m.media_type == 'model' -%}{%- continue -%}{%- endif -%}
+      {%- liquid
+        assign i = i | plus: 1
+        assign m_colour = ''
+        assign m_colour_dc = ''
+        if m.alt contains ' - '
+          assign m_colour = m.alt | split: ' - ' | last | strip
+          assign m_colour_dc = m_colour | downcase
+        endif
+        assign visible = true
+        if filter_active
+          assign visible = false
+          if m_colour_dc == initial_colour_dc
+            assign visible = true
+          elsif featured_id != blank and m.id == featured_id
+            assign visible = true
+          endif
+        endif
+        assign is_full = false
+        assign loading = 'lazy'
+        assign is_first = false
+        if visible
+          assign visible_i = visible_i | plus: 1
+          if visible_i == 0
+            assign is_first = true
+            if first_full
+              assign is_full = true
+            endif
+          endif
+          if visible_i < 2
+            assign loading = 'eager'
+          endif
+        endif
+        if is_full
+          assign tile_sizes = sizes_full
+        else
+          assign tile_sizes = sizes_half
+        endif
+        assign alt = m.alt | default: product.title
+      -%}
+      <li
+        class="gs-gallery__item{% if is_full %} gs-gallery__item--full{% endif %}"
+        data-gs-media-item
+        data-gs-media-id="{{ m.id }}"
+        data-gs-index="{{ i }}"
+        data-gs-type="{{ m.media_type }}"
+        data-gs-colour="{{ m_colour | escape }}"
+        data-gs-alt="{{ alt | escape }}"
+        data-gs-sizes-half="{{ sizes_half }}"
+        data-gs-sizes-full="{{ sizes_full }}"
+        {% unless visible %}hidden{% endunless %}
+      >
+        {%- if m.media_type == 'video' -%}
+          <div class="gs-gallery__tile gs-gallery__tile--video" data-gs-tile data-gs-video>
+            {{- m | video_tag: image_size: '1080x', controls: true, muted: true, playsinline: true, preload: 'none', loop: false, autoplay: false, class: 'gs-gallery__video' -}}
+          </div>
+        {%- else -%}
+          <a
+            class="gs-gallery__tile"
+            href="{{ m | image_url: width: 2000 }}"
+            data-gs-tile
+            data-gs-zoom-src="{{ m | image_url: width: 2000 }}"
+            data-gs-zoom-srcset="{{ m | image_url: width: 1080 }} 1080w, {{ m | image_url: width: 1440 }} 1440w, {{ m | image_url: width: 2000 }} 2000w"
+            data-gs-width="{{ m.preview_image.width }}"
+            data-gs-height="{{ m.preview_image.height }}"
+          >
+            <span class="gs-sr-only">{{ label_zoom | escape }}: </span>
+            {%- if is_first -%}
+              {{- m | image_url: width: 2000 | image_tag: widths: '480, 720, 1080, 1440, 2000', sizes: tile_sizes, alt: alt, class: 'gs-gallery__img', loading: 'eager', fetchpriority: 'high', decoding: 'async', preload: true, draggable: 'false' -}}
+            {%- else -%}
+              {{- m | image_url: width: 2000 | image_tag: widths: '480, 720, 1080, 1440, 2000', sizes: tile_sizes, alt: alt, class: 'gs-gallery__img', loading: loading, decoding: 'async', draggable: 'false' -}}
+            {%- endif -%}
+          </a>
+        {%- endif -%}
+        {%- if is_first and social_proof != blank -%}
+          <span class="gs-gallery__proof" data-gs-social-proof><strong class="gs-gallery__proof-count">{{ social_proof | escape }}</strong>{% if social_proof_label != blank %} {{ social_proof_label | escape }}{% endif %}</span>
+        {%- endif -%}
+      </li>
+    {%- else -%}
+      <li class="gs-gallery__item gs-gallery__item--full" data-gs-media-item data-gs-type="placeholder" data-gs-index="0">
+        <div class="gs-gallery__tile gs-gallery__tile--placeholder">{{ 'product-1' | placeholder_svg_tag: 'gs-gallery__placeholder' }}</div>
+      </li>
+    {%- endfor -%}
+  </ul>
+
+  {%- comment -%} Desktop index rail (≥ 990px). Sticky inside an absolutely positioned column that spans the grid. {%- endcomment -%}
+  <div class="gs-gallery__rail-col" data-gs-rail-col{% if visible_total < 2 %} hidden{% endif %}>
+    <div class="gs-gallery__rail" data-gs-rail>
+      <button type="button" class="gs-gallery__rail-btn" data-gs-rail-up aria-label="{{ label_prev | escape }}" aria-controls="{{ gallery_id }}" aria-disabled="true">
+        {%- render 'gs-icon', icon: 'chevron-up' -%}
+      </button>
+      <div class="gs-gallery__track" aria-hidden="true"><span class="gs-gallery__pill" data-gs-rail-pill></span></div>
+      <span class="gs-gallery__rail-count" data-gs-rail-count aria-hidden="true">1/{{ visible_total }}</span>
+      <button type="button" class="gs-gallery__rail-btn" data-gs-rail-down aria-label="{{ label_next | escape }}" aria-controls="{{ gallery_id }}"{% if visible_total < 2 %} aria-disabled="true"{% endif %}>
+        {%- render 'gs-icon', icon: 'chevron-down' -%}
+      </button>
+    </div>
+  </div>
+
+  {%- comment -%} Mobile pagination dots (< 990px). Decorative for AT; the live region announces "Image n of m". {%- endcomment -%}
+  <div class="gs-gallery__dots" data-gs-dots aria-hidden="true"{% if visible_total < 2 %} hidden{% endif %}>
+    {%- for d in (1..visible_total) -%}
+      <button type="button" class="gs-gallery__dot" data-gs-dot="{{ forloop.index0 }}" tabindex="-1"{% if forloop.first %} aria-current="true"{% endif %}></button>
+    {%- endfor -%}
+  </div>
+
+  <div class="gs-sr-only" data-gs-live aria-live="polite" aria-atomic="true"></div>
+
+  {%- if embed_count > 0 -%}
+    <div class="gs-gallery__embeds" data-gs-embeds>
+      {%- for m in product.media -%}
+        {%- liquid
+          assign embed_title = m.alt | default: product.title | escape
+        -%}
+        {%- if m.media_type == 'external_video' -%}
+          <div class="gs-gallery__embed" data-gs-media-id="{{ m.id }}">{{ m | external_video_tag: loading: 'lazy', title: embed_title, class: 'gs-gallery__iframe' }}</div>
+        {%- elsif m.media_type == 'model' -%}
+          <div class="gs-gallery__embed gs-gallery__embed--model" data-gs-media-id="{{ m.id }}">{{ m | model_viewer_tag: reveal: 'interaction', toggleable: true, class: 'gs-gallery__model' }}</div>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+
+  <gs-zoom-viewer class="gs-zoom-viewer" data-gs-zoom-viewer data-gs-scale="2" data-gs-max-scale="4">
+    <dialog id="{{ zoom_id }}" class="gs-zoom" data-gs-zoom-dialog aria-label="{{ label_viewer | escape }}" aria-describedby="{{ zoom_id }}-help">
+      <p id="{{ zoom_id }}-help" class="gs-sr-only">{{ text_viewer_help | escape }}</p>
+      <div class="gs-sr-only" data-gs-zoom-live aria-live="polite" aria-atomic="true"></div>
+      <div class="gs-zoom__stage" data-gs-zoom-stage>
+        <img class="gs-zoom__img" data-gs-zoom-img alt="" width="1600" height="2000" draggable="false" decoding="async">
+      </div>
+      <div class="gs-zoom__bar">
+        <span class="gs-zoom__count" data-gs-zoom-count aria-hidden="true"></span>
+        <button type="button" class="gs-zoom__close" data-gs-zoom-close aria-label="{{ label_close | escape }}">
+          {%- render 'gs-icon', icon: 'close' -%}
+        </button>
+      </div>
+      <button type="button" class="gs-zoom__nav gs-zoom__nav--prev" data-gs-zoom-prev aria-label="{{ label_prev | escape }}">
+        {%- render 'gs-icon', icon: 'chevron-left' -%}
+      </button>
+      <button type="button" class="gs-zoom__nav gs-zoom__nav--next" data-gs-zoom-next aria-label="{{ label_next | escape }}">
+        {%- render 'gs-icon', icon: 'chevron-right' -%}
+      </button>
+    </dialog>
+  </gs-zoom-viewer>
+
+  <noscript><style>#{{ gallery_id }} [data-gs-media-item][hidden]{display:block}#{{ gallery_id }} .gs-gallery__rail-col,#{{ gallery_id }} .gs-gallery__dots{display:none}</style></noscript>
+</gs-gallery>

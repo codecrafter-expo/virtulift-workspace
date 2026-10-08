@@ -1,0 +1,334 @@
+{% comment %}
+  WHAT: Urgency banner with a live countdown, built on the theme's existing
+  <countdown-timer> custom element (assets/theme.js). This section only adds
+  the surrounding chrome, heading, CTA, expired-state behaviour, the digit
+  ticking itself is delegated to the shared element.
+
+  USE WHEN: a real, time-bound offer needs urgency, a flash sale, a launch
+  window, a cart deadline.
+  DO NOT USE WHEN: there is no real deadline. A countdown that resets or never
+  expires damages trust and is easy for a shopper to notice, do not use this
+  to fabricate urgency.
+  KEY SETTINGS: Mode (fixed end date vs daily rolling deadline) changes what
+  the date field means. On_expire (hide vs show alternate message) decides
+  what happens after the deadline passes.
+  REQUIRES: a real end_date (fixed mode) or daily_deadline_time (daily mode).
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <countdown-banner
+    class="countdown-banner {% if section.settings.sticky %}countdown-banner--sticky{% endif %}"
+    data-mode="{{ section.settings.mode }}"
+    data-date="{{ section.settings.end_date }}"
+    data-on-expire="{{ section.settings.on_expire }}"
+  >
+    <div class="countdown-banner__main" data-countdown-main>
+      <div class="countdown-banner__copy">
+        {%- if section.settings.heading != blank -%}
+          <p class="countdown-banner__heading">{{ section.settings.heading }}</p>
+        {%- endif -%}
+        {%- if section.settings.text != blank -%}
+          <p class="countdown-banner__text muted">{{ section.settings.text }}</p>
+        {%- endif -%}
+      </div>
+
+      <div class="countdown-banner__timer-wrap">
+        <span class="visually-hidden">Offer ends in</span>
+        <countdown-timer
+          class="countdown-banner__timer"
+          data-mode="{{ section.settings.mode }}"
+          data-hide-on-end="false"
+          {%- if section.settings.mode == 'daily' -%}
+            data-deadline="{{ section.settings.daily_deadline_time }}"
+          {%- else -%}
+            data-date="{{ section.settings.end_date }}"
+          {%- endif -%}
+        >
+          <div class="countdown-banner__units">
+            {%- if section.settings.show_days -%}
+              <span class="countdown-banner__unit"><span data-unit="days">00</span><span class="countdown-banner__unit-label">d</span></span>
+            {%- endif -%}
+            {%- if section.settings.show_hours -%}
+              <span class="countdown-banner__unit"><span data-unit="hours">00</span><span class="countdown-banner__unit-label">h</span></span>
+            {%- endif -%}
+            {%- if section.settings.show_minutes -%}
+              <span class="countdown-banner__unit"><span data-unit="minutes">00</span><span class="countdown-banner__unit-label">m</span></span>
+            {%- endif -%}
+            {%- if section.settings.show_seconds -%}
+              <span class="countdown-banner__unit"><span data-unit="seconds">00</span><span class="countdown-banner__unit-label">s</span></span>
+            {%- endif -%}
+          </div>
+        </countdown-timer>
+        {%- if section.settings.timezone_note != blank -%}
+          <span class="countdown-banner__timezone text-xs muted">{{ section.settings.timezone_note }}</span>
+        {%- endif -%}
+      </div>
+
+      {%- if section.settings.cta_text != blank and section.settings.cta_link != blank -%}
+        <a href="{{ section.settings.cta_link }}" class="button button--small countdown-banner__cta">
+          {{ section.settings.cta_text }}
+        </a>
+      {%- endif -%}
+    </div>
+
+    {%- if section.settings.on_expire == 'message' -%}
+      <div class="countdown-banner__alt" data-countdown-alt hidden>
+        <p class="countdown-banner__alt-text">{{ section.settings.alternate_message }}</p>
+      </div>
+    {%- endif -%}
+  </countdown-banner>
+</div>
+
+{% stylesheet %}
+  countdown-banner {
+    display: block;
+  }
+
+  .countdown-banner--sticky {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 30;
+  }
+
+  .countdown-banner__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    text-align: center;
+  }
+
+  .countdown-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .countdown-banner__heading {
+    font-family: var(--font-accent);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .countdown-banner__timer-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .countdown-banner__units {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .countdown-banner__unit {
+    display: flex;
+    align-items: baseline;
+    gap: 0.15em;
+    padding: var(--space-1) var(--space-2);
+    background-color: rgb(var(--color-text-rgb) / 0.06);
+    border-radius: var(--radius-input);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-bold);
+  }
+
+  .countdown-banner__unit-label {
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--color-text-muted);
+    text-transform: lowercase;
+  }
+
+  .countdown-banner__timezone {
+    display: block;
+  }
+
+  .countdown-banner__alt {
+    text-align: center;
+  }
+
+  @media screen and (max-width: 749px) {
+    .countdown-banner__main {
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    class CountdownBanner extends HTMLElement {
+      connectedCallback() {
+        this.mode = this.dataset.mode || 'date';
+        this.onExpire = this.dataset.onExpire || 'hide';
+        this.mainEl = this.querySelector('[data-countdown-main]');
+        this.altEl = this.querySelector('[data-countdown-alt]');
+
+        // Daily deadlines roll over to the next day rather than truly
+        // expiring, so the expiry behaviour only applies to fixed dates.
+        if (this.mode !== 'date') return;
+
+        this.target = new Date(this.dataset.date);
+        if (Number.isNaN(this.target.getTime())) return;
+
+        this.check();
+        this.interval = setInterval(() => this.check(), 1000);
+      }
+
+      disconnectedCallback() {
+        clearInterval(this.interval);
+      }
+
+      check() {
+        if (this.target - new Date() > 0) return;
+        clearInterval(this.interval);
+
+        if (this.onExpire === 'message' && this.altEl) {
+          if (this.mainEl) this.mainEl.hidden = true;
+          this.altEl.hidden = false;
+        } else {
+          this.hidden = true;
+        }
+      }
+    }
+
+    if (!customElements.get('countdown-banner')) {
+      customElements.define('countdown-banner', CountdownBanner);
+    }
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Countdown banner",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Limited time offer"
+    },
+    {
+      "type": "text",
+      "id": "text",
+      "label": "Text",
+      "default": "Sale ends soon, do not miss out."
+    },
+    {
+      "type": "select",
+      "id": "mode",
+      "label": "Timer mode",
+      "options": [
+        { "value": "date", "label": "Fixed end date" },
+        { "value": "daily", "label": "Daily rolling deadline" }
+      ],
+      "default": "date"
+    },
+    {
+      "type": "text",
+      "id": "end_date",
+      "label": "End date and time",
+      "info": "Used when mode is \"Fixed end date\". Format: YYYY-MM-DDTHH:MM:SS, e.g. 2026-12-31T23:59:59",
+      "default": "2026-12-31T23:59:59"
+    },
+    {
+      "type": "text",
+      "id": "daily_deadline_time",
+      "label": "Daily deadline time",
+      "info": "Used when mode is \"Daily rolling deadline\". 24-hour HH:MM, e.g. 17:00",
+      "default": "17:00"
+    },
+    {
+      "type": "text",
+      "id": "timezone_note",
+      "label": "Timezone note",
+      "info": "Shown next to the timer, e.g. \"All times ET\""
+    },
+    {
+      "type": "checkbox",
+      "id": "show_days",
+      "label": "Show days",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_hours",
+      "label": "Show hours",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_minutes",
+      "label": "Show minutes",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_seconds",
+      "label": "Show seconds",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "CTA text",
+      "default": "Shop now"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "CTA link"
+    },
+    {
+      "type": "select",
+      "id": "on_expire",
+      "label": "When the timer ends",
+      "options": [
+        { "value": "hide", "label": "Hide the section" },
+        { "value": "message", "label": "Show an alternate message" }
+      ],
+      "default": "hide"
+    },
+    {
+      "type": "text",
+      "id": "alternate_message",
+      "label": "Alternate message",
+      "default": "This offer has ended. Check back soon."
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky",
+      "label": "Stick to top of viewport",
+      "default": false
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 24
+    }
+  ],
+  "presets": [
+    {
+      "name": "Countdown banner"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,991 @@
+{% comment %}
+  gs-plp.liquid
+  Purpose : GS-style collection page (templates collection.gs-plp / collection.gs-plp-shop).
+            Header (eyebrow, title, product count, description + See more, related links), shopping tiles (large
+            tile carousel or tabbed compact tiles), filter & sort panel (desktop sticky sidebar / mobile bottom sheet
+            + sticky Sort | count | Filter bar), selected-filter chips, Top 10 carousel, product grid with an in-grid
+            promo tile, Load previous / "Viewing x - y of z" / Load More with auto-load.
+  Data    : "colourways" — this collection's products, one card per colour (a Color option value or a single-colour
+            product), like the reference page. The products are embedded as JSON and filtered/sorted in the browser
+            with the reference rules (assets/gs-plp.js).
+            "collection" — Shopify collection products, collection.filters (Search & Discovery), sort_by, pagination;
+            updates without reload through the Section Rendering API.
+            "demo" — assets/gs-plp-demo.json (the imported draft demo products).
+  Assets  : gs-tokens.css, gs-ui.css, gs-plp.css; gs-ui.js, gs-plp.js
+{% endcomment %}
+{{ 'gs-tokens.css' | asset_url | stylesheet_tag }}
+{{ 'gs-ui.css' | asset_url | stylesheet_tag }}
+{{ 'gs-plp.css' | asset_url | stylesheet_tag }}
+{{ 'gs-font-archivo.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+{{ 'gs-font-barlow-condensed-800.woff2' | asset_url | preload_tag: as: 'font', type: 'font/woff2', crossorigin: 'anonymous' }}
+<script type="module" src="{{ 'gs-ui.js' | asset_url }}"></script>
+<script type="module" src="{{ 'gs-plp.js' | asset_url }}"></script>
+
+{%- liquid
+  assign s = section.settings
+  assign uid = 'gs-plp-' | append: section.id
+  assign source = s.data_source | default: 'colourways'
+  assign demo = false
+  assign client = false
+  if source == 'demo'
+    assign demo = true
+    assign client = true
+  elsif source == 'colourways'
+    assign client = true
+  endif
+  assign per_page = s.per_page | default: 60
+  assign title = s.title | default: collection.title
+  if demo and s.title == blank
+    assign title = 'Leggings'
+  endif
+  # Demo dataset on a Gymshark sub-collection (gymshark-demo-{slug}, e.g. the menu's High Waisted Leggings): show
+  # that collection's title and pre-apply its Product Type filter (?collections={slug}), whose values are the same
+  # slugs. gymshark-demo-leggings-womens is the unfiltered "all leggings" page.
+  assign demo_sub = ''
+  if demo and collection.handle != blank
+    assign demo_sub_start = collection.handle | slice: 0, 14
+    if demo_sub_start == 'gymshark-demo-' and collection.handle != 'gymshark-demo-leggings-womens'
+      assign demo_sub = collection.handle | remove_first: 'gymshark-demo-'
+      assign title = collection.title
+    endif
+  endif
+  assign description = s.description | default: collection.description
+
+  assign active_count = 0
+  unless client
+    for f in collection.filters
+      assign n = f.active_values | size
+      assign active_count = active_count | plus: n
+      if f.type == 'price_range'
+        if f.min_value.value != blank or f.max_value.value != blank
+          assign active_count = active_count | plus: 1
+        endif
+      endif
+    endfor
+  endunless
+
+  assign count = collection.products_count
+  assign count_label = s.label_count | default: '{n} Products'
+  assign count_text = count_label | replace: '{n}', count
+  assign toolbar_label = s.label_toolbar_count | default: '{n} products'
+  assign toolbar_text = toolbar_label | replace: '{n}', count
+  assign see_label = s.label_see_products | default: 'See Products ({n})'
+  assign see_text = see_label | replace: '{n}', count
+
+  assign sort_current = collection.sort_by | default: collection.default_sort_by
+  assign viewing_label = s.label_viewing | default: 'Viewing {from} - {to} of {total} products'
+
+  capture filter_icon
+    echo '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7h18M6 12h12M10 17h4"/></svg>'
+  endcapture
+  capture sort_icon
+    echo '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>'
+  endcapture
+
+  assign tile_count = 0
+  assign tab_names = ''
+  for b in section.blocks
+    if b.type == 'tile'
+      assign tile_count = tile_count | plus: 1
+      assign tn = b.settings.tab | strip
+      assign tn_key = tn | prepend: '|' | append: '|'
+      assign tab_names_key = tab_names | prepend: '|'
+      unless tab_names_key contains tn_key
+        assign tab_names = tab_names | append: tn | append: '|'
+      endunless
+    endif
+  endfor
+  assign tabs = tab_names | split: '|'
+  assign tiles_style = s.tiles_style | default: 'large'
+
+  # Secondary labels: one "key=value" per line in the "Other labels" setting
+  assign lbl_load_previous = 'Load Previous'
+  assign lbl_show_more = 'Show more ({n})'
+  assign lbl_show_less = 'Show less'
+  assign lbl_remove = 'Remove filter: {label}'
+  assign lbl_close = 'Close'
+  assign lbl_previous = 'Show previous'
+  assign lbl_next = 'Show next'
+  assign lbl_sort_lth = 'Price: Low to High'
+  assign lbl_sort_htl = 'Price: High to Low'
+  assign lbl_sort_relevance = 'Relevancy'
+  assign lbl_sort_newest = 'Newest'
+  assign lbl_sort_discount = 'Discount: High to Low'
+  assign lbl_see_more = 'See more'
+  assign lbl_see_less = 'See less'
+  assign lbl_new = 'New'
+  assign lbl_off = '{n}% Off'
+  assign lbl_quick_add = 'Quick add'
+  assign lbl_add = 'Add to bag'
+  assign lbl_select_size = 'Select size'
+  assign lbl_empty_title = 'No results found'
+  assign lbl_empty_text = 'Sorry, we can’t find any products that match your filters. Please clear your selected filters and try again.'
+  assign lbl_clear_filters = 'Clear all filters'
+  assign lbl_related = 'Related'
+  assign lbl_demo_cart = 'Demo product: it can be viewed but not added to the bag.'
+  assign label_lines = s.labels | newline_to_br | split: '<br />'
+  for line in label_lines
+    assign kv = line | split: '='
+    if kv.size > 1
+      assign lk = kv[0] | strip
+      assign lv = line | remove_first: kv[0] | remove_first: '=' | strip
+      case lk
+        when 'load_previous'
+          assign lbl_load_previous = lv
+        when 'show_more'
+          assign lbl_show_more = lv
+        when 'show_less'
+          assign lbl_show_less = lv
+        when 'remove_filter'
+          assign lbl_remove = lv
+        when 'close'
+          assign lbl_close = lv
+        when 'previous'
+          assign lbl_previous = lv
+        when 'next'
+          assign lbl_next = lv
+        when 'sort_lth'
+          assign lbl_sort_lth = lv
+        when 'sort_htl'
+          assign lbl_sort_htl = lv
+        when 'sort_relevance'
+          assign lbl_sort_relevance = lv
+        when 'sort_newest'
+          assign lbl_sort_newest = lv
+        when 'sort_discount'
+          assign lbl_sort_discount = lv
+        when 'see_more'
+          assign lbl_see_more = lv
+        when 'see_less'
+          assign lbl_see_less = lv
+        when 'new'
+          assign lbl_new = lv
+        when 'off'
+          assign lbl_off = lv
+        when 'quick_add'
+          assign lbl_quick_add = lv
+        when 'add'
+          assign lbl_add = lv
+        when 'select_size'
+          assign lbl_select_size = lv
+        when 'empty_title'
+          assign lbl_empty_title = lv
+        when 'empty_text'
+          assign lbl_empty_text = lv
+        when 'clear_filters'
+          assign lbl_clear_filters = lv
+        when 'related'
+          assign lbl_related = lv
+        when 'demo_cart'
+          assign lbl_demo_cart = lv
+      endcase
+    endif
+  endfor
+-%}
+{%- if demo_sub != blank -%}
+  <script>
+    (function () {
+      var u = new URL(window.location.href);
+      if (!u.searchParams.has('collections')) {
+        u.searchParams.set('collections', {{ demo_sub | json }});
+        history.replaceState(history.state, '', u.toString());
+      }
+    })();
+  </script>
+{%- endif -%}
+
+
+<gs-plp
+  class="gs-plp"
+  id="{{ uid }}"
+  data-section-id="{{ section.id }}"
+  data-source="{{ source }}"
+  data-demo-url="{{ 'gs-plp-demo.json' | asset_url }}"
+  data-per-page="{{ per_page }}"
+  data-columns="{{ s.columns }}"
+  data-autoload="{{ s.autoload }}"
+  data-relevance="{{ s.relevance_mode | default: 'interleaved' }}"
+  data-hide-sold-out="{{ s.hide_sold_out }}"
+  data-sale-tag="{{ s.sale_tag }}"
+  data-new-days="{{ s.new_days }}"
+  data-price-ladder="{{ s.price_ladder | escape }}"
+  data-group-titles="{{ s.group_titles | escape }}"
+  data-keyword-rules="{{ s.keyword_rules | escape }}"
+  data-colour-map="{{ s.colour_map | escape }}"
+  data-panel-limit="{{ s.value_limit | default: 16 }}"
+  data-money-format="{{ shop.money_format | strip_html | escape }}"
+  data-l-count="{{ count_label | escape }}"
+  data-l-toolbar-count="{{ toolbar_label | escape }}"
+  data-l-see="{{ see_label | escape }}"
+  data-l-viewing="{{ viewing_label | escape }}"
+  data-l-load-more="{{ s.label_load_more | default: 'Load More' | escape }}"
+  data-l-load-previous="{{ lbl_load_previous | escape }}"
+  data-l-show-more="{{ lbl_show_more | escape }}"
+  data-l-show-less="{{ lbl_show_less | escape }}"
+  data-l-remove="{{ lbl_remove | escape }}"
+  data-l-select-size="{{ lbl_select_size | escape }}"
+  data-l-quick-add="{{ lbl_quick_add | escape }}"
+  data-l-add="{{ lbl_add | escape }}"
+  data-l-off="{{ lbl_off | escape }}"
+  data-l-new="{{ lbl_new | escape }}"
+  data-l-demo-cart="{{ lbl_demo_cart | escape }}"
+  data-l-empty-title="{{ lbl_empty_title | escape }}"
+  data-l-empty-text="{{ lbl_empty_text | escape }}"
+  data-l-clear="{{ s.label_clear | default: 'Clear All' | escape }}"
+  data-l-clear-filters="{{ lbl_clear_filters | escape }}"
+  data-l-sort-lth="{{ lbl_sort_lth | escape }}"
+  data-l-sort-htl="{{ lbl_sort_htl | escape }}"
+  data-l-sort-relevance="{{ lbl_sort_relevance | escape }}"
+  data-l-sort-newest="{{ lbl_sort_newest | escape }}"
+  data-l-sort-discount="{{ lbl_sort_discount | escape }}"
+  style="--plp-cols: {{ s.columns }};"
+>
+  {%- comment -%} ---------------- Header ---------------- {%- endcomment -%}
+  <header class="gs-plp-header">
+    <div class="gs-plp-header__headings">
+      {%- if s.eyebrow != blank -%}<p class="gs-plp-header__gender">{{ s.eyebrow }}</p>{%- endif -%}
+      <h1 class="gs-plp-header__title" data-gs-plp-title>{{ title }}</h1>
+      <p class="gs-plp-header__count" data-gs-plp-count="{{ count_label | escape }}">{% unless client %}{{ count_text }}{% endunless %}</p>
+    </div>
+    {%- if description != blank -%}
+      <div class="gs-plp-header__description" data-gs-plp-description data-clamped="true" id="{{ uid }}-desc">{{ description }}</div>
+      <button type="button" class="gs-plp-header__more" data-gs-plp-more aria-expanded="false" aria-controls="{{ uid }}-desc"
+        data-less="{{ lbl_see_less | escape }}">{{ lbl_see_more }}</button>
+    {%- endif -%}
+    {%- if s.related_links != blank -%}
+      <nav class="gs-plp-header__links" aria-label="{{ lbl_related | escape }}">
+        {%- assign rel_lines = s.related_links | newline_to_br | split: '<br />' -%}
+        {%- for line in rel_lines -%}
+          {%- assign parts = line | strip | split: '|' -%}
+          {%- if parts.size >= 2 -%}<a href="{{ parts[1] | strip }}" data-gs-plp-link>{{ parts[0] | strip }}</a>{%- endif -%}
+        {%- endfor -%}
+      </nav>
+    {%- endif -%}
+  </header>
+
+  {%- comment -%} ---------------- Shopping tiles ---------------- {%- endcomment -%}
+  {%- if tile_count > 0 -%}
+    {%- if tiles_style == 'tabbed' -%}
+      <section class="gs-plp-tiles" data-gs-plp-tiles aria-label="{{ s.tiles_heading | default: 'Shop by' | escape }}">
+        {%- if tabs.size > 1 or s.show_single_tab -%}
+          <div class="gs-plp-tiles__tabs" role="tablist">
+            {%- for t in tabs -%}
+              <button type="button" role="tab" class="gs-plp-tiles__tab" id="{{ uid }}-tab-{{ forloop.index }}"
+                aria-controls="{{ uid }}-tabpanel-{{ forloop.index }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+                {% unless forloop.first %}tabindex="-1"{% endunless %} data-gs-plp-tab="{{ forloop.index }}">{{ t }}</button>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+        {%- for t in tabs -%}
+          {%- assign panel_index = forloop.index -%}
+          <div class="gs-plp-tiles__panel" role="tabpanel" id="{{ uid }}-tabpanel-{{ panel_index }}" aria-labelledby="{{ uid }}-tab-{{ panel_index }}"
+            data-gs-plp-tabpanel="{{ panel_index }}"{% unless forloop.first %} hidden{% endunless %}>
+            <div class="gs-plp-tiles__track">
+              {%- for b in section.blocks -%}
+                {%- if b.type != 'tile' -%}{%- continue -%}{%- endif -%}
+                {%- assign bt = b.settings.tab | strip -%}
+                {%- if bt != t -%}{%- continue -%}{%- endif -%}
+                {% render 'gs-plp-tile', block: b, collection: collection, large: false %}
+              {%- endfor -%}
+            </div>
+          </div>
+        {%- endfor -%}
+      </section>
+    {%- else -%}
+      <section class="gs-plp-tiles gs-plp-tiles--large{% if s.tiles_heading == blank %} gs-plp-tiles--no-heading{% endif %}" data-gs-plp-tiles data-gs-plp-carousel aria-labelledby="{{ uid }}-tiles-title">
+        <div class="gs-plp-tiles__head">
+          <h2 class="gs-plp-tiles__heading{% if s.tiles_heading == blank %} gs-visually-hidden{% endif %}" id="{{ uid }}-tiles-title">{{ s.tiles_heading | default: 'Shop by style' }}</h2>
+          <div class="gs-plp-carousel__arrows" data-gs-plp-arrows>
+            <button type="button" class="gs-plp-arrow" data-gs-plp-scroll="-1" aria-label="{{ lbl_previous | escape }}">{% render 'gs-icon', icon: 'chevron-left', size: 20 %}</button>
+            <button type="button" class="gs-plp-arrow" data-gs-plp-scroll="1" aria-label="{{ lbl_next | escape }}">{% render 'gs-icon', icon: 'chevron-right', size: 20 %}</button>
+          </div>
+        </div>
+        <ul class="gs-plp-tiles__track" role="list" data-gs-plp-track>
+          {%- for b in section.blocks -%}
+            {%- if b.type != 'tile' -%}{%- continue -%}{%- endif -%}
+            <li class="gs-plp-tiles__item">{% render 'gs-plp-tile', block: b, collection: collection, large: true %}</li>
+          {%- endfor -%}
+        </ul>
+      </section>
+    {%- endif -%}
+  {%- endif -%}
+
+  <div class="gs-plp-anchor" data-gs-plp-anchor></div>
+
+  {%- comment -%} ---------------- Mobile toolbar ---------------- {%- endcomment -%}
+  <div class="gs-plp-toolbar" data-sticky="{{ s.sticky_toolbar }}" data-gs-plp-toolbar>
+    <button type="button" class="gs-plp-toolbar__button" data-gs-plp-open="sort" aria-controls="{{ uid }}-panel" aria-expanded="false" aria-haspopup="dialog">
+      {{ s.label_sort | default: 'Sort' }} {{ sort_icon }}
+    </button>
+    <span class="gs-plp-toolbar__count" data-gs-plp-toolbar-count>{% unless client %}{{ toolbar_text }}{% endunless %}</span>
+    <button type="button" class="gs-plp-toolbar__button" data-gs-plp-open="filter" aria-controls="{{ uid }}-panel" aria-expanded="false" aria-haspopup="dialog">
+      {{ s.label_filter | default: 'Filter' }}
+      <span class="gs-plp-toolbar__badge" data-gs-plp-badge{% if active_count == 0 or client %} hidden{% endif %}>{{ active_count }}</span>
+      {{ filter_icon }}
+    </button>
+  </div>
+
+  <div class="gs-plp-body">
+    {%- comment -%} ---------------- Filter & sort panel ---------------- {%- endcomment -%}
+    <div class="gs-plp-panel__backdrop" data-gs-plp-backdrop hidden></div>
+    <aside class="gs-plp-panel" id="{{ uid }}-panel" data-gs-plp-panel aria-labelledby="{{ uid }}-panel-title">
+      <span class="gs-plp-panel__handle" aria-hidden="true"></span>
+      <div class="gs-plp-panel__sheet-head">
+        <h2 class="gs-plp-panel__heading" id="{{ uid }}-panel-title" data-gs-plp-panel-title
+          data-filter="{{ s.label_filters | default: 'Filters' | escape }}" data-sort="{{ s.label_sort_by | default: 'Sort By' | escape }}">{{ s.label_filters | default: 'Filters' }}</h2>
+        <div class="gs-plp-panel__sheet-actions">
+          <button type="button" class="gs-plp-panel__clear" data-gs-plp-clear{% if active_count == 0 %} disabled{% endif %}>{{ s.label_clear | default: 'Clear All' }}</button>
+          <button type="button" class="gs-plp-panel__close" data-gs-plp-close aria-label="{{ lbl_close | escape }}">{% render 'gs-icon', icon: 'close', size: 20 %}</button>
+        </div>
+      </div>
+      <div class="gs-plp-panel__scroll" data-gs-plp-scroll-area>
+        <div class="gs-plp-panel__desktop-head">
+          <h2 class="gs-plp-panel__heading">{{ s.label_panel | default: 'Filter & Sort' }}</h2>
+          <button type="button" class="gs-plp-panel__clear" data-gs-plp-clear{% if active_count == 0 %} disabled{% endif %}>{{ s.label_clear | default: 'Clear All' }}</button>
+        </div>
+        <div class="gs-plp-chips" data-gs-plp-chips hidden></div>
+        <form class="gs-plp-form" data-gs-plp-form action="{{ collection.url }}" method="get" novalidate>
+          <div data-gs-plp-groups>
+            {%- if client -%}
+              <div class="gs-plp-skel gs-plp-skel--line" style="margin: 0 0 24px"></div>
+              <div class="gs-plp-skel gs-plp-skel--line" style="margin: 0 0 24px; width: 60%"></div>
+            {%- else -%}
+              {%- comment -%} Sort By {%- endcomment -%}
+              <div class="gs-plp-group" data-gs-plp-group="sort_by" data-gs-plp-sort-group>
+                <button type="button" class="gs-plp-group__toggle" aria-expanded="true" aria-controls="{{ uid }}-sort">
+                  <span>{{ s.label_sort_by | default: 'Sort By' }}</span>
+                  <span class="gs-plp-group__chevron">{% render 'gs-icon', icon: 'chevron-down', size: 16 %}</span>
+                </button>
+                <div class="gs-plp-group__body" id="{{ uid }}-sort">
+                  <ul class="gs-plp-group__list" role="list">
+                    {%- liquid
+                      assign sort_values = 'price-ascending|price-descending|' | append: collection.default_sort_by | append: '|created-descending'
+                      assign sort_labels_str = lbl_sort_lth | append: '|' | append: lbl_sort_htl | append: '|' | append: lbl_sort_relevance | append: '|' | append: lbl_sort_newest
+                      assign sort_list = sort_values | split: '|'
+                      assign sort_labels = sort_labels_str | split: '|'
+                    -%}
+                    {%- for sv in sort_list -%}
+                      <li>
+                        <label class="gs-plp-opt gs-plp-opt--radio">
+                          <input type="radio" name="sort_by" value="{{ sv }}"{% if sv == sort_current %} checked{% endif %}>
+                          <span class="gs-plp-opt__box"></span>
+                          <span>{{ sort_labels[forloop.index0] | default: sv }}</span>
+                        </label>
+                      </li>
+                    {%- endfor -%}
+                    {%- if s.discount_sort_url != blank -%}
+                      <li>
+                        <label class="gs-plp-opt gs-plp-opt--radio">
+                          <input type="radio" name="sort_by_link" value="{{ s.discount_sort_url }}" data-gs-plp-sort-link>
+                          <span class="gs-plp-opt__box"></span>
+                          <span>{{ lbl_sort_discount }}</span>
+                        </label>
+                      </li>
+                    {%- endif -%}
+                  </ul>
+                </div>
+              </div>
+              {%- comment -%} Filters in the configured order, renamed {%- endcomment -%}
+              {%- liquid
+                assign rename_lines = s.filter_labels | newline_to_br | split: '<br />'
+                assign order_names = s.filter_order | split: ','
+                assign rendered = '|'
+              -%}
+              {%- for on in order_names -%}
+                {%- assign on_key = on | strip | downcase -%}
+                {%- for f in collection.filters -%}
+                  {%- liquid
+                    assign f_label = f.label
+                    assign f_down = f.label | downcase
+                    for line in rename_lines
+                      assign rp = line | split: '='
+                      assign rk = rp[0] | strip | downcase
+                      if rk == f_down and rp.size > 1
+                        assign f_label = rp[1] | strip
+                      endif
+                    endfor
+                    assign f_label_down = f_label | downcase
+                    assign f_key = f.param_name | prepend: '|' | append: '|'
+                  -%}
+                  {%- if f_label_down == on_key -%}
+                    {%- unless rendered contains f_key -%}
+                      {%- assign rendered = rendered | append: f.param_name | append: '|' -%}
+                      {% render 'gs-plp-filter', filter: f, label: f_label, swatches: s.swatches, limit: s.value_limit, uid: uid %}
+                    {%- endunless -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endfor -%}
+              {%- for f in collection.filters -%}
+                {%- assign f_key = f.param_name | prepend: '|' | append: '|' -%}
+                {%- if rendered contains f_key -%}{%- continue -%}{%- endif -%}
+                {%- liquid
+                  assign f_label = f.label
+                  assign f_down = f.label | downcase
+                  for line in rename_lines
+                    assign rp = line | split: '='
+                    assign rk = rp[0] | strip | downcase
+                    if rk == f_down and rp.size > 1
+                      assign f_label = rp[1] | strip
+                    endif
+                  endfor
+                -%}
+                {% render 'gs-plp-filter', filter: f, label: f_label, swatches: s.swatches, limit: s.value_limit, uid: uid %}
+              {%- endfor -%}
+            {%- endif -%}
+          </div>
+        </form>
+      </div>
+      <div class="gs-plp-panel__sheet-foot">
+        <button type="button" class="gs-plp-panel__submit" data-gs-plp-close data-gs-plp-see>{% unless client %}{{ see_text }}{% endunless %}</button>
+      </div>
+    </aside>
+
+    <div class="gs-plp-column">
+      {%- comment -%} ---------------- Top 10 ---------------- {%- endcomment -%}
+      {%- if s.show_top10 -%}
+        {%- assign top_coll = s.top10_collection | default: collection -%}
+        <section class="gs-plp-top10" data-gs-plp-top10 data-gs-plp-carousel aria-labelledby="{{ uid }}-top10">
+          <div class="gs-plp-top10__head">
+            <h2 class="gs-plp-top10__title" id="{{ uid }}-top10">{{ s.top10_heading }}</h2>
+            <div class="gs-plp-carousel__arrows" data-gs-plp-arrows>
+              <button type="button" class="gs-plp-arrow" data-gs-plp-scroll="-1" aria-label="{{ lbl_previous | escape }}">{% render 'gs-icon', icon: 'chevron-left', size: 20 %}</button>
+              <button type="button" class="gs-plp-arrow" data-gs-plp-scroll="1" aria-label="{{ lbl_next | escape }}">{% render 'gs-icon', icon: 'chevron-right', size: 20 %}</button>
+            </div>
+          </div>
+          <ol class="gs-plp-top10__track" data-gs-plp-top10-track data-gs-plp-track>
+            {%- unless client -%}
+              {%- for p in top_coll.products limit: 10 -%}
+                <li class="gs-plp-top10__item">{% render 'gs-plp-card', product: p, badge: forloop.index, position: forloop.index %}</li>
+              {%- endfor -%}
+            {%- endunless -%}
+          </ol>
+        </section>
+      {%- endif -%}
+
+      {%- comment -%} Promo tile templates (used by the client renderer) {%- endcomment -%}
+      {%- for b in section.blocks -%}
+        {%- if b.type == 'promo' -%}
+          <template data-gs-plp-promo-tpl data-position="{{ b.settings.position }}">{% render 'gs-plp-promo', block: b %}</template>
+        {%- endif -%}
+      {%- endfor -%}
+
+      {%- comment -%} ---------------- Results ---------------- {%- endcomment -%}
+      <div class="gs-plp-results" data-gs-plp-results>
+        {%- if client -%}
+          <div class="gs-plp-pagination gs-plp-pagination--top" data-gs-plp-prev hidden></div>
+          <ul class="gs-plp-grid" role="list" data-gs-plp-grid aria-busy="true">
+            {%- for i in (1..8) -%}
+              <li aria-hidden="true"><div class="gs-plp-skel gs-plp-skel--card"></div><div class="gs-plp-skel gs-plp-skel--line"></div></li>
+            {%- endfor -%}
+          </ul>
+          <div class="gs-plp-pagination" data-gs-plp-pagination></div>
+          <div class="gs-plp-sentinel" data-gs-plp-sentinel aria-hidden="true"></div>
+        {%- else -%}
+          {%- paginate collection.products by per_page -%}
+            <ul class="gs-plp-grid" role="list" data-gs-plp-grid>
+              {%- for p in collection.products -%}
+                {%- assign abs_pos = paginate.current_offset | plus: forloop.index -%}
+                {%- for b in section.blocks -%}
+                  {%- if b.type == 'promo' and b.settings.position == abs_pos -%}
+                    <li class="gs-plp-grid__promo" {{ b.shopify_attributes }}>{% render 'gs-plp-promo', block: b %}</li>
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- liquid
+                  assign card_eager = false
+                  if forloop.index <= 4
+                    assign card_eager = true
+                  endif
+                -%}
+                <li>{% render 'gs-plp-card', product: p, position: abs_pos, eager: card_eager, l_new: lbl_new, l_select_size: lbl_select_size %}</li>
+              {%- else -%}
+                <li class="gs-plp-empty">
+                  <h2>{{ lbl_empty_title }}</h2>
+                  <p>{{ lbl_empty_text }}</p>
+                  <button type="button" class="gs-plp-pagination__more" data-gs-plp-clear>{{ s.label_clear | default: 'Clear All' }}</button>
+                </li>
+              {%- endfor -%}
+            </ul>
+            {%- liquid
+              assign shown_to = paginate.current_offset | plus: collection.products.size
+              assign viewing = s.label_viewing | default: 'Viewing {from} - {to} of {total} products'
+              assign viewing = viewing | replace: '{from}', 1 | replace: '{to}', shown_to | replace: '{total}', paginate.items
+            -%}
+            <div class="gs-plp-pagination" data-gs-plp-pagination>
+              {%- if paginate.items > 0 -%}
+                <p class="gs-plp-pagination__text" data-gs-plp-viewing>{{ viewing }}</p>
+              {%- endif -%}
+              {%- if paginate.next -%}
+                <a class="gs-plp-pagination__more" href="{{ paginate.next.url }}" data-gs-plp-more-link data-page="{{ paginate.current_page | plus: 1 }}">{{ s.label_load_more | default: 'Load More' }}</a>
+              {%- endif -%}
+            </div>
+          {%- endpaginate -%}
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+  <p class="gs-visually-hidden" role="status" aria-live="polite" data-gs-plp-status></p>
+
+  {%- comment -%} ---------------- Colourway data (one card per colour) ---------------- {%- endcomment -%}
+  {%- if source == 'colourways' -%}
+    {%- paginate collection.products by 250 -%}
+      {% render 'gs-plp-data',
+        products: collection.products,
+        page: paginate.current_page,
+        pages: paginate.pages,
+        count: collection.products_count,
+        pt_options: s.pt_options,
+        top10_collection: s.top10_collection,
+        show_top10: s.show_top10
+      %}
+    {%- endpaginate -%}
+  {%- endif -%}
+</gs-plp>
+
+{% schema %}
+{
+  "name": "GS collection",
+  "tag": "section",
+  "class": "gs-section-plp",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Data"
+    },
+    {
+      "type": "select",
+      "id": "data_source",
+      "label": "Products from",
+      "default": "colourways",
+      "options": [
+        {
+          "value": "colourways",
+          "label": "This collection, one card per colour"
+        },
+        {
+          "value": "collection",
+          "label": "This collection, one card per product"
+        },
+        {
+          "value": "demo",
+          "label": "Demo dataset (draft demo products)"
+        }
+      ],
+      "info": "One card per colour: every Color option value becomes its own card, like the reference page; filters and sorting run in the browser. One card per product: Search & Discovery filters with Shopify pagination."
+    },
+    {
+      "type": "range",
+      "id": "per_page",
+      "label": "Products per page",
+      "min": 12,
+      "max": 96,
+      "step": 12,
+      "default": 60
+    },
+    {
+      "type": "range",
+      "id": "columns",
+      "label": "Columns on large screens",
+      "min": 3,
+      "max": 5,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "autoload",
+      "label": "Load more automatically when scrolling",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "relevance_mode",
+      "label": "Relevancy order",
+      "default": "interleaved",
+      "options": [
+        {
+          "value": "interleaved",
+          "label": "Mix colours across products"
+        },
+        {
+          "value": "grouped",
+          "label": "Keep each product's colours together"
+        }
+      ],
+      "info": "Products follow the collection's sort order."
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_sold_out",
+      "label": "Hide sold-out colours",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "sale_tag",
+      "label": "Show \"% Off\" tag on sale cards",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "new_days",
+      "label": "\"New\" tag for products published in the last",
+      "min": 0,
+      "max": 90,
+      "step": 1,
+      "unit": "d",
+      "default": 30
+    },
+    {
+      "type": "header",
+      "content": "Header"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Womens"
+    },
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title",
+      "info": "Defaults to the collection title."
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "info": "Defaults to the collection description."
+    },
+    {
+      "type": "textarea",
+      "id": "related_links",
+      "label": "Related links",
+      "info": "One per line: Label|URL. Links like ?collections=flare-leggings filter this page in place."
+    },
+    {
+      "type": "header",
+      "content": "Shopping tiles"
+    },
+    {
+      "type": "select",
+      "id": "tiles_style",
+      "label": "Tile style",
+      "default": "large",
+      "options": [
+        {
+          "value": "large",
+          "label": "Large tiles"
+        },
+        {
+          "value": "tabbed",
+          "label": "Compact tiles with tabs"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "tiles_heading",
+      "label": "Heading",
+      "info": "Leave blank to hide (screen readers still hear \"Shop by style\")."
+    },
+    {
+      "type": "header",
+      "content": "Filter & sort"
+    },
+    {
+      "type": "textarea",
+      "id": "pt_options",
+      "label": "Product Type options",
+      "default": "high-waisted-leggings|High-Waisted Leggings\nflare-leggings|Flare Leggings\nbutt-lifting-leggings|Scrunch Butt Leggings\ntummy-control-leggings|Tummy Control Leggings\npocket-leggings|Leggings With Pockets\ncrossover-leggings|Crossover Leggings\nseamless-flow-leggings|Seamless Leggings",
+      "info": "One card per colour. One per line: collection handle|Label. A product matches when it is in that collection."
+    },
+    {
+      "type": "textarea",
+      "id": "group_titles",
+      "label": "Filter groups",
+      "default": "collections=Product Type\nsizeInStock=Size\nfeatures=Features\nfit=Fit\ngarmentRise=Rise\nactivities=Activity\nrange=Collection\ncanonicalColour=Color\ndiscountPercentage=Discount\nprice=Price",
+      "info": "One card per colour. Order and titles of the filter groups (key=Title); remove a line to hide a group. Groups without values are hidden automatically."
+    },
+    {
+      "type": "textarea",
+      "id": "keyword_rules",
+      "label": "Title keyword rules",
+      "default": "features|Pockets|pocket\nfeatures|Scrunch|scrunch,ruched\nfeatures|Seamless|seamless\nfeatures|Tummy Control|tummy control\nfeatures|Lace|lace\nfeatures|Thermal|thermal,fleece\nfit|7/8|7/8\nfit|Capri|capri,pedal pusher\nfit|Flare|flare,bootcut\nfit|Regular|*\ngarmentRise|High|high waisted,high-waisted,high rise,high-rise\nactivities|Yoga|yoga\nactivities|Training|training,workout\nactivities|Dance|dance\nactivities|Running|running",
+      "info": "One card per colour. key|Value|keywords in the product title (comma-separated); * = only when the product has no other value. Metafields (gymshark.*, custom.fit_features, custom.designed_for_list, custom.product_line) and tags like feature:Pockets are used too."
+    },
+    {
+      "type": "textarea",
+      "id": "colour_map",
+      "label": "Colour families",
+      "info": "One card per colour. Optional overrides, one per line: Colour name=family (black, grey, white, brown, blue, green, pink, purple, red, orange, yellow, multi)."
+    },
+    {
+      "type": "text",
+      "id": "price_ladder",
+      "label": "Price ranges",
+      "default": "0-20,20-30,30-50,50-75,75-100,100-150,150-250",
+      "info": "One card per colour. Ranges in store currency; empty ranges are hidden."
+    },
+    {
+      "type": "range",
+      "id": "value_limit",
+      "label": "Values shown per filter before \"Show more\"",
+      "min": 4,
+      "max": 40,
+      "step": 1,
+      "default": 16
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_toolbar",
+      "label": "Sticky Sort | Filter bar on mobile",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "filter_order",
+      "label": "Filter order (one card per product)",
+      "default": "Product Type, Size, Features, Fit, Rise, Activity, Collection, Color, Discount, Price",
+      "info": "Comma-separated filter labels (after renaming). Filters not listed follow in their Search & Discovery order."
+    },
+    {
+      "type": "textarea",
+      "id": "filter_labels",
+      "label": "Rename filters (one card per product)",
+      "default": "Colour=Color\nAvailability=Availability",
+      "info": "One per line: Search & Discovery label=Label to show"
+    },
+    {
+      "type": "textarea",
+      "id": "swatches",
+      "label": "Colour swatches (one card per product)",
+      "default": "Black:#000000\nBlue:#005BD3\nBrown:#6B3517\nGreen:#05AA3D\nGrey:#808080\nGray:#808080\nMulti:#C8C8C8\nOrange:#F15A24\nPink:#E86FA5\nRed:#D8433B\nWhite:#FFFFFF\nYellow:#F5C518\nCream:#F2E8D5\nNavy:#1F2A44",
+      "info": "One per line: Value:#hex (used when a value has no native swatch)"
+    },
+    {
+      "type": "url",
+      "id": "discount_sort_url",
+      "label": "\"Discount: High to Low\" link (one card per product)",
+      "info": "Shopify has no discount sort. Link a collection sorted manually by discount (optional)."
+    },
+    {
+      "type": "header",
+      "content": "Top 10"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_top10",
+      "label": "Show Top 10 carousel",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "top10_heading",
+      "label": "Heading",
+      "default": "Top 10 in category"
+    },
+    {
+      "type": "collection",
+      "id": "top10_collection",
+      "label": "Top 10 collection",
+      "info": "Its first products (in its sort order) are shown, colours mixed. Defaults to the first 10 cards of this page."
+    },
+    {
+      "type": "header",
+      "content": "Labels"
+    },
+    {
+      "type": "text",
+      "id": "label_count",
+      "label": "Product count",
+      "default": "{n} Products"
+    },
+    {
+      "type": "text",
+      "id": "label_toolbar_count",
+      "label": "Mobile bar count",
+      "default": "{n} products"
+    },
+    {
+      "type": "text",
+      "id": "label_see_products",
+      "label": "Mobile sheet button",
+      "default": "See Products ({n})"
+    },
+    {
+      "type": "text",
+      "id": "label_viewing",
+      "label": "Pagination text",
+      "default": "Viewing {from} - {to} of {total} products"
+    },
+    {
+      "type": "text",
+      "id": "label_load_more",
+      "label": "Load more",
+      "default": "Load More"
+    },
+    {
+      "type": "text",
+      "id": "label_panel",
+      "label": "Panel heading (desktop)",
+      "default": "Filter & Sort"
+    },
+    {
+      "type": "text",
+      "id": "label_filters",
+      "label": "Panel heading (mobile)",
+      "default": "Filters"
+    },
+    {
+      "type": "text",
+      "id": "label_clear",
+      "label": "Clear all",
+      "default": "Clear All"
+    },
+    {
+      "type": "text",
+      "id": "label_sort",
+      "label": "Sort button",
+      "default": "Sort"
+    },
+    {
+      "type": "text",
+      "id": "label_filter",
+      "label": "Filter button",
+      "default": "Filter"
+    },
+    {
+      "type": "text",
+      "id": "label_sort_by",
+      "label": "Sort group",
+      "default": "Sort By"
+    },
+    {
+      "type": "textarea",
+      "id": "labels",
+      "label": "Other labels",
+      "info": "One per line: key=text. Keys: load_previous, show_more, show_less, remove_filter, close, previous, next, sort_lth, sort_htl, sort_relevance, sort_newest, sort_discount, see_more, see_less, new, off ({n}), quick_add, add, select_size, empty_title, empty_text, clear_filters, related, demo_cart."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "tile",
+      "name": "Shopping tile",
+      "limit": 40,
+      "settings": [
+        {
+          "type": "text",
+          "id": "tab",
+          "label": "Tab (compact style)",
+          "default": "Style"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "default": "Tile title"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text"
+        },
+        {
+          "type": "text",
+          "id": "tag",
+          "label": "Tag",
+          "info": "Small label on the image, e.g. Most Popular"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection",
+          "info": "Used for the image (and the link when there is no filter or link)."
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        },
+        {
+          "type": "text",
+          "id": "demo_filter",
+          "label": "Filter this page",
+          "info": "e.g. collections=flare-leggings or canonicalColour=black. Clicking applies the filter in place; without an image, the first matching product image is used."
+        }
+      ]
+    },
+    {
+      "type": "promo",
+      "name": "Promo tile",
+      "limit": 6,
+      "settings": [
+        {
+          "type": "range",
+          "id": "position",
+          "label": "Show before product",
+          "min": 1,
+          "max": 60,
+          "step": 1,
+          "default": 9,
+          "info": "The first promo tile follows the reference layout (after 8 cards on 4 columns, 6 on 2, 4 on tablet and mobile)."
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image (landscape)"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_mobile",
+          "label": "Image on mobile (portrait)"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Promo heading"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text"
+        },
+        {
+          "type": "text",
+          "id": "button",
+          "label": "Button label",
+          "default": "Shop now"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        },
+        {
+          "type": "text",
+          "id": "demo_filter",
+          "label": "Filter this page",
+          "info": "e.g. range=ultrasculpt. Also supplies the image when none is set."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS collection"
+    }
+  ],
+  "enabled_on": {
+    "templates": [
+      "collection"
+    ]
+  }
+}
+{% endschema %}

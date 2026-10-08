@@ -1,0 +1,49 @@
+{
+  "_README": "Payment processing rate model. Two tables: `card` is the CURRENT rate card from the operator's Shopify admin screenshot (Settings > Payments > Payment rates, captured 2026-08-30); `observed` is what Shopify's own transaction fee records show was ACTUALLY charged in this window. They disagree, consistently with a plan change (Plus Trial) dropping rates mid-window. Rules of use: (1) a leg WITH a Shopify fee record always uses the ACTUAL fee - the model never overrides a measurement; (2) a captured leg WITHOUT a fee record gets a MODELED fee = rate x amount + flat, using the observed era rate for its family and date; (3) modeled fees are estimates and are flagged as such everywhere they appear.",
+  "source": "Operator screenshot of Shopify admin Payment rates page, 2026-08-30. Store plan: Plus Trial.",
+
+  "card_current": {
+    "standard_domestic":        {"rate": 0.025,  "flat": 0.30, "label": "Cards, wallets, and Shop Cash - Standard, domestic"},
+    "standard_international":   {"rate": 0.035,  "flat": 0.30, "label": "Cards, wallets, and Shop Cash - Standard, international"},
+    "premium_domestic":         {"rate": 0.031,  "flat": 0.30, "label": "Premium cards, domestic"},
+    "premium_international":    {"rate": 0.041,  "flat": 0.30, "label": "Premium cards, international"},
+    "manual_entry":             {"rate": 0.035,  "flat": 0.10, "label": "Manual entry"},
+    "amex_domestic":            {"rate": 0.031,  "flat": 0.30, "label": "American Express, domestic"},
+    "amex_international":       {"rate": 0.041,  "flat": 0.30, "label": "American Express, international"},
+    "paypal_domestic":          {"rate": 0.0349, "flat": 0.49, "label": "PayPal Wallet, domestic"},
+    "paypal_international":     {"rate": 0.0499, "flat": 0.49, "label": "PayPal Wallet, international"},
+    "usdc":                     {"rate": 0.025,  "flat": 0.30, "label": "USDC"},
+    "shop_pay_installments":    {"rate": 0.059,  "flat": 0.30, "label": "Shop Pay Installments"},
+    "ach_direct_debit":         {"rate": 0.010,  "flat": 0.00, "fee_cap": 7.50, "label": "ACH Direct Debit (fee cap $7.50)"},
+    "bancontact":               {"rate": 0.035,  "flat": 0.30, "label": "Bancontact"},
+    "ideal_wero":               {"rate": 0.035,  "flat": 0.30, "label": "iDEAL | Wero"}
+  },
+
+  "observed_in_window": {
+    "_note": "From Shopify's own per-transaction fee records, 38 records on 35 orders. Authoritative for what was actually charged.",
+    "domestic_card_not_present":         {"before_cutoff": {"rate": 0.029,  "flat": 0.30}, "on_after_cutoff": {"rate": 0.025, "flat": 0.30}},
+    "paypal_domestic_card_not_present":  {"before_cutoff": {"rate": 0.0349, "flat": 0.49}, "on_after_cutoff": {"rate": 0.0349, "flat": 0.49}},
+    "amex_card_not_present":             {"before_cutoff": {"rate": 0.035,  "flat": 0.30}, "on_after_cutoff": null},
+    "premium_domestic_card_not_present": {"before_cutoff": {"rate": 0.035,  "flat": 0.30}, "on_after_cutoff": null},
+    "international_card_not_present":    {"before_cutoff": {"rate": 0.039,  "flat": 0.42}, "on_after_cutoff": null},
+    "foreign_exchange_fee":              {"before_cutoff": {"rate": 0.015,  "flat": 0.00}, "on_after_cutoff": {"rate": 0.015, "flat": 0.00}}
+  },
+
+  "rate_era_cutoff": "2026-08-29T05:09:38Z",
+  "rate_era_cutoff_note": "DERIVED FROM DATA 2026-08-30 by build/pnl_engine.py (asserted on every run). Latest domestic_card_not_present leg charged 2.9%+0.30: #1077 SALE at 2026-08-29T00:10:00Z. Earliest leg charged 2.5%+0.30: #1078 CAPTURE at 2026-08-29T05:09:38Z. The cutoff is set to the FIRST new-era timestamp, so era rule = leg processedAt >= cutoff uses the on/after rates; the true flip lies somewhere in the 5h01m gap (2026-08-29T00:10:00Z, 2026-08-29T05:09:38Z] with no transaction inside it to narrow further. In store time (EDT) that is Aug 28 20:10 -> Aug 29 01:09, consistent with the Plus Trial rate drop landing ~Aug 29.",
+
+  "card_vs_observed_mismatches": [
+    "Standard domestic: card says 2.5%+0.30; legs through ~Aug 28 were charged 2.9%+0.30. Consistent with the Plus Trial rate drop landing ~Aug 29, NOT with an overcharge - but only legs on/after the cutoff confirm the new card.",
+    "Amex: card says 3.1%+0.30; the one Amex-family leg in-window (Aug 22, #1041 and Aug 27 #1055) was charged 3.5%+0.30 (old era).",
+    "Premium: card says 3.1%+0.30; the one premium leg (#1074, Aug 28) was charged 3.5%+0.30 (old era).",
+    "International: card says 3.5%+0.30; the one international leg (#1062, Aug 27) was charged 3.9%+0.42 PLUS a 1.5% foreign-exchange fee that appears nowhere on the rate card.",
+    "PayPal: card says 3.49%+0.49; observed exactly 3.49%+0.49 in both eras. Matches."
+  ],
+
+  "modeled_leg_policy": {
+    "_note": "Applies ONLY to captured legs with no Shopify fee record (5 orders). Family is unknown for a card leg with no record, so the STANDARD family is assumed - flagged, since a PayPal/Amex/premium card would run higher.",
+    "unpriced_card_leg": "standard domestic at the era rate for the leg's processedAt date",
+    "unpriced_shop_cash_leg": "Shop Cash bills at the standard 'Cards, wallets, and Shop Cash' rate per the card; era rate applies",
+    "flat_fee_scope": "per transaction leg (Shopify charges per transaction, so a split-tender order pays the flat fee once per captured leg)"
+  }
+}

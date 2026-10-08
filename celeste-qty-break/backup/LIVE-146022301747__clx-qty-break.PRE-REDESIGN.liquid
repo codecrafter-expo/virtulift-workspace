@@ -1,0 +1,545 @@
+{%- comment -%}
+  clx-qty-break.liquid — PDP volume tiers (Buy 2 Get 1 Free / One pair)
+  ---------------------------------------------------------------------------
+  The volume-tiers component, as asked for. It turned out the live theme ALREADY
+  carries it — `snippets/product-volume-tiers.liquid` (a later revision than the
+  one on theme 145484972083: savings are measured against compare-at and a tier
+  can carry a fixed bundle price), its CSS is already compiled into
+  compiled_assets/styles.css, and assets/theme.js already registers the
+  <volume-tiers> custom element on every page.
+
+  So this does not reimplement any of it. It emits that snippet's markup, and the
+  theme's own stylesheet and its own VolumeTiers class take over — the radios, the
+  price maths, the quantity write, the tier/quantity sync are all the theme's code
+  running untouched. We cannot `{% render 'product-volume-tiers' %}` directly only
+  because it reads tier settings off a `block` object, and a custom_liquid block
+  has no tier_* settings to give it.
+
+  Three things this file adds, each marked PORT: below —
+
+    1. Colours. The theme's own --color-* tokens are the PURPLE layer
+       (--color-accent #6a4c93, --color-border #e1daea, --color-sale #a8305b,
+       --color-background #f4f1f8, --radius-card 2px). Rendering the component
+       against them comes out purple and nothing like the landing page. The tokens
+       are therefore redeclared on this component from the live landing page's own
+       --hlp-* palette (--hlp-green #244317, --hlp-line #dddddd, --hlp-red #b40a0a,
+       --hlp-text #333333, --hlp-muted #747474), with hard fallbacks. No component
+       rule is rewritten — only what the rules resolve to.
+    2. A quantity hook. VolumeTiers.quantityInput looks for
+       `[data-product-quantity] input`, then `#ProductForm-<section>`. This PDP has
+       neither, so without a hook every shopper choosing the 3-pack would add a
+       single unit at full price. One hidden input, bound to the real form by the
+       `form` attribute, gives its own getter something to find.
+    3. A variant bridge. VolumeTiers re-renders on a `variant:change` event this
+       theme never fires; it rewrites a hidden id input instead. The bridge reads
+       that input after a colour/size click and dispatches the event the component
+       is already listening for.
+
+  HOW THE OFFER IS GRANTED
+    Native automatic BXGY 1466095829043 "Buy 2, Get 1 Free", ACTIVE, no end date,
+    gated SOLELY on membership of the MANUAL collection `buy-2-get-1-free`
+    (300378325043). Nothing here discounts anything — the tier only sets the
+    quantity so that discount can fire. Verified live 2026-10-05: quantity 3 of a
+    single variant -> Shopify splits the line 2 paid + 1 free, $149.70 -> $99.80.
+    So the component renders ONLY when the product is in that collection.
+
+  NOTE ON VARIANTS
+    This component is quantity-driven, as built: the 3-pack is three of the
+    colour/length/size chosen above it. There are no per-unit pickers.
+
+  PARAMS
+    qb_section_id   required. section.id
+    qb_product      optional. defaults to the global `product`
+    qb_handles      optional. comma-separated handle allowlist. Defaults to the two
+                    PDPs this was commissioned for. 245 ACTIVE PRODUCTS share
+                    templates/product.buy-2-get-1-free.json.
+    qb_all_eligible optional. true ignores qb_handles and shows it on every product
+                    in the buy-2-get-1-free collection (100 as of 2026-10-05).
+    qb_heading      optional. group heading
+    qb_note         optional. small print under the list
+{%- endcomment -%}
+
+{%- liquid
+  assign qb_p = qb_product | default: product
+  assign qb_sid = qb_section_id
+  assign variant = qb_p.selected_or_first_available_variant
+  assign base_price = variant.price
+
+  comment
+    As in product-volume-tiers.liquid: savings are shown against the compare-at
+    price, so the one-pair tier carries a real discount too. Without a compare-at
+    it falls back to the price itself and the tier simply shows no saving.
+  endcomment
+  assign compare_unit = variant.compare_at_price | default: 0
+  if compare_unit < base_price
+    assign compare_unit = base_price
+  endif
+
+  assign qb_eligible = false
+  for c in qb_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign qb_eligible = true
+      break
+    endif
+  endfor
+
+  comment
+    Scope gate. The template is shared by 245 products; only the allowlisted PDPs
+    render anything unless qb_all_eligible flips it to every collection member. A
+    product allowlisted but out of the collection renders nothing rather than a
+    lone, pointless "One pair" card.
+  endcomment
+  assign qb_allow = qb_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign qb_allow_list = qb_allow | split: ','
+  assign qb_in_scope = false
+  if qb_all_eligible
+    assign qb_in_scope = true
+  else
+    for h in qb_allow_list
+      assign h_clean = h | strip
+      if h_clean == qb_p.handle
+        assign qb_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign qb_show = false
+  if qb_in_scope and qb_eligible
+    assign qb_show = true
+  endif
+
+  comment
+    PORT: the component reads these from locales. The live theme has no
+    products.product.volume.* keys, so they are stated here in the same "[]"
+    placeholder shape theme.js fills.
+  endcomment
+  assign each_template = '[] each'
+  assign save_template = 'Save []'
+-%}
+
+{%- if qb_show and qb_p and variant -%}
+<div class="clx-qb-host" id="clx-qb-{{ qb_sid }}" data-clx-qb>
+
+  {%- comment -%}
+    PORT: the quantity field VolumeTiers.quantityInput looks for. Its own getter
+    finds `[data-product-quantity] input` first, so nothing in theme.js changes.
+    The `form` attribute binds it to the real PDP form, which is how the section's
+    own quantity block does it, so hl-bag-router picks it up in FormData.
+  {%- endcomment -%}
+  <div data-product-quantity hidden>
+    <input type="hidden" name="quantity" value="1" form="pdp-product-form-{{ qb_sid }}">
+  </div>
+
+  <volume-tiers
+    class="volume-tiers"
+    data-section="{{ qb_sid }}"
+    data-base-price="{{ base_price }}"
+    data-compare-price="{{ compare_unit }}"
+    data-savings-format="percent"
+    data-each-template="{{ each_template | escape }}"
+    data-save-template="{{ save_template | escape }}"
+  >
+    {%- comment -%}
+      Every option block on this PDP heads itself the same way - "Color  Black",
+      "Length  7/8 Length", "Select Size (US)  M" - so this one does too, and the
+      offer reads as the next step in the same sequence rather than a new idea.
+    {%- endcomment -%}
+    <p class="volume-tiers__heading label">{{ qb_heading | default: 'Choose your offer' }}<span class="clx-qb__value" data-qb-tiername>Buy 2, Get 1 Free</span></p>
+
+    <div class="volume-tiers__list" role="radiogroup" aria-label="{{ qb_heading | default: 'Choose your offer' | escape }}">
+
+      {%- comment -%}
+        Tier 1 — three units charged as two, carried as a fixed bundle total the
+        way the component's `tier_N_total` setting does. Pre-selected: showing the
+        multi-pack as the default rather than the single unit is the mechanic.
+        A percentage could not state it exactly — one unit off three is 33.333%,
+        and at the schema's integer percent that renders $49.40, not $49.90.
+      {%- endcomment -%}
+      {%- liquid
+        assign qty = 3
+        assign fixed_total = base_price | times: 2
+        assign compare_total = compare_unit | times: qty
+        assign total_saved = compare_total | minus: fixed_total
+        assign per_unit = fixed_total | times: 1.0 | divided_by: qty | round
+        # Mirrors floorToFive() in theme.js: round DOWN to a multiple of 5 so the
+        # badge never claims more than the real saving (39.46% renders as 35%).
+        assign display_percent = 0
+        if total_saved > 0
+          assign display_percent = total_saved | times: 100.0 | divided_by: compare_total | round: 2 | floor | divided_by: 5 | times: 5
+        endif
+        assign input_id = qb_sid | append: '-tier-1'
+      -%}
+      <label class="volume-tier volume-tier--flagged" for="{{ input_id }}">
+        <input
+          type="radio"
+          id="{{ input_id }}"
+          name="{{ qb_sid }}-volume"
+          class="visually-hidden"
+          value="{{ qty }}"
+          data-discount="0"
+          data-total="{{ fixed_total }}"
+          checked
+        >
+
+        <span class="volume-tier__radio" aria-hidden="true"></span>
+
+        <span class="volume-tier__body">
+          <span class="volume-tier__title">Buy 2, Get 1 Free</span>
+          <span class="volume-tier__meta" data-tier-unit>{{ per_unit | money }} each</span>
+        </span>
+
+        <span class="volume-tier__pricing">
+          <span class="volume-tier__price" data-tier-total>{{ fixed_total | money }}</span>
+          <s class="volume-tier__compare" data-tier-compare{% if total_saved <= 0 %} hidden{% endif %}>{{ compare_total | money }}</s>
+        </span>
+
+        <span class="volume-tier__badge badge badge--accent">Most chosen</span>
+
+        {%- if total_saved > 0 -%}
+          <span class="volume-tier__savings" data-tier-savings>Save {{ display_percent }}%</span>
+        {%- endif -%}
+      </label>
+
+      {%- comment -%} Tier 2 — the single unit. Listed last: the decoy. {%- endcomment -%}
+      {%- liquid
+        assign saved_1 = compare_unit | minus: base_price
+        assign percent_1 = 0
+        if saved_1 > 0
+          assign percent_1 = saved_1 | times: 100.0 | divided_by: compare_unit | round: 2 | floor | divided_by: 5 | times: 5
+        endif
+        assign input_id_2 = qb_sid | append: '-tier-2'
+      -%}
+      <label class="volume-tier" for="{{ input_id_2 }}">
+        <input
+          type="radio"
+          id="{{ input_id_2 }}"
+          name="{{ qb_sid }}-volume"
+          class="visually-hidden"
+          value="1"
+          data-discount="0"
+          data-total="0"
+        >
+
+        <span class="volume-tier__radio" aria-hidden="true"></span>
+
+        <span class="volume-tier__body">
+          <span class="volume-tier__title">One pair</span>
+          <span class="volume-tier__meta" data-tier-unit>{{ base_price | money }} each</span>
+        </span>
+
+        <span class="volume-tier__pricing">
+          <span class="volume-tier__price" data-tier-total>{{ base_price | money }}</span>
+          <s class="volume-tier__compare" data-tier-compare{% if saved_1 <= 0 %} hidden{% endif %}>{{ compare_unit | money }}</s>
+        </span>
+
+        {%- if saved_1 > 0 -%}
+          <span class="volume-tier__savings volume-tier__savings--single" data-tier-savings>Save {{ percent_1 }}%</span>
+        {%- endif -%}
+      </label>
+
+    </div>
+
+    {%- if qb_note != blank -%}
+      <p class="volume-tiers__note text-xs muted">{{ qb_note }}</p>
+    {%- endif -%}
+  </volume-tiers>
+</div>
+
+<style>
+  /* PORT: colours only. Every .volume-tier* rule is the theme's own, already
+     compiled into compiled_assets/styles.css — none of them are restated here.
+     What IS restated is what they resolve to: the theme's --color-* tokens are
+     the purple layer (#6a4c93 accent, #e1daea border, #a8305b sale, #f4f1f8
+     background, 2px card radius), so the component would come out purple. These
+     point the same token names at the landing page's --hlp-* palette instead,
+     with the measured live values as fallbacks. */
+  #clx-qb-{{ qb_sid }} {
+    --color-accent: var(--hlp-green, #244317);
+    --color-accent-rgb: 36 67 23;
+    --color-border: var(--hlp-line, #dddddd);
+    --color-text: var(--hlp-text, #333333);
+    --color-text-rgb: 51 51 51;
+    --color-text-muted: var(--hlp-muted, #747474);
+    --color-sale: var(--hlp-red, #b40a0a);
+    --color-background: #ffffff;
+    --color-badge-text: #ffffff;
+    --color-badge-background: var(--hlp-green, #244317);
+    --font-accent: var(--hlp-nexa, 'Figtree', 'DM Sans', sans-serif);
+    /* Live cards are 12px; the theme setting is 2px. */
+    --radius-card: 12px;
+
+    display: block;
+    /* The info column is a flex container that does not stretch its children,
+       so without this the component sizes to its content (251px inside a 444px
+       column) instead of filling the width like every other block. */
+    width: 100%;
+    /* No bottom margin of its own. The wrapper already carries the theme's
+       14px block rhythm and the add_to_bag block adds 16px of its own padding;
+       an extra 18px on top of that left a 48px hole above the button. */
+    margin: 0;
+    font-family: var(--hlp-body, 'Mukta', sans-serif);
+    color: var(--color-text);
+  }
+  #clx-qb-{{ qb_sid }} .volume-tiers { width: 100%; }
+
+  /* ------------------------------------------------------------------ *
+     Make the tiers speak the PDP's own control language, measured off the live
+     page, so choosing an offer feels like the step after choosing a size rather
+     than a component dropped on top:
+
+       option control  .pdp-size-btn / length   0.8px solid #DDDDDD, radius 2px, white
+       ...selected     .pdp-size-btn.active     0.8px solid #000 + inset 0 0 0 1px #000
+       heading row     .pdp-option-heading-row  flex, baseline, gap 6px, mb 12px
+       block rhythm    .pdp-option-block        margin-top 32px
+       control grid    .pdp-option-button-grid  gap 11px
+       offer chip      .pdp-promo-pill          #F6F6F6 bg, coloured text, radius 12px
+       discount text   .pdp-discount-pct        red, Mukta 13/700, NO fill
+
+     The component's own look - 2px borders, 12px radius, a green tint on the
+     selected card, solid-fill uppercase pills - is replaced below. Green stays
+     where the page uses it, on the chip's text, and the selected state goes
+     black, exactly like a selected size.
+   * ------------------------------------------------------------------ */
+  #clx-qb-{{ qb_sid }} { margin-top: 32px !important; }
+
+  #clx-qb-{{ qb_sid }} .volume-tiers__heading {
+    display: flex !important;
+    align-items: baseline !important;
+    gap: 6px !important;
+    margin-bottom: 12px !important;
+  }
+  #clx-qb-{{ qb_sid }} .clx-qb__value {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 15px !important;
+    font-weight: 400 !important;
+    color: var(--hlp-muted, #747474) !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+  }
+
+  #clx-qb-{{ qb_sid }} .volume-tiers__list { gap: 11px !important; }
+
+  #clx-qb-{{ qb_sid }} .volume-tier {
+    border: 0.8px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 2px !important;
+    background: #ffffff !important;
+    padding: 14px 16px !important;
+    column-gap: 12px !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:hover { border-color: #aaaaaa !important; }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) {
+    border-color: #000000 !important;
+    box-shadow: inset 0 0 0 1px #000000 !important;
+    background: #ffffff !important;
+  }
+
+  /* The flagged tier keeps clearance for the chip that sits on its top border. */
+  #clx-qb-{{ qb_sid }} .volume-tier--flagged {
+    margin-block-start: 10px !important;
+    padding-block-start: 18px !important;
+  }
+
+  #clx-qb-{{ qb_sid }} .volume-tier__radio {
+    width: 18px !important; height: 18px !important;
+    border: 1px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__radio {
+    border-color: #000000 !important;
+    box-shadow: inset 0 0 0 4px #000000 !important;
+  }
+
+  /* The chip stays OUT OF FLOW. Putting it in the grid (row 1, column 2) made it
+     share a cell with .volume-tier__body, and auto-placement answered by pushing
+     .volume-tier__pricing onto a second row at the far left - the price landed
+     under the radio. Absolute keeps the component's three-column grid intact;
+     only the skin changes, to the page's own .pdp-promo-pill shape. */
+  #clx-qb-{{ qb_sid }} .volume-tier__badge {
+    position: absolute !important;
+    top: 0 !important;
+    left: 14px !important;
+    right: auto !important;
+    transform: translateY(-50%) !important;
+    box-shadow: none !important;
+    background: var(--hlp-pill, #f6f6f6) !important;
+    color: var(--hlp-green, #244317) !important;
+    border: 0.8px solid var(--hlp-line, #dddddd) !important;
+    border-radius: 12px !important;
+    padding: 1px 10px !important;
+  }
+  /* The card behind it is white, so the chip needs no cut-out ring. */
+  #clx-qb-{{ qb_sid }} .volume-tier:has(input:checked) .volume-tier__badge {
+    box-shadow: none !important;
+  }
+
+  /* The percentage is the one number worth catching the eye, so it wears the
+     page's own offer chip - .pdp-promo-pill on the price row: soft tinted fill,
+     coloured text, 12px radius. Same shape as the "Most chosen" chip opposite it,
+     so the two read as a deliberate pair, and it stays the only saturated colour
+     inside the card. */
+  #clx-qb-{{ qb_sid }} .volume-tier__savings {
+    justify-self: start !important;
+    background: rgba(180, 10, 10, 0.07) !important;
+    color: var(--hlp-red, #b40a0a) !important;
+    padding: 2px 9px !important;
+    border-radius: 12px !important;
+  }
+  /* The single-pair tier carries a real but small saving. Neutral chip, so the
+     multi-buy percentage stays the one that pulls the eye. */
+  #clx-qb-{{ qb_sid }} .volume-tier__savings--single {
+    background: var(--hlp-pill, #f6f6f6) !important;
+    color: var(--hlp-muted, #747474) !important;
+  }
+
+  /* Typography matched to this PDP's own blocks, measured off the live page:
+       section heading  .pdp-option-heading         DM Sans 15px/600  #333333
+       secondary label  .pdp-option-selected-label  Mukta   15px/400  #747474
+       compare price    .pdp-compare-price          Mukta   14px/400  #747474
+       button / badge   + ADD TO BAG                Figtree 800 uppercase
+
+     Everything here needs !important because two theme rules outrank any
+     single-class rule the component has: the parity layer sets
+     `.shopify-section.shopdev * { font-family: var(--hlp-body) }` (which is why
+     the tier rendered in Mukta rather than its own accent face) and the section
+     sets `.pdp-info-panel span { font-size: 11.5px !important }` (which is why
+     every label collapsed to 11.5px). The badge and savings pill are white on a
+     solid fill, so losing their colour makes them unreadable. */
+  #clx-qb-{{ qb_sid }} .volume-tiers__heading {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    line-height: 1.5 !important;
+    color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__title {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__meta {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__price {
+    font-family: var(--hlp-circ, 'DM Sans', Mukta, sans-serif) !important;
+    font-size: 17px !important;
+    font-weight: 600 !important;
+    color: var(--hlp-text, #333333) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__compare {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    color: var(--hlp-muted, #747474) !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__badge {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
+  #clx-qb-{{ qb_sid }} .volume-tier__savings {
+    font-family: var(--hlp-body, 'Mukta', sans-serif) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    line-height: 1.5 !important;
+  }
+</style>
+
+<script>
+(function () {
+  var SID = {{ qb_sid | json }};
+
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
+    else fn();
+  };
+
+  ready(function () {
+    var HOST = document.getElementById('clx-qb-' + SID);
+    if (!HOST || HOST.dataset.clxQbInit) return;
+    HOST.dataset.clxQbInit = '1';
+
+    var EL = HOST.querySelector('volume-tiers');
+    if (!EL) return;
+
+    /* PORT: the variant bridge. VolumeTiers re-renders on `variant:change`, which
+       this theme never fires — it rewrites the hidden id input inside its own
+       click handler instead. Read that back on the next macrotask and dispatch
+       the event the component is already listening for. `data-total` is restated
+       at the same time so the bundle price follows the variant rather than
+       staying at whatever it was rendered with. */
+    var PRICE = Object.create(null);
+    (function () {
+      var el = document.getElementById('ProductJson-' + SID);
+      var list = [];
+      try { list = JSON.parse(el.textContent) || []; } catch (e) { list = []; }
+      list.forEach(function (v) {
+        PRICE[String(v.id)] = { price: v.price, compare_at_price: v.compare_at_price || 0 };
+      });
+      var mEl = document.getElementById('ProductMatrixJson-' + SID);
+      if (!mEl) return;
+      var m; try { m = JSON.parse(mEl.textContent); } catch (e) { return; }
+      if (!m || !m.v || !m.v.length || !m.n) return;
+      /* That metafield has been cross-wired to a DIFFERENT product before, so it
+         is only trusted when it demonstrably describes this one. */
+      var overlap = 0;
+      m.v.forEach(function (r) { if (PRICE[String(r[0])]) overlap++; });
+      if (overlap < Math.min(list.length, m.v.length) * 0.5) return;
+      var p = 1 + m.n.length;
+      m.v.forEach(function (r) {
+        if (!PRICE[String(r[0])]) PRICE[String(r[0])] = { price: r[p], compare_at_price: r[p + 1] || 0 };
+      });
+    }());
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest) return;
+      if (!e.target.closest('.pdp-option-selector[data-section-id="' + SID + '"]')) return;
+      setTimeout(function () {
+        var idEl = document.getElementById('pdp-variant-id-' + SID);
+        var v = idEl && PRICE[String(idEl.value)];
+        if (!v) return;
+        var bundle = EL.querySelector('input[data-total]:not([data-total="0"])');
+        if (bundle) bundle.dataset.total = String(v.price * 2);
+        document.dispatchEvent(new CustomEvent('variant:change', { detail: { variant: v } }));
+      }, 0);
+    });
+
+    /* The heading's value follows the chosen tier, the way the colour and size
+       headings follow their selection. */
+    var nameEl = HOST.querySelector('[data-qb-tiername]');
+    var syncName = function () {
+      var checked = EL.querySelector('input[type="radio"]:checked');
+      if (!checked || !nameEl) return;
+      var t = checked.closest('label').querySelector('.volume-tier__title');
+      if (t) nameEl.textContent = t.textContent.trim();
+    };
+    EL.addEventListener('change', function (e) {
+      if (e.target.matches('input[type="radio"]')) syncName();
+    });
+    syncName();
+
+    /* Last word before hl-bag-router reads FormData: pointerdown beats click,
+       keydown covers keyboard activation. Re-asserts the chosen tier's quantity. */
+    var preflight = function (e) {
+      var t = e.target.closest && e.target.closest(
+        '#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID));
+      if (t && typeof EL.applyQuantity === 'function') EL.applyQuantity();
+    };
+    window.addEventListener('pointerdown', preflight, true);
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') preflight(e);
+    }, true);
+  });
+}());
+</script>
+{%- endif -%}

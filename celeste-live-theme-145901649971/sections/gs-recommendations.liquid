@@ -1,0 +1,581 @@
+{%- comment -%}
+  sections/gs-recommendations.liquid
+  Purpose : Tabbed product recommendations for the GS-style PDP template:
+            "You Might Like" (Product Recommendations API, intent=related),
+            "We Recommend" (intent=complementary, hidden when it returns 0),
+            "{product.type}" (collection custom.category_collection, else the collection
+            whose handle is product.type | handleize) and "{custom.range}"
+            (collection custom.range_collection, else the handle of custom.range).
+            Panels load lazily through the Section Rendering API.
+  Modes   : 1. Shell (product page): tabs + skeleton panels, no product cards.
+            2. API response: /recommendations/products?section_id={{ section.id }}&product_id=…&intent=…&limit=8
+               -> recommendations.performed? is true -> renders [data-gs-recs-response] with the grid.
+            3. Collection response: /collections/{handle}?section_id={{ section.id }}&gs_tab=…
+               -> request.page_type == 'collection' -> renders [data-gs-recs-response] from
+               collection.products (9 available items: 8 + 1 spare so the current product can
+               be removed client-side).
+  Owner   : BELOWFOLD
+  Root id : #gs-recommendations
+  Emits   : none (cards emit their own events through gs-ui elements)
+  Consumes: none
+  Data    : product.type, product.metafields.custom.category_collection, custom.range,
+            custom.range_collection; recommendations.* (API mode); collection.products (collection mode)
+  JS/CSS  : assets/gs-belowfold.js (<gs-recommendations>), assets/gs-belowfold.css
+  Shared  : <gs-tabs> + .gs-tabs__* / .gs-card-grid / .gs-skeleton* classes from assets/gs-ui.js /
+            gs-ui.css and snippets/gs-product-card (UI owner)
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign sid = section.id
+  assign max_items = 8
+  assign card_sizes = '(min-width: 990px) 25vw, (min-width: 750px) 33vw, 50vw'
+-%}
+
+{%- if recommendations.performed? -%}
+  {%- comment -%} ---------- Mode 2: Product Recommendations API response ---------- {%- endcomment -%}
+  {%- liquid
+    assign list_name = 'pdp_you-might-like'
+    if recommendations.intent == 'complementary'
+      assign list_name = 'pdp_we-recommend'
+    endif
+  -%}
+  <div
+    data-gs-recs-response
+    data-gs-intent="{{ recommendations.intent }}"
+    data-gs-count="{{ recommendations.products_count }}"
+  >
+    {%- if recommendations.products_count > 0 -%}
+      <ul class="gs-card-grid gs-bf-recs__grid" role="list" data-gs-recs-grid>
+        {%- for rec in recommendations.products limit: 10 -%}
+          <li class="gs-bf-recs__item" data-gs-product-id="{{ rec.id }}" data-gs-position="{{ forloop.index }}" data-gs-tags="|{{ rec.tags | join: '|' | downcase | escape }}|">
+            {% render 'gs-product-card', product: rec, list_name: list_name, position: forloop.index, sizes: card_sizes %}
+          </li>
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+  </div>
+
+{%- elsif request.page_type == 'collection' and collection != blank -%}
+  {%- comment -%} ---------- Mode 3: collection response (Section Rendering API on /collections/handle) ---------- {%- endcomment -%}
+  {%- assign spare = max_items | plus: 1 -%}
+  <div
+    data-gs-recs-response
+    data-gs-intent="collection"
+    data-gs-collection="{{ collection.handle }}"
+    data-gs-count="{{ collection.products_count }}"
+  >
+    <ul class="gs-card-grid gs-bf-recs__grid" role="list" data-gs-recs-grid>
+      {%- assign n = 0 -%}
+      {%- for item in collection.products limit: 50 -%}
+        {%- if item.available == false -%}
+          {%- continue -%}
+        {%- endif -%}
+        {%- assign n = n | plus: 1 -%}
+        <li class="gs-bf-recs__item" data-gs-product-id="{{ item.id }}" data-gs-position="{{ n }}" data-gs-tags="|{{ item.tags | join: '|' | downcase | escape }}|">
+          {% render 'gs-product-card', product: item, list_name: 'pdp_collection', position: n, sizes: card_sizes %}
+        </li>
+        {%- if n >= spare -%}
+          {%- break -%}
+        {%- endif -%}
+      {%- endfor -%}
+    </ul>
+  </div>
+
+{%- else -%}
+  {%- comment -%} ---------- Mode 1: shell on the product page ---------- {%- endcomment -%}
+  {%- liquid
+    assign mf = product.metafields.custom
+    assign collection_min = s.collection_min_items | default: 4
+
+    # Type tab: custom.category_collection else collections[product.type | handleize]
+    assign type_label = s.type_label
+    if type_label == blank
+      assign type_label = product.type
+    endif
+    # Tag-restricted template (Gymshark): the demo collections are not on the Online Store channel, so the
+    # product type tab reads the published "all" collection filtered by a tag (/collections/all/{tag}), e.g.
+    # gymshark-demo-leggings-womens; API tabs are filtered client-side and "You Might Like" falls back to
+    # /collections/all/{only_tag} when the API has no tagged products.
+    assign only_tag = s.only_tag | strip | downcase
+    assign prefix = s.collection_prefix | strip
+    assign type_handle = product.type | handleize
+    assign type_collection = nil
+    assign type_tag = ''
+    if prefix != blank
+      assign want_tag = prefix | append: type_handle | append: '-womens'
+      assign product_tags = product.tags | join: ',' | downcase | split: ','
+      if product_tags contains want_tag
+        assign type_tag = want_tag
+      else
+        for t in product_tags
+          assign t_start = t | slice: 0, prefix.size
+          if t_start == prefix and t != only_tag
+            unless t contains ':'
+              assign type_tag = t
+              break
+            endunless
+          endif
+        endfor
+      endif
+      if type_tag == blank
+        assign type_tag = s.type_fallback_tag | strip
+      endif
+    else
+      assign type_collection = mf.category_collection.value
+      if type_collection == blank and type_handle != blank
+        assign type_collection = collections[type_handle]
+      endif
+    endif
+    assign has_type_tab = false
+    if s.show_type_tab and type_label != blank
+      if type_tag != blank and collections.all != blank
+        assign has_type_tab = true
+      elsif type_collection != blank and type_collection.handle != blank and type_collection.products_count >= collection_min
+        assign has_type_tab = true
+      endif
+    endif
+
+    # Range tab: custom.range_collection else collections[custom.range | handleize]
+    assign gs_range = product.metafields.gymshark.range.value
+    assign range_label = s.range_label
+    if range_label == blank
+      assign range_label = mf.range.value
+    endif
+    if range_label == blank and gs_range != blank
+      assign range_label = gs_range | capitalize
+    endif
+    assign range_collection = mf.range_collection.value
+    if range_collection == blank and mf.range.value != blank
+      assign range_handle = mf.range.value | handleize
+      assign range_collection = collections[range_handle]
+    endif
+    if range_collection == blank and gs_range != blank
+      assign range_handle = gs_range | handleize
+      assign range_collection = collections[range_handle]
+    endif
+    if prefix != blank and range_collection != blank
+      assign rc_start = range_collection.handle | slice: 0, prefix.size
+      if rc_start != prefix
+        assign range_collection = nil
+      endif
+    endif
+    assign has_range_tab = false
+    if s.show_range_tab and range_label != blank and range_collection != blank and range_collection.handle != blank and range_collection.products_count >= collection_min
+      if has_type_tab and type_tag == blank and range_collection.handle == type_collection.handle
+        assign has_range_tab = false
+      else
+        assign has_range_tab = true
+      endif
+    endif
+
+    # URLs (collection handles may contain non-ASCII characters, so they are url-encoded)
+    assign api_base = routes.product_recommendations_url | append: '?section_id=' | append: sid | append: '&product_id=' | append: product.id | append: '&limit=10'
+    assign related_url = api_base | append: '&intent=related'
+    assign complementary_url = api_base | append: '&intent=complementary'
+    assign type_url = ''
+    if has_type_tab
+      if type_tag != blank
+        assign type_path = 'all/' | append: type_tag
+      else
+        assign type_path = type_collection.handle | url_encode
+      endif
+      assign type_url = routes.collections_url | append: '/' | append: type_path | append: '?section_id=' | append: sid | append: '&gs_tab=type'
+    endif
+    assign related_fallback_url = ''
+    if only_tag != blank and collections.all != blank
+      assign related_fallback_url = routes.collections_url | append: '/all/' | append: only_tag | append: '?sort_by=best-selling&section_id=' | append: sid | append: '&gs_tab=related'
+    endif
+    assign range_url = ''
+    if has_range_tab
+      assign range_handle_encoded = range_collection.handle | url_encode
+      assign range_url = routes.collections_url | append: '/' | append: range_handle_encoded | append: '?section_id=' | append: sid | append: '&gs_tab=range'
+    endif
+
+    assign tab_count = 0
+    if s.show_related_tab
+      assign tab_count = tab_count | plus: 1
+    endif
+    if s.show_complementary_tab
+      assign tab_count = tab_count | plus: 1
+    endif
+    if has_type_tab
+      assign tab_count = tab_count | plus: 1
+    endif
+    if has_range_tab
+      assign tab_count = tab_count | plus: 1
+    endif
+
+    assign heading_visible = true
+    assign heading = s.heading
+    if heading == blank
+      assign heading_visible = false
+      assign heading = s.heading_a11y
+    endif
+  -%}
+
+  {%- if tab_count > 0 -%}
+    {{ 'gs-belowfold.css' | asset_url | stylesheet_tag }}
+    <script type="module" src="{{ 'gs-belowfold.js' | asset_url }}" defer></script>
+
+    {%- capture skeleton -%}
+      <div class="gs-card-grid gs-bf-recs__grid gs-bf-recs__grid--skeleton" aria-hidden="true" data-gs-recs-skeleton>
+        {%- for i in (1..8) -%}
+          <div class="gs-skeleton-card">
+            <div class="gs-skeleton gs-skeleton--media"></div>
+            <div class="gs-skeleton gs-skeleton--text"></div>
+            <div class="gs-skeleton gs-skeleton--text gs-skeleton--text-md"></div>
+            <div class="gs-skeleton gs-skeleton--text gs-skeleton--text-sm"></div>
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- endcapture -%}
+
+    <div
+      id="gs-recommendations"
+      class="gs-bf-section gs-bf-recs full-width"
+      style="--gs-bf-gap: {{ s.padding_block | default: 48 }}px;"
+      data-gs-section="{{ sid }}"
+      data-gs-section-type="gs-recommendations"
+    >
+      <div class="gs-container">
+        <gs-recommendations
+          data-gs-recs
+          data-gs-section-id="{{ sid }}"
+          data-gs-product-id="{{ product.id }}"
+          data-gs-max="{{ max_items }}"
+          data-gs-collection-min="{{ collection_min }}"
+          data-gs-margin="{{ s.lazy_margin | default: 600 }}"
+          data-gs-only-tag="{{ only_tag | escape }}"
+          data-gs-exclude-current="{% if s.exclude_current %}true{% else %}false{% endif %}"
+          data-gs-timeout="8000"
+          aria-busy="true"
+        >
+          <h2
+            class="gs-heading gs-bf-recs__heading{% unless heading_visible %} gs-sr-only{% endunless %}"
+            id="gs-recs-heading-{{ sid }}"
+            data-gs-recs-heading
+          >
+            {{- heading -}}
+          </h2>
+
+          <gs-tabs class="gs-bf-tabs gs-bf-recs__tabs" data-gs-tabs>
+            <div
+              class="gs-tabs__list"
+              role="tablist"
+              aria-labelledby="gs-recs-heading-{{ sid }}"
+              data-gs-tablist
+            >
+              {%- assign first = true -%}
+              {%- if s.show_related_tab -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-related"
+                  aria-controls="gs-panel-{{ sid }}-related"
+                  aria-selected="{% if first %}true{% else %}false{% endif %}"
+                  tabindex="{% if first %}0{% else %}-1{% endif %}"
+                  data-gs-tab="related"
+                  data-gs-recs-source="api"
+                  data-gs-recs-url="{{ related_url }}"
+                  {% if related_fallback_url != blank %}data-gs-recs-fallback="{{ related_fallback_url }}"{% endif %}
+                  data-gs-list="pdp_you-might-like"
+                  data-gs-load="approach"
+                >
+                  <span>{{ s.related_label }}</span>
+                </button>
+                {%- assign first = false -%}
+              {%- endif -%}
+              {%- if s.show_complementary_tab -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-complementary"
+                  aria-controls="gs-panel-{{ sid }}-complementary"
+                  aria-selected="{% if first %}true{% else %}false{% endif %}"
+                  tabindex="{% if first %}0{% else %}-1{% endif %}"
+                  data-gs-tab="complementary"
+                  data-gs-recs-source="api"
+                  data-gs-recs-url="{{ complementary_url }}"
+                  data-gs-list="pdp_we-recommend"
+                  data-gs-load="approach"
+                >
+                  <span>{{ s.complementary_label }}</span>
+                </button>
+                {%- assign first = false -%}
+              {%- endif -%}
+              {%- if has_type_tab -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-type"
+                  aria-controls="gs-panel-{{ sid }}-type"
+                  aria-selected="{% if first %}true{% else %}false{% endif %}"
+                  tabindex="{% if first %}0{% else %}-1{% endif %}"
+                  data-gs-tab="type"
+                  data-gs-recs-source="collection"
+                  data-gs-recs-url="{{ type_url }}"
+                  data-gs-list="pdp_category"
+                  data-gs-load="select"
+                >
+                  <span>{{ type_label }}</span>
+                </button>
+                {%- assign first = false -%}
+              {%- endif -%}
+              {%- if has_range_tab -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-range"
+                  aria-controls="gs-panel-{{ sid }}-range"
+                  aria-selected="{% if first %}true{% else %}false{% endif %}"
+                  tabindex="{% if first %}0{% else %}-1{% endif %}"
+                  data-gs-tab="range"
+                  data-gs-recs-source="collection"
+                  data-gs-recs-url="{{ range_url }}"
+                  data-gs-list="pdp_collection"
+                  data-gs-load="select"
+                >
+                  <span>{{ range_label }}</span>
+                </button>
+              {%- endif -%}
+              <span class="gs-tabs__indicator" aria-hidden="true" data-gs-tabs-indicator></span>
+            </div>
+
+            {%- assign first = true -%}
+            {%- if s.show_related_tab -%}
+              <div
+                id="gs-panel-{{ sid }}-related"
+                class="gs-tabs__panel gs-bf-panel gs-bf-recs__panel"
+                role="tabpanel"
+                aria-labelledby="gs-tab-{{ sid }}-related"
+                tabindex="0"
+                data-gs-tab-panel="related"
+                data-gs-recs-panel
+                data-gs-state="idle"
+                {% unless first %}hidden{% endunless %}
+              >
+                {{ skeleton }}
+              </div>
+              {%- assign first = false -%}
+            {%- endif -%}
+            {%- if s.show_complementary_tab -%}
+              <div
+                id="gs-panel-{{ sid }}-complementary"
+                class="gs-tabs__panel gs-bf-panel gs-bf-recs__panel"
+                role="tabpanel"
+                aria-labelledby="gs-tab-{{ sid }}-complementary"
+                tabindex="0"
+                data-gs-tab-panel="complementary"
+                data-gs-recs-panel
+                data-gs-state="idle"
+                {% unless first %}hidden{% endunless %}
+              >
+                {{ skeleton }}
+              </div>
+              {%- assign first = false -%}
+            {%- endif -%}
+            {%- if has_type_tab -%}
+              <div
+                id="gs-panel-{{ sid }}-type"
+                class="gs-tabs__panel gs-bf-panel gs-bf-recs__panel"
+                role="tabpanel"
+                aria-labelledby="gs-tab-{{ sid }}-type"
+                tabindex="0"
+                data-gs-tab-panel="type"
+                data-gs-recs-panel
+                data-gs-state="idle"
+                {% unless first %}hidden{% endunless %}
+              >
+                {{ skeleton }}
+              </div>
+              {%- assign first = false -%}
+            {%- endif -%}
+            {%- if has_range_tab -%}
+              <div
+                id="gs-panel-{{ sid }}-range"
+                class="gs-tabs__panel gs-bf-panel gs-bf-recs__panel"
+                role="tabpanel"
+                aria-labelledby="gs-tab-{{ sid }}-range"
+                tabindex="0"
+                data-gs-tab-panel="range"
+                data-gs-recs-panel
+                data-gs-state="idle"
+                {% unless first %}hidden{% endunless %}
+              >
+                {{ skeleton }}
+              </div>
+            {%- endif -%}
+          </gs-tabs>
+
+          <noscript>
+            <style>
+              #shopify-section-{{ sid }} { display: none; }
+            </style>
+          </noscript>
+        </gs-recommendations>
+      </div>
+    </div>
+  {%- endif -%}
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS Recommendations",
+  "tag": "div",
+  "class": "gs-bf-shopify-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Tabs load lazily when the section comes within reach of the viewport or when first selected. A tab is hidden when its source returns no products."
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Space above and below (mobile; doubled on desktop)",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Leave blank to show tabs only (a screen-reader heading is still rendered)."
+    },
+    {
+      "type": "text",
+      "id": "heading_a11y",
+      "label": "Screen-reader heading",
+      "default": "Recommendations"
+    },
+    {
+      "type": "header",
+      "content": "You Might Like"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_related_tab",
+      "label": "Show tab (related products)",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "related_label",
+      "label": "Tab label",
+      "default": "You Might Like"
+    },
+    {
+      "type": "header",
+      "content": "We Recommend"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_complementary_tab",
+      "label": "Show tab (complementary products, set up in Search & Discovery)",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "complementary_label",
+      "label": "Tab label",
+      "default": "We Recommend"
+    },
+    {
+      "type": "header",
+      "content": "Product type tab"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_type_tab",
+      "label": "Show tab",
+      "info": "Collection from custom.category_collection, else the collection whose handle matches the product type.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "type_label",
+      "label": "Tab label override",
+      "info": "Blank = product type"
+    },
+    {
+      "type": "header",
+      "content": "Range tab"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_range_tab",
+      "label": "Show tab",
+      "info": "Collection from custom.range_collection, else the collection whose handle matches custom.range.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "range_label",
+      "label": "Tab label override",
+      "info": "Blank = custom.range"
+    },
+    {
+      "type": "header",
+      "content": "Behaviour"
+    },
+    {
+      "type": "text",
+      "id": "only_tag",
+      "label": "Only show products with this tag",
+      "info": "e.g. gymshark-demo. Filters every tab. Leave blank to allow all products."
+    },
+    {
+      "type": "text",
+      "id": "collection_prefix",
+      "label": "Collection tabs: handle prefix",
+      "info": "e.g. gymshark-demo-. The product type tab then lists /collections/all/{tag} for the product's {prefix}{type}-womens tag (else its first {prefix} tag); the range tab only uses collections with this prefix."
+    },
+    {
+      "type": "text",
+      "id": "type_fallback_tag",
+      "label": "Product type tab: fallback tag",
+      "info": "Used when a prefix is set and the product has no {prefix}… tag, e.g. gymshark-demo-leggings-womens."
+    },
+    {
+      "type": "range",
+      "id": "collection_min_items",
+      "label": "Minimum products for a collection tab",
+      "min": 1,
+      "max": 8,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "exclude_current",
+      "label": "Exclude the current product from collection tabs",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "lazy_margin",
+      "label": "Load when within (px)",
+      "min": 0,
+      "max": 1200,
+      "step": 100,
+      "unit": "px",
+      "default": 600
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS Recommendations"
+    }
+  ]
+}
+{% endschema %}

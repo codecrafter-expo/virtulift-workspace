@@ -1,0 +1,121 @@
+/* ==========================================================================
+   pdp-sheet.css - ONE modal shell, two presentations (v2 spec 2.2 / 2.3 / 3.3).
+   Used by the quick view (pdp-quickview.*) and the Women's Size Guide
+   (pdp-size-guide.*). Loaded only when template.suffix == 'vuori'
+   (layout/theme.liquid).
+
+   Markup contract (see assets/pdp-sheet.js):
+     <dialog class="pdp-sheet" scroll-lock id="..." aria-labelledby="..."
+             style="--pdp-sheet-max-w: 1063px">           desktop cap per instance
+       <div class="pdp-sheet__panel">
+         <button type="button" class="pdp-sheet__close" data-pdp-sheet-close aria-label="Close ...">
+           <svg ...>
+         </button>
+         <div class="pdp-sheet__scroll"> ...content... </div>
+       </div>
+     </dialog>
+
+   The <dialog> itself fills the viewport and is transparent, so a click that
+   is not on the panel lands on the dialog element = backdrop click (closes).
+   `scroll-lock` makes base.css lock html overflow while it is open, which
+   keeps the page scroll position (no position:fixed on body).
+   <990px: bottom sheet, 100vw wide, 90vh tall, anchored bottom: 0, radius 0.
+   >=990px: centred dialog, radius 0, no shadow, width = --pdp-sheet-max-w.
+   ========================================================================== */
+dialog.pdp-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pdp-ink, var(--color-text, #1C1226));
+  overflow: hidden;
+}
+dialog.pdp-sheet:not([open]) {
+  display: none;
+}
+dialog.pdp-sheet[open] {
+  display: grid;
+  align-items: end;                        /* bottom sheet */
+  justify-items: stretch;
+}
+dialog.pdp-sheet::backdrop {
+  background: rgba(0, 0, 0, .5);
+}
+.pdp-sheet__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--pdp-sheet-h, 90vh);
+  max-height: 100%;
+  background: #fff;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+.pdp-sheet__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.pdp-sheet__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+.pdp-sheet__close:hover {
+  background: rgba(28, 18, 38, .06);
+}
+.pdp-sheet__close:focus-visible {
+  outline: 2px solid var(--pdp-ink, #1C1226);
+  outline-offset: 2px;
+}
+.pdp-sheet__close svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+/* hidden until JS has a product loaded (quick view) */
+.pdp-sheet__loading {
+  display: grid;
+  place-items: center;
+  min-height: 40vh;
+  color: var(--pdp-muted, #625A6E);
+}
+.pdp-sheet__error {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+@media (min-width: 990px) {
+  dialog.pdp-sheet[open] {
+    align-items: center;                   /* centred dialog */
+    justify-items: center;
+  }
+  .pdp-sheet__panel {
+    width: min(var(--pdp-sheet-max-w, 1063px), calc(100vw - 96px));
+    height: auto;
+    max-height: min(var(--pdp-sheet-max-h, 90vh), calc(100vh - 48px));
+  }
+}

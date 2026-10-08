@@ -1,0 +1,288 @@
+{% comment %}
+  WHAT: Curated product grid pulling from one merchant-picked collection,
+  rendered entirely through the shared product-card snippet. No filters, no
+  pagination, just a "Bestsellers"-style rail or grid with an optional
+  "view all" link.
+
+  USE WHEN: embedding a curated set of products from one collection anywhere
+  outside the collection template itself, homepage, landing pages, PDP
+  cross-sell rails.
+  DO NOT USE WHEN: this is the actual collection page with filters and
+  pagination, that is sections/main-collection.liquid. Also not for linking
+  to other collections, use collections.liquid for that.
+  KEY SETTINGS: Mobile_layout (grid vs horizontal scroller). Products_to_show
+  and columns_desktop/mobile set density.
+  REQUIRES: a collection selected, or nothing renders on a live storefront.
+  In the theme editor it shows a neutral onboarding grid built from Shopify's
+  own placeholder artwork instead, so an empty rail reads as "add a
+  collection here" rather than as a broken block, without ever inventing a
+  product title, price, rating or review count.
+{% endcomment %}
+
+{%- liquid
+  assign scroller_mode = false
+  if section.settings.mobile_layout == 'scroller'
+    assign scroller_mode = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+>
+  <div class="featured-collection">
+    {%- if section.settings.heading != blank or section.settings.subheading != blank or section.settings.show_view_all -%}
+      <div class="featured-collection__header" data-reveal>
+        <div class="featured-collection__heading-group">
+          {%- if section.settings.heading != blank -%}
+            <h2 class="featured-collection__heading h2">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="featured-collection__subheading muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+
+        {%- if section.settings.show_view_all and section.settings.collection != blank -%}
+          <a href="{{ section.settings.collection.url }}" class="button button--secondary hide-mobile">
+            {{ section.settings.view_all_text }}
+          </a>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if section.settings.collection != blank -%}
+      <div
+        class="featured-collection__list {% if scroller_mode %}scroller{% endif %}"
+        style="
+          --cols-mobile: {{ section.settings.columns_mobile }};
+          --cols-desktop: {{ section.settings.columns_desktop }};
+        "
+      >
+        {%- for product in section.settings.collection.products limit: section.settings.products_to_show -%}
+          {% render 'product-card',
+            product: product,
+            eager: forloop.first,
+            sizes: '(min-width: 990px) 25vw, (min-width: 750px) 33vw, 78vw'
+          %}
+        {%- endfor -%}
+      </div>
+    {%- elsif request.design_mode -%}
+      {%- comment -%}
+        No collection assigned yet. Editor-only onboarding state built from
+        Shopify's own neutral placeholder artwork — never a fabricated title,
+        price, rating or review count, since nothing here is a real product.
+        On the live storefront this whole section renders nothing rather
+        than show an empty titled band.
+      {%- endcomment -%}
+      <div
+        class="featured-collection__list featured-collection__list--placeholder {% if scroller_mode %}scroller{% endif %}"
+        style="
+          --cols-mobile: {{ section.settings.columns_mobile }};
+          --cols-desktop: {{ section.settings.columns_desktop }};
+        "
+        aria-hidden="true"
+      >
+        {%- for i in (1..4) -%}
+          <div class="product-card product-card--placeholder">
+            <div class="product-card__media-wrap">
+              <div class="media media--square product-card__media">
+                {{ 'product-' | append: i | placeholder_svg_tag: 'placeholder-svg' }}
+              </div>
+            </div>
+          </div>
+        {%- endfor -%}
+      </div>
+      <p class="featured-collection__placeholder muted text-center">Select a collection to display products.</p>
+    {%- endif -%}
+
+    {%- if section.settings.show_view_all and section.settings.collection != blank -%}
+      <div class="featured-collection__footer hide-desktop">
+        <a href="{{ section.settings.collection.url }}" class="button button--secondary button--full">
+          {{ section.settings.view_all_text }}
+        </a>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  .featured-collection__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin-block-end: var(--space-8);
+  }
+
+  .featured-collection__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .featured-collection__list {
+    gap: var(--grid-gap);
+  }
+
+  .featured-collection__list:not(.scroller) {
+    display: grid;
+    grid-template-columns: repeat(var(--cols-mobile, 2), minmax(0, 1fr));
+  }
+
+  @media screen and (min-width: 750px) {
+    .featured-collection__list:not(.scroller) {
+      grid-template-columns: repeat(var(--cols-desktop, 4), minmax(0, 1fr));
+    }
+
+    .featured-collection__list.scroller {
+      display: grid;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(var(--cols-desktop, 4), minmax(0, 1fr));
+      overflow-x: visible;
+      scroll-snap-type: none;
+    }
+  }
+
+  .featured-collection__placeholder {
+    padding-block: var(--space-10);
+  }
+
+  .featured-collection__footer {
+    margin-block-start: var(--space-6);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Featured collection",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Bestsellers"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "The products our customers can't stop reordering."
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Collection"
+    },
+    {
+      "type": "range",
+      "id": "products_to_show",
+      "label": "Products to show",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "select",
+      "id": "columns_desktop",
+      "label": "Columns (desktop)",
+      "options": [
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" }
+      ],
+      "default": "4"
+    },
+    {
+      "type": "select",
+      "id": "columns_mobile",
+      "label": "Columns (mobile)",
+      "options": [
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" }
+      ],
+      "default": "2"
+    },
+    {
+      "type": "select",
+      "id": "mobile_layout",
+      "label": "Mobile layout",
+      "options": [
+        { "value": "grid", "label": "Grid" },
+        { "value": "scroller", "label": "Horizontal scroller" }
+      ],
+      "default": "grid"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_view_all",
+      "label": "Show \"view all\" button",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "view_all_text",
+      "label": "\"View all\" button label",
+      "default": "Shop all"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Featured collection"
+    }
+  ]
+}
+{% endschema %}

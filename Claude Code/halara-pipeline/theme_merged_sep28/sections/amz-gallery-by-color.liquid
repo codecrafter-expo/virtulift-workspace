@@ -1,0 +1,131 @@
+{%- comment -%}
+  amz-gallery-by-color
+  Rebuilds Amazon's per-colourway image sequence. Every imported photo carries
+  an alt of "<Team Name> <Colour> <VARIANT>", so grouping product.media by the
+  colourway keys in amz_media.gallery_by_color reproduces each colourway's full
+  ordered set - including assets Amazon reuses across several colourways, which
+  are stored once on the CDN but referenced by every colourway that uses them.
+{%- endcomment -%}
+
+{%- liquid
+  assign groups = product.metafields.amz_media.gallery_by_color.value
+  assign swatches = product.metafields.amz_media.swatch_by_color.value
+-%}
+
+{%- if groups != blank -%}
+  <section class="amz-gal" aria-labelledby="amz-gal-h-{{ section.id }}">
+    <div class="amz-gal__inner">
+      <div class="amz-gal__head">
+        <h2 class="amz-gal__h" id="amz-gal-h-{{ section.id }}">{{ section.settings.heading }}</h2>
+        {%- if product.metafields.amz_media.gallery_count -%}
+          <p class="amz-gal__count">
+            {{ product.metafields.amz_media.gallery_count.value }} photos ·
+            {{ groups.size }} colourways
+          </p>
+        {%- endif -%}
+      </div>
+
+      {%- for g in groups -%}
+        {%- assign colorway = g[0] -%}
+        {%- assign shots = g[1] -%}
+        <details class="amz-gal__group"{% if forloop.first and section.settings.open_first %} open{% endif %}>
+          <summary class="amz-gal__summary">
+            {%- assign sw = nil -%}
+            {%- for s in swatches -%}
+              {%- if colorway contains s[0] -%}{%- assign sw = s[1] -%}{%- endif -%}
+            {%- endfor -%}
+            <span class="amz-gal__swatchWrap">
+              {%- for m in product.media -%}
+                {%- if m.alt == blank -%}{%- continue -%}{%- endif -%}
+                {%- assign swalt = 'Pack swatch - ' | append: colorway -%}
+                {%- if m.alt contains 'Pack swatch' and swalt contains m.alt -%}
+                  <img class="amz-gal__swatch" src="{{ m | image_url: width: 96 }}"
+                       alt="" width="42" height="42" loading="lazy">
+                  {%- break -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </span>
+            <span class="amz-gal__cname">{{ colorway }}</span>
+            <span class="amz-gal__cnum">{{ shots.size }} shots</span>
+          </summary>
+
+          <ul class="amz-gal__strip" role="list">
+            {%- assign shown = 0 -%}
+            {%- for m in product.media -%}
+              {%- if m.alt == blank -%}{%- continue -%}{%- endif -%}
+              {%- unless m.alt contains colorway -%}{%- continue -%}{%- endunless -%}
+              {%- if m.alt contains 'Pack swatch' -%}{%- continue -%}{%- endif -%}
+              {%- assign shown = shown | plus: 1 -%}
+              <li class="amz-gal__cell">
+                <img
+                  class="amz-gal__img"
+                  src="{{ m | image_url: width: 520 }}"
+                  srcset="{{ m | image_url: width: 320 }} 320w, {{ m | image_url: width: 640 }} 640w, {{ m | image_url: width: 1000 }} 1000w"
+                  sizes="(min-width: 900px) 200px, 45vw"
+                  alt="{{ m.alt | escape }}"
+                  width="200" height="250" loading="lazy">
+                <span class="amz-gal__tag">{{ m.alt | split: ' ' | last }}</span>
+              </li>
+            {%- endfor -%}
+          </ul>
+
+          {%- if section.settings.show_shared_note and shown < shots.size -%}
+            <p class="amz-gal__shared">
+              {{ shots.size }} positions in Amazon's sequence, {{ shown }} distinct files
+              &mdash; the remainder reuse shared assets (size chart, fabric close-up)
+              already stored once on this product.
+            </p>
+          {%- endif -%}
+        </details>
+      {%- endfor -%}
+    </div>
+  </section>
+
+  <style>
+    .amz-gal { padding: 2rem 0; border-top: 1px solid rgba(0,0,0,.08); }
+    .amz-gal__inner { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .amz-gal__head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin-bottom: .9rem; }
+    .amz-gal__h { font-size: 1.15rem; font-weight: 600; margin: 0; }
+    .amz-gal__count { margin: 0; font-size: .78rem; opacity: .6; }
+    .amz-gal__group { border: 1px solid rgba(0,0,0,.1); border-radius: 10px; margin-bottom: .55rem; overflow: hidden; }
+    .amz-gal__summary {
+      display: flex; align-items: center; gap: .7rem; cursor: pointer;
+      padding: .6rem .8rem; font-size: .85rem; list-style: none;
+    }
+    .amz-gal__summary::-webkit-details-marker { display: none; }
+    .amz-gal__swatchWrap { flex: 0 0 auto; width: 42px; height: 42px; }
+    .amz-gal__swatch { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; display: block; }
+    .amz-gal__cname { flex: 1 1 auto; font-weight: 500; }
+    .amz-gal__cnum { flex: 0 0 auto; font-size: .72rem; opacity: .55; }
+    .amz-gal__strip {
+      list-style: none; margin: 0; padding: 0 .8rem .8rem;
+      display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+    .amz-gal__cell { position: relative; }
+    .amz-gal__img { width: 100%; height: auto; border-radius: 8px; display: block; background: #f4f4f4; }
+    .amz-gal__tag {
+      position: absolute; left: .35rem; bottom: .35rem;
+      font-size: .58rem; letter-spacing: .05em; padding: .1rem .32rem;
+      background: rgba(0,0,0,.62); color: #fff; border-radius: 4px;
+    }
+    .amz-gal__shared { margin: 0; padding: 0 .8rem .8rem; font-size: .72rem; opacity: .55; }
+    @media (prefers-color-scheme: dark) {
+      .amz-gal { border-top-color: rgba(255,255,255,.12); }
+      .amz-gal__group { border-color: rgba(255,255,255,.14); }
+      .amz-gal__img { background: #222; }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon gallery by colour",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Every colourway, every shot" },
+    { "type": "checkbox", "id": "open_first", "label": "Open first colourway", "default": true },
+    { "type": "checkbox", "id": "show_shared_note", "label": "Explain shared assets", "default": true }
+  ],
+  "presets": [{ "name": "Amazon gallery by colour" }]
+}
+{% endschema %}

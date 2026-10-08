@@ -1,0 +1,78 @@
+{%- comment -%}
+  snippets/pdp-breadcrumb.liquid — Vuori PDP breadcrumb (build spec 3.3).
+
+  WHAT: "Home / <collection>" as a 44px block (13px/20px links, no underline,
+  "/" separator at 60% opacity), plus a 3-level BreadcrumbList JSON-LD.
+  Collection-aware: the collection from the URL (/collections/x/products/y)
+  wins, then the product's collection whose title equals product.type, then
+  the product's first collection, then product.type itself.
+
+  PARAMS: product (required), section_id (required)
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign crumb_title = blank
+  assign crumb_url = blank
+
+  if collection and collection.handle != blank and collection.handle != 'all' and collection.handle != 'frontpage'
+    assign crumb_title = collection.title
+    assign crumb_url = collection.url
+  endif
+
+  if crumb_title == blank and product.type != blank
+    for c in product.collections
+      if c.title == product.type and c.handle != 'all'
+        assign crumb_title = c.title
+        assign crumb_url = c.url
+        break
+      endif
+    endfor
+  endif
+
+  if crumb_title == blank
+    for c in product.collections
+      if c.handle != 'all' and c.handle != 'frontpage'
+        assign crumb_title = c.title
+        assign crumb_url = c.url
+        break
+      endif
+    endfor
+  endif
+
+  if crumb_title == blank and product.type != blank
+    assign crumb_title = product.type
+    assign crumb_url = product.type | url_for_type
+  endif
+
+  assign home_label = 'general.breadcrumbs.home' | t
+-%}
+
+<ol class="pdp-crumb pdp-sm" data-pdp-crumb>
+  <li class="pdp-crumb__item">
+    <a class="pdp-crumb__link" href="{{ routes.root_url }}">{{ home_label }}</a>
+  </li>
+  {%- if crumb_title != blank -%}
+    <li class="pdp-crumb__item">
+      <span class="pdp-crumb__sep" aria-hidden="true">/</span>
+      <a class="pdp-crumb__link" href="{{ crumb_url }}">{{ crumb_title }}</a>
+    </li>
+  {%- endif -%}
+  <li class="pdp-crumb__item visually-hidden" aria-current="page">{{ product.title }}</li>
+</ol>
+
+<script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": {{ home_label | json }}, "item": {{ shop.url | json }} }
+      {%- if crumb_title != blank -%},
+      { "@type": "ListItem", "position": 2, "name": {{ crumb_title | json }}, "item": {{ shop.url | append: crumb_url | json }} },
+      { "@type": "ListItem", "position": 3, "name": {{ product.title | json }}, "item": {{ shop.url | append: product.url | json }} }
+      {%- else -%},
+      { "@type": "ListItem", "position": 2, "name": {{ product.title | json }}, "item": {{ shop.url | append: product.url | json }} }
+      {%- endif -%}
+    ]
+  }
+</script>

@@ -1,0 +1,494 @@
+{% comment %}
+  WHAT: One lifestyle/flat-lay image with pulsing hotspot dots placed by
+  percentage position, each linked to a real product. Activating a hotspot
+  (click, tap, or keyboard Enter/Space, since every dot is a real <button>)
+  opens a small popover with the product's image, title, price and a link,
+  right next to that dot.
+
+  USE WHEN: one image shows several products at once (a styled outfit, a
+  tablescape, a shelf) and a shopper should be able to identify and jump to
+  any of them without a separate "shop the look" grid section.
+  DO NOT USE WHEN: there is only one product in the image, just link the
+  whole image, or use image-with-text.liquid. Not for more than a handful of
+  products, past 6-8 hotspots the dots crowd each other and a real
+  featured-collection grid communicates better.
+  KEY SETTINGS: Each hotspot block's Horizontal/Vertical position (0-100%)
+  places its dot, set these by eye against the uploaded image, right-click
+  the image in another tab to see pixel coordinates and convert to percent
+  if precision matters. Only one popover is open at a time.
+  REQUIRES: an image, and at least one hotspot block with a product chosen,
+  or the section renders the image with no dots at all. The preset ships
+  two hotspot blocks positioned but with no product chosen yet, upload an
+  image and pick products to activate them.
+{% endcomment %}
+
+{%- liquid
+  assign hotspot_blocks = section.blocks | where: 'type', 'hotspot'
+-%}
+
+{%- if section.settings.image != blank -%}
+  <div
+    class="full-width section-grid section-padding{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %} color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;{% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}"
+  >
+    <div class="shoppable-image-section">
+      {%- if section.settings.heading != blank or section.settings.subheading != blank -%}
+        <div class="shoppable-image-section__header" data-reveal>
+          {%- if section.settings.heading != blank -%}
+            <h2 class="shoppable-image-section__heading h2">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+          {%- if section.settings.subheading != blank -%}
+            <p class="shoppable-image-section__subheading muted">{{ section.settings.subheading }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <shoppable-image class="shoppable-image" data-reveal>
+        <div class="shoppable-image__media">
+          {% render 'image', image: section.settings.image, class: 'shoppable-image__image hide-mobile', ratio: section.settings.image_ratio, width: 1600, sizes: '(min-width: 750px) 900px, 100vw', eager: true %}
+          {% render 'image', image: section.settings.image_mobile, default: section.settings.image, class: 'shoppable-image__image hide-desktop', ratio: section.settings.image_ratio, width: 1000, sizes: '100vw', eager: true %}
+
+          {%- for block in hotspot_blocks -%}
+            {%- assign hotspot_product = block.settings.product -%}
+            {%- if hotspot_product != blank -%}
+              {%- assign hotspot_id = 'ShoppableHotspot-' | append: forloop.index | append: '-' | append: section.id -%}
+              <button
+                type="button"
+                class="shoppable-image__hotspot"
+                style="--hotspot-x: {{ block.settings.position_x }}%; --hotspot-y: {{ block.settings.position_y }}%;"
+                data-hotspot
+                data-index="{{ forloop.index0 }}"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="{{ hotspot_id }}"
+                aria-label="{{ hotspot_product.title | escape }}, view product"
+                {{ block.shopify_attributes }}
+              >
+                <span class="shoppable-image__hotspot-dot" aria-hidden="true"></span>
+              </button>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+
+        {%- for block in hotspot_blocks -%}
+          {%- assign hotspot_product = block.settings.product -%}
+          {%- if hotspot_product != blank -%}
+            {%- assign hotspot_id = 'ShoppableHotspot-' | append: forloop.index | append: '-' | append: section.id -%}
+            <div
+              class="shoppable-image__popover"
+              id="{{ hotspot_id }}"
+              style="--hotspot-x: {{ block.settings.position_x }}%; --hotspot-y: {{ block.settings.position_y }}%;"
+              data-hotspot-popover
+              data-index="{{ forloop.index0 }}"
+              role="dialog"
+              aria-label="{{ hotspot_product.title | escape }}"
+              hidden
+            >
+              <button type="button" class="shoppable-image__popover-close icon-button" data-hotspot-close aria-label="{{ 'accessibility.close' | t }}">
+                {% render 'icon', icon: 'close', size: 14 %}
+              </button>
+              <a href="{{ hotspot_product.url }}" class="shoppable-image__popover-media media media--square">
+                {% render 'image', image: hotspot_product.featured_image, ratio: 'square', width: 200, sizes: '64px' %}
+              </a>
+              <div class="shoppable-image__popover-body">
+                <a href="{{ hotspot_product.url }}" class="shoppable-image__popover-title">{{ hotspot_product.title }}</a>
+                {% render 'price', product: hotspot_product, size: 'small' %}
+                <a href="{{ hotspot_product.url }}" class="button button--small button--full">
+                  {{ 'products.product.view_details' | t }}
+                </a>
+              </div>
+            </div>
+          {%- endif -%}
+        {%- endfor -%}
+      </shoppable-image>
+    </div>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .shoppable-image-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .shoppable-image-section__header {
+    max-width: var(--narrow-width);
+    text-align: center;
+    margin-inline: auto;
+  }
+
+  .shoppable-image-section__subheading {
+    margin-block-start: var(--space-2);
+  }
+
+  .shoppable-image {
+    position: relative;
+    display: block;
+    max-width: 900px;
+    margin-inline: auto;
+  }
+
+  .shoppable-image__media {
+    position: relative;
+  }
+
+  .shoppable-image__image {
+    border-radius: var(--radius-media);
+  }
+
+  .shoppable-image__hotspot {
+    position: absolute;
+    left: var(--hotspot-x);
+    top: var(--hotspot-y);
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    /* 44px minimum touch target even though the visible dot is much
+       smaller, the dot is decorative, the button itself is the target. */
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-pill);
+  }
+
+  .shoppable-image__hotspot-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    border: 2px solid var(--color-background);
+    box-shadow: 0 0 0 4px rgb(var(--color-accent-rgb) / 0.3);
+    animation: shoppable-image-pulse 2.2s ease-in-out infinite;
+  }
+
+  .shoppable-image__hotspot[aria-expanded='true'] .shoppable-image__hotspot-dot {
+    background-color: var(--color-background);
+    border-color: var(--color-accent);
+  }
+
+  /* prefers-reduced-motion already collapses this globally, base.css. */
+  @keyframes shoppable-image-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 4px rgb(var(--color-accent-rgb) / 0.3);
+    }
+    50% {
+      box-shadow: 0 0 0 9px rgb(var(--color-accent-rgb) / 0.08);
+    }
+  }
+
+  .shoppable-image__popover {
+    position: absolute;
+    left: var(--hotspot-x);
+    top: var(--hotspot-y);
+    z-index: 5;
+    /* Above and centred on the dot by default. JS nudges this per-popover
+       (see the javascript block) when that would push it past the top or a
+       side edge of the media box, so it does not clip on hotspots placed
+       near the top or the left/right edges of the image. */
+    transform: translate(-50%, calc(-100% - 18px));
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(240px, calc(100% - var(--space-6)));
+    padding: var(--space-3);
+    background-color: var(--color-background);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .shoppable-image__popover[hidden] {
+    display: none;
+  }
+
+  .shoppable-image__popover-close {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+
+  .shoppable-image__popover-media {
+    width: 64px;
+    border-radius: calc(var(--radius-media) * 0.6);
+  }
+
+  .shoppable-image__popover-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-inline-end: var(--space-6);
+  }
+
+  .shoppable-image__popover-title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .shoppable-image__popover-title:hover {
+    text-decoration: underline;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('shoppable-image')) {
+    /*
+     * One popover open at a time. Every hotspot is a real <button>, so
+     * keyboard Tab/Enter/Space already reaches and activates it with no
+     * extra wiring, this element only owns show/hide state, Escape, and
+     * closing on an outside click.
+     */
+    class ShoppableImage extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.media = this.querySelector('.shoppable-image__media');
+        this.hotspots = Array.from(this.querySelectorAll('[data-hotspot]'));
+        this.popovers = Array.from(this.querySelectorAll('[data-hotspot-popover]'));
+
+        this.hotspots.forEach((hotspot) => {
+          hotspot.addEventListener('click', () => this.toggle(hotspot), { signal });
+        });
+
+        this.popovers.forEach((popover) => {
+          const closeBtn = popover.querySelector('[data-hotspot-close]');
+          if (closeBtn) closeBtn.addEventListener('click', () => this.closeAll(true), { signal });
+        });
+
+        this.addEventListener(
+          'keydown',
+          (event) => {
+            if (event.key === 'Escape') this.closeAll(true);
+          },
+          { signal }
+        );
+
+        document.addEventListener(
+          'click',
+          (event) => {
+            if (this.contains(event.target)) return;
+            this.closeAll(false);
+          },
+          { signal }
+        );
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      toggle(hotspot) {
+        const wasOpen = hotspot.getAttribute('aria-expanded') === 'true';
+        const previouslyFocused = this.hotspots.find((h) => h.getAttribute('aria-expanded') === 'true');
+        this.closeAll(false);
+        if (!wasOpen) this.open(hotspot);
+        else if (previouslyFocused === hotspot) hotspot.focus();
+      }
+
+      open(hotspot) {
+        const index = hotspot.dataset.index;
+        const popover = this.popovers.find((p) => p.dataset.index === index);
+        if (!popover) return;
+
+        popover.hidden = false;
+        hotspot.setAttribute('aria-expanded', 'true');
+        this.keepInBounds(popover);
+      }
+
+      closeAll(returnFocus) {
+        let openHotspot = null;
+        this.hotspots.forEach((hotspot) => {
+          if (hotspot.getAttribute('aria-expanded') === 'true') openHotspot = hotspot;
+          hotspot.setAttribute('aria-expanded', 'false');
+        });
+        this.popovers.forEach((popover) => {
+          popover.hidden = true;
+          popover.style.removeProperty('--popover-shift-x');
+        });
+        if (returnFocus && openHotspot) openHotspot.focus();
+      }
+
+      // Nudges a popover horizontally (via a CSS custom property the
+      // stylesheet does not otherwise use, so it is a pure additive
+      // offset on top of the base translate) and flips it below the dot
+      // instead of above when there is not enough room in either
+      // direction, rather than letting it run off the edge of the image.
+      keepInBounds(popover) {
+        if (!this.media) return;
+        const mediaRect = this.media.getBoundingClientRect();
+        const popRect = popover.getBoundingClientRect();
+
+        let shiftX = 0;
+        if (popRect.left < mediaRect.left) {
+          shiftX = mediaRect.left - popRect.left + 8;
+        } else if (popRect.right > mediaRect.right) {
+          shiftX = mediaRect.right - popRect.right - 8;
+        }
+        if (shiftX !== 0) {
+          popover.style.setProperty('--popover-shift-x', shiftX + 'px');
+          popover.style.transform = 'translate(calc(-50% + var(--popover-shift-x)), calc(-100% - 18px))';
+        }
+
+        if (popRect.top < mediaRect.top) {
+          popover.style.transform =
+            'translate(calc(-50% + var(--popover-shift-x, 0px)), 18px)';
+        }
+      }
+    }
+    customElements.define('shoppable-image', ShoppableImage);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Shoppable image",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Shop the look"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Tap a dot to see the product."
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Image"
+    },
+    {
+      "type": "image_picker",
+      "id": "image_mobile",
+      "label": "Mobile image",
+      "info": "Optional. Falls back to the image above."
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "options": [
+        { "value": "square", "label": "Square" },
+        { "value": "portrait", "label": "Portrait" },
+        { "value": "landscape", "label": "Landscape" },
+        { "value": "adapt", "label": "Adapt to image" }
+      ],
+      "default": "square"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Stretch this section's content to the screen edges instead of the page margins.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "hotspot",
+      "name": "Hotspot",
+      "settings": [
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product"
+        },
+        {
+          "type": "range",
+          "id": "position_x",
+          "label": "Horizontal position",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%",
+          "default": 50
+        },
+        {
+          "type": "range",
+          "id": "position_y",
+          "label": "Vertical position",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%",
+          "default": 50
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Shoppable image",
+      "blocks": [
+        { "type": "hotspot", "settings": { "position_x": 32, "position_y": 45 } },
+        { "type": "hotspot", "settings": { "position_x": 68, "position_y": 62 } }
+      ]
+    }
+  ]
+}
+{% endschema %}
+{% comment %}
+
+This file has been rewritten to preserve the original behavior.
+
+---
+Changes:
+- from: "{% render 'image', image: section.settings.image_mobile | default: section.settings.image,
+    class: 'shoppable-image__image hide-desktop', ratio: section.settings.image_ratio,
+    width: 1000, sizes: '100vw', eager: true %}"
+  to: "{% render 'image', image: section.settings.image_mobile, default: section.settings.image,
+    class: 'shoppable-image__image hide-desktop', ratio: section.settings.image_ratio,
+    width: 1000, sizes: '100vw', eager: true %}"
+  position: 2966..3182
+{% endcomment %}

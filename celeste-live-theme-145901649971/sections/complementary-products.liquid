@@ -1,0 +1,767 @@
+{% comment %}
+  WHAT: "Goes well with" rail. Two modes:
+
+  1. Hand-picked (Product 1..4 set): the four products render SERVER-SIDE and
+     each card follows the colour the shopper has selected on the page product.
+     Every card carries a colour map (name, hex, variant id, image, available)
+     and the rail root carries the page product's own colour -> hex table. On
+     load and on every variant:change from the page's [data-product-root] the
+     script picks, per card, the exact colour name first and otherwise the
+     nearest hex (RGB distance) among that product's available colours, then
+     swaps the image, the link (?variant=) and the "in <Colour>" caption.
+  2. Automatic (no product picked): powered entirely by Shopify's own Product
+     Recommendations API. Requests `intent=complementary` first (Shopify's own
+     cross-sell model); if that returns fewer than the configured count, tops
+     up the rest with `intent=related` rather than showing a half-empty rail.
+     Renders `hidden` until JavaScript confirms Shopify returned at least one
+     recommendation, so a new store with no purchase history never shows an
+     empty rail.
+
+  USE WHEN: a PDP or bundle-adjacent page wants a cross-sell rail. Pick the
+  four products when the set should colour-match the page product (a legging
+  with a tank, a bra and a long sleeve in the same colourway).
+  KEY SETTINGS: Product defaults to the current product on a product template;
+  set it explicitly to use this section anywhere else. Product 1..4 switch the
+  rail to the hand-picked mode; Products to show only applies to the automatic
+  mode.
+  REQUIRES: nothing to publish safely. The colour hexes come from
+  snippets/swatch-colors.liquid when an option value has no swatch of its own.
+{% endcomment %}
+
+{%- liquid
+  assign target = section.settings.product | default: product
+  assign page_product = product | default: target
+
+  comment
+    Hand-picked products. section.settings[key] is read by a built key so the
+    four settings can be walked in one loop; a setting whose product has been
+    deleted or unpublished comes back without an id and is skipped.
+  endcomment
+  assign picked_count = 0
+  for i in (1..4)
+    assign picked_key = 'product_' | append: i
+    assign picked_item = section.settings[picked_key]
+    if picked_item.id != blank
+      assign picked_count = picked_count | plus: 1
+    endif
+  endfor
+
+  assign swatch_color_map = ''
+  if picked_count > 0
+    capture swatch_color_map
+      render 'swatch-colors'
+    endcapture
+  endif
+-%}
+
+{%- if picked_count > 0 -%}
+  {%- comment -%}
+    The page product's colour option: its selected colour is the starting point
+    for every card, and its name -> hex table is what the nearest-hex fallback
+    measures against.
+  {%- endcomment -%}
+  {%- liquid
+    assign page_colour_index = -1
+    for option in page_product.options_with_values
+      assign option_name_check = option.name | downcase
+      if option_name_check contains 'color' or option_name_check contains 'colour'
+        assign page_colour_index = forloop.index0
+        assign page_colour_option = option
+        break
+      endif
+    endfor
+
+    assign page_selected = ''
+    if page_colour_index > -1
+      assign page_selected = page_product.selected_or_first_available_variant.options[page_colour_index] | default: ''
+    endif
+    assign page_selected_key = page_selected | downcase | strip
+  -%}
+  {%- capture page_colours_json -%}
+    {
+    {%- if page_colour_index > -1 -%}
+      {%- for value in page_colour_option.values -%}
+        {%- liquid
+          assign page_hex = ''
+          if value.swatch.color != blank
+            assign page_hex = value.swatch.color | append: ''
+          else
+            assign swatch_key = value.name | downcase | strip | replace: '  ', ' '
+            assign swatch_sep = '|' | append: swatch_key | append: '>'
+            assign swatch_parts = swatch_color_map | split: swatch_sep
+            if swatch_parts.size > 1
+              assign page_hex = swatch_parts[1] | split: '|' | first | strip
+            endif
+          endif
+        -%}
+        {{ value.name | json }}: {{ page_hex | json }}{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    {%- endif -%}
+    }
+  {%- endcapture -%}
+
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+    data-complementary-products
+    data-picked="{{ picked_count }}"
+    data-product-id="{{ target.id }}"
+    data-page-colours="{{ page_colours_json | strip | escape }}"
+    data-page-selected="{{ page_selected | escape }}"
+  >
+    {%- if section.settings.heading != blank -%}
+      <h2 class="complementary-products__heading h3">{{ section.settings.heading }}</h2>
+    {%- endif -%}
+
+    <ul class="complementary-products__list" data-complementary-list>
+      {%- for i in (1..4) -%}
+        {%- liquid
+          assign picked_key = 'product_' | append: i
+          assign item = section.settings[picked_key]
+          if item.id == blank
+            continue
+          endif
+
+          assign item_colour_index = -1
+          for option in item.options_with_values
+            assign option_name_check = option.name | downcase
+            if option_name_check contains 'color' or option_name_check contains 'colour'
+              assign item_colour_index = forloop.index0
+              assign item_colour_option = option
+              break
+            endif
+          endfor
+
+          comment
+            Server-side default: the colour whose name equals the page's
+            selected colour, otherwise the product's first colour. The script
+            refines this (nearest hex) once it runs; without it the first paint
+            is already right for a same-named colour.
+          endcomment
+          assign default_name = ''
+          assign default_image = ''
+          assign default_variant_id = ''
+          assign first_name = ''
+          assign first_image = ''
+          assign first_variant_id = ''
+        -%}
+        {%- capture colour_map_json -%}
+          [
+          {%- if item_colour_index > -1 -%}
+            {%- for value in item_colour_option.values -%}
+              {%- liquid
+                assign colour_name = value.name
+                assign colour_key = colour_name | downcase | strip
+
+                assign colour_hex = ''
+                if value.swatch.color != blank
+                  assign colour_hex = value.swatch.color | append: ''
+                else
+                  assign swatch_key = colour_key | replace: '  ', ' '
+                  assign swatch_sep = '|' | append: swatch_key | append: '>'
+                  assign swatch_parts = swatch_color_map | split: swatch_sep
+                  if swatch_parts.size > 1
+                    assign colour_hex = swatch_parts[1] | split: '|' | first | strip
+                  endif
+                endif
+
+                comment
+                  First variant of this colour, upgraded to the first AVAILABLE
+                  one when there is one, so the link lands on something that
+                  can be bought.
+                endcomment
+                assign chosen_found = false
+                assign chosen_available = false
+                assign chosen_id = ''
+                assign chosen_image = ''
+                for variant in item.variants
+                  if variant.options[item_colour_index] == colour_name
+                    if chosen_found == false
+                      assign chosen_found = true
+                      assign chosen_id = variant.id
+                      assign chosen_available = variant.available
+                      if variant.featured_image != blank
+                        assign chosen_image = variant.featured_image | image_url: width: 600
+                      endif
+                    endif
+                    if variant.available
+                      assign chosen_id = variant.id
+                      assign chosen_available = true
+                      if variant.featured_image != blank
+                        assign chosen_image = variant.featured_image | image_url: width: 600
+                      endif
+                      break
+                    endif
+                  endif
+                endfor
+
+                comment
+                  No variant image: the first photograph whose alt ends in the
+                  colour (imported as "<title> - <Colour>"), then the product's
+                  featured image so the card is never blank.
+                endcomment
+                if chosen_image == blank
+                  for media in item.media
+                    if media.media_type != 'image'
+                      continue
+                    endif
+                    assign alt_tail = media.alt | default: '' | split: ' - ' | last | downcase | strip
+                    if alt_tail == colour_key
+                      assign chosen_image = media | image_url: width: 600
+                      break
+                    endif
+                  endfor
+                endif
+                if chosen_image == blank
+                  assign chosen_image = item.featured_image | image_url: width: 600
+                endif
+
+                if first_name == ''
+                  assign first_name = colour_name
+                  assign first_image = chosen_image
+                  assign first_variant_id = chosen_id
+                endif
+                if colour_key == page_selected_key and default_name == ''
+                  assign default_name = colour_name
+                  assign default_image = chosen_image
+                  assign default_variant_id = chosen_id
+                endif
+              -%}
+              {"name": {{ colour_name | json }}, "hex": {{ colour_hex | json }}, "variantId": {{ chosen_id | json }}, "image": {{ chosen_image | json }}, "available": {{ chosen_available | json }}}{% unless forloop.last %},{% endunless %}
+            {%- endfor -%}
+          {%- endif -%}
+          ]
+        {%- endcapture -%}
+        {%- liquid
+          if default_name == ''
+            assign default_name = first_name
+            assign default_image = first_image
+            assign default_variant_id = first_variant_id
+          endif
+          if default_image == blank
+            assign default_image = item.featured_image | image_url: width: 600
+          endif
+          assign card_href = item.url
+          if default_variant_id != ''
+            assign card_href = item.url | append: '?variant=' | append: default_variant_id
+          endif
+        -%}
+        <li
+          class="complementary-card"
+          data-product-url="{{ item.url }}"
+          data-product-handle="{{ item.handle }}"
+          data-colour-map="{{ colour_map_json | strip | escape }}"
+          {% if default_name != '' %}data-matched-colour="{{ default_name | escape }}"{% endif %}
+        >
+          <a class="complementary-card__link" href="{{ card_href }}">
+            <span class="complementary-card__media">
+              <img
+                src="{{ default_image }}"
+                alt="{{ item.title | escape }}"
+                loading="lazy"
+                width="600"
+                height="600"
+              >
+            </span>
+            <span class="complementary-card__title">{{ item.title }}</span>
+            <span class="complementary-card__colour" data-colour-caption{% if default_name == '' %} hidden{% endif %}>in {{ default_name | escape }}</span>
+            <span class="complementary-card__price">
+              <span>{{ item.price | money }}</span>
+              {%- comment -%}
+                Funnel fix (2026-09-17), blocker B1: the compare-at price is deliberately NOT
+                rendered on these cards. The four products hand-picked into "Completes the set" on
+                templates/product.json all carry a $49.99 compare-at price, and sales history shows
+                two of them only ever sold at $19.95 while the other two have never sold at all. A
+                "was $49.99" that was never charged is a false former price (FTC 16 CFR 233.1), and
+                this section sits on the hero page paid traffic lands on.
+
+                Only the display is suppressed, and only in this section: no product data was
+                touched, because the variant compare-at prices are the store owner's call. Revert
+                this (restore the `item.compare_at_price > item.price` span, and the matching branch
+                in buildCard below) once the compare-at data on the linked products has been
+                verified as a genuine former price.
+              {%- endcomment -%}
+            </span>
+          </a>
+        </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- elsif target != blank -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+    style="--section-padding-block: {{ section.settings.padding_block }}px;"
+    hidden
+    data-complementary-products
+    data-product-id="{{ target.id }}"
+    data-max-items="{{ section.settings.products_to_show }}"
+    data-recommendations-url="{{ routes.product_recommendations_url }}"
+  >
+    {%- if section.settings.heading != blank -%}
+      <h2 class="complementary-products__heading h3">{{ section.settings.heading }}</h2>
+    {%- endif -%}
+
+    <ul class="complementary-products__list" data-complementary-list></ul>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  /*
+   * row-gap, not gap. This element also carries .section-grid, which is the
+   * theme's three column margin | content | margin layout. A shorthand `gap`
+   * set a COLUMN gap between those three tracks too, so the content column was
+   * pushed right by 24px and the grid came out 48px wider than its container:
+   * on a phone the second product card was cut off by the right edge of the
+   * screen. The heading and the list are both in the centre column, one above
+   * the other, so the only gap this rule ever wanted was the row gap.
+   */
+  [data-complementary-products] {
+    display: grid;
+    row-gap: var(--space-6);
+  }
+
+  .complementary-products__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @media screen and (min-width: 750px) {
+    .complementary-products__list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .complementary-card__link {
+    display: grid;
+    gap: var(--space-2);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .complementary-card__media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    background-color: rgb(var(--color-text-rgb) / 0.04);
+  }
+
+  .complementary-card__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .complementary-card__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+  }
+
+  /*
+   * "in <Colour>": which colourway the card is currently showing. Sits tight
+   * under the title (the grid gap above it is pulled back), muted and one step
+   * smaller so the title and price stay the loud parts.
+   */
+  .complementary-card__colour {
+    margin-block-start: calc(-1 * var(--space-1, 4px));
+    font-size: var(--text-xs);
+    line-height: 1.3;
+    color: var(--color-text-muted);
+  }
+
+  .complementary-card__price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Kept on purpose while the compare-at price is suppressed (funnel fix 2026-09-17, blocker B1):
+   * nothing carries this class today, and leaving the rule here means restoring the two markup
+   * branches is the whole revert.
+   */
+  .complementary-card__compare {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+  }
+
+  /* Skeleton, shown only while the recommendations request resolves. */
+  .complementary-card--skeleton .complementary-card__media,
+  .complementary-card--skeleton .complementary-card__title,
+  .complementary-card--skeleton .complementary-card__price {
+    background-color: rgb(var(--color-text-rgb) / 0.08);
+    color: transparent;
+    border-radius: var(--radius-media);
+    animation: complementary-pulse 1.4s ease-in-out infinite;
+  }
+
+  .complementary-card--skeleton .complementary-card__title,
+  .complementary-card--skeleton .complementary-card__price {
+    height: 0.9em;
+    border-radius: var(--radius-button);
+  }
+
+  @keyframes complementary-pulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .complementary-card--skeleton .complementary-card__media,
+    .complementary-card--skeleton .complementary-card__title,
+    .complementary-card--skeleton .complementary-card__price {
+      animation: none;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    const formatMoney = (cents) => {
+      if (window.MasterTheme && typeof window.MasterTheme.formatMoney === 'function') {
+        return window.MasterTheme.formatMoney(cents);
+      }
+      return `$${(Number(cents) / 100).toFixed(2)}`;
+    };
+
+    const skeletonCard = () => {
+      const li = document.createElement('li');
+      li.className = 'complementary-card complementary-card--skeleton';
+      li.innerHTML =
+        '<span class="complementary-card__media"></span>' +
+        '<span class="complementary-card__title">&nbsp;</span>' +
+        '<span class="complementary-card__price">&nbsp;</span>';
+      return li;
+    };
+
+    const buildCard = (product) => {
+      const li = document.createElement('li');
+      li.className = 'complementary-card';
+
+      const link = document.createElement('a');
+      link.href = product.url;
+      link.className = 'complementary-card__link';
+
+      const media = document.createElement('span');
+      media.className = 'complementary-card__media';
+      const image = product.featured_image || (product.images && product.images[0]);
+      if (image) {
+        const img = document.createElement('img');
+        img.src = image;
+        img.alt = product.title || '';
+        img.loading = 'lazy';
+        img.width = 300;
+        img.height = 300;
+        media.appendChild(img);
+      }
+
+      const title = document.createElement('span');
+      title.className = 'complementary-card__title';
+      title.textContent = product.title || '';
+
+      const price = document.createElement('span');
+      price.className = 'complementary-card__price';
+      const current = document.createElement('span');
+      current.textContent = formatMoney(product.price);
+      price.appendChild(current);
+      /*
+       * Funnel fix (2026-09-17), blocker B1: no compare-at price on these cards. This is the
+       * recommendations fallback for the same cards the Liquid above renders, so it has to follow
+       * the same rule, or the "was $49.99" would simply come back whenever the section falls back
+       * to Shopify recommendations. See the comment beside the price span in the Liquid markup:
+       * the four hand-picked products' $49.99 compare-at prices were never charged. Revert both
+       * places together once that data is verified.
+       */
+
+      link.appendChild(media);
+      link.appendChild(title);
+      link.appendChild(price);
+      li.appendChild(link);
+      return li;
+    };
+
+    const fetchRecommendations = async (baseUrl, productId, limit, intent) => {
+      try {
+        const url = `${baseUrl}.json?product_id=${encodeURIComponent(productId)}&limit=${limit}&intent=${intent}`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!response.ok) return [];
+        const data = await response.json();
+        return Array.isArray(data.products) ? data.products : [];
+      } catch (error) {
+        return [];
+      }
+    };
+
+    /* ---------- hand-picked mode: colour matching ---------- */
+
+    const parseJson = (text, fallback) => {
+      if (!text) return fallback;
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        return fallback;
+      }
+    };
+
+    const hexToRgb = (hex) => {
+      const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+      if (!match) return null;
+      const value = parseInt(match[1], 16);
+      return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+    };
+
+    const rgbDistance = (a, b) =>
+      Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+
+    const normalise = (name) => String(name || '').trim().toLowerCase();
+
+    /**
+     * Picks the colour a card should show for the page's selected colour:
+     * the same name first; otherwise the nearest hex among the product's
+     * available colours, and only when nothing is available, among all of
+     * them. Returns null when the card has no usable colour map.
+     */
+    const pickColour = (map, colourName, pageHex) => {
+      if (!Array.isArray(map) || !map.length) return null;
+      const key = normalise(colourName);
+      if (!key) return null;
+
+      const exact = map.find((entry) => entry && normalise(entry.name) === key);
+      if (exact) return { entry: exact, distance: 0 };
+
+      const pageRgb = hexToRgb(pageHex);
+      if (!pageRgb) return null;
+
+      const nearest = (entries) => {
+        let best = null;
+        entries.forEach((entry) => {
+          const rgb = hexToRgb(entry && entry.hex);
+          if (!rgb) return;
+          const distance = rgbDistance(pageRgb, rgb);
+          if (!best || distance < best.distance) best = { entry, distance };
+        });
+        return best;
+      };
+
+      return nearest(map.filter((entry) => entry && entry.available !== false)) || nearest(map);
+    };
+
+    const applyToCard = (card, colourName, pageHex) => {
+      const map = parseJson(card.dataset.colourMap, null);
+      const picked = pickColour(map, colourName, pageHex);
+      if (!picked) return;
+
+      const { entry, distance } = picked;
+      const img = card.querySelector('img');
+      if (img && entry.image) {
+        if (img.getAttribute('src') !== entry.image) img.setAttribute('src', entry.image);
+        if (img.hasAttribute('srcset')) img.setAttribute('srcset', `${entry.image} 600w`);
+      }
+
+      const link = card.querySelector('a');
+      const productUrl = card.dataset.productUrl || ((link && link.getAttribute('href')) || '').split('?')[0];
+      if (link && entry.variantId) link.setAttribute('href', `${productUrl}?variant=${entry.variantId}`);
+
+      const caption = card.querySelector('[data-colour-caption]');
+      if (caption) {
+        caption.textContent = `in ${entry.name}`;
+        caption.hidden = false;
+      }
+
+      card.dataset.matchedColour = entry.name;
+      card.dataset.matchedDistance = String(Math.round(distance));
+    };
+
+    const lookupPageHex = (pageColours, colourName) => {
+      const key = normalise(colourName);
+      const found = Object.keys(pageColours).find((name) => normalise(name) === key);
+      return found ? pageColours[found] : '';
+    };
+
+    /**
+     * Which of the variant's option values is the colour. The page's
+     * media-gallery already knows the index; failing that, the option value
+     * that names one of the page's own colours.
+     */
+    const colourFromVariant = (variant, productRoot, pageColours) => {
+      if (!variant || !Array.isArray(variant.options)) return '';
+      const gallery = productRoot ? productRoot.querySelector('media-gallery[data-color-option-index]') : null;
+      if (gallery) {
+        const index = Number(gallery.dataset.colorOptionIndex);
+        if (Number.isInteger(index) && typeof variant.options[index] === 'string') return variant.options[index];
+      }
+      const names = Object.keys(pageColours).map(normalise);
+      const byName = variant.options.find((value) => names.includes(normalise(value)));
+      return typeof byName === 'string' ? byName : '';
+    };
+
+    const initPicked = (root) => {
+      if (root.dataset.colourSyncReady) return;
+      root.dataset.colourSyncReady = 'true';
+
+      const pageColours = parseJson(root.dataset.pageColours, {}) || {};
+      const cards = () => Array.from(root.querySelectorAll('.complementary-card[data-colour-map]'));
+
+      const apply = (colourName) => {
+        if (!normalise(colourName)) return;
+        const pageHex = lookupPageHex(pageColours, colourName);
+        cards().forEach((card) => {
+          try {
+            applyToCard(card, colourName, pageHex);
+          } catch (error) {
+            /* A card with a malformed map keeps its server-rendered default. */
+          }
+        });
+        root.dataset.pageSelected = colourName;
+      };
+
+      apply(root.dataset.pageSelected);
+
+      // The page product's picker lives in another section, so the event is
+      // caught at the document. The quick-view drawer renders a second
+      // [data-product-root] for a different product; its changes are ignored.
+      document.addEventListener('variant:change', (event) => {
+        const variant = event.detail && event.detail.variant;
+        if (!variant) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target && target.closest('#QuickView')) return;
+        const productRoot = target ? target.closest('[data-product-root]') : null;
+        const colour = colourFromVariant(variant, productRoot, pageColours);
+        if (colour) apply(colour);
+      });
+    };
+
+    /* ---------- automatic mode: Shopify recommendations ---------- */
+
+    const load = async (root) => {
+      if (root.dataset.picked !== undefined) {
+        initPicked(root);
+        return;
+      }
+
+      const list = root.querySelector('[data-complementary-list]');
+      const baseUrl = root.dataset.recommendationsUrl;
+      const productId = root.dataset.productId;
+      const max = Number(root.dataset.maxItems) || 4;
+      if (!list || !baseUrl || !productId) return;
+
+      const skeletons = Array.from({ length: max }, skeletonCard);
+      skeletons.forEach((node) => list.appendChild(node));
+
+      let products = await fetchRecommendations(baseUrl, productId, max, 'complementary');
+
+      if (products.length < max) {
+        const related = await fetchRecommendations(baseUrl, productId, max, 'related');
+        const seen = new Set(products.map((item) => item.id));
+        related.forEach((item) => {
+          if (products.length >= max || seen.has(item.id)) return;
+          seen.add(item.id);
+          products.push(item);
+        });
+      }
+
+      products = products.filter((item) => item.available !== false).slice(0, max);
+
+      list.innerHTML = '';
+      if (!products.length) return;
+
+      products.forEach((item) => list.appendChild(buildCard(item)));
+      root.hidden = false;
+    };
+
+    document.querySelectorAll('[data-complementary-products]').forEach(load);
+
+    // Theme editor: a freshly-added or re-ordered section instance needs
+    // the same treatment as a normal page load.
+    document.addEventListener('shopify:section:load', (event) => {
+      const root = event.target.querySelector
+        ? event.target.querySelector('[data-complementary-products]')
+        : null;
+      if (root) load(root);
+    });
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Complementary products",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Leave blank on a product template to use the page's own product automatically."
+    },
+    {
+      "type": "product",
+      "id": "product_1",
+      "label": "Product 1",
+      "info": "When any product is picked the rail shows these instead of automatic recommendations"
+    },
+    {
+      "type": "product",
+      "id": "product_2",
+      "label": "Product 2",
+      "info": "When any product is picked the rail shows these instead of automatic recommendations"
+    },
+    {
+      "type": "product",
+      "id": "product_3",
+      "label": "Product 3",
+      "info": "When any product is picked the rail shows these instead of automatic recommendations"
+    },
+    {
+      "type": "product",
+      "id": "product_4",
+      "label": "Product 4",
+      "info": "When any product is picked the rail shows these instead of automatic recommendations"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Goes well with"
+    },
+    {
+      "type": "range",
+      "id": "products_to_show",
+      "label": "Products to show",
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 56
+    }
+  ],
+  "presets": [
+    {
+      "name": "Complementary products"
+    }
+  ]
+}
+{% endschema %}

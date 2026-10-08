@@ -1,0 +1,78 @@
+# Phase 1 config. Every key here is overridable by env var (same name, upper-case)
+# or CLI flag (--key value). See competitor_capture/config.py for precedence.
+
+# Phase 1 target set — Shopify Plus brands only. Do NOT add Lululemon/Aritzia/
+# Madewell/Reformation here (SFCC/Akamai-class; that is Phase 6).
+brands:
+  - skims.com
+  - gymshark.com
+  - aloyoga.com
+  - vuori.com
+
+# No checkout — requires session/payment context, out of scope.
+page_types:
+  - homepage
+  - pdp
+  - plp
+  - cart
+
+viewports:
+  mobile: 390
+  desktop: 1440
+
+device_scale: 1
+locale: en-US
+timezone: America/New_York
+
+# Pinned desktop UA. Keep in lockstep with the Chromium version in the Docker image.
+user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+out_dir: "captures"
+storage_bucket: "competitor-captures"
+settle_timeout_ms: 15000
+
+# "verify" = 1 brand x 1 page type (SKIMS homepage). "full" = all brands x all page types.
+mode: verify
+
+# "rules" = deterministic only. "rules+ai" = + one Claude pass per brand (STEP 6).
+token_normalize: "rules+ai"
+anthropic_model: "claude-opus-4-8"
+
+# Residential proxy URL, e.g. http://user:pass@host:port. Set if block-rate > ~10%.
+proxy: null
+
+# --- Rebuild-verification harness (python -m competitor_capture.verify) ------
+# Reads already-captured data ONLY; zero network to brand sites.
+verify:
+  source: local                 # "local" = OUT_DIR manifest mirror; "db" = Supabase sections table
+  target: null                  # null = all; "skims.com"; "skims.com:homepage"; or a numeric section_id
+  fidelity_metric: ssim         # "ssim" (structural, default gate) or "mae" (mean abs error)
+  pass_threshold: 0.90          # per-section pass cutoff for the chosen metric (SSIM 0-1)
+  gate_pct: 0.90                # page/overall passes if >= this fraction of sections pass
+  ignore_aa_px: 2               # anti-alias / sub-pixel tolerance in the diff
+  render_settle_ms: 2000        # let fonts/layout settle before screenshotting the rebuild
+  report_dir: "verification"    # report + diff images output dir
+
+# Per-brand entry URLs. The pipeline classifies by DOM/path, but it needs a seed URL
+# per page type. PDP/PLP are deep links chosen to be stable, public, unauthenticated.
+seed_urls:
+  skims.com:
+    homepage: "https://skims.com/"
+    pdp: "https://skims.com/products/fits-everybody-t-shirt-onyx"
+    plp: "https://skims.com/collections/fits-everybody"
+    cart: "https://skims.com/"
+  gymshark.com:
+    homepage: "https://www.gymshark.com/"
+    pdp: "https://www.gymshark.com/products/gymshark-arrival-t-shirt-black-aw21"
+    plp: "https://www.gymshark.com/collections/all-mens"
+    cart: "https://www.gymshark.com/"
+  aloyoga.com:
+    homepage: "https://www.aloyoga.com/"
+    pdp: "https://www.aloyoga.com/products/w5556r-airbrush-high-waist-7-8-legging-black"
+    plp: "https://www.aloyoga.com/collections/leggings"
+    cart: "https://www.aloyoga.com/"
+  vuori.com:
+    homepage: "https://vuoriclothing.com/"
+    pdp: "https://vuoriclothing.com/products/mens-ponto-performance-pant-black"
+    plp: "https://vuoriclothing.com/collections/mens-bottoms"
+    cart: "https://vuoriclothing.com/"

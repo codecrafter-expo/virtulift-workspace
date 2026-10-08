@@ -1,0 +1,79 @@
+{%- comment -%}
+  True Classic product template - main section (P2 gallery + core buy box; P3 pack builder; P5 page extras).
+  The markup and logic live in snippets/tc-product.liquid (context 'page'), shared with the bag's quick-shop sheet
+  (sections/tc-quick-shop.liquid). This file keeps the font, the settings and the schema.
+  Plan: Gym Shark/celeste-pdp-build/PACK-TEMPLATE-PLAN.md.
+
+  Everything product-specific comes from Shopify data, so any product assigned the template renders:
+  - colour / size roles are found by option NAME (section settings), never by position;
+  - gallery slides are the media whose alt text equals the selected colour (store convention);
+  - pack tiers come from the pack.ladder metaobject. They render only when the product is priced at the ladder's
+    unit price AND pack.verified.version equals the ladder version (written only by tools/tc_price_gate.py after a
+    real-cart check). On an unpublished theme an unverified ladder renders with a visible preview notice, so the
+    template can be reviewed before go-live without ever advertising an unchecked price on the live store.
+  - a product without a ladder falls back to a plain single-item buy box.
+  - pack builder (P3): preset packs come from pack.presets, else custom.pack_config.presets (the store's existing
+    preset data), else an automatic "Best sellers" pack; colours are option VALUES and cycle to fill any pack size.
+    A Custom Pack lets the shopper set every pair (colour + optional own size) in a per-pair sheet.
+  - P5: delivery estimate (store time zone, business days, cutoff; shown only for the shipping country in the
+    settings), free-shipping line from shop custom.policy_shipping_threshold, trust row whose sheets show the
+    store's own policy text (product custom.pdp_return_text / pdp_shipping_text, else the shop custom.policy_* and
+    delivery_returns fields), a pay-later item only when Shopify reports Shop Pay Installments for this product
+    (payment_terms), and a sticky add-to-bag bar that appears once the main button has scrolled away.
+  - Rows render only when there is something to choose: no size option -> no size row; no colour option and no
+    ladder -> no pack row (size-only and single-variant products get a plain buy box).
+{%- endcomment -%}
+{{ 'tc-pdp.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tc-pdp.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign font_body = section.settings.font
+  assign font_bold = font_body | font_modify: 'weight', 'bold'
+-%}
+{% style %}
+  {{ font_body | font_face: font_display: 'swap' }}
+  {%- if font_bold %}{{ font_bold | font_face: font_display: 'swap' }}{% endif %}
+  :root { --tc-font: {{ font_body.family }}, {{ font_body.fallback_families }}; }
+{% endstyle %}
+
+{% render 'tc-product', product: product, s: section.settings, sid: section.id, context: 'page' %}
+
+{% schema %}
+{
+  "name": "True Classic product",
+  "tag": "section",
+  "class": "section-tc-main-product",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "font_picker", "id": "font", "label": "Font", "default": "inter_n4" },
+    { "type": "header", "content": "Options" },
+    { "type": "text", "id": "colour_option_names", "label": "Colour option names", "info": "Comma separated, matched case-insensitively.", "default": "Color,Colour" },
+    { "type": "text", "id": "size_option_names", "label": "Size option names", "info": "Comma separated, matched case-insensitively.", "default": "Size" },
+    { "type": "text", "id": "size_helper", "label": "Size helper text" },
+    { "type": "checkbox", "id": "show_size_guide", "label": "Show size guide (needs custom.pdp_size_chart_data)", "default": true },
+    { "type": "header", "content": "Buying" },
+    { "type": "text", "id": "atc_label", "label": "Add to bag label", "default": "Add to Bag" },
+    { "type": "checkbox", "id": "preview_unverified", "label": "Show unverified pack prices on unpublished themes", "info": "Preview only. The live store never shows pack prices that have not passed the cart price check.", "default": true },
+    { "type": "checkbox", "id": "show_sticky", "label": "Sticky add-to-bag bar", "info": "Appears after the main button scrolls out of view.", "default": true },
+    { "type": "header", "content": "Shipping and delivery" },
+    { "type": "text", "id": "shipping_country", "label": "Shipping country code", "info": "The delivery estimate and the free-shipping line only show to shoppers in this country (ISO code). The threshold comes from the shop metafield custom.policy_shipping_threshold.", "default": "US" },
+    { "type": "checkbox", "id": "show_delivery", "label": "Show delivery estimate", "default": true },
+    { "type": "text", "id": "delivery_label", "label": "Delivery label", "default": "Standard delivery" },
+    { "type": "range", "id": "processing_min", "label": "Processing days (fewest)", "min": 0, "max": 10, "step": 1, "default": 1 },
+    { "type": "range", "id": "processing_max", "label": "Processing days (most)", "min": 0, "max": 10, "step": 1, "default": 3 },
+    { "type": "range", "id": "transit_min", "label": "Transit business days (fewest)", "min": 1, "max": 20, "step": 1, "default": 3 },
+    { "type": "range", "id": "transit_max", "label": "Transit business days (most)", "min": 1, "max": 20, "step": 1, "default": 5 },
+    { "type": "range", "id": "cutoff_hour", "label": "Order cutoff hour (24h, store time)", "info": "Orders after this hour start the next business day.", "min": 0, "max": 23, "step": 1, "default": 12 },
+    { "type": "text", "id": "timezone", "label": "Store time zone", "info": "IANA name, for example America/New_York.", "default": "America/New_York" },
+    { "type": "text", "id": "timezone_label", "label": "Time zone label", "default": "ET" },
+    { "type": "header", "content": "Trust row" },
+    { "type": "checkbox", "id": "show_trust", "label": "Show trust row", "info": "Sheet text comes from the product's custom.pdp_return_text and custom.pdp_shipping_text, falling back to the shop's custom.policy_returns_long and custom.delivery_returns.", "default": true },
+    { "type": "text", "id": "returns_label", "label": "Returns label", "info": "Must match the refund policy. Leave empty to use the shop metafield custom.policy_returns_short.", "default": "30-day returns" },
+    { "type": "text", "id": "shipping_label", "label": "Shipping label", "info": "Used when there is no free-shipping threshold for the shopper's country.", "default": "Shipping & delivery" },
+    { "type": "checkbox", "id": "show_paylater", "label": "Show pay-later item", "info": "Only shows when Shopify reports Shop Pay Installments for the product.", "default": true },
+    { "type": "text", "id": "paylater_label", "label": "Pay-later label", "default": "Pay over time with Shop Pay" },
+    { "type": "richtext", "id": "paylater_text", "label": "Pay-later details", "default": "<p>Eligible orders can be split into installments with Shop Pay Installments. Eligibility, payment amounts and terms are shown at checkout.</p>" }
+  ],
+  "presets": [{ "name": "True Classic product" }]
+}
+{% endschema %}

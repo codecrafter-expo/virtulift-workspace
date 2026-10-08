@@ -1,0 +1,454 @@
+{% comment %}
+  WHAT: Global site footer. Logo/tagline, social icons, block-driven
+  columns (menu, text, newsletter), policy links, and payment icons.
+
+  USE WHEN: always present, this is the site footer, the "footer" entry
+  in footer-group.json.
+  DO NOT USE WHEN: never duplicated, never placed as a normal body
+  section, restricted to the footer group ("enabled_on": {"groups":
+  ["footer"]}), which also holds cart-drawer.liquid (order: footer, then
+  cart-drawer).
+  KEY SETTINGS: block mix and order (menu/text/newsletter columns are
+  merchant-editable, shipped default is Shop menu, Help menu, then
+  newsletter); tagline text; color_scheme (default scheme-2, independent
+  of the header's scheme).
+  REQUIRES: the footer's own newsletter block (type: newsletter, limit 1,
+  present in the shipped default block order) is a real, community-framed
+  email capture already built into the footer. Use sections/newsletter.liquid
+  only when a dedicated mid-page capture is also wanted elsewhere on a
+  page. Social and payment icons read global theme settings and self-hide
+  per icon/section when blank or off. Logo falls back to plain shop name
+  text if no global brand_logo is set.
+{% endcomment %}
+
+<footer
+  class="full-width section-grid footer color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="footer__inner section-padding">
+    <div class="footer__top">
+      <div class="footer__brand">
+        {%- if settings.brand_logo != blank -%}
+          <a href="{{ routes.root_url }}" class="footer__logo">
+            {{
+              settings.brand_logo
+              | image_url: width: 400
+              | image_tag: widths: '160, 240, 400', sizes: '160px', alt: shop.name
+            }}
+          </a>
+        {%- else -%}
+          <a href="{{ routes.root_url }}" class="footer__logo-text h5">{{ shop.name }}</a>
+        {%- endif -%}
+
+        {%- if section.settings.tagline != blank -%}
+          <p class="footer__tagline muted">{{ section.settings.tagline }}</p>
+        {%- endif -%}
+
+        {%- assign socials = 'instagram,tiktok,facebook,youtube,x,pinterest' | split: ',' -%}
+        {%- capture social_markup -%}
+          {%- for social in socials -%}
+            {%- assign key = 'social_' | append: social | append: '_link' -%}
+            {%- assign url = settings[key] -%}
+            {%- if url != blank -%}
+              <a
+                href="{{ url }}"
+                class="footer__social"
+                aria-label="{{ social | capitalize }}"
+                rel="noopener"
+                target="_blank"
+              >
+                {% render 'icon', icon: social, size: 18 %}
+              </a>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endcapture -%}
+
+        {%- if social_markup != blank -%}
+          <div class="footer__socials">{{ social_markup }}</div>
+        {%- endif -%}
+      </div>
+
+      <div class="footer__columns">
+        {%- for block in section.blocks -%}
+          {%- case block.type -%}
+            {%- when 'menu' -%}
+              <div class="footer__column" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="footer__column-title label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <ul class="footer__links">
+                  {%- for link in block.settings.menu.links -%}
+                    <li><a href="{%- render 'gs-nav-url', link: link -%}">{{ link.title }}</a></li>
+                  {%- endfor -%}
+                </ul>
+              </div>
+
+            {%- when 'text' -%}
+              <div class="footer__column" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="footer__column-title label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                <div class="footer__text rte text-sm">{{ block.settings.text }}</div>
+              </div>
+
+            {%- when 'newsletter' -%}
+              <div class="footer__column footer__column--newsletter" {{ block.shopify_attributes }}>
+                {%- if block.settings.heading != blank -%}
+                  <p class="footer__column-title label">{{ block.settings.heading }}</p>
+                {%- endif -%}
+                {%- if block.settings.text != blank -%}
+                  <p class="footer__newsletter-text text-sm muted">{{ block.settings.text }}</p>
+                {%- endif -%}
+
+                {%- form 'customer', class: 'footer__form' -%}
+                  <input type="hidden" name="contact[tags]" value="newsletter">
+                  <label class="visually-hidden" for="FooterEmail">
+                    {{ 'general.newsletter.label' | t }}
+                  </label>
+                  <div class="footer__form-row">
+                    <input
+                      id="FooterEmail"
+                      type="email"
+                      name="contact[email]"
+                      placeholder="{{ 'general.newsletter.placeholder' | t }}"
+                      autocomplete="email"
+                      required
+                    >
+                    {%- comment -%}
+                      The fallback is translated first, then handed to `default`.
+                      Chaining `| default: '…' | t` would translate the merchant's
+                      own label whenever they set one.
+                    {%- endcomment -%}
+                    {%- assign newsletter_cta = 'general.newsletter.button' | t -%}
+                    <button type="submit" class="button button--small">
+                      {{ block.settings.button_label | default: newsletter_cta }}
+                    </button>
+                  </div>
+
+                  {%- if form.errors -%}
+                    <p class="footer__form-message field__error">
+                      {{ form.errors.messages['email'] }}
+                    </p>
+                  {%- elsif form.posted_successfully? -%}
+                    <p class="footer__form-message">
+                      {% render 'icon', icon: 'check-circle', size: 14 %}
+                      {{ 'general.newsletter.success' | t }}
+                    </p>
+                  {%- endif -%}
+
+                  {%- if block.settings.disclaimer != blank -%}
+                    <p class="footer__disclaimer text-xs muted">{{ block.settings.disclaimer }}</p>
+                  {%- endif -%}
+                {%- endform -%}
+              </div>
+          {%- endcase -%}
+        {%- endfor -%}
+      </div>
+    </div>
+
+    <div class="footer__bottom">
+      <div class="footer__legal text-sm muted">
+        <span>&copy; {{ 'now' | date: '%Y' }} {{ shop.name }}. {{ 'sections.footer.copyright' | t }}</span>
+        {%- if section.settings.policy_menu != blank -%}
+          <ul class="footer__policies">
+            {%- for link in section.settings.policy_menu.links -%}
+              <li><a href="{%- render 'gs-nav-url', link: link -%}">{{ link.title }}</a></li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+      </div>
+
+      {%- if settings.show_payment_icons -%}
+        <div class="footer__payments" role="list" aria-label="{{ 'sections.footer.payment_methods' | t }}">
+          {%- for type in shop.enabled_payment_types -%}
+            {%- comment -%}
+              role="list" requires listitem children; bare <svg>s here failed
+              Lighthouse's aria-required-children and cost the page its
+              accessibility score. The span is purely semantic.
+            {%- endcomment -%}
+            <span role="listitem">{{ type | payment_type_svg_tag: class: 'footer__payment-icon' }}</span>
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</footer>
+
+{% stylesheet %}
+  .footer {
+    background-color: var(--color-background);
+    color: var(--color-text);
+  }
+
+  .footer__inner {
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  .footer__top {
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  .footer__brand {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+
+  .footer__logo img {
+    width: 150px;
+    height: auto;
+  }
+
+  .footer__logo-text {
+    /* Same 44px floor as the header wordmark: it is a link to the home page
+       and was a 17px-tall target at the very bottom of a phone screen. */
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    text-decoration: none;
+  }
+
+  .footer__tagline {
+    max-width: 30ch;
+    font-size: var(--text-sm);
+  }
+
+  .footer__socials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .footer__social {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .footer__social:hover {
+    background-color: var(--color-text);
+    color: var(--color-background);
+  }
+
+  .footer__columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-8);
+  }
+
+  .footer__column-title {
+    margin-block-end: var(--space-4);
+    color: var(--color-text-muted);
+  }
+
+  .footer__links {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .footer__links a {
+    font-size: var(--text-sm);
+    text-decoration: none;
+    color: var(--color-text-muted);
+    transition: color var(--transition-fast);
+  }
+
+  .footer__links a:hover {
+    color: var(--color-text);
+  }
+
+  .footer__column--newsletter {
+    grid-column: span 2;
+    min-width: 0;
+  }
+
+  .footer__newsletter-text {
+    margin-block-end: var(--space-4);
+    max-width: 34ch;
+  }
+
+  .footer__form-row {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .footer__form-row input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .footer__form-message {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-success);
+  }
+
+  .footer__disclaimer {
+    margin-block-start: var(--space-3);
+    max-width: 40ch;
+  }
+
+  .footer__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block-start: var(--space-6);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .footer__legal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+  }
+
+  .footer__policies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .footer__policies a {
+    text-decoration: none;
+  }
+
+  .footer__policies a:hover {
+    text-decoration: underline;
+  }
+
+  .footer__payments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    opacity: 0.55;
+  }
+
+  .footer__payment-icon {
+    width: 36px;
+    height: auto;
+  }
+
+  @media screen and (min-width: 750px) {
+    .footer__top {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+      gap: var(--space-16);
+    }
+  }
+
+  @media screen and (max-width: 749px) {
+    .footer__column--newsletter {
+      grid-column: 1 / -1;
+    }
+
+    /* Touch targets. On a phone each footer menu link becomes a full-width
+       row at least 44px tall, so the tap area matches the 44px minimum used
+       by .icon-button. The text, its size and the link order are unchanged;
+       only the box around it grows. Desktop keeps the compact 17px rhythm. */
+    .footer__links {
+      gap: var(--space-2);
+    }
+
+    .footer__links a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Footer",
+  "tag": "div",
+  "class": "footer-section",
+  "enabled_on": { "groups": ["footer"] },
+  "settings": [
+    {
+      "type": "text",
+      "id": "tagline",
+      "label": "Tagline",
+      "default": "Made for people who actually read the label."
+    },
+    {
+      "type": "link_list",
+      "id": "policy_menu",
+      "label": "Policy menu",
+      "info": "Terms, privacy and refund pages. Meta scans for these, and having them tends to lower CPMs."
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-2"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 20,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "menu",
+      "name": "Menu column",
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading", "default": "Shop" },
+        { "type": "link_list", "id": "menu", "label": "Menu", "default": "footer" }
+      ]
+    },
+    {
+      "type": "text",
+      "name": "Text column",
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading", "default": "Contact" },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text",
+          "default": "<p>Questions? We answer every email within one business day.</p>"
+        }
+      ]
+    },
+    {
+      "type": "newsletter",
+      "name": "Email capture",
+      "limit": 1,
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading", "default": "Join the community" },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "default": "Early access to drops, and a little something for your first order."
+        },
+        { "type": "text", "id": "button_label", "label": "Button label", "default": "Sign up" },
+        {
+          "type": "text",
+          "id": "disclaimer",
+          "label": "Disclaimer",
+          "default": "No spam. Unsubscribe whenever you like."
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

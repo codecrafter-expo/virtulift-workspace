@@ -1,0 +1,76 @@
+{%- comment -%}
+  gs-buybox-info-rows.liquid
+  Purpose: accordion-style info rows at the bottom of the buy box.
+           - "Delivery & Returns": button that opens a gs-sheet (UI owns snippets/gs-sheet) whose body is the
+             section setting `delivery_returns`, else shop.metafields.custom.delivery_returns. Row hidden when both blank.
+           - "Share": Web Share API on coarse pointers, else copy the canonical URL and show a "Link copied"
+             bubble for 2 s (gs-buybox.js).
+  Owner:   BUYBOX
+  Events:  gs:sheet:open {id:'gs-delivery-returns-<section id>'} (emitted by gs-buybox.js when the row is activated)
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign dr_sheet_id = 'gs-delivery-returns-' | append: section.id
+  assign dr_title = block.settings.delivery_title | default: 'Delivery & Returns'
+  capture dr_content
+    if section.settings.delivery_returns != blank
+      echo section.settings.delivery_returns
+    elsif shop.metafields.custom.delivery_returns != blank
+      echo shop.metafields.custom.delivery_returns | metafield_tag
+    endif
+  endcapture
+  assign dr_check = dr_content | strip_html | strip
+  assign show_dr = false
+  if block.settings.show_delivery_returns and dr_check != blank
+    assign show_dr = true
+  endif
+  assign show_share = block.settings.show_share
+  assign share_url = canonical_url | default: product.url
+-%}
+
+{%- if show_dr or show_share -%}
+  <div class="gs-block gs-block--info-rows gs-info-rows" data-gs-info-rows {{ block.shopify_attributes }}>
+    {%- if show_dr -%}
+      <div class="gs-info-row gs-info-row--delivery">
+        {%- comment -%} data-gs-sheet-open is the gs-ui opener hook (delegated click in gs-ui.js); gs-buybox.js only steps in when gs-ui is absent. {%- endcomment -%}
+        <button
+          type="button"
+          class="gs-info-row__btn"
+          data-gs-sheet-open="{{ dr_sheet_id }}"
+          aria-haspopup="dialog"
+          aria-controls="{{ dr_sheet_id }}"
+        >
+          <span class="gs-info-row__title">{{ dr_title | escape }}</span>
+          <span class="gs-info-row__icon" aria-hidden="true">{% render 'gs-icon', icon: 'chevron-right', size: 16 %}</span>
+        </button>
+      </div>
+      {%- capture dr_sheet_body -%}
+        <div class="gs-info-sheet__content gs-rte" data-gs-delivery-returns-content>{{ dr_content }}</div>
+      {%- endcapture -%}
+      {% render 'gs-sheet', id: dr_sheet_id, title: dr_title, content: dr_sheet_body %}
+    {%- endif -%}
+
+    {%- if show_share -%}
+      <div class="gs-info-row gs-info-row--share" data-gs-share-row>
+        <span class="gs-share__bubble" data-gs-share-bubble aria-hidden="true">
+          <span class="gs-share__bubble-text" data-gs-share-bubble-text>{{ block.settings.copied_label | default: 'Link copied' | escape }}</span>
+          <svg class="gs-share__arrow" width="44" height="10" viewBox="0 0 44 10" aria-hidden="true" focusable="false"><path d="M34 10 44 0H24Z" fill="currentColor"/></svg>
+        </span>
+        <span class="gs-sr-only" role="status" aria-live="polite" data-gs-share-status></span>
+        <button
+          type="button"
+          class="gs-info-row__btn"
+          data-gs-share
+          data-gs-share-url="{{ share_url }}"
+          data-gs-share-title="{{ product.title | escape }}"
+          data-gs-copied-label="{{ block.settings.copied_label | default: 'Link copied' | escape }}"
+          data-gs-failed-label="{{ block.settings.copy_failed_label | default: 'Could not copy the link' | escape }}"
+        >
+          <span class="gs-info-row__title">{{ block.settings.share_label | default: 'Share' | escape }}</span>
+          <span class="gs-info-row__icon" aria-hidden="true">{% render 'gs-icon', icon: 'share', size: 16 %}</span>
+        </button>
+      </div>
+    {%- endif -%}
+  </div>
+{%- endif -%}

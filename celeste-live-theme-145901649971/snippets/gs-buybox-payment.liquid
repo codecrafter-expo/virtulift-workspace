@@ -1,0 +1,67 @@
+{%- comment -%}
+  gs-buybox-payment.liquid
+  Purpose: payment messaging under the buy buttons. Outputs an empty placeholder [data-gs-payment-terms] into
+           which gs-purchase.js moves the <shopify-payment-terms> node rendered by `{{ form | payment_terms }}`
+           inside the product form (the form lives in gs-purchase; payment_terms cannot render outside it).
+           Below it, an optional "Also available at checkout:" row of up to 3 provider logos from block settings.
+  Owner:   BUYBOX
+  Events:  none (gs-purchase.js updates the moved payment-terms node on gs:variant:change)
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign logo_count = 0
+  for i in (1..3)
+    assign logo_key = 'logo_' | append: i
+    if block.settings[logo_key] != blank
+      assign logo_count = logo_count | plus: 1
+    endif
+  endfor
+  assign show_terms = block.settings.show_terms
+  if show_terms == blank
+    assign show_terms = true
+  endif
+  assign row_label = block.settings.label | default: 'Also available at checkout:'
+  unless show_terms
+    assign row_label = block.settings.label_no_terms | default: 'Available at checkout:'
+  endunless
+-%}
+
+{%- if show_terms or logo_count > 0 -%}
+  <div class="gs-block gs-block--payment gs-payment" data-gs-payment data-gs-logo-count="{{ logo_count }}" {{ block.shopify_attributes }}>
+    {%- if show_terms -%}
+      <div class="gs-payment__terms" data-gs-payment-terms data-gs-empty="true"></div>
+    {%- endif -%}
+    {%- if logo_count > 0 -%}
+      <div class="gs-payment__alt" data-gs-payment-logos>
+        <span class="gs-payment__label" id="gs-payment-label-{{ section.id }}-{{ block.id }}" data-gs-payment-label data-gs-label-terms="{{ block.settings.label | default: 'Also available at checkout:' | escape }}" data-gs-label-no-terms="{{ block.settings.label_no_terms | default: 'Available at checkout:' | escape }}">{{ row_label | escape }}</span>
+        <ul class="gs-payment__logos" role="list" aria-labelledby="gs-payment-label-{{ section.id }}-{{ block.id }}">
+          {%- for i in (1..3) -%}
+            {%- liquid
+              assign logo_key = 'logo_' | append: i
+              assign label_key = 'label_' | append: i
+              assign url_key = 'url_' | append: i
+              assign logo = block.settings[logo_key]
+              assign logo_label = block.settings[label_key] | default: logo.alt | strip
+              assign logo_url = block.settings[url_key]
+            -%}
+            {%- if logo != blank -%}
+              <li class="gs-payment__logo-item">
+                {%- if logo_url != blank -%}
+                  <a class="gs-payment__logo" href="{{ logo_url }}" target="_blank" rel="noopener">
+                    {{ logo | image_url: width: 160 | image_tag: loading: 'lazy', class: 'gs-payment__logo-img', alt: logo_label }}
+                    <span class="gs-sr-only">{{ logo_label | escape }} (opens in a new tab)</span>
+                  </a>
+                {%- else -%}
+                  <span class="gs-payment__logo">
+                    {{ logo | image_url: width: 160 | image_tag: loading: 'lazy', class: 'gs-payment__logo-img', alt: logo_label }}
+                  </span>
+                {%- endif -%}
+              </li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
+      </div>
+    {%- endif -%}
+  </div>
+{%- endif -%}

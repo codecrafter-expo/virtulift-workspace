@@ -1,0 +1,77 @@
+{%- comment -%}
+  True Classic product template - "Style it with" rail (P5, study section 15).
+  Sources, in order: the store's hand-picked complements (custom.more_to_love_products), then Shopify's
+  complementary recommendations, then related products. Both recommendation sources load through the product
+  recommendations endpoint (assets/tc-pdp.js asks for this section by id), so the page itself stays cacheable.
+  Cards link to the product; quick add comes with the cart phase (P4). Sold-out products are skipped.
+{%- endcomment -%}
+{{ 'tc-pdp.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tc-pdp.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign limit = section.settings.limit
+  assign picks = blank
+  assign source = 'none'
+  if recommendations.performed
+    assign picks = recommendations.products
+    assign source = recommendations.intent
+  elsif section.settings.use_manual
+    assign manual = product.metafields.custom.more_to_love_products.value
+    if manual != blank
+      assign picks = manual
+      assign source = 'manual'
+    endif
+  endif
+  assign heading = section.settings.heading
+  if source == 'related'
+    assign heading = section.settings.related_heading
+  endif
+-%}
+
+{%- capture cards -%}
+  {%- assign shown = 0 -%}
+  {%- for p in picks -%}
+    {%- if p.available and p.id != product.id and shown < limit -%}
+      {%- assign shown = shown | plus: 1 -%}
+      {% render 'tc-card', card_product: p, show_compare: section.settings.show_compare %}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- liquid
+  assign fetch_mode = false
+  if shown == 0 and recommendations.performed != true
+    assign fetch_mode = true
+  endif
+-%}
+
+<section
+  class="tc tc-recs full-width"
+  data-tc-recs
+  data-source="{{ source }}"
+  {% if fetch_mode %}
+    data-url="{{ routes.product_recommendations_url }}?section_id={{ section.id }}&product_id={{ product.id }}&limit={{ limit }}"
+    hidden
+  {% endif %}
+  aria-labelledby="tc-recs-{{ section.id }}"
+>
+  <h2 class="tc-recs__title" id="tc-recs-{{ section.id }}">{{ heading }}</h2>
+  <ul class="tc-recs__rail" role="list">{{ cards }}</ul>
+</section>
+
+{% schema %}
+{
+  "name": "True Classic cross-sell",
+  "tag": "div",
+  "class": "section-tc-recommendations",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Style it with" },
+    { "type": "text", "id": "related_heading", "label": "Heading when showing related products", "default": "You may also like" },
+    { "type": "checkbox", "id": "use_manual", "label": "Show the product's custom.more_to_love_products first", "info": "Without them the rail uses Shopify's complementary products, then related products.", "default": true },
+    { "type": "range", "id": "limit", "label": "Products", "min": 2, "max": 10, "step": 1, "default": 6 },
+    { "type": "checkbox", "id": "show_compare", "label": "Show compare-at prices", "info": "Only turn this on when compare-at prices are real former prices.", "default": false }
+  ],
+  "presets": [{ "name": "True Classic cross-sell" }]
+}
+{% endschema %}

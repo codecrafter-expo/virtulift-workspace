@@ -1,0 +1,45 @@
+# One-tap free-shipping upsell for the checkout ORDER SUMMARY (True Classic
+# pattern): when a US cart is under the $75 free-shipping threshold, offer ONE
+# merchant-picked item with an "Add" button.
+#
+# HONESTY RULES baked into the code (src/Checkout.jsx):
+# - It only renders when the item's price covers the remaining gap, so "your
+#   order then qualifies for free US shipping" is true when it shows. The gap
+#   uses the same after-discount total Shopify uses for the rate condition.
+# - Pick an item that NO automatic discount can touch (not in the Buy 2 Get
+#   1 Free collection, no volume break). A discounted add can fall short of
+#   the gap and make the promise false.
+# - US + USD only, like celeste-checkout-banner. Keep THRESHOLD in sync with
+#   the banner and the $75 rate in Settings > Shipping and delivery.
+api_version = "2026-10"
+
+[[extensions]]
+name = "Celeste checkout upsell"
+handle = "celeste-checkout-upsell"
+uid = "7b75c569-9c82-a1f4-c181-023e086a5355f47367ab"
+type = "ui_extension"
+
+# Free placement: put it in the Order summary, directly under the cart lines
+# or the total, so the "Add" sits next to the money it changes.
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.checkout.block.render"
+
+# Storefront API access to read the picked variant's title, price, image and
+# availability (shopify.query). No network access and no customer data.
+[extensions.capabilities]
+api_access = true
+
+[extensions.settings]
+
+  [[extensions.settings.fields]]
+  key = "upsell_variant"
+  type = "variant_reference"
+  name = "Item to offer"
+  description = "One in-stock item no automatic discount applies to. Hidden when it's already in the cart."
+
+  [[extensions.settings.fields]]
+  key = "heading"
+  type = "single_line_text_field"
+  name = "Heading"
+  description = "Default: Unlock free US shipping"

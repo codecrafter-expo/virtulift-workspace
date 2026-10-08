@@ -1,0 +1,239 @@
+{%- comment -%}
+  HL SIZE GUIDE - the panel behind the "Size Guide" link in the quick view.
+
+  Fetched on demand by assets/hl-quick.js through the Section Rendering API:
+      /products/<handle>?section_id=hl-size-guide
+  which works on a PRODUCT url (the cart template is the one that refuses it). Fetching rather than
+  carrying it matters here: the chart is a few KB of JSON per product and the suggestions rail
+  renders ten "+" buttons, so shipping every chart up front would cost far more than the handful of
+  shoppers who open one.
+
+  Modelled on snippets/tc-size-guide.liquid on theme 145885134899 (read only - another session owns
+  that theme), including the part that makes the toggles cheap: every cell carries BOTH units as
+  data-in and data-cm, and every length gets its own pre-rendered table. Switching units or length
+  is then a DOM change with no refetch and no re-render.
+
+  Beyond the reference: the data carries four country scales (US/UK/EU/AU) and the reference prints
+  only the default one, so a country toggle is offered here when there is more than one.
+
+  custom.pdp_size_chart_data is on 211 of 408 products. This renders nothing at all when it is
+  missing, and hl-quick.js only shows the link when the product it opened for has a chart.
+{%- endcomment -%}
+
+{%- liquid
+  assign chart = product.metafields.custom.pdp_size_chart_data.value
+  assign unit = chart.default_unit | default: 'in'
+  assign len = chart.default_length | default: 'full'
+  assign country = chart.default_country | default: 'US'
+  assign lengths = chart.lengths
+  assign countries = chart.countries
+
+  comment
+    THE LENGTH TOGGLE MUST MATCH THE PRODUCT, NOT JUST THE CHART.
+    The toggle appeared whenever the CHART declared more than one length. flex-wide-leg-jean's chart
+    declares "Full Length" and "7/8 Length", but the product has no Length option and sells only one
+    length - so the popup offered a 7/8 tab showing a 25" inseam and a 34-36" outseam for a garment
+    the shop does not sell in that length. Measured 2026-09-29. Gate on the product's own options:
+    no Length axis, no toggle, and only the default length's table is rendered.
+  endcomment
+  assign has_len_axis = false
+  for opt in product.options_with_values
+    assign opt_name = opt.name | downcase | strip
+    if opt_name == 'length'
+      assign has_len_axis = true
+    endif
+  endfor
+-%}
+
+{%- if chart != blank and chart.body_measurements.size > 0 or chart.product_measurements.size > 0 -%}
+<div class="hl-sg" data-hl-sg data-unit="{{ unit }}" data-country="{{ country }}">
+  <div class="hl-sg__controls">
+    {%- if lengths.size > 1 and has_len_axis -%}
+      <div class="hl-sg__toggle" role="group" aria-label="Length">
+        {%- for l in lengths -%}
+          <button type="button" data-hl-sg-length="{{ l.code }}" aria-pressed="{% if l.code == len %}true{% else %}false{% endif %}">{{ l.label }}</button>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+    {%- if countries.size > 1 -%}
+      <div class="hl-sg__toggle" role="group" aria-label="Size scale">
+        {%- for c in countries -%}
+          <button type="button" data-hl-sg-country="{{ c.code }}" aria-pressed="{% if c.code == country %}true{% else %}false{% endif %}">{{ c.code }}</button>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+    <div class="hl-sg__toggle" role="group" aria-label="Units">
+      <button type="button" data-hl-sg-unit="in" aria-pressed="{% if unit == 'in' %}true{% else %}false{% endif %}">in</button>
+      <button type="button" data-hl-sg-unit="cm" aria-pressed="{% if unit == 'cm' %}true{% else %}false{% endif %}">cm</button>
+    </div>
+  </div>
+
+  {%- assign sets = 'body,product' | split: ',' -%}
+  {%- for set in sets -%}
+    {%- liquid
+      if set == 'body'
+        assign rows = chart.body_measurements
+        assign set_title = chart.body_title
+        assign set_note = chart.body_note
+      else
+        assign rows = chart.product_measurements
+        assign set_title = chart.product_title
+        assign set_note = chart.product_note
+      endif
+    -%}
+    {%- if rows.size > 0 -%}
+      <section class="hl-sg__block">
+        {%- if set_title != blank -%}<h3 class="hl-sg__subtitle">{{ set_title }}</h3>{%- endif -%}
+        {%- if set_note != blank -%}<p class="hl-sg__note">{{ set_note }}</p>{%- endif -%}
+        {%- for l in lengths -%}
+          {%- comment -%} A length the product does not sell is not a tab the shopper may open. {%- endcomment -%}
+          {%- unless has_len_axis or l.code == len -%}{%- continue -%}{%- endunless -%}
+          {%- assign first = rows.first.measurements[l.code] -%}
+          <div class="hl-sg__wrap" data-hl-sg-table="{{ l.code }}"{% unless l.code == len %} hidden{% endunless %}>
+            <table class="hl-sg__table">
+              <thead>
+                <tr>
+                  <th scope="col">Size</th>
+                  {%- if set == 'body' -%}
+                    {%- for c in countries -%}
+                      <th scope="col" data-hl-sg-col="{{ c.code }}"{% unless c.code == country %} hidden{% endunless %}>{{ c.label }}</th>
+                    {%- endfor -%}
+                  {%- endif -%}
+                  {%- for pair in first -%}<th scope="col">{{ pair[0] | replace: '_', ' ' | capitalize }}</th>{%- endfor -%}
+                </tr>
+              </thead>
+              <tbody>
+                {%- for row in rows -%}
+                  {%- assign ms = row.measurements[l.code] -%}
+                  <tr>
+                    <th scope="row">{{ row.size }}</th>
+                    {%- if set == 'body' -%}
+                      {%- for c in countries -%}
+                        <td data-hl-sg-col="{{ c.code }}"{% unless c.code == country %} hidden{% endunless %}>{{ row.country_sizes[c.code] }}</td>
+                      {%- endfor -%}
+                    {%- endif -%}
+                    {%- for pair in ms -%}
+                      {%- comment -%} Both units on the cell, so the toggle never refetches. {%- endcomment -%}
+                      <td data-in="{{ pair[1].in }}" data-cm="{{ pair[1].cm }}">{% if unit == 'cm' %}{{ pair[1].cm }}{% else %}{{ pair[1].in }}{% endif %}</td>
+                    {%- endfor -%}
+                  </tr>
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+        {%- endfor -%}
+      </section>
+    {%- endif -%}
+  {%- endfor -%}
+
+  {%- comment -%}
+    MODEL FIT AND HOW TO MEASURE - populated on the metafield, never rendered here.
+    The PDP's chart shows FOUR blocks; this sheet showed TWO, so a shopper who opened the size guide
+    from the cart got strictly less than the same guide on the product page - no model reference and
+    no instructions for taking the measurements the tables are asking for. Both are already in
+    custom.pdp_size_chart_data on every product audited.
+  {%- endcomment -%}
+  {%- assign mf = chart.model_fit -%}
+  {%- if mf != blank and mf.title != blank -%}
+    {%- liquid
+      comment
+        TWO SHAPES OF model_fit EXIST IN THIS CATALOGUE, and reading only one of them rendered an
+        empty <h3>. Measured 2026-09-29:
+          hl-socinched-...-leggings  "title": {"in": "Model is 5'9\", wearing: S", "cm": "..."}
+          flex-wide-leg-jean         "title": "Model is 5'8\", wearing: S"      <- a plain string
+        The second also carries `models` (three named fit models) and a SCALAR details entry
+        ("size_worn": "S") sitting beside the {in, cm} pairs, which would print blank the same way.
+        Both shapes are normalised here rather than in two branches of markup.
+      endcomment
+      assign mf_in = mf.title.in
+      assign mf_cm = mf.title.cm
+      if mf_in == blank and mf_cm == blank
+        assign mf_in = mf.title
+        assign mf_cm = mf.title
+      endif
+    -%}
+    <section class="hl-sg__block hl-sg__model">
+      {%- if mf.image != blank -%}
+        <img class="hl-sg__modelimg" src="{{ mf.image }}" alt="{{ mf.image_alt | default: 'Model fit' | escape }}" loading="lazy" width="180" height="240">
+      {%- endif -%}
+      <div class="hl-sg__modelbody">
+        <h3 class="hl-sg__subtitle">{{ chart.model_title | default: 'Model fit' }}</h3>
+        <p class="hl-sg__note" data-in="{{ mf_in }}" data-cm="{{ mf_cm }}">{% if unit == 'cm' %}{{ mf_cm }}{% else %}{{ mf_in }}{% endif %}</p>
+        {%- if mf.details != blank -%}
+          <ul class="hl-sg__modeldetails">
+            {%- for pair in mf.details -%}
+              {%- assign d_in = pair[1].in -%}
+              {%- assign d_cm = pair[1].cm -%}
+              {%- comment -%} A scalar entry such as "size_worn": "S" has no unit variants. {%- endcomment -%}
+              {%- if d_in == blank and d_cm == blank -%}
+                {%- assign d_in = pair[1] -%}
+                {%- assign d_cm = pair[1] -%}
+              {%- endif -%}
+              {%- if d_in != blank or d_cm != blank -%}
+                <li><span>{{ pair[0] | replace: '_', ' ' | capitalize }}</span>
+                    <b data-in="{{ d_in }}" data-cm="{{ d_cm }}">{% if unit == 'cm' %}{{ d_cm }}{% else %}{{ d_in }}{% endif %}</b></li>
+              {%- endif -%}
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+        {%- comment -%}
+          The named fit models the PDP lists. Only the string-shaped charts carry them; absent is fine.
+        {%- endcomment -%}
+        {%- if mf.models.size > 0 -%}
+          <table class="hl-sg__table hl-sg__models">
+            <thead><tr><th scope="col">Model</th><th scope="col">Size</th><th scope="col">Bust</th><th scope="col">Waist</th><th scope="col">Hip</th></tr></thead>
+            <tbody>
+              {%- for m in mf.models -%}
+                <tr>
+                  <th scope="row">{{ m.name }}</th>
+                  <td>{{ m.size }}</td>
+                  <td data-in="{{ m.bust.in }}" data-cm="{{ m.bust.cm }}">{% if unit == 'cm' %}{{ m.bust.cm }}{% else %}{{ m.bust.in }}{% endif %}</td>
+                  <td data-in="{{ m.waist.in }}" data-cm="{{ m.waist.cm }}">{% if unit == 'cm' %}{{ m.waist.cm }}{% else %}{{ m.waist.in }}{% endif %}</td>
+                  <td data-in="{{ m.hip.in }}" data-cm="{{ m.hip.cm }}">{% if unit == 'cm' %}{{ m.hip.cm }}{% else %}{{ m.hip.in }}{% endif %}</td>
+                </tr>
+              {%- endfor -%}
+            </tbody>
+          </table>
+        {%- endif -%}
+      </div>
+    </section>
+  {%- endif -%}
+
+  {%- assign htm = chart.how_to_measure -%}
+  {%- if htm != blank -%}
+    <section class="hl-sg__block hl-sg__howto">
+      <h3 class="hl-sg__subtitle">{{ chart.measure_title | default: section.settings.howto_title | default: 'How to measure' }}</h3>
+      {%- assign groups = 'body,product' | split: ',' -%}
+      {%- for g in groups -%}
+        {%- if g == 'body' -%}
+          {%- assign tips = htm.body_tips -%}{%- assign img = htm.body_image -%}
+        {%- else -%}
+          {%- assign tips = htm.product_tips -%}{%- assign img = htm.product_image -%}
+        {%- endif -%}
+        {%- if tips.size > 0 -%}
+          <div class="hl-sg__howtorow">
+            {%- if img != blank -%}<img class="hl-sg__howtoimg" src="{{ img }}" alt="" loading="lazy" width="150" height="260">{%- endif -%}
+            <dl class="hl-sg__tips">
+              {%- for tip in tips -%}
+                <dt>{{ tip.title }}</dt><dd>{{ tip.copy }}</dd>
+              {%- endfor -%}
+            </dl>
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    </section>
+  {%- endif -%}
+</div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Halara size guide",
+  "tag": "div",
+  "class": "section-hl-size-guide",
+  "settings": [
+    { "type": "text", "id": "howto_title", "label": "How-to-measure heading", "default": "How to measure" },
+    { "type": "paragraph", "content": "Rendered only when the quick view asks for it, by product handle through the Section Rendering API. It reads custom.pdp_size_chart_data and renders nothing when a product has no chart. Nothing to configure." }
+  ]
+}
+{% endschema %}

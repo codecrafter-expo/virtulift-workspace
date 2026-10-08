@@ -1,0 +1,914 @@
+{% comment %}
+  WHAT: Slide-out cart, the theme's default cart experience, carrying a free
+  shipping progress bar, an upsell rail and trust badges under checkout.
+  Wrapped in [data-cart-section] so the cart store can re-render it from the
+  Section Rendering API after every mutation without a page reload.
+
+  USE WHEN: always present, this is the primary way shoppers see their cart
+  in this theme. Sending shoppers to a separate cart page instead of popping
+  this drawer loses purchases, per the research this section is built around.
+  DO NOT USE WHEN: never available as a normal draggable section, it is
+  restricted to the footer group (enabled_on groups: footer) and renders
+  once, globally, alongside sections/main-cart.liquid, which serves the same
+  cart for shoppers who land on the cart URL directly or have JavaScript disabled.
+  KEY SETTINGS: Upsell_collection drives the cart rail, products already in
+  the cart are skipped automatically. Upsell_count caps how many show.
+  Shipping protection (Theme settings > Shipping protection) renders as a
+  switch under the line list via snippets/cart-shipping-protection.liquid;
+  the fee's own cart line is hidden from the list, from the title count and
+  from the free-shipping math. The switch's JavaScript lives in this file's
+  {% javascript %} block.
+  REQUIRES: nothing to publish safely.
+{% endcomment %}
+
+{%- comment -%}
+  GS build (2026-09-18, user): this drawer only renders where snippets/gs-cd-scope.liquid says 'theme' (the Halara bag
+  router templates). Everywhere else sections/gs-cart-drawer.liquid is the bag, and product.true-classic uses
+  sections/tc-cart-drawer.liquid. Without the markup, this file's {% javascript %} block stays inert.
+{%- endcomment -%}
+{%- capture gs_cd_scope_word -%}{%- render 'gs-cd-scope' -%}{%- endcapture -%}
+{%- liquid
+  assign gs_cd_scope = true
+  if gs_cd_scope_word == 'theme'
+    assign gs_cd_scope = false
+  endif
+-%}
+{%- unless gs_cd_scope -%}
+{%- liquid
+  # Shipping protection. Resolved once here so the title count, the
+  # free-shipping math and the line list all agree on which cart line is the
+  # fee rather than merchandise. protection_variant_id stays 0 when the
+  # feature is off or the product cannot be found, and every consumer below
+  # treats 0 as "nothing to hide".
+  assign protection_product = settings.protection_product
+  if protection_product == blank or protection_product.id == blank
+    assign protection_product = all_products['kaching-cart-toggle']
+  endif
+  assign protection_variant_id = 0
+  assign protection_quantity = 0
+  assign protection_total = 0
+  if settings.protection_enabled and protection_product != blank and protection_product.id != blank
+    assign protection_variant_id = protection_product.selected_or_first_available_variant.id
+    for line in cart.items
+      if line.variant_id == protection_variant_id
+        assign protection_quantity = protection_quantity | plus: line.quantity
+        assign protection_total = protection_total | plus: line.final_line_price
+      endif
+    endfor
+  endif
+  assign merchandise_count = cart.item_count | minus: protection_quantity
+  assign merchandise_total = cart.total_price | minus: protection_total
+-%}
+
+<cart-drawer id="CartDrawer" class="drawer cart-drawer color-{{ section.settings.color_scheme }}" aria-hidden="true">
+  <div class="drawer__overlay" data-drawer-close></div>
+
+  <div
+    class="drawer__panel"
+    role="dialog"
+    aria-modal="true"
+    aria-label="{{ 'sections.cart.title' | t }}"
+  >
+    <div data-cart-section="{{ section.id }}" class="cart-drawer__section">
+      <div class="drawer__header">
+        <span class="cart-drawer__title h5">
+          {{ 'sections.cart.title' | t }}
+          {%- if merchandise_count > 0 %}
+            <span class="muted">({{ merchandise_count }})</span>
+          {%- endif -%}
+        </span>
+        <button
+          type="button"
+          class="icon-button"
+          data-drawer-close
+          aria-label="{{ 'accessibility.close' | t }}"
+        >
+          {% render 'icon', icon: 'close', size: 20 %}
+        </button>
+      </div>
+
+      {%- if settings.shipping_bar_enabled and settings.shipping_bar_threshold > 0 -%}
+        {%- liquid
+          # Merchandise only: the shipping protection fee never counts toward
+          # free shipping. theme.js's <shipping-bar> applies the same rule
+          # client-side through data-exclude-handle.
+          assign threshold = settings.shipping_bar_threshold | times: 100
+          assign remaining = threshold | minus: merchandise_total
+          assign remaining_money = remaining | money
+          assign percent = merchandise_total | times: 100.0 | divided_by: threshold
+          if percent > 100
+            assign percent = 100
+          endif
+        -%}
+        <shipping-bar
+          class="cart-drawer__shipping{% if remaining <= 0 %} progress--complete{% endif %}"
+          data-threshold="{{ threshold }}"
+          {% if protection_variant_id != 0 %}data-exclude-handle="{{ protection_product.handle }}"{% endif %}
+        >
+          <p class="cart-drawer__shipping-message" data-shipping-message>
+            {%- if remaining <= 0 -%}
+              {% render 'icon', icon: 'check-circle', size: 15 %}
+              {{ settings.shipping_bar_success_text }}
+            {%- else -%}
+              {{ settings.shipping_bar_progress_text | replace: '[amount]', remaining_money }}
+            {%- endif -%}
+          </p>
+          <div class="progress">
+            <div class="progress__fill" style="--progress: {{ percent }}%;"></div>
+          </div>
+        </shipping-bar>
+      {%- endif -%}
+
+      {%- comment -%}
+        Merchant-configurable meter, off by default (see settings under
+        Cart & AOV > Cart progress meter). Independent of the shipping bar
+        above, which is a separate, older feature.
+      {%- endcomment -%}
+      {% render 'cart-progress-meter' %}
+
+      <div class="drawer__body">
+        {%- if cart.item_count == 0 -%}
+          <div class="cart-drawer__empty">
+            {% render 'icon', icon: 'bag', size: 40, class: 'cart-drawer__empty-icon' %}
+            <p class="h5">{{ 'sections.cart.empty' | t }}</p>
+            <p class="muted">{{ 'sections.cart.empty_subtext' | t }}</p>
+            <button type="button" class="button button--secondary" data-drawer-close>
+              {{ 'general.continue_shopping' | t }}
+            </button>
+          </div>
+        {%- else -%}
+          <ul class="cart-drawer__items">
+            {%- comment -%}
+              Grouping logic for lines sharing a `_celeste_bundle` property lives
+              entirely in cart-bundle-group.liquid (CONTRACTS.md #1, Bo). It
+              renders every line — grouped and standalone alike — as the same
+              <cart-item> markup this drawer always rendered, so nothing else
+              here needs to know which lines belong to a bundle.
+            {%- endcomment -%}
+            {% render 'cart-bundle-group', cart: cart, context: 'drawer', protection_variant_id: protection_variant_id %}
+          </ul>
+
+          {% render 'cart-shipping-protection', cart: cart, context: 'drawer' %}
+
+          {%- comment -%} Upsell rail {%- endcomment -%}
+          {%- if section.settings.upsell_collection != blank -%}
+            {%- liquid
+              assign upsell_products = section.settings.upsell_collection.products
+              assign shown = 0
+              # Liquid cannot run filters inside an if/unless condition, so the
+              # list of product ids already in the cart is built up front.
+              # Both sides are wrapped in delimiters so `contains` can only
+              # match a whole id, never a substring of a longer one.
+              assign cart_product_ids = cart.items | map: 'product_id' | join: ',' | prepend: ',' | append: ','
+            -%}
+            {%- capture upsell_markup -%}
+              {%- for product in upsell_products limit: 8 -%}
+                {%- if shown >= section.settings.upsell_count -%}{%- break -%}{%- endif -%}
+                {%- assign id_token = product.id | prepend: ',' | append: ',' -%}
+                {%- unless cart_product_ids contains id_token -%}
+                  {%- if product.available -%}
+                    {%- assign shown = shown | plus: 1 -%}
+                    <li class="cart-upsell__item">
+                      <a href="{{ product.url }}" class="cart-upsell__media" tabindex="-1" aria-hidden="true">
+                        {% render 'image', image: product.featured_image, ratio: 'square', width: 200, sizes: '64px' %}
+                      </a>
+                      <div class="cart-upsell__info">
+                        <a class="cart-upsell__title" href="{{ product.url }}">{{ product.title }}</a>
+                        {% render 'price', product: product, size: 'small' %}
+                      </div>
+                      {%- if product.variants.size == 1 -%}
+                        <quick-add data-variant-id="{{ product.selected_or_first_available_variant.id }}">
+                          <button type="button" class="button button--small button--secondary">
+                            <span class="button__text">{% render 'icon', icon: 'plus', size: 15 %}</span>
+                            <span class="button__spinner"><span class="spinner"></span></span>
+                          </button>
+                        </quick-add>
+                      {%- else -%}
+                        <a href="{{ product.url }}" class="button button--small button--secondary">
+                          {% render 'icon', icon: 'arrow-right', size: 15 %}
+                        </a>
+                      {%- endif -%}
+                    </li>
+                  {%- endif -%}
+                {%- endunless -%}
+              {%- endfor -%}
+            {%- endcapture -%}
+
+            {%- if upsell_markup != blank -%}
+              <div class="cart-upsell">
+                <p class="cart-upsell__heading label">{{ section.settings.upsell_heading }}</p>
+                <ul class="cart-upsell__list">{{ upsell_markup }}</ul>
+              </div>
+            {%- endif -%}
+          {%- endif -%}
+
+          {%- if settings.cart_show_note -%}
+            <details class="accordion cart-drawer__note">
+              <summary class="accordion__summary text-sm">
+                {{ 'sections.cart.note' | t }}
+                <span class="accordion__icon"></span>
+              </summary>
+              <div class="accordion__content">
+                <label class="visually-hidden" for="CartDrawerNote">{{ 'sections.cart.note' | t }}</label>
+                <textarea
+                  id="CartDrawerNote"
+                  name="note"
+                  form="CartDrawerForm"
+                  placeholder="{{ 'sections.cart.note_placeholder' | t }}"
+                >{{ cart.note }}</textarea>
+              </div>
+            </details>
+          {%- endif -%}
+        {%- endif -%}
+      </div>
+
+      {%- if cart.item_count > 0 -%}
+        <div class="drawer__footer">
+          {%- if cart.cart_level_discount_applications.size > 0 -%}
+            <ul class="cart-drawer__discounts">
+              {%- for discount in cart.cart_level_discount_applications -%}
+                <li class="cart-drawer__discount">
+                  <span>
+                    {% render 'icon', icon: 'sparkle', size: 14 %}
+                    {{ discount.title }}
+                  </span>
+                  <span>&minus;{{ discount.total_allocated_amount | money }}</span>
+                </li>
+              {%- endfor -%}
+            </ul>
+          {%- endif -%}
+
+          <div class="cart-drawer__subtotal">
+            <span class="h6">{{ 'sections.cart.subtotal' | t }}</span>
+            <span class="h6 tabular" data-cart-subtotal>{{ cart.total_price | money_with_currency }}</span>
+          </div>
+
+          {%- liquid
+            # Funnel fix C2 (2026-09-17). Shoppers went looking for a code field
+            # in the bag (the most-tapped cart element in MIDA); checkout has
+            # one, so the bag says so. The second sentence appears only when a pair
+            # price is actually applied to a line in this cart.
+            assign pair_price_applied = false
+            for line in cart.items
+              for allocation in line.line_level_discount_allocations
+                assign allocation_title = allocation.discount_application.title | downcase
+                # These pair discounts do not report themselves as 'automatic' here, so the
+                # test is the shopper-visible title plus 'not a code the shopper typed'.
+                if allocation_title contains 'pair' and allocation.discount_application.type != 'discount_code'
+                  assign pair_price_applied = true
+                endif
+              endfor
+            endfor
+          -%}
+          <p class="cart-drawer__code-note text-sm muted" data-cart-code-note>
+            {{- 'sections.cart.discount_at_checkout' | t -}}
+            {%- if pair_price_applied %} {{ 'sections.cart.pair_price_applied' | t }}{%- endif -%}
+          </p>
+
+          <p class="cart-drawer__tax-note text-sm muted">{{ 'sections.cart.taxes_note' | t }}</p>
+
+          {%- comment -%} Round 7: the Halara bag parks a discount code in the cart attribute _hl_code; this route re-attaches it on the way to checkout. {%- endcomment -%}
+          {%- assign hl_code = cart.attributes._hl_code | split: ',' | first | strip -%}
+          {%- if hl_code != blank -%}
+            <a class="button button--full button--large button--hover-{{ settings.button_hover }}" data-hl-code-checkout href="{{ routes.root_url }}discount/{{ hl_code | url_encode }}?redirect=%2Fcheckout">
+              <span class="button__text">{{ 'sections.cart.checkout' | t }}</span>
+            </a>
+          {%- else -%}
+          <form action="{{ routes.cart_url }}" method="post" id="CartDrawerForm">
+            <button
+              type="submit"
+              name="checkout"
+              class="button button--full button--large button--hover-{{ settings.button_hover }}"
+            >
+              <span class="button__text">{{ 'sections.cart.checkout' | t }}</span>
+              <span class="button__spinner"><span class="spinner"></span></span>
+            </button>
+          </form>
+          {%- endif -%}
+
+          {%- if settings.trust_row_enabled -%}
+            <ul class="cart-drawer__trust">
+              {%- assign trust_items = settings.trust_item_1 | append: '|' | append: settings.trust_item_2 | append: '|' | append: settings.trust_item_3 | split: '|' -%}
+              {%- for item in trust_items -%}
+                {%- if item != blank -%}
+                  <li>{% render 'icon', icon: 'check', size: 13 %}{{ item }}</li>
+                {%- endif -%}
+              {%- endfor -%}
+            </ul>
+          {%- endif -%}
+
+          {%- if settings.show_payment_icons -%}
+            <div class="cart-drawer__payments">
+              {%- for type in shop.enabled_payment_types limit: 8 -%}
+                {{ type | payment_type_svg_tag: class: 'cart-drawer__payment-icon' }}
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</cart-drawer>
+{%- endunless -%}
+
+{% stylesheet %}
+  .cart-drawer__section {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .cart-drawer__title {
+    margin: 0;
+  }
+
+  .cart-drawer__shipping {
+    display: block;
+    padding: var(--space-4) var(--space-5);
+    background-color: rgb(var(--color-accent-rgb) / 0.06);
+  }
+
+  .cart-drawer__shipping.progress--complete {
+    background-color: rgb(var(--color-success-rgb) / 0.09);
+  }
+
+  .cart-drawer__shipping-message {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cart-drawer__shipping.progress--complete .cart-drawer__shipping-message {
+    color: var(--color-success);
+  }
+
+  .cart-drawer__empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-16);
+    text-align: center;
+  }
+
+  .cart-drawer__empty-icon {
+    color: var(--color-text-muted);
+    opacity: 0.5;
+  }
+
+  .cart-drawer__items {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .cart-drawer__item {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    align-items: start;
+    transition: opacity var(--transition-base);
+  }
+
+  .cart-drawer__item.is-loading {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .cart-drawer__item-info {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .cart-drawer__item-title {
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+    text-decoration: none;
+  }
+
+  .cart-drawer__item-plan {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-accent);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .cart-drawer__item-properties,
+  .cart-drawer__item-discounts {
+    display: grid;
+    gap: 2px;
+  }
+
+  .cart-drawer__item-discounts {
+    color: var(--color-sale);
+  }
+
+  .cart-drawer__item-discounts li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .cart-drawer__item-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-block-start: var(--space-2);
+  }
+
+  .cart-drawer__quantity {
+    --button-height: 34px;
+  }
+
+  .cart-drawer__quantity .quantity__button {
+    width: 2rem;
+    height: 34px;
+  }
+
+  /* Funnel fix C3 (2026-09-17): 44px quantity buttons on phones (they were
+     32x34, and MIDA lists them among the missed taps). The row may wrap so
+     the wider stepper and Remove never push past the line. */
+  @media screen and (max-width: 749px) {
+    .cart-drawer__quantity {
+      --button-height: 44px;
+    }
+
+    .cart-drawer__quantity .quantity__button {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+
+    .cart-drawer__item-controls {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+  }
+
+  .cart-drawer__remove {
+    /* Text-only link but still a real control: min-height plus inline-flex
+       centering gives it a 44px tap target without inflating the visible
+       text size. */
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    text-decoration: underline;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .cart-drawer__remove:hover {
+    color: var(--color-text);
+  }
+
+  .cart-drawer__item-price {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Upsell ---------- */
+
+  .cart-upsell {
+    margin-block-start: var(--space-8);
+    padding-block-start: var(--space-5);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .cart-upsell__heading {
+    margin-block-end: var(--space-4);
+    color: var(--color-text-muted);
+  }
+
+  .cart-upsell__list {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .cart-upsell__item {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: center;
+  }
+
+  .cart-upsell__info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .cart-upsell__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+    text-decoration: none;
+  }
+
+  .cart-upsell__item .button {
+    min-height: 36px;
+    padding-inline: var(--space-3);
+  }
+
+  .cart-drawer__note textarea {
+    min-height: 80px;
+  }
+
+  /* ---------- Shipping protection ----------
+     Shared by the drawer and the cart page (this section is in the footer
+     group, so its stylesheet is on every page). The native checkbox stays in
+     the DOM, visually hidden but focusable, and the pill after it is drawn
+     from its :checked / :focus-visible state. */
+
+  .cart-protection {
+    margin-block-start: var(--space-5);
+    padding-block: var(--space-2);
+    border-block: 1px solid var(--color-border);
+    transition: opacity var(--transition-base);
+  }
+
+  .cart-protection.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .cart-protection--page {
+    margin-block-start: 0;
+  }
+
+  .cart-protection__row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .cart-protection__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .cart-protection__icon {
+    flex-shrink: 0;
+    color: var(--color-accent);
+  }
+
+  .cart-protection__body {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .cart-protection__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+  }
+
+  .cart-protection__text {
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    color: var(--color-text-muted);
+  }
+
+  .cart-protection__price {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .cart-protection__switch {
+    /* DOM order keeps the switch next to its input; visually it sits last,
+       where a cart option toggle is expected. */
+    order: 1;
+    position: relative;
+    flex-shrink: 0;
+    width: 36px;
+    height: 20px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(var(--color-text-rgb) / 0.25);
+    transition: background-color var(--transition-base);
+  }
+
+  .cart-protection__switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: var(--color-background);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: transform var(--transition-base);
+  }
+
+  .cart-protection__input:checked + .cart-protection__switch {
+    background-color: var(--color-accent);
+  }
+
+  .cart-protection__input:checked + .cart-protection__switch::after {
+    transform: translateX(16px);
+  }
+
+  .cart-protection__input:focus-visible + .cart-protection__switch {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Footer ---------- */
+
+  .cart-drawer__discounts {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-sale);
+  }
+
+  .cart-drawer__discount {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cart-drawer__discount span:first-child {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    /* Sits opposite the amount in a space-between row; without this a long
+       discount title floats at its longest-word width. */
+    min-width: 0;
+  }
+
+  .cart-drawer__subtotal {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .cart-drawer__tax-note {
+    margin-block: var(--space-1) var(--space-4);
+  }
+
+  /* Funnel fix C2: "Discount codes can be entered at checkout." */
+  .cart-drawer__code-note {
+    margin-block: var(--space-1) 0;
+  }
+
+  .cart-drawer__trust {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2) var(--space-4);
+    margin-block-start: var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .cart-drawer__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .cart-drawer__trust svg {
+    color: var(--color-success);
+  }
+
+  .cart-drawer__payments {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-4);
+    opacity: 0.6;
+  }
+
+  .cart-drawer__payment-icon {
+    width: 34px;
+    height: auto;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  /* Shipping protection switch (snippets/cart-shipping-protection.liquid).
+     Everything is delegated on `document` and re-queried on demand: the cart
+     store replaces this section's markup from the Section Rendering API
+     after every mutation, so any element reference would go stale. */
+  (() => {
+    const STORAGE_KEY = 'celesteProtectionDeclined';
+    const storage = {
+      get() { try { return window.sessionStorage.getItem(STORAGE_KEY); } catch (error) { return null; } },
+      set(value) { try { window.sessionStorage.setItem(STORAGE_KEY, value); } catch (error) { /* private mode */ } },
+      remove() { try { window.sessionStorage.removeItem(STORAGE_KEY); } catch (error) { /* private mode */ } },
+    };
+
+    let busy = false;          // a mutation we started is in flight
+    let orphanHandled = false; // the "only protection left" cleanup already ran
+    let lastVariantId = 0;     // survives the empty-cart re-render, which drops the root
+
+    const store = () => (window.MasterTheme && window.MasterTheme.cart) || null;
+    const roots = () => Array.from(document.querySelectorAll('[data-cart-protection]'));
+    const toggles = () => Array.from(document.querySelectorAll('[data-protection-toggle]'));
+    const protectionVariantId = () => {
+      const root = roots()[0];
+      const id = root ? Number(root.dataset.variantId) : 0;
+      if (id) lastVariantId = id;
+      return id || lastVariantId;
+    };
+    const protectionLines = (cart, id) => ((cart && cart.items) || []).filter((line) => Number(line.variant_id) === id);
+    const setLoading = (on) => roots().forEach((root) => {
+      root.classList.toggle('is-loading', on);
+      if (on) root.setAttribute('aria-busy', 'true'); else root.removeAttribute('aria-busy');
+    });
+    const syncToggles = (cart) => {
+      const id = protectionVariantId();
+      if (!id || !cart) return;
+      const on = protectionLines(cart, id).length > 0;
+      toggles().forEach((input) => { if (input.checked !== on) input.checked = on; });
+    };
+
+    /* Runs one cart mutation. Returns false (and does nothing) if another one
+       we started is still in flight, so a mutation can never be triggered by
+       the cart:updated event of a mutation we caused. */
+    const run = (fn) => {
+      if (busy) return false;
+      const cart = store();
+      if (!cart) return false;
+      busy = true;
+      setLoading(true);
+      Promise.resolve()
+        .then(fn)
+        .catch(() => { /* the store already surfaced the error as a cart:error toast */ })
+        .then(() => {
+          busy = false;
+          setLoading(false);
+          syncToggles(cart.state);
+        });
+      return true;
+    };
+
+    document.addEventListener('change', (event) => {
+      const input = event.target && event.target.closest ? event.target.closest('[data-protection-toggle]') : null;
+      if (!input) return;
+      const root = input.closest('[data-cart-protection]');
+      const id = Number(root && root.dataset.variantId) || protectionVariantId();
+      const cart = store();
+      if (!id || !cart) { input.checked = !input.checked; return; }
+      lastVariantId = id;
+      const wantOn = input.checked;
+
+      const started = run(() => {
+        if (wantOn) {
+          storage.remove();
+          return cart.add([{ id, quantity: 1 }], { openDrawer: false });
+        }
+        storage.set('1');
+        return cart.update({ [id]: 0 });
+      });
+      if (!started) input.checked = !wantOn;
+    });
+
+    document.addEventListener('cart:updated', (event) => {
+      if (busy) return;
+      const detail = event.detail || {};
+      const cart = detail.cart;
+      const api = store();
+      if (!cart || !api) return;
+      const id = protectionVariantId();
+      if (!id) return;
+
+      const items = cart.items || [];
+      const lines = protectionLines(cart, id);
+      const quantity = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
+      const otherLines = items.length - lines.length;
+
+      // 1. Protection is the only thing left: there is nothing to protect.
+      if (quantity > 0 && otherLines === 0) {
+        if (orphanHandled) return;
+        orphanHandled = true;
+        run(() => api.update({ [id]: 0 }));
+        return;
+      }
+      orphanHandled = false;
+
+      // 2. Never more than one unit of protection.
+      if (quantity > 1) {
+        run(() => api.update({ [id]: 1 }));
+        return;
+      }
+
+      // 3. Default-on: after a merchandise add, pre-select protection unless the
+      //    shopper has switched it off during this session.
+      const root = roots()[0];
+      if (
+        quantity === 0 &&
+        detail.action === 'add' &&
+        root &&
+        root.dataset.defaultOn === 'true' &&
+        storage.get() !== '1'
+      ) {
+        const added = Array.isArray(detail.added) ? detail.added : [];
+        const addedProtection = added.some((item) => Number(item.variant_id || item.id) === id);
+        if (!addedProtection) run(() => api.add([{ id, quantity: 1 }], { openDrawer: false }));
+      }
+    });
+
+    /* Funnel fix C1 (2026-09-17). Checkout hand-off: the drawer posts to /cart
+       and the browser then loads checkout, which took ~2 s here and longer in
+       an in-app browser, with nothing on screen changing. Shoppers tapped
+       again and again (MIDA: 3-12 taps, one buyer 50). The first submit marks
+       the button busy (the theme's spinner) and later submits are ignored.
+       The button is not disabled: a disabled submitter drops name="checkout"
+       from the post, which then lands on /cart instead of checkout. pageshow
+       clears the state when Back restores the page, and a hand-off that
+       stalls can be retried after 10 s. The cart store re-renders this
+       markup after every cart change, which also starts it fresh. */
+    document.addEventListener('submit', (event) => {
+      const form = event.target;
+      if (!form || form.id !== 'CartDrawerForm' || event.defaultPrevented) return;
+      const button = form.querySelector('button[name="checkout"]');
+      if (!button) return;
+      if (button.getAttribute('aria-busy') === 'true') {
+        event.preventDefault();
+        return;
+      }
+      button.setAttribute('aria-busy', 'true');
+      window.setTimeout(() => button.removeAttribute('aria-busy'), 10000);
+    });
+
+    window.addEventListener('pageshow', () => {
+      document
+        .querySelectorAll('#CartDrawerForm button[name="checkout"][aria-busy="true"]')
+        .forEach((button) => button.removeAttribute('aria-busy'));
+    });
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Cart drawer",
+  "tag": "div",
+  "class": "cart-drawer-section",
+  "enabled_on": { "groups": ["footer"] },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Upsell rail"
+    },
+    {
+      "type": "collection",
+      "id": "upsell_collection",
+      "label": "Upsell collection",
+      "info": "Products already in the cart are skipped automatically."
+    },
+    {
+      "type": "text",
+      "id": "upsell_heading",
+      "label": "Upsell heading",
+      "default": "Add to your order"
+    },
+    {
+      "type": "range",
+      "id": "upsell_count",
+      "label": "Products to show",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "Appearance"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,100 @@
+{%- comment -%}
+  snippets/gs-menu-drawer.liquid
+  Purpose : Reference-style (Gymshark) mobile menu, rendered inside the header's #CelesteMenuDrawer on gs-* template
+            pages only. Level 1: close, search box, section tab, image tiles, 56px rows with chevrons. A row with
+            children opens level 2 (back row + title, 44px links with dividers); level 2 starts with "All {title}" when the group is a collection.
+            The theme's .drawer mechanics (drawer-toggle, overlay, Escape, focus trap, scroll lock) are unchanged;
+            assets/gs-menu.js only switches between the levels.
+  Params  : menu (linklist, required), s (header section settings)
+  Settings: gs_menu_tab (tab label), gs_menu_tiles (collection handles, comma-separated), gs_all_prefix,
+            gs_menu_search_placeholder, gs_menu_map / gs_collection_view (link rules, snippets/gs-nav-url).
+  Assets  : gs-menu.css, gs-menu.js. Fonts come from gs-tokens.css (Archivo / Barlow Condensed), loaded on gs pages.
+{%- endcomment -%}
+{{ 'gs-menu.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'gs-menu.js' | asset_url }}" defer></script>
+{%- liquid
+  assign tab_label = s.gs_menu_tab | default: 'Women'
+  assign search_placeholder = s.gs_menu_search_placeholder | default: 'What are you looking for?'
+  assign tile_handles = s.gs_menu_tiles | default: '' | remove: ' ' | split: ','
+-%}
+<div class="drawer drawer--left cl-menu-drawer gs-menu" id="CelesteMenuDrawer" aria-hidden="true" data-gs-menu>
+  <div class="drawer__overlay" data-drawer-close></div>
+  <div class="drawer__panel gs-menu__panel" role="dialog" aria-modal="true" aria-label="{{ 'celeste.header.main_navigation' | t }}">
+    <div class="gs-menu__top">
+      <button type="button" class="gs-menu__icon-btn" data-drawer-close aria-label="{{ 'celeste.header.close' | t }}">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+
+    {%- comment -%} Level 1 {%- endcomment -%}
+    <div class="gs-menu__view" data-gs-menu-view="root">
+      <form class="gs-menu__search" action="{{ routes.search_url }}" method="get" role="search">
+        <svg class="gs-menu__search-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20" stroke-linecap="round"/></svg>
+        <label class="visually-hidden" for="GsMenuSearch">{{ 'celeste.header.search' | t }}</label>
+        <input id="GsMenuSearch" class="gs-menu__search-input" type="search" name="q" autocomplete="off" placeholder="{{ search_placeholder | escape }}">
+        <input type="hidden" name="options[prefix]" value="last">
+      </form>
+
+      <div class="gs-menu__tabs">
+        <span class="gs-menu__tab is-active">{{ tab_label }}</span>
+      </div>
+
+      {%- capture tiles -%}
+        {%- for handle in tile_handles -%}
+          {%- assign c = collections[handle] -%}
+          {%- if c.handle == blank -%}{%- continue -%}{%- endif -%}
+          {%- assign tile_image = c.featured_image -%}
+          {%- if tile_image == blank -%}{%- assign tile_image = c.products.first.featured_media.preview_image -%}{%- endif -%}
+          <a class="gs-menu__tile" href="{{ c.url }}">
+            {%- if tile_image != blank -%}
+              {{ tile_image | image_url: width: 640 | image_tag: class: 'gs-menu__tile-img', width: 293, height: 165, loading: 'lazy', alt: '', sizes: '293px' }}
+            {%- endif -%}
+            <span class="gs-menu__tile-title">{{ c.title }}</span>
+          </a>
+        {%- endfor -%}
+      {%- endcapture -%}
+      {%- if tiles != blank -%}
+        <div class="gs-menu__tiles">{{ tiles }}</div>
+      {%- endif -%}
+
+      <ul class="gs-menu__rows" role="list">
+        {%- for link in menu.links -%}
+          <li>
+            {%- if link.links.size > 0 -%}
+              <button type="button" class="gs-menu__row" data-gs-menu-open="{{ forloop.index }}" aria-controls="GsMenuLevel{{ forloop.index }}" aria-expanded="false">
+                <span>{{ link.title }}</span>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+              </button>
+            {%- else -%}
+              <a class="gs-menu__row" href="{%- render 'gs-nav-url', link: link, map: s.gs_menu_map, view: s.gs_collection_view -%}">
+                <span>{{ link.title }}</span>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+              </a>
+            {%- endif -%}
+          </li>
+        {%- endfor -%}
+      </ul>
+    </div>
+
+    {%- comment -%} Level 2: one view per row that has children {%- endcomment -%}
+    {%- for link in menu.links -%}
+      {%- if link.links.size > 0 -%}
+        <div class="gs-menu__view gs-menu__view--sub" id="GsMenuLevel{{ forloop.index }}" data-gs-menu-view="{{ forloop.index }}" hidden>
+          <button type="button" class="gs-menu__back" data-gs-menu-back>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>
+            <span>{{ link.title }}</span>
+          </button>
+          <ul class="gs-menu__list" role="list">
+            {%- comment -%} "All {title}" only when the group itself is a collection (e.g. Leggings), not for filter groups {%- endcomment -%}
+            {%- if link.type == 'collection_link' or link.type == 'catalog_link' -%}
+              <li><a class="gs-menu__link" href="{%- render 'gs-nav-url', link: link, map: s.gs_menu_map, view: s.gs_collection_view -%}">{{ s.gs_all_prefix | append: ' ' | append: link.title | strip }}</a></li>
+            {%- endif -%}
+            {%- for child in link.links -%}
+              <li><a class="gs-menu__link" href="{%- render 'gs-nav-url', link: child, map: s.gs_menu_map, view: s.gs_collection_view -%}">{{ child.title }}</a></li>
+            {%- endfor -%}
+          </ul>
+        </div>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+</div>

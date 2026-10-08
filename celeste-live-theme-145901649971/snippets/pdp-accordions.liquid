@@ -1,0 +1,180 @@
+{%- comment -%}
+  snippets/pdp-accordions.liquid — Vuori PDP accordions (build spec 3.10 + 4.5).
+
+  WHAT: four native <details>/<summary> rows, 59px closed (58px summary with
+  16px vertical padding + 1px divider), a 24x24 plus glyph whose vertical bar
+  collapses to a minus when open, first row open by default. No JS. Every row
+  reads data the product already carries and is skipped when its data is
+  empty:
+
+    Product Description   first paragraph of product.description + one icon row
+                          per custom.product_highlights metaobject (24px thumb + title)
+    Fit                   helper line (inseam · model note) + custom.pdp_key_attributes
+                          (all pairs except Material and Feature) + the Size Chart CTA
+    Fabric & Care         Material from pdp_key_attributes + custom.care_instruction
+    Product Features      custom.claim_chips as a list, not chips
+
+  PARAMS:
+    product, section_id   (required)
+    show_size_chart       section setting; the CTA also needs custom.pdp_enable_size_chart
+    helper_line           the derived size helper ("Ankle length · 28\" inseam")
+    selected_colour       for the model note from custom.model_notes
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign chart_id = 'PdpSizeChart-' | append: section_id
+  assign chart_title = product.metafields.custom.pdp_size_chart_title.value | default: 'Size Chart'
+  # the metafield is the v2 guide object (schema "pdp-size-guide/v2") or the legacy row array
+  assign chart = product.metafields.custom.pdp_size_chart_body_measurements.value
+  assign chart_enabled = false
+  if show_size_chart and product.metafields.custom.pdp_enable_size_chart.value and chart
+    if chart.schema == 'pdp-size-guide/v2'
+      assign chart_enabled = true
+    elsif chart[0]
+      assign chart_enabled = true
+    endif
+  endif
+
+  assign model_note = ''
+  assign notes = product.metafields.custom.model_notes.value
+  if notes and selected_colour != blank
+    assign model_note = notes[selected_colour]
+  endif
+
+  # 1 Product Description: the first paragraph only (the rest lives in the other rows)
+  assign desc_html = product.description
+  assign desc_first = ''
+  if desc_html contains '<p'
+    assign desc_first = desc_html | split: '</p>' | first | append: '</p>'
+  elsif desc_html != blank
+    assign desc_first = desc_html | strip_html | truncatewords: 60 | prepend: '<p>' | append: '</p>'
+  endif
+  assign highlights = product.metafields.custom.product_highlights.value
+
+  # 2 Fit + 3 Fabric & Care share the key-attributes JSON
+  assign attrs = product.metafields.custom.pdp_key_attributes.value
+  assign material = ''
+  assign fit_count = 0
+  if attrs
+    for attr in attrs
+      if attr.label == 'Material'
+        assign material = attr.value
+      elsif attr.label != 'Feature'
+        assign fit_count = fit_count | plus: 1
+      endif
+    endfor
+  endif
+  assign care = product.metafields.custom.care_instruction.value
+
+  # 4 Product Features
+  assign chips = product.metafields.custom.claim_chips.value
+
+  assign first_open = true
+
+  capture acc_icon
+    echo '<svg class="pdp-acc__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path class="pdp-acc__icon-v" d="M12 5V19" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12H19" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  endcapture
+-%}
+
+<div class="pdp-acc-group" data-pdp-accordions>
+  {%- if desc_first != blank or highlights -%}
+    <details class="pdp-acc" data-pdp-acc="description"{% if first_open %} open{% endif %}>
+      <summary class="pdp-acc__summary">
+        <span class="pdp-acc__label">Product Description</span>
+        {{ acc_icon }}
+      </summary>
+      <div class="pdp-acc__body">
+        {{ desc_first }}
+        {%- if highlights -%}
+          <ul class="pdp-feature-list" data-pdp-highlights>
+            {%- for h in highlights -%}
+              <li>
+                {%- if h.image.value -%}
+                  <img class="pdp-feature-list__img" src="{{ h.image.value | image_url: width: 48, height: 48, crop: 'center' }}" width="24" height="24" alt="" loading="lazy">
+                {%- else -%}
+                  {%- render 'icon', icon: 'check-circle', size: 24 -%}
+                {%- endif -%}
+                <span>{{ h.title.value }}</span>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+      </div>
+    </details>
+    {%- assign first_open = false -%}
+  {%- endif -%}
+
+  {%- if fit_count > 0 or helper_line != blank or chart_enabled -%}
+    <details class="pdp-acc" data-pdp-acc="fit"{% if first_open %} open{% endif %}>
+      <summary class="pdp-acc__summary">
+        <span class="pdp-acc__label">Fit</span>
+        {{ acc_icon }}
+      </summary>
+      <div class="pdp-acc__body">
+        {%- if helper_line != blank or notes -%}
+          <p class="pdp-acc__helper"{% if helper_line == blank and model_note == blank %} hidden{% endif %} data-pdp-helper>
+            {%- if helper_line != blank -%}<span>{{ helper_line }}</span>{%- endif -%}
+            <span class="pdp-size__helper-sep"{% if helper_line == blank or model_note == blank %} hidden{% endif %}> · </span>
+            <span data-pdp-model-note{% if model_note == blank %} hidden{% endif %}>{{ model_note }}</span>
+          </p>
+        {%- endif -%}
+        {%- if fit_count > 0 -%}
+          <dl class="pdp-acc__attrs">
+            {%- for attr in attrs -%}
+              {%- unless attr.label == 'Material' or attr.label == 'Feature' -%}
+                <div class="pdp-acc__attr">
+                  <dt>{{ attr.label }}</dt>
+                  <dd>{{ attr.value }}</dd>
+                </div>
+              {%- endunless -%}
+            {%- endfor -%}
+          </dl>
+        {%- endif -%}
+        {%- if chart_enabled -%}
+          <button type="button" class="pdp-textlink" data-pdp-sheet-open="#{{ chart_id }}" aria-haspopup="dialog" aria-expanded="false" aria-controls="{{ chart_id }}" data-pdp-size-chart>{{ chart_title }}</button>
+        {%- endif -%}
+      </div>
+    </details>
+    {%- assign first_open = false -%}
+  {%- endif -%}
+
+  {%- if material != blank or care -%}
+    <details class="pdp-acc" data-pdp-acc="care"{% if first_open %} open{% endif %}>
+      <summary class="pdp-acc__summary">
+        <span class="pdp-acc__label">Fabric &amp; Care</span>
+        {{ acc_icon }}
+      </summary>
+      <div class="pdp-acc__body">
+        {%- if material != blank -%}
+          <p><span class="pdp-label">Material:</span> {{ material }}</p>
+        {%- endif -%}
+        {%- if care -%}
+          <ul class="pdp-acc__list">
+            {%- for item in care -%}
+              <li>{{ item }}</li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+      </div>
+    </details>
+    {%- assign first_open = false -%}
+  {%- endif -%}
+
+  {%- if chips -%}
+    <details class="pdp-acc" data-pdp-acc="features"{% if first_open %} open{% endif %}>
+      <summary class="pdp-acc__summary">
+        <span class="pdp-acc__label">Product Features</span>
+        {{ acc_icon }}
+      </summary>
+      <div class="pdp-acc__body">
+        <ul class="pdp-acc__list">
+          {%- for chip in chips -%}
+            <li>{{ chip }}</li>
+          {%- endfor -%}
+        </ul>
+      </div>
+    </details>
+    {%- assign first_open = false -%}
+  {%- endif -%}
+</div>

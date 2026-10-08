@@ -1,0 +1,1352 @@
+{% doc %}
+  amz-pack-selector — True Classic's mobile buy box, rebuilt for a product whose packs are Color option values.
+
+  Modelled on the live True Classic options page
+  (/products/the-staple-long-sleeve-6-pack?view=pdp-options-poc), inspected at 375x812. Its buy column is three
+  stacked collapsible rows followed by the price:
+
+      SIZE    L          Edit                   <- 56px row
+      LENGTH  Regular    Edit                   <- 56px row
+      [thumb] 6-PACK                    Done    <- 80px row, open by default
+              Black, Navy, Carbon +3
+              Quantity: 6
+              [10-Pack][6-Pack][3-Pack][Singles]    <- 4-column grid, NOT a scroller
+              Colors: Black, Navy + 4 More
+              [tile][tile][tile][tile][+]           <- 4-column grid, + expands to the rest
+      $24.99/shirt                 $239.94 $149.99
+
+  Mapping to this product. Size stays the theme's own row. The second axis is Amazon's "Team Name"
+  (No Pockets / Two Pockets) which becomes its own collapsed row where True Classic has LENGTH. The pack row is
+  the Color option: 15 colourways, each a 4-pack combo. There is exactly ONE quantity, so the quantity-tier row
+  has nothing to bind to and only True Classic's "Quantity: 4" line survives — synthesising 2-packs or 8-packs
+  would advertise SKUs that cannot be fulfilled. No variant carries a compare_at_price and Amazon shows no list
+  price, so the struck price and every "Save $X" badge are omitted rather than invented; the one badge kept is
+  "Lowest price", recomputed from live variant prices.
+
+  How it drives the theme, without editing a single tc-* file:
+  - Choosing a pack checks tc-product's own `input[data-tc-colour]` radio and fires a native `change`, which is
+    the theme's supported entry point — assets/tc-pdp.js then updates state, the price and the URL.
+  - The rows use the theme's exact `.tc-row` markup and call the `<tc-pdp>` element's own `openRow()`, so they
+    join the theme's accordion: opening one closes the Size row and flips each action between Edit and Done.
+    They need their own click binding because `bind()` collects `[data-tc-row-toggle]` once at element upgrade,
+    before this section's markup is moved into the buy column.
+  - `variantFor` is overridden ON THE ELEMENT INSTANCE because the theme models two option roles and this
+    product has three; without it Add to Bag would ignore the pocket style.
+
+  Requires on the product:
+  - `amz_media.pack_gallery` — json, "<Team Name>||<Color>" -> ordered gallery filenames. Five colourways are
+    photographed differently per pocket style, and media alt text cannot express that (one string per media,
+    matched whole against the Color), so the pocket axis is resolved here.
+  - `amz.pack_colors` — json, Color -> { names[4], display }.
+  - media alt text equal to the Color value, which is what the theme's own gallery filter needs.
+
+  Shared by three listings. The Iseasoo socks (Color x Size, 57 of 90 combinations, 40 four-packs + 13
+  three-packs + 2 one-counts) and the Nikuja sports bra (Color x Size, full grid, uniform 3-pack) render from
+  this same file, so every figure that differs between them is a fallback chain whose last link is the
+  CAMPSNAIL behaviour — with none of the newer metafields present, this product renders exactly as before:
+  - `amz.pack_size` on the VARIANT, then on the product, then the section setting. The socks mix pack sizes
+    inside one listing, so the per-unit price, the row label and the quantity line are all per variant.
+  - `amz.unit_noun` on the product ("legging" / "pair" / "bra"), then the section setting, then "item".
+  - `amz_media.gallery_by_colour` — json, "<Color>" -> filenames — read when `pack_gallery` is absent. The
+    two-axis listings were shot per colourway, not per colourway-and-pocket, so their key is the bare Color.
+  - `amz.pack_colors` entries with no `display` (socks, bra) fall back to their `colours` list, then their
+    `pattern`, then the raw Color value.
+
+  @param {object} product - the product
+  @param {object} section - the section
+{% enddoc %}
+
+{%- liquid
+  assign colour_name = section.settings.colour_option_name | downcase | strip
+  assign size_name = section.settings.size_option_name | downcase | strip
+  assign team_name = section.settings.team_option_name | downcase | strip
+
+  assign colour_index = -1
+  assign size_index = -1
+  assign team_index = -1
+  for option in product.options_with_values
+    assign oname = option.name | downcase | strip
+    if oname == colour_name
+      assign colour_index = forloop.index0
+    endif
+    if oname == size_name
+      assign size_index = forloop.index0
+    endif
+    if oname == team_name
+      assign team_index = forloop.index0
+    endif
+  endfor
+
+  comment
+    Two gates, not one. The option shape alone does not identify an Amazon listing: any leggings product in
+    the catalogue has a Color option and several variants, so a shape-only test left this section painting an
+    empty "Choose your pack" card - no tiles, the section's own default pack size, the "item" noun - onto
+    products carrying no Amazon data at all. That is exactly what the theme editor shows, because it can only
+    preview PUBLISHED products and all three reference listings are drafts, so it substitutes a live product
+    and forces the template on with ?view=. pack_colors is the map every tile is built from, so requiring it
+    ties the section to the data it exists to render.
+  endcomment
+  assign packs = product.metafields.amz.pack_colors.value
+
+  assign ready = false
+  if colour_index > -1 and product.variants.size > 1 and packs != blank
+    assign ready = true
+  endif
+
+  assign pack_size = section.settings.pack_size | default: 4
+
+  comment
+    Pack size is per VARIANT. The socks listing carries 40 four-packs, 13 three-packs and 2 one-counts under
+    one product, so a single scalar misprices most of it. This product-level figure is only what the variant
+    loop falls back to; the leggings carry neither metafield, so there it stays the section setting, 4.
+  endcomment
+  assign product_pack_size = product.metafields.amz.pack_size.value | default: pack_size | plus: 0
+  if product_pack_size < 1
+    assign product_pack_size = pack_size
+  endif
+
+  comment
+    "legging" cannot be shared with socks and bras, so the noun comes off the product where it has one.
+  endcomment
+  assign unit_noun = product.metafields.amz.unit_noun.value | default: section.settings.unit_noun | default: 'item'
+
+  comment
+    The two-axis listings were photographed per colourway rather than per colourway-and-pocket, so they carry
+    gallery_by_colour. Same shape — key -> ordered filenames — so only the source of the map differs.
+  endcomment
+  assign pack_gallery = product.metafields.amz_media.pack_gallery.value
+  if pack_gallery == blank
+    assign pack_gallery = product.metafields.amz_media.gallery_by_colour.value
+  endif
+
+  assign current = product.selected_or_first_available_variant
+  assign current_colour = current.options[colour_index]
+  assign current_team = ''
+  if team_index > -1
+    assign current_team = current.options[team_index]
+  endif
+
+  comment
+    Gallery key rule, shared with the JS below: "<team>||<colour>" only where there IS a team value. The socks
+    and the bra have no pocket axis, and building "||Black" here while the JS looks up "Black" meant the two
+    sides could never match and every tile fell through to the alt-text map.
+  endcomment
+  assign has_team = false
+  if team_index > -1 and current_team != blank
+    assign has_team = true
+  endif
+
+  comment
+    Summary label and quantity follow the selected variant, so a socks shopper moving from a four-pack
+    colourway to a three-pack one sees the label change. Two socks children are one-counts, where "1-Pack"
+    would misdescribe what arrives, so those get the single label instead.
+  endcomment
+  assign current_pack_size = current.metafields.amz.pack_size.value | default: product_pack_size | plus: 0
+  if current_pack_size < 1
+    assign current_pack_size = product_pack_size
+  endif
+  assign single_label = section.settings.single_label | default: 'Single'
+  assign current_pack_label = single_label
+  if current_pack_size > 1
+    assign current_pack_label = current_pack_size | append: '-Pack'
+  endif
+
+  comment
+    Tile availability respects the chosen size only where a tile plus a size IS a whole variant — the two-axis
+    socks and bra. The socks grid is 57 of 90, so scanning every size there marks colourways available in a
+    size they are not made in. The three-axis leggings keep the unfiltered scan they ship with: on that product
+    the pocket row is reconciled after the pack choice and the tile price is deliberately a "from" across
+    sizes, which the note under the price already states.
+  endcomment
+  assign strict_size = false
+  assign current_size = ''
+  if team_index < 0 and size_index > -1
+    assign strict_size = true
+    assign current_size = current.options[size_index]
+  endif
+-%}
+
+{%- if ready -%}
+  {%- liquid
+    comment
+      Filename -> url maps, built once. Gallery keys are "<Team Name>||<Color>"; first match wins and the 102
+      originals precede the 50 colour-completing duplicates in media order, so a basename always resolves to
+      its original.
+    endcomment
+    assign file_map = ''
+    assign tile_map = ''
+    for m in product.media
+      if m.preview_image
+        assign fname = m.preview_image | image_url: width: 1 | split: '/' | last | split: '?' | first
+        assign fprobe = '|' | append: fname | append: '>'
+        unless file_map contains fprobe
+          assign big = m.preview_image | image_url: width: 1200
+          assign file_map = file_map | append: fprobe | append: big
+          assign small = m.preview_image | image_url: width: 400
+          assign tile_map = tile_map | append: fprobe | append: small
+        endunless
+      endif
+    endfor
+
+    comment
+      Colour-only fallback, for a product with no second axis or a combo missing from pack_gallery.
+    endcomment
+    assign hero_map = ''
+    for m in product.media
+      if m.preview_image
+        assign ak = m.alt | downcase | strip
+        if ak != blank
+          assign probe = '|' | append: ak | append: '>'
+          unless hero_map contains probe
+            assign mu = m.preview_image | image_url: width: 400
+            assign hero_map = hero_map | append: probe | append: mu
+          endunless
+        endif
+      endif
+    endfor
+
+    assign colour_option = product.options_with_values[colour_index]
+
+    comment
+      Cheapest live colourway, recomputed every render. The only badge this data supports honestly - and only
+      where the colourways genuinely differ in price. The bra prices all 52 of its children at $19.79, so
+      every tile tied for cheapest and all 13 wore a "Lowest price" badge, which singles out nothing.
+      Tracking the dearest colourway as well lets the badge disappear entirely on a flat-priced listing,
+      while the leggings ($26.99 against $36.99) and socks ($8.99 against $16.99) still earn one.
+    endcomment
+    assign low_cents = 999999
+    assign high_cents = 0
+    for v in product.variants
+      if v.available
+        if v.price < low_cents
+          assign low_cents = v.price
+        endif
+        if v.price > high_cents
+          assign high_cents = v.price
+        endif
+      endif
+    endfor
+    assign price_varies = false
+    if high_cents > low_cents
+      assign price_varies = true
+    endif
+
+    comment
+      Tile labels, resolved once per Color value and looked up by the tile, the summary row and the JSON. The
+      socks and bra pack_colors entries are {colours, pattern, needs_review} with no display string, so reading
+      .display alone printed blank tile names on both of them.
+    endcomment
+    assign display_map = ''
+    for value in colour_option.values
+      assign dname = value
+      assign dentry = packs[value]
+      if dentry
+        if dentry.display != blank
+          assign dname = dentry.display
+        elsif dentry.colours != blank
+          assign dname = dentry.colours | join: ' · '
+        elsif dentry.pattern != blank
+          assign dname = dentry.pattern
+        endif
+      endif
+      assign display_map = display_map | append: '|' | append: value | append: '>' | append: dname
+    endfor
+
+    assign current_display = current_colour
+    assign dprobe = '|' | append: current_colour | append: '>'
+    if display_map contains dprobe
+      assign current_display = display_map | split: dprobe | last | split: '|' | first
+    endif
+
+    comment
+      Take the first filename that actually RESOLVES, not blindly the first one listed. Four of the socks
+      colourways open their gallery_by_colour list with a file that is not among the product's media, so
+      reading [0] alone left the summary thumb empty on those - while their tiles still drew, because tiles
+      fall through to the alt-text map. Scanning, then falling back to that same map, keeps the two in step.
+    endcomment
+    assign summary_hero = ''
+    assign ckey_now = current_colour
+    if has_team
+      assign ckey_now = current_team | append: '||' | append: current_colour
+    endif
+    if pack_gallery[ckey_now]
+      for sf in pack_gallery[ckey_now]
+        if summary_hero == blank
+          assign sprobe = '|' | append: sf | append: '>'
+          if tile_map contains sprobe
+            assign summary_hero = tile_map | split: sprobe | last | split: '|' | first
+          endif
+        endif
+      endfor
+    endif
+    if summary_hero == blank
+      assign skey = current_colour | downcase | strip
+      assign scprobe = '|' | append: skey | append: '>'
+      if hero_map contains scprobe
+        assign summary_hero = hero_map | split: scprobe | last | split: '|' | first
+      endif
+    endif
+  -%}
+
+  <section
+    class="tc amz-ps"
+    id="amz-ps-{{ section.id }}"
+    data-amz-ps
+    data-pack-size="{{ product_pack_size }}"
+    data-hide-tc-pack="{{ section.settings.hide_tc_pack_row }}"
+    data-hide-tc-price="{{ section.settings.hide_tc_price }}"
+    data-mount-in-buy-box="{{ section.settings.mount_in_buy_box }}"
+    data-pack-open-on-load="{{ section.settings.pack_open_on_load }}"
+  >
+    <div class="amz-ps__rows">
+
+      {%- comment -%}
+        Pockets row — True Classic's LENGTH slot. The Shopify option is named "Team Name", an artefact of the
+        Amazon listing; only the visible label is rewritten, so variant matching keeps working.
+      {%- endcomment -%}
+      {%- if team_index > -1 -%}
+        {%- assign team_option = product.options_with_values[team_index] -%}
+        <div class="tc-row amz-ps__row" data-tc-row="amzpockets">
+          <button
+            type="button"
+            class="tc-row__head"
+            aria-expanded="false"
+            aria-controls="amz-ps-pockets-{{ section.id }}"
+            data-tc-row-toggle
+            data-amz-ps-toggle="amzpockets">
+            <span class="tc-row__label">{{ section.settings.team_label }}</span>
+            <span class="tc-row__value" data-amz-ps-team-name>{{ current_team }}</span>
+            <span class="tc-row__action" data-tc-action>Edit</span>
+          </button>
+          <div class="tc-row__panel" id="amz-ps-pockets-{{ section.id }}" data-tc-panel hidden>
+            <fieldset class="tc-fieldset amz-ps__fs">
+              <legend class="tc-visually-hidden">{{ team_option.name }}</legend>
+              <div class="amz-ps__teams" data-amz-ps-teams>
+                {%- for value in team_option.values -%}
+                  <label class="tc-chip amz-ps__team">
+                    <input
+                      type="radio"
+                      name="amz-ps-team-{{ section.id }}"
+                      value="{{ value | escape }}"
+                      data-amz-ps-team
+                      {% if value == current_team %}checked{% endif %}>
+                    <span>
+                      {{ value }}
+                      <small class="amz-ps__team-price" data-amz-ps-team-price="{{ value | escape }}"></small>
+                    </span>
+                  </label>
+                {%- endfor -%}
+              </div>
+            </fieldset>
+          </div>
+        </div>
+      {%- endif -%}
+
+      {%- comment -%}
+        Pack row — True Classic's pack card. Open by default, exactly as their page presents it.
+      {%- endcomment -%}
+      <div class="tc-row amz-ps__row amz-ps__row--pack" data-tc-row="amzpack">
+        <button
+          type="button"
+          class="tc-row__head"
+          aria-expanded="true"
+          aria-controls="amz-ps-pack-{{ section.id }}"
+          data-tc-row-toggle
+          data-amz-ps-toggle="amzpack">
+          <span class="tc-row__thumb amz-ps__summary-thumb" data-amz-ps-summary-thumb aria-hidden="true">
+            {%- if summary_hero != blank -%}
+              <img src="{{ summary_hero }}" alt="" width="62" height="74" loading="eager">
+            {%- endif -%}
+          </span>
+          <span class="tc-row__stack">
+            {%- comment -%}
+              Per-variant on a mixed listing: render() rewrites this from the selected variant's pack size, so
+              the socks row reads 4-Pack or 3-Pack depending on the colourway chosen.
+            {%- endcomment -%}
+            <span class="tc-row__label" data-amz-ps-pack-label>{{ current_pack_label }}</span>
+            <span class="tc-row__value" data-amz-ps-summary-name>{{ current_display }}</span>
+          </span>
+          <span class="tc-row__action" data-tc-action>Done</span>
+        </button>
+
+        <div class="tc-row__panel" id="amz-ps-pack-{{ section.id }}" data-tc-panel>
+          <p class="amz-ps__line">
+            <span class="amz-ps__line-label">{{ section.settings.quantity_label }}:</span>
+            <strong data-amz-ps-qty>{{ current_pack_size }}</strong>
+          </p>
+
+          <p class="amz-ps__line">
+            <span class="amz-ps__line-label">{{ section.settings.contents_label }}:</span>
+            <strong data-amz-ps-contents>{{ current_display }}</strong>
+          </p>
+
+          <fieldset class="tc-fieldset amz-ps__fs">
+            <legend class="tc-visually-hidden">{{ colour_option.name }}</legend>
+            <div class="amz-ps__packs" data-amz-ps-packs data-expanded="false">
+              {%- for value in colour_option.values -%}
+                {%- liquid
+                  comment
+                    Tile art is this colourway's MAIN shot in the pocket style currently chosen, so the tile
+                    shows what you would actually receive.
+                  endcomment
+                  assign hero = ''
+                  assign ckey = value
+                  if has_team
+                    assign ckey = current_team | append: '||' | append: value
+                  endif
+                  if pack_gallery[ckey]
+                    for hero_file in pack_gallery[ckey]
+                      if hero == blank
+                        assign hprobe = '|' | append: hero_file | append: '>'
+                        if tile_map contains hprobe
+                          assign hero = tile_map | split: hprobe | last | split: '|' | first
+                        endif
+                      endif
+                    endfor
+                  endif
+                  if hero == blank
+                    assign key = value | downcase | strip
+                    assign cprobe = '|' | append: key | append: '>'
+                    if hero_map contains cprobe
+                      assign hero = hero_map | split: cprobe | last | split: '|' | first
+                    endif
+                  endif
+
+                  assign pack_display = value
+                  assign pdprobe = '|' | append: value | append: '>'
+                  if display_map contains pdprobe
+                    assign pack_display = display_map | split: pdprobe | last | split: '|' | first
+                  endif
+
+                  comment
+                    current_size is set only on the two-axis listings, where a colourway that is not made in
+                    the chosen size has to read Unavailable rather than quote another size's price. On the
+                    leggings it stays blank and this is the same unfiltered scan as before.
+                  endcomment
+                  assign tile_cents = 0
+                  assign tile_available = false
+                  for v in product.variants
+                    if v.options[colour_index] != value
+                      continue
+                    endif
+                    unless v.available
+                      continue
+                    endunless
+                    if current_size != blank and v.options[size_index] != current_size
+                      continue
+                    endif
+                    assign tile_available = true
+                    if tile_cents == 0 or v.price < tile_cents
+                      assign tile_cents = v.price
+                    endif
+                  endfor
+                -%}
+                <label
+                  class="amz-ps__pack{% unless tile_available %} is-unavailable{% endunless %}"
+                  data-amz-ps-index="{{ forloop.index0 }}"
+                  title="{{ pack_display | escape }}">
+                  <input
+                    type="radio"
+                    name="amz-ps-pack-{{ section.id }}"
+                    value="{{ value | escape }}"
+                    data-amz-ps-pack
+                    {% unless tile_available %}disabled{% endunless %}
+                    {% if value == current_colour %}checked{% endif %}>
+                  <span class="amz-ps__pack-card">
+                    {%- if tile_available and price_varies and tile_cents == low_cents and section.settings.low_badge != blank -%}
+                      <span class="amz-ps__badge">{{ section.settings.low_badge }}</span>
+                    {%- endif -%}
+                    <span class="amz-ps__shot">
+                      {%- if hero != blank -%}
+                        <img src="{{ hero }}" alt="{{ pack_display | escape }}" width="120" height="120" loading="eager" decoding="async" fetchpriority="low">
+                      {%- endif -%}
+                    </span>
+                    <span class="amz-ps__pack-name"><span class="amz-ps__pack-name-t">{{ pack_display }}</span></span>
+                    <span class="amz-ps__pack-price" data-amz-ps-pack-price="{{ value | escape }}">
+                      {%- if tile_available -%}{{ tile_cents | money }}{%- else -%}{{ section.settings.sold_out_label }}{%- endif -%}
+                    </span>
+                  </span>
+                </label>
+              {%- endfor -%}
+
+              {%- comment -%}
+                True Classic keeps a narrow bar at the right edge of the first row; tapping it expands the strip
+                into a grid rather than scrolling it sideways. The collapsed grid reserves a column for it so it
+                never covers a tile.
+              {%- endcomment -%}
+              <button
+                type="button"
+                class="amz-ps__more"
+                data-amz-ps-more
+                aria-expanded="false"
+                aria-label="{{ section.settings.more_label | escape }}">+</button>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+    </div>
+
+    {%- comment -%}
+      Dual price. Per-unit left in the deal colour, payable total right. The struck compare-at slot is present
+      but empty: nothing on this product carries a compare_at_price, so there is nothing honest to strike. The
+      per-unit figure is computed from variant.price, never from the scraped amz.unit_price string, so it
+      cannot drift when a price is edited.
+    {%- endcomment -%}
+    <div class="amz-ps__price" data-amz-ps-price>
+      <p class="amz-ps__unit">
+        <span class="amz-ps__unit-num" data-amz-ps-unit></span><span class="amz-ps__unit-suffix">/{{ unit_noun }}</span>
+      </p>
+      <p class="amz-ps__total">
+        <s class="amz-ps__compare" data-amz-ps-compare hidden><span class="tc-visually-hidden">Regular price </span><span data-amz-ps-compare-value></span></s>
+        <span class="amz-ps__total-num" data-amz-ps-total></span>
+      </p>
+    </div>
+    <p class="tc-muted amz-ps__note" data-amz-ps-note hidden></p>
+
+    <script type="application/json" data-amz-ps-data>
+      {
+        "packSize": {{ product_pack_size }},
+        "singleLabel": {{ single_label | json }},
+        "strictSize": {{ strict_size | json }},
+        "initialSize": {% if current_size != blank %}{{ current_size | json }}{% else %}null{% endif %},
+        "colourIndex": {{ colour_index }},
+        "sizeIndex": {{ size_index }},
+        "teamIndex": {{ team_index }},
+        "lowCents": {{ low_cents }},
+        "visiblePacks": {{ section.settings.visible_packs | default: 4 }},
+        "sizeLabel": {% if size_index > -1 %}{{ product.options_with_values[size_index].name | json }}{% else %}null{% endif %},
+        "galleries": {
+          {%- assign gfirst = true -%}
+          {%- for pair in pack_gallery -%}
+            {%- unless gfirst -%},{%- endunless -%}
+            {%- assign gfirst = false -%}
+            {{ pair[0] | json }}: [
+              {%- assign gi = 0 -%}
+              {%- for fname in pair[1] -%}
+                {%- assign fprobe = '|' | append: fname | append: '>' -%}
+                {%- if file_map contains fprobe -%}
+                  {%- if gi > 0 -%},{%- endif -%}
+                  {%- assign furl = file_map | split: fprobe | last | split: '|' | first -%}
+                  {{ furl | json }}
+                  {%- assign gi = gi | plus: 1 -%}
+                {%- endif -%}
+              {%- endfor -%}
+            ]
+          {%- endfor -%}
+        },
+        "heroes": {
+          {%- assign hfirst = true -%}
+          {%- for pair in pack_gallery -%}
+            {%- assign hurl = '' -%}
+            {%- for hname in pair[1] -%}
+              {%- if hurl == blank -%}
+                {%- assign hprobe2 = '|' | append: hname | append: '>' -%}
+                {%- if tile_map contains hprobe2 -%}
+                  {%- assign hurl = tile_map | split: hprobe2 | last | split: '|' | first -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if hurl != blank -%}
+              {%- unless hfirst -%},{%- endunless -%}
+              {%- assign hfirst = false -%}
+              {{ pair[0] | json }}: {{ hurl | json }}
+            {%- endif -%}
+          {%- endfor -%}
+        },
+        "contents": {
+          {%- for value in colour_option.values -%}
+            {%- assign cdprobe = '|' | append: value | append: '>' -%}
+            {%- assign cdisplay = value -%}
+            {%- if display_map contains cdprobe -%}
+              {%- assign cdisplay = display_map | split: cdprobe | last | split: '|' | first -%}
+            {%- endif -%}
+            {{ value | json }}: {{ cdisplay | json }}
+            {%- unless forloop.last -%},{%- endunless -%}
+          {%- endfor -%}
+        },
+        "variants": [
+          {%- for v in product.variants -%}
+            {%- liquid
+              comment
+                Per-unit is divided by THIS variant's pack size: on the socks a three-pack colourway sitting
+                beside a four-pack would otherwise be quoted a quarter of its price.
+              endcomment
+              assign v_pack_size = v.metafields.amz.pack_size.value | default: product_pack_size | plus: 0
+              if v_pack_size < 1
+                assign v_pack_size = product_pack_size
+              endif
+              assign unit_cents = v.price | times: 1.0 | divided_by: v_pack_size | round
+              assign unit_money = unit_cents | money
+              assign total_money = v.price | money
+            -%}
+            {
+              "id": {{ v.id }},
+              "packSize": {{ v_pack_size }},
+              "colour": {{ v.options[colour_index] | json }},
+              "size": {% if size_index > -1 %}{{ v.options[size_index] | json }}{% else %}null{% endif %},
+              "team": {% if team_index > -1 %}{{ v.options[team_index] | json }}{% else %}null{% endif %},
+              "available": {{ v.available | json }},
+              "price": {{ v.price }},
+              "unit": {{ unit_money | json }},
+              "total": {{ total_money | json }},
+              "compare": {% if v.compare_at_price and v.compare_at_price > v.price %}{{ v.compare_at_price | money | json }}{% else %}null{% endif %}
+            }{%- unless forloop.last -%},{%- endunless -%}
+          {%- endfor -%}
+        ]
+      }
+    </script>
+  </section>
+
+  <style>
+    /* Two-class selectors throughout: tc-pdp.css notes that section CSS loads before base.css, so single-class
+       rules lose specificity ties. Tokens come from .tc, which this section's root carries. */
+    .tc.amz-ps { padding: 0 16px 8px; }
+    .tc .amz-ps__rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+    .tc .amz-ps__row { min-width: 0; border-radius: 10px; background: var(--tc-soft); }
+    .tc .amz-ps__fs { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+    /* Pack summary thumbnail: True Classic renders 62x74 here, larger than the theme's own 44x52 row thumb. */
+    .tc .amz-ps__summary-thumb { flex: 0 0 62px; width: 62px; height: 74px; border-radius: 6px; }
+
+    .tc .amz-ps__teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tc .amz-ps__team span { display: grid; gap: 2px; justify-items: center; text-align: center; }
+    .tc .amz-ps__team-price { font-size: 11px; font-weight: 500; color: var(--tc-muted); }
+    .tc .amz-ps__team.is-unavailable span { opacity: .55; }
+
+    .tc .amz-ps__line { margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
+    .tc .amz-ps__line-label { color: var(--tc-muted); }
+    .tc .amz-ps__line strong { font-weight: 700; }
+
+    /* Pack tiles: a four-column GRID, not a scroller — True Classic shows its top four without any sideways
+       scrolling and hides the rest behind the + control. The collapsed grid keeps a 26px column for that
+       control so it never sits on top of a tile. */
+    .tc .amz-ps__packs {
+      display: grid; gap: 8px; align-items: stretch;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) 26px;
+      padding-top: 12px;
+    }
+    .tc .amz-ps__packs[data-expanded="true"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .tc .amz-ps__packs[data-expanded="true"] .amz-ps__more { display: none; }
+    .tc .amz-ps__packs .amz-ps__pack[data-hidden="true"] { display: none; }
+    .tc .amz-ps__pack { position: relative; min-width: 0; }
+    .tc .amz-ps__pack input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+    .tc .amz-ps__pack-card {
+      position: relative; display: grid; gap: 4px; justify-items: center; height: 100%;
+      padding: 8px 4px 6px; border: 1.5px solid var(--tc-border); border-radius: 8px;
+      background: #fff; text-align: center; cursor: pointer;
+    }
+    .tc .amz-ps__pack input:checked + .amz-ps__pack-card { border-color: var(--tc-primary); box-shadow: inset 0 0 0 1px var(--tc-primary); }
+    .tc .amz-ps__pack input:focus-visible + .amz-ps__pack-card { box-shadow: var(--tc-focus); }
+    .tc .amz-ps__shot { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 5px; overflow: hidden; background: var(--tc-soft); }
+    .tc .amz-ps__shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; }
+    /* The clamp lives on an INNER span, not on this one. .amz-ps__pack-card is a grid, so everything directly
+       inside it is a grid item and gets blockified: display:-webkit-box computes to flow-root and
+       -webkit-line-clamp is then silently ignored. At 375px that chopped the third line of
+       "Black, Navy, Army Green, Wine Red" off flat, with no ellipsis to show anything was missing. An inner
+       span is not a grid item, so the clamp survives there. overflow-wrap keeps a single long colour name
+       from being sliced mid-word. */
+    .tc .amz-ps__pack-name {
+      font-size: 10px; font-weight: 700; line-height: 1.2; min-width: 0; overflow: hidden;
+    }
+    .tc .amz-ps__pack-name-t {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .tc .amz-ps__pack-price { font-size: 11px; font-weight: 600; color: var(--tc-muted); }
+    .tc .amz-ps__badge {
+      position: absolute; top: -8px; left: 50%; transform: translateX(-50%); padding: 2px 6px;
+      border-radius: 999px; background: var(--tc-deal); color: #fff;
+      font-size: 8px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+    }
+    .tc .amz-ps__pack.is-unavailable .amz-ps__pack-card { opacity: .55; cursor: not-allowed; }
+
+    .tc .amz-ps__more {
+      align-self: stretch; width: 26px; padding: 0; border: 0; border-radius: 6px;
+      background: var(--tc-primary); color: #fff; font: 700 16px/1 var(--tc-ff);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .tc .amz-ps__more:focus-visible { outline: none; box-shadow: var(--tc-focus); }
+
+    /* Dual price: per-unit left, payable total right, baseline aligned, no card. */
+    .tc .amz-ps__price {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; margin: 16px 0 0;
+    }
+    .tc .amz-ps__unit, .tc .amz-ps__total { margin: 0; }
+    .tc .amz-ps__unit-num { font: 700 26px/1 var(--tc-ff); letter-spacing: normal; color: var(--tc-deal); }
+    .tc .amz-ps__unit-suffix { font-size: 14px; font-weight: 500; color: var(--tc-muted); }
+    .tc .amz-ps__total-num { font: 700 19px/1 var(--tc-ff); letter-spacing: normal; }
+    .tc .amz-ps__compare { margin-right: 8px; font-size: 15px; font-weight: 500; color: #9a9a9a; }
+    .tc .amz-ps__note { margin: 8px 0 0; }
+    .tc .amz-ps__note[hidden] { display: none !important; }
+
+    /* Mounted into the buy column, this is a block in that column rather than a full-width band. */
+    .tc.amz-ps--in-buy { padding: 0; margin-top: 8px; }
+
+    @media (min-width: 990px) {
+      .tc.amz-ps { padding: 0 32px 16px; }
+      .tc.amz-ps--in-buy { padding: 0; }
+      .tc .amz-ps__pack-name { font-size: 11px; }
+    }
+{%- if section.settings.compact_mobile %}
+
+    /* ---- Mobile: match True Classic's above-the-fold ----
+       Measured on their live page at 375x812: gallery ~234px showing TWO images side by side, title 25px,
+       rating row, then 56px option rows 8px apart. Two blockers here are tc-* elements — the theme's title, a
+       128-character Amazon SEO string that ran to five lines at 24px, and the size chips wrapping to two tall
+       rows because the values are ranges like "Large-X-Large". Both are restyled from this section's
+       stylesheet rather than by editing a tc-* file, only under 990px, only while this setting is on, and
+       qualified with a body class so they beat the theme's own two-class rules without !important. */
+    @media (max-width: 989px) {
+      body.amz-ps-compact .tc .tc-title {
+        font-size: 18px; line-height: 1.25; letter-spacing: -0.01em;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      body.amz-ps-compact .tc .tc-sizes {
+        display: flex; flex-wrap: nowrap; gap: 6px;
+        margin: 0 -6px; padding: 0 6px 4px;
+        overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity; scroll-padding-inline: 6px;
+      }
+      body.amz-ps-compact .tc .tc-sizes::-webkit-scrollbar { display: none; }
+      body.amz-ps-compact .tc .tc-chip { flex: 0 0 auto; scroll-snap-align: start; }
+      body.amz-ps-compact .tc .tc-chip span { min-height: 42px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+      body.amz-ps-compact .tc .tc-row__head { min-height: 56px; padding: 8px 14px; }
+      body.amz-ps-compact .tc .tc-row__panel { padding: 4px 14px 14px; }
+      /* True Classic's own mobile figures: the pack summary row is 76px tall and its thumbnail is 48px wide
+         on a 4:5 ratio, against 62px and 88px on desktop. */
+      body.amz-ps-compact .tc .amz-ps__row--pack .tc-row__head { min-height: 76px; }
+      body.amz-ps-compact .tc .amz-ps__summary-thumb { flex: 0 0 48px; width: 48px; height: 60px; }
+      body.amz-ps-compact .tc .amz-ps__price { margin-top: 14px; }
+    }
+{%- endif %}
+{%- if section.settings.two_up_gallery %}
+
+    /* True Classic's mobile gallery shows TWO images side by side — that is what keeps their gallery to ~234px
+       and the whole buy box above the fold. Two square slides in a 2:1 track give exactly that, and square is
+       the right shape here: every colourway's MAIN shot is a 1600x1600 group photo of the four leggings, so it
+       fills a square slide with no cropping. A taller True-Classic-shaped tile would crop the sides, and the
+       two pocket shoots are framed differently — a symmetric crop trims dead white from the Two Pockets shots
+       while clipping actual product off the No Pockets ones. */
+    @media (max-width: 989px) {
+      body.amz-ps-compact .tc .tc-gallery__track { aspect-ratio: 2 / 1; }
+      body.amz-ps-compact .tc .tc-gallery__slide { flex: 0 0 50%; }
+    }
+{%- endif %}
+  </style>
+
+  <script>
+    (function () {
+      var root = document.getElementById('amz-ps-{{ section.id }}');
+      if (!root || root.dataset.amzPsBound) return;
+      root.dataset.amzPsBound = '1';
+
+      var data;
+      try { data = JSON.parse(root.querySelector('[data-amz-ps-data]').textContent); }
+      catch (e) { return; }
+
+      var els = {
+        teamName: root.querySelector('[data-amz-ps-team-name]'),
+        contents: root.querySelector('[data-amz-ps-contents]'),
+        summaryName: root.querySelector('[data-amz-ps-summary-name]'),
+        packLabel: root.querySelector('[data-amz-ps-pack-label]'),
+        qty: root.querySelector('[data-amz-ps-qty]'),
+        summaryThumb: root.querySelector('[data-amz-ps-summary-thumb]'),
+        unit: root.querySelector('[data-amz-ps-unit]'),
+        total: root.querySelector('[data-amz-ps-total]'),
+        compare: root.querySelector('[data-amz-ps-compare]'),
+        compareValue: root.querySelector('[data-amz-ps-compare-value]'),
+        note: root.querySelector('[data-amz-ps-note]'),
+        packs: root.querySelector('[data-amz-ps-packs]'),
+        more: root.querySelector('[data-amz-ps-more]')
+      };
+
+      function checked(sel) {
+        var el = root.querySelector(sel + ':checked');
+        return el ? el.value : null;
+      }
+
+      var state = {
+        colour: checked('[data-amz-ps-pack]'),
+        team: checked('[data-amz-ps-team]'),
+        size: null
+      };
+
+      function pdp() {
+        return document.querySelector('tc-pdp[data-context="page"]') || document.querySelector('tc-pdp');
+      }
+      function cssEscape(s) { return String(s).replace(/["\\]/g, '\\$&'); }
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      /* ---------------------------------------------------------------- resolution */
+
+      /* Key rule, identical to the Liquid above: the bare colour whenever there is no team value. The socks and
+         the bra have no pocket axis and their gallery_by_colour keys are the Color alone; while Liquid built
+         "||Black" against this side's "Black" the two could never match. */
+      function comboFor(colour, team) {
+        var k = data.teamIndex > -1 && team ? team + '||' + colour : colour;
+        if (data.galleries && data.galleries[k]) return k;
+        if (data.teamIndex > -1) {
+          for (var i = 0; i < data.variants.length; i++) {
+            var v = data.variants[i];
+            if (v.colour !== colour) continue;
+            var alt = v.team + '||' + colour;
+            if (data.galleries && data.galleries[alt]) return alt;
+          }
+        }
+        return null;
+      }
+
+      /* The socks listing mixes 40 four-packs, 13 three-packs and 2 one-counts, so the label and the quantity
+         line are read off the selected variant. data.packSize is the product-level figure both uniform
+         listings fall back to, and "1-Pack" would misdescribe a one-count, hence the single label. */
+      function packSizeOf(v) {
+        var n = v && v.packSize;
+        return n > 0 ? n : (data.packSize || 1);
+      }
+      function packLabelFor(n) {
+        return n > 1 ? n + '-Pack' : (data.singleLabel || 'Single');
+      }
+
+      function cheapest(filter) {
+        var best = null;
+        data.variants.forEach(function (v) {
+          if (!v.available || !filter(v)) return;
+          if (!best || v.price < best.price) best = v;
+        });
+        return best;
+      }
+
+      function resolve(colour, size, team) {
+        return data.variants.find(function (v) {
+          return v.colour === colour &&
+            (data.sizeIndex < 0 || size == null || v.size === size) &&
+            (data.teamIndex < 0 || team == null || v.team === team);
+        });
+      }
+
+      function currentVariant() {
+        var exact = null;
+        if (state.size) exact = resolve(state.colour, state.size, state.team);
+        if (exact && exact.available) return { v: exact, exact: true };
+        var near = cheapest(function (v) {
+          return v.colour === state.colour && (data.teamIndex < 0 || v.team === state.team);
+        });
+        return { v: near || exact, exact: false };
+      }
+
+      /* Nine of the fifteen colourways exist in one pocket style only. Choosing a pack is the stronger intent,
+         so the pocket row follows the pack rather than blocking it. */
+      function reconcileTeam() {
+        if (data.teamIndex < 0) return;
+        var ok = data.variants.some(function (v) {
+          return v.available && v.colour === state.colour && v.team === state.team;
+        });
+        if (ok) return;
+        var alt = cheapest(function (v) { return v.colour === state.colour; });
+        if (!alt || alt.team === state.team) return;
+        state.team = alt.team;
+        var input = root.querySelector('[data-amz-ps-team][value="' + cssEscape(alt.team) + '"]');
+        if (input) input.checked = true;
+      }
+
+      /* ---------------------------------------------------------------- gallery */
+
+      /* The theme's carousel keeps its slide index in Gallery.sync(), which only runs from the track's
+         `scroll` event. That event does not fire in every context, and once the index is stale the arrows
+         compute the wrong target and appear dead while the thumbnails and progress bar stop tracking. Since
+         this section rebuilds the slides it also owns navigation — and it is page-aware, because on mobile the
+         track shows two slides at once so one arrow press must advance a page, not a slide. */
+      function installGalleryNav(g) {
+        if (!g || !g.el || g.__amzPsNav) return;
+        g.__amzPsNav = true;
+        var page = 0;
+
+        function slideWidth() {
+          var first = g.track.firstElementChild;
+          return (first && first.getBoundingClientRect().width) || g.track.clientWidth || 1;
+        }
+        function perPage() { return Math.max(1, Math.round(g.track.clientWidth / slideWidth())); }
+        function pages() { return Math.max(1, Math.ceil(g.track.children.length / perPage())); }
+        /* Pages must land on scroll-snap points. Each slide carries scroll-snap-align:start, so the snap grid
+           is the SLIDE width, not the track width — scrolling by clientWidth lands between snap points and the
+           browser settles somewhere unintended. Stepping by perPage * slideWidth keeps every page aligned. */
+        function pageOffset(p) { return p * perPage() * slideWidth(); }
+
+        function paint(p) {
+          page = p;
+          var first = p * perPage();
+          g.index = first;
+          if (g.progress) g.progress.style.width = ((p + 1) / pages()) * 100 + '%';
+          if (g.thumbs) {
+            g.thumbs.querySelectorAll('[data-tc-thumb]').forEach(function (b, k) {
+              b.classList.toggle('is-active', k === first);
+            });
+          }
+        }
+
+        function go(p) {
+          var n = pages();
+          var target = ((p % n) + n) % n;
+          var left = pageOffset(target);
+          try { g.track.scrollTo({ left: left, behavior: 'smooth' }); }
+          catch (e) { g.track.scrollLeft = left; }
+          paint(target);
+          window.setTimeout(function () {
+            if (Math.abs(g.track.scrollLeft - left) > 4) {
+              var prev = g.track.style.scrollBehavior;
+              g.track.style.scrollBehavior = 'auto';
+              g.track.scrollLeft = left;
+              g.track.style.scrollBehavior = prev;
+            }
+          }, 420);
+        }
+
+        g.__amzPsPaint = paint;
+        g.__amzPsGo = go;
+
+        g.el.addEventListener('click', function (e) {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          var thumb = t.closest('[data-tc-thumb]');
+          var nextBtn = t.closest('[data-tc-next]');
+          var prevBtn = t.closest('[data-tc-prev]');
+          if (!thumb && !nextBtn && !prevBtn) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (thumb) go(Math.floor((Number(thumb.getAttribute('data-tc-thumb')) || 0) / perPage()));
+          else go(page + (nextBtn ? 1 : -1));
+        }, true);
+
+        function pageFromScroll() {
+          var step = perPage() * slideWidth() || 1;
+          return Math.max(0, Math.min(pages() - 1, Math.round(g.track.scrollLeft / step)));
+        }
+
+        g.track.addEventListener('scroll', function () { paint(pageFromScroll()); }, { passive: true });
+
+        /* The theme's own sync() also runs from that scroll event and repaints the indicators by SLIDE index,
+           which fights this page-aware paint and leaves the active thumbnail on the wrong image whenever the
+           track shows two slides at once. Replace it on the instance so every caller — the theme's listener,
+           showColour, anything else — goes through the same page-aware logic. */
+        g.sync = function () { paint(pageFromScroll()); };
+
+        g.track.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          go(page + (e.key === 'ArrowRight' ? 1 : -1));
+        }, true);
+      }
+
+      function swapGallery(key) {
+        var el = pdp();
+        var g = el && el.gallery;
+        var shots = data.galleries && data.galleries[key];
+        if (!g || !g.track || !shots || !shots.length) return;
+        var colour = key.indexOf('||') > -1 ? key.split('||')[1] : key;
+
+        g.colour = colour;
+        g.track.innerHTML = shots.map(function (src, i) {
+          return '<div class="tc-gallery__slide" data-tc-slide="' + i + '" aria-roledescription="slide">' +
+            '<img src="' + src + '" alt="' + escapeHtml(colour) + '" loading="' + (i ? 'lazy' : 'eager') +
+            '" sizes="(min-width: 990px) 55vw, 50vw"></div>';
+        }).join('');
+
+        if (g.thumbs) {
+          g.thumbs.innerHTML = shots.map(function (src, i) {
+            return '<button type="button" class="tc-gallery__thumb' + (i ? '' : ' is-active') +
+              '" data-tc-thumb="' + i + '" tabindex="-1"><img src="' + src.replace(/width=\d+/, 'width=160') +
+              '" alt="" width="80" height="96" loading="lazy"></button>';
+          }).join('');
+        }
+
+        installGalleryNav(g);
+
+        /* A lazy image sitting outside the scrollport horizontally is not reliably fetched when the carousel
+           reaches it — advancing the gallery showed a blank white slide. Promote the rest once idle; a pack's
+           gallery is five to seven images, so this is bounded. */
+        (window.requestIdleCallback || function (fn) { return window.setTimeout(fn, 400); })(function () {
+          g.track.querySelectorAll('img[loading="lazy"]').forEach(function (img) { img.loading = 'eager'; });
+          /* Same failure hits the pack tiles and thumbs: they sit in the buy column, which the
+             lazy heuristic does not treat as visible, so they stayed blank. Promote them all. */
+          if (root) root.querySelectorAll('img[loading="lazy"]').forEach(function (img) {
+            img.loading = 'eager';
+            var s = img.getAttribute('src');
+            if (s && !img.naturalWidth) img.setAttribute('src', s);
+          });
+        });
+
+        var prevBehavior = g.track.style.scrollBehavior;
+        g.track.style.scrollBehavior = 'auto';
+        g.track.scrollLeft = 0;
+        g.track.style.scrollBehavior = prevBehavior;
+        if (g.__amzPsPaint) g.__amzPsPaint(0);
+      }
+
+      /* ---------------------------------------------------------------- render */
+
+      function setPackVisibility() {
+        var limit = data.visiblePacks || 4;
+        var tiles = [].slice.call(root.querySelectorAll('.amz-ps__pack'));
+        var expanded = els.packs.getAttribute('data-expanded') === 'true';
+        var selectedIndex = -1;
+        tiles.forEach(function (t, i) {
+          var inp = t.querySelector('input');
+          if (inp && inp.checked) selectedIndex = i;
+        });
+        /* If the chosen pack sits outside the collapsed row, expand rather than hide the shopper's own choice.
+           Tile order never changes, so nothing jumps around under the finger. */
+        if (!expanded && selectedIndex >= limit) {
+          expanded = true;
+          els.packs.setAttribute('data-expanded', 'true');
+          if (els.more) els.more.setAttribute('aria-expanded', 'true');
+        }
+        tiles.forEach(function (t, i) {
+          t.setAttribute('data-hidden', (!expanded && i >= limit) ? 'true' : 'false');
+        });
+      }
+
+      function render() {
+        var res = currentVariant();
+        var v = res.v;
+        var display = data.contents[state.colour] || state.colour;
+
+        if (els.contents) els.contents.textContent = display;
+        if (els.summaryName) els.summaryName.textContent = display;
+        if (els.teamName && state.team) els.teamName.textContent = state.team;
+
+        var ps = packSizeOf(v);
+        if (els.packLabel) els.packLabel.textContent = packLabelFor(ps);
+        if (els.qty) els.qty.textContent = ps;
+
+        var hk = comboFor(state.colour, state.team);
+        var hero = hk && data.heroes && data.heroes[hk];
+        if (els.summaryThumb && hero) {
+          var simg = els.summaryThumb.querySelector('img');
+          if (!simg) {
+            els.summaryThumb.innerHTML = '<img alt="" width="62" height="74" loading="eager">';
+            simg = els.summaryThumb.querySelector('img');
+          }
+          if (simg.getAttribute('src') !== hero) simg.setAttribute('src', hero);
+        }
+
+        if (v) {
+          els.unit.textContent = v.unit;
+          els.total.textContent = v.total;
+          if (v.compare) {
+            els.compareValue.textContent = v.compare;
+            els.compare.hidden = false;
+          } else {
+            els.compare.hidden = true;
+          }
+        } else {
+          els.unit.textContent = '';
+          els.total.textContent = '';
+          els.compare.hidden = true;
+        }
+
+        if (els.note) {
+          if (v && !res.exact && data.sizeIndex > -1) {
+            els.note.textContent = 'From, across available ' + (data.sizeLabel || 'size') + 's. Choose a ' +
+              (data.sizeLabel || 'size').toLowerCase() + ' for this pack\u2019s exact price.';
+            els.note.hidden = false;
+          } else if (!v) {
+            els.note.textContent = 'This pack has no available combination.';
+            els.note.hidden = false;
+          } else {
+            els.note.hidden = true;
+          }
+        }
+
+        root.querySelectorAll('[data-amz-ps-team-price]').forEach(function (el) {
+          var team = el.getAttribute('data-amz-ps-team-price');
+          var best = cheapest(function (x) {
+            return x.colour === state.colour && x.team === team && (!state.size || x.size === state.size);
+          }) || cheapest(function (x) { return x.colour === state.colour && x.team === team; });
+          el.textContent = best ? best.total : {{ section.settings.sold_out_label | json }};
+          var chip = el.closest('.tc-chip');
+          if (chip) {
+            var cin = chip.querySelector('input');
+            if (cin) cin.disabled = !best;
+            chip.classList.toggle('is-unavailable', !best);
+          }
+        });
+
+        /* The server rendered the tiles against the variant the page loaded on, so until the theme reports a
+           size a strict product keeps using that one rather than flipping every tile back to a size-blind
+           price on first paint. */
+        var sz = state.size || (data.strictSize ? data.initialSize : null);
+
+        root.querySelectorAll('[data-amz-ps-pack-price]').forEach(function (el) {
+          var colour = el.getAttribute('data-amz-ps-pack-price');
+          var best = cheapest(function (x) {
+            return x.colour === colour && (data.teamIndex < 0 || x.team === state.team) &&
+              (!sz || x.size === sz);
+          });
+          /* Socks are 57 of 90: retrying without the size would enable and price a colourway in a size it is
+             not made in. Only the leggings keep that retry, where the tile is a "from" across sizes by design. */
+          if (!best && !data.strictSize) {
+            best = cheapest(function (x) {
+              return x.colour === colour && (data.teamIndex < 0 || x.team === state.team);
+            });
+          }
+          el.textContent = best ? best.total : {{ section.settings.sold_out_label | json }};
+          var label = el.closest('.amz-ps__pack');
+          if (label) {
+            label.classList.toggle('is-unavailable', !best);
+            var input = label.querySelector('input');
+            if (input) input.disabled = !best;
+            /* Tile art follows the pocket style, so switching Pockets re-photographs the whole strip the way
+               Amazon does. */
+            var img = label.querySelector('.amz-ps__shot img');
+            var tk = comboFor(colour, state.team);
+            var th = tk && data.heroes && data.heroes[tk];
+            if (img && th && img.getAttribute('src') !== th) img.setAttribute('src', th);
+          }
+        });
+
+        setPackVisibility();
+      }
+
+      /* ---------------------------------------------------------------- commit */
+
+      function commit() {
+        var el = pdp();
+        if (!el) return;
+        patchVariantFor(el);
+        if (data.sizeIndex > -1 && el.state && el.state.size && el.state.size !== 'n/a') state.size = el.state.size;
+        reconcileTeam();
+
+        swapGallery(comboFor(state.colour, state.team));
+
+        var radio = el.querySelector('input[data-tc-colour][value="' + cssEscape(state.colour) + '"]');
+        if (radio) {
+          radio.checked = true;
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (typeof el.render === 'function') {
+          el.render();
+        }
+        render();
+      }
+
+      /* The theme resolves a variant from colour + size only. This product has a third option (Team Name), so
+         without this the buy box and Add to Bag would silently use whichever pocket style comes first in the
+         variant list. Overriding the method on the instance keeps every theme file untouched. */
+      function patchVariantFor(el) {
+        if (data.teamIndex < 0 || el.__amzPsPatched) return;
+        el.__amzPsPatched = true;
+        el.variantFor = function (colour, size) {
+          var cfg = el.cfg || {};
+          var list = cfg.variants || [];
+          var team = state.team;
+          var hit = list.find(function (v) {
+            return v.options[data.colourIndex] === colour &&
+              (data.sizeIndex < 0 || v.options[data.sizeIndex] === size) &&
+              v.options[data.teamIndex] === team;
+          });
+          return hit || list.find(function (v) {
+            return v.options[data.colourIndex] === colour &&
+              (data.sizeIndex < 0 || v.options[data.sizeIndex] === size);
+          });
+        };
+      }
+
+      /* ---------------------------------------------------------------- rows */
+
+      /* assets/tc-pdp.js collects [data-tc-row-toggle] once in bind(), at element upgrade — before this
+         section's markup is moved into the buy column — so these rows need their own click binding. Delegating
+         to the element's own openRow()/closeRows() keeps them part of the theme's accordion: opening one
+         closes the Size row, and the theme flips every row's action between Edit and Done. */
+      function bindRows() {
+        root.querySelectorAll('[data-amz-ps-toggle]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var el = pdp();
+            var name = btn.getAttribute('data-amz-ps-toggle');
+            var open = btn.getAttribute('aria-expanded') === 'true';
+            if (el && typeof el.openRow === 'function') {
+              if (open) el.closeRows(); else el.openRow(name);
+              return;
+            }
+            var row = btn.closest('[data-tc-row]');
+            btn.setAttribute('aria-expanded', String(!open));
+            row.querySelector('[data-tc-panel]').hidden = open;
+            row.querySelector('[data-tc-action]').textContent = open ? 'Edit' : 'Done';
+          });
+        });
+      }
+
+      /* ---------------------------------------------------------------- events */
+
+      root.addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.matches('[data-amz-ps-pack]')) {
+          state.colour = t.value;
+        } else if (t.matches('[data-amz-ps-team]')) {
+          state.team = t.value;
+        } else {
+          return;
+        }
+        commit();
+      });
+
+      if (els.more) {
+        els.more.addEventListener('click', function () {
+          var open = els.packs.getAttribute('data-expanded') === 'true';
+          els.packs.setAttribute('data-expanded', String(!open));
+          els.more.setAttribute('aria-expanded', String(!open));
+          setPackVisibility();
+        });
+      }
+
+      /* Follow the theme back: the shopper can still change colour inside the tc buy box, and the gallery
+         broadcasts tc:colour on every swap. */
+      document.addEventListener('tc:colour', function (e) {
+        var colour = e.detail && e.detail.colour;
+        if (!colour || colour === state.colour) return;
+        state.colour = colour;
+        var input = root.querySelector('[data-amz-ps-pack][value="' + cssEscape(colour) + '"]');
+        if (input) input.checked = true;
+        swapGallery(comboFor(colour, state.team));
+        render();
+      });
+
+      var sizeSeen = false;
+      document.addEventListener('change', function (e) {
+        var t = e.target;
+        if (!t || !t.matches || !t.matches('[data-tc-size]')) return;
+        state.size = t.value;
+        render();
+        /* True Classic arrives with a size already chosen, which is why its SIZE row shows collapsed and the
+           pack card is the open one. Reproduce that the moment a size is picked. */
+        if (!sizeSeen) {
+          sizeSeen = true;
+          var el = pdp();
+          if (el && typeof el.openRow === 'function') el.openRow('amzpack');
+        }
+      }, true);
+
+      /* ---------------------------------------------------------------- start */
+
+      function start() {
+        var el = pdp();
+        if (!el || !el.cfg) { window.setTimeout(start, 60); return; }
+        patchVariantFor(el);
+        if (el.state) {
+          if (el.state.colour) state.colour = el.state.colour;
+          if (el.state.size && el.state.size !== 'n/a') { state.size = el.state.size; sizeSeen = true; }
+        }
+        var input = root.querySelector('[data-amz-ps-pack][value="' + cssEscape(state.colour) + '"]');
+        if (input) input.checked = true;
+
+        /* Raises this section's mobile overrides above the theme's own two-class rules; those rules only exist
+           when the relevant settings are on. */
+        document.body.classList.add('amz-ps-compact');
+
+        /* True Classic's selector lives inside the buy column, directly above the price. As a Shopify section
+           this markup can only be emitted as a sibling band below tc-main-product, so it is re-parented here.
+           Only this section's own element moves; no theme node is rewritten. */
+        if (root.dataset.mountInBuyBox === 'true') {
+          var buy = el.querySelector('.tc-buy');
+          var priceBlock = buy && buy.querySelector('[data-tc-price]');
+          if (buy && priceBlock) {
+            buy.insertBefore(root, priceBlock);
+            root.classList.add('amz-ps--in-buy');
+          }
+        }
+
+        /* One price row, as True Classic has. The theme's own block would repeat the total; it stays in the
+           DOM and keeps updating, it is only hidden. */
+        if (root.dataset.hideTcPrice === 'true') {
+          var tcPrice = el.querySelector('[data-tc-price]');
+          if (tcPrice) tcPrice.hidden = true;
+        }
+
+        /* The theme's own collapsed colour row duplicates this selector. Its radios must stay in the DOM —
+           they are how a choice is committed — so the row is hidden, not removed. */
+        if (root.dataset.hideTcPack === 'true') {
+          var row = el.querySelector('[data-tc-row="pack"]');
+          if (row) row.hidden = true;
+        }
+
+        bindRows();
+
+        /* The theme opens the Size row whenever no size is chosen. True Classic's page arrives with a size
+           already carried over, so its Size row shows collapsed and the pack card is the one open row — which
+           is the layout being mirrored here. Opening the pack row puts exactly one row open, matching that.
+           Turn `pack_open_on_load` off to keep the theme's prompt-for-size behaviour instead; Add to Bag
+           still refuses and shows the theme's inline error until a size is picked either way. */
+        if (root.dataset.packOpenOnLoad === 'true' && typeof el.openRow === 'function') {
+          el.openRow('amzpack');
+        }
+
+        /* The server-rendered gallery can only have been filtered by Color, so on the five colourways that
+           differ by pocket style the first paint can show the wrong pocket's photos. Correct it immediately. */
+        swapGallery(comboFor(state.colour, state.team));
+        render();
+      }
+      start();
+    })();
+  </script>
+{%- elsif request.design_mode -%}
+  {%- comment -%}
+    Editor only. The storefront renders nothing at all for a product without pack data, which is right. But a
+    merchant in the theme editor needs to know WHY the card is missing, because the editor cannot preview a
+    draft product and silently substitutes a published one instead.
+  {%- endcomment -%}
+  <div class="amz-ps__unavailable" role="note">
+    <strong>Pack selector hidden for this product.</strong>
+    <span>
+      {%- if packs == blank -%}
+        &ldquo;{{ product.title }}&rdquo; has no <code>amz.pack_colors</code> metafield, so there are no packs to build.
+      {%- elsif colour_index == -1 -%}
+        &ldquo;{{ product.title }}&rdquo; has no &ldquo;{{ section.settings.colour_option_name }}&rdquo; option.
+      {%- else -%}
+        &ldquo;{{ product.title }}&rdquo; has only one variant.
+      {%- endif -%}
+    </span>
+    <span>The theme editor can only preview <em>published</em> products, so it falls back to a live one whenever the Amazon reference listings are still drafts. Open a product preview link to see this section with real data.</span>
+  </div>
+  <style>
+    .amz-ps__unavailable{display:grid;gap:.4rem;margin:1rem 0;padding:1rem 1.1rem;border:1px dashed rgba(0,0,0,.25);border-radius:.6rem;background:rgba(0,0,0,.02);font-size:.85rem;line-height:1.5;color:#444}
+    .amz-ps__unavailable strong{font-size:.9rem;color:#111}
+    .amz-ps__unavailable code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8em;padding:.1em .35em;border-radius:.25em;background:rgba(0,0,0,.06)}
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon pack selector",
+  "tag": "section",
+  "class": "section-amz-pack-selector",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "header", "content": "Options" },
+    { "type": "text", "id": "colour_option_name", "label": "Pack option name", "info": "The option whose values are the packs. Matched case-insensitively.", "default": "Color" },
+    { "type": "text", "id": "size_option_name", "label": "Size option name", "default": "Size" },
+    { "type": "text", "id": "team_option_name", "label": "Second axis option name", "info": "The Shopify option name, kept as-is for variant matching.", "default": "Team Name" },
+    { "type": "text", "id": "team_label", "label": "Second axis label shown to shoppers", "info": "Amazon calls this option \"Team Name\"; on a leggings page that reads as a bug.", "default": "Pockets" },
+    { "type": "header", "content": "Copy" },
+    { "type": "text", "id": "quantity_label", "label": "Quantity label", "default": "Quantity" },
+    { "type": "text", "id": "contents_label", "label": "Contents label", "default": "Colors" },
+    { "type": "text", "id": "unit_noun", "label": "Per-unit noun", "info": "Shown after the per-unit price, e.g. $7.50/legging. The product's amz.unit_noun wins where it exists, so one template can serve leggings, socks and bras.", "default": "legging" },
+    { "type": "range", "id": "pack_size", "label": "Items per pack", "info": "Fallback only. A variant's amz.pack_size wins, then the product's, so a listing that mixes three- and four-packs prices each one correctly.", "min": 2, "max": 12, "step": 1, "default": 4 },
+    { "type": "text", "id": "single_label", "label": "One-count pack label", "info": "Shown instead of \"1-Pack\" where a variant's amz.pack_size is 1, as two of the socks children are.", "default": "Single" },
+    { "type": "text", "id": "low_badge", "label": "Lowest-price badge", "info": "Shown on the cheapest available colourway, recomputed from live prices. Hidden automatically when every colourway costs the same, since then it would single out nothing. Leave empty to hide it always.", "default": "Lowest price" },
+    { "type": "text", "id": "sold_out_label", "label": "Unavailable pack label", "default": "Unavailable" },
+    { "type": "text", "id": "more_label", "label": "Expander button label for screen readers", "default": "Show more packs" },
+    { "type": "header", "content": "Layout" },
+    { "type": "range", "id": "visible_packs", "label": "Packs shown before the + button", "info": "True Classic shows four and hides the rest behind a + control rather than scrolling sideways.", "min": 2, "max": 8, "step": 1, "default": 4 },
+    { "type": "checkbox", "id": "pack_open_on_load", "label": "Open the pack row on load", "info": "True Classic arrives with a size already chosen, so its Size row is collapsed and the pack card is the one open row. This reproduces that. Off keeps the theme's own behaviour of opening the Size row first to prompt for a size.", "default": true },
+    { "type": "checkbox", "id": "two_up_gallery", "label": "Two images side by side on mobile", "info": "Matches True Classic, whose mobile gallery shows two images at once. Square slides, so the 4-pack group shots fill them without cropping.", "default": true },
+    { "type": "checkbox", "id": "compact_mobile", "label": "Compact mobile layout", "info": "Under 990px, clamps the product title to two lines and puts the size chips on one scrollable row, so the whole buy box fits one screenful the way True Classic does. Restyles two tc-* elements from this section's stylesheet; no theme file is changed and turning this off restores them.", "default": true },
+    { "type": "header", "content": "Integration" },
+    { "type": "checkbox", "id": "mount_in_buy_box", "label": "Show inside the buy box", "info": "Moves this section into the True Classic buy column, just above the price. No theme file is changed either way.", "default": true },
+    { "type": "checkbox", "id": "hide_tc_price", "label": "Hide the True Classic price row", "info": "This section renders per-unit and total in one row the way True Classic does, so the theme's own price block below would repeat the total. It stays in the DOM and keeps updating; it is only hidden.", "default": true },
+    { "type": "checkbox", "id": "hide_tc_pack_row", "label": "Hide the True Classic colour row", "info": "The True Classic buy box renders its own collapsed colour row with swatch dots, which duplicates this selector. Hiding it leaves its radios in the DOM, which is how this section commits a choice.", "default": true }
+  ],
+  "presets": [{ "name": "Amazon pack selector" }]
+}
+{% endschema %}

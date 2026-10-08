@@ -1,0 +1,92 @@
+{% doc %}
+  One non-pack line in the True Classic bag: photo (the colour's photo when the store's alt-text convention has one),
+  title, options, visible properties, line discounts, price, quantity stepper, Edit and Remove. With the bag's
+  closed-loop setting on, the photo and title open the quick-shop sheet (edit mode keeps the quantity) instead of
+  leaving the bag.
+
+  @param {object} item - the cart line
+  @param {object} s - settings of sections/tc-cart-drawer.liquid
+
+  @example
+  {% render 'tc-cart-line', item: item, s: section.settings %}
+{% enddoc %}
+{%- liquid
+  assign colour_names = s.colour_option_names | default: 'Color,Colour' | downcase | remove: ' ' | prepend: ',' | append: ','
+  assign colour = ''
+  assign meta = ''
+  for o in item.options_with_values
+    assign on = o.name | downcase | remove: ' ' | prepend: ',' | append: ','
+    if colour_names contains on
+      assign colour = o.value
+    endif
+    unless o.value == 'Default Title'
+      assign meta = meta | append: ' · ' | append: o.value
+    endunless
+  endfor
+  assign meta = meta | remove_first: ' · '
+
+  capture img
+    render 'tc-colour-image', product: item.product, colour: colour, width: 160
+  endcapture
+  if img == blank and item.image
+    assign img = item.image | image_url: width: 160
+  endif
+
+  assign key_json = item.key | json
+  capture props_json
+    render 'tc-props-json', line: item
+  endcapture
+  assign edit_json = '{"kind":"line","keys":[' | append: key_json | append: '],"lines":[{"key":' | append: key_json | append: ',"variantId":' | append: item.variant_id | append: ',"qty":' | append: item.quantity | append: ',"properties":' | append: props_json | append: '}]}'
+  assign closed = s.closed_loop
+  assign available = item.variant.available
+-%}
+<li class="tc-line" data-key="{{ item.key }}" data-qty="{{ item.quantity }}" data-variant-id="{{ item.variant_id }}" data-properties="{{ props_json | escape }}" data-handle="{{ item.product.handle }}" data-title="{{ item.product.title | escape }}" data-edit="{{ edit_json | escape }}">
+  {%- if closed -%}
+    <button type="button" class="tc-line__media" data-tc-edit aria-label="Edit {{ item.product.title | escape }}">
+      {%- if img != blank -%}<img src="{{ img }}" alt="" width="64" height="78" loading="lazy">{%- endif -%}
+    </button>
+  {%- else -%}
+    <a class="tc-line__media" href="{{ item.url }}" tabindex="-1" aria-hidden="true">
+      {%- if img != blank -%}<img src="{{ img }}" alt="" width="64" height="78" loading="lazy">{%- endif -%}
+    </a>
+  {%- endif -%}
+  <div class="tc-line__body">
+    {%- if closed -%}
+      <button type="button" class="tc-line__title" data-tc-edit>{{ item.product.title }}</button>
+    {%- else -%}
+      <a class="tc-line__title" href="{{ item.url }}">{{ item.product.title }}</a>
+    {%- endif -%}
+    {%- if meta != blank -%}<p class="tc-line__meta">{{ meta }}</p>{%- endif -%}
+    {%- for p in item.properties -%}
+      {%- assign first_char = p.first | slice: 0 -%}
+      {%- if p.last != blank and first_char != '_' -%}
+        <p class="tc-line__meta">{{ p.first }}: {{ p.last }}</p>
+      {%- endif -%}
+    {%- endfor -%}
+    {%- for alloc in item.line_level_discount_allocations -%}
+      <p class="tc-line__deal">{{ alloc.discount_application.title }} applied</p>
+    {%- endfor -%}
+    <div class="tc-line__row">
+      <p class="tc-line__price">
+        {%- if item.original_line_price > item.final_line_price -%}
+          <s><span class="tc-visually-hidden">Regular price </span>{{ item.original_line_price | money }}</s>
+        {%- endif -%}
+        <strong>{{ item.final_line_price | money }}</strong>
+      </p>
+      {%- if available -%}
+        <div class="tc-qty" role="group" aria-label="Quantity for {{ item.product.title | escape }}">
+          <button type="button" class="tc-qty__btn" data-tc-qty="-1" aria-label="Decrease quantity">&minus;</button>
+          <span class="tc-qty__value" aria-live="polite">{{ item.quantity }}</span>
+          <button type="button" class="tc-qty__btn" data-tc-qty="1" aria-label="Increase quantity">+</button>
+        </div>
+      {%- else -%}
+        <p class="tc-line__oos">Sold out</p>
+      {%- endif -%}
+    </div>
+    <div class="tc-line__actions">
+      {%- if available -%}<button type="button" class="tc-link" data-tc-edit>Edit</button>{%- endif -%}
+      <button type="button" class="tc-link" data-tc-line-remove>Remove</button>
+    </div>
+    <p class="tc-inline-error" data-tc-line-error role="alert" hidden></p>
+  </div>
+</li>

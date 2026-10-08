@@ -1,0 +1,98 @@
+{%- comment -%}
+  HL CART DRAWER - the bag as a side panel that comes out 75% of the way on every add.
+
+  Rendered from layout/theme.liquid on every page EXCEPT the cart, where the bag already owns the
+  page and a second <hl-bag> would fight it for the same cart. It ships empty: assets/hl-drawer.js
+  fetches /cart?view=halara on open and lifts [data-hl-bag-root] out of it, so the drawer is the
+  same bag, with the same offers, gift ladder, coupon strip and footer - not a second cart that
+  drifts from the first.
+
+  The quick-shop sheet (assets/hl-quick.js) is loaded here too, so the "+" on a suggestion works
+  inside the drawer. hl-bag.liquid loads the same pair for the /cart page.
+{%- endcomment -%}
+
+{%- comment -%}
+  THE BAG'S OWN CSS AND JS, LOADED HERE TOO.
+  hl-bag.liquid loads them, but that section only runs on the cart page - so on a product or
+  collection page the drawer pulled in the bag's markup with neither its stylesheet nor its script.
+  Measured: the drawer opened at the right width and rendered the trust rows, coupon strip, gift
+  bar and offer copy as a column of unstyled text, and nothing in it was interactive, because
+  <hl-bag> never upgraded. Shopify de-duplicates an asset already on the page, so loading them
+  here costs nothing on /cart, where the drawer is not rendered at all.
+{%- endcomment -%}
+{{ 'hl-bag.css' | asset_url | stylesheet_tag }}
+{{ 'hl-drawer.css' | asset_url | stylesheet_tag }}
+{{ 'hl-quick.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'hl-bag.js' | asset_url }}" defer></script>
+
+{%- comment -%}
+  The height the merchant set is published as --hl-sheet-h on the document, so the quick view and
+  the size guide open at the SAME height as the cart sheet. Mory: "make sure the height of the cart
+  matches the height of the quick view" - one token makes that true in both directions.
+{%- endcomment -%}
+<style>:root{--hl-sheet-h:{{ section.settings.height_pct | default: 85 }}dvh}</style>
+
+<hl-drawer data-hl-drawer data-section-id="{{ section.id }}">
+  <script type="application/json" data-hl-drawer-config>
+    {
+      "cartUrl": {{ routes.cart_url | json }},
+      "view": {{ section.settings.cart_view | default: 'halara' | json }},
+      {%- comment -%}
+        BSC 2026-09-29: which visits this drawer belongs to. Until now it opened for EVERYONE on
+        every add, on every page but /cart, and it patched window.fetch and XHR to do it. The
+        Best Seller Clone journey wants that behaviour for itself only, so the default is now
+        'journey' (html.bsc-on, set by snippets/bsc-journey-flag.liquid). Set it back to 'all'
+        in the theme editor to restore the previous site-wide behaviour - no code change.
+      {%- endcomment -%}
+      "scope": {{ section.settings.drawer_scope | default: 'journey' | json }},
+      "strings": {
+        "added": {{ section.settings.added_text | default: 'Added to your bag' | json }},
+        "error": {{ section.settings.error_text | default: 'Your bag could not be loaded.' | json }},
+        "view": {{ section.settings.view_text | default: 'Open your bag' | json }}
+      }
+    }
+  </script>
+
+  <dialog class="hl-dw" data-hl-dw-dialog
+          style="--hl-dw-h: var(--hl-sheet-h, 85dvh);"
+          aria-label="{{ section.settings.title | default: 'Your bag' | escape }}">
+    <div class="hl-dw__panel">
+      <header class="hl-dw__head">
+        <h2 class="hl-dw__title">
+          {{ section.settings.title | default: 'Your bag' }}<span class="hl-dw__count" data-hl-dw-count></span>
+        </h2>
+        <button type="button" class="hl-dw__close" data-hl-dw-close
+                aria-label="{{ section.settings.close_label | default: 'Close' | escape }}">&#215;</button>
+      </header>
+      <div class="hl-dw__scroll" data-hl-dw-scroll></div>
+      <div class="hl-dw__snack" data-hl-dw-snack role="status" aria-live="polite"></div>
+    </div>
+  </dialog>
+</hl-drawer>
+
+<script src="{{ 'hl-quick.js' | asset_url }}" defer></script>
+<script src="{{ 'hl-drawer.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Halara cart drawer",
+  "tag": "div",
+  "class": "section-hl-drawer",
+  "settings": [
+    { "type": "paragraph", "content": "Rises from the bottom of the screen on every add to cart, full width and 75% of the height. It is filled with the real bag from the cart page, so offers, the gift ladder and the coupon strip all behave exactly as they do at /cart. It never opens on the cart page itself." },
+    { "type": "text", "id": "title", "label": "Drawer title", "default": "Your bag" },
+    { "type": "range", "id": "height_pct", "label": "How far it comes up", "min": 40, "max": 100, "step": 5, "unit": "%", "default": 85, "info": "Share of the screen HEIGHT. It is full width and rises from the bottom; 75% leaves the top quarter of the page showing, which is what tells the shopper they are still browsing rather than having been taken to their cart." },
+    { "type": "text", "id": "cart_view", "label": "Cart view to load", "default": "halara", "info": "The ?view= suffix of the cart template the drawer pulls its contents from. Leave as 'halara' unless the bag template is renamed." },
+    { "type": "select", "id": "drawer_scope", "label": "Who gets the drawer", "default": "journey",
+      "options": [
+        { "value": "journey", "label": "Best Seller Clone journey only" },
+        { "value": "all", "label": "Everyone (previous behaviour)" }
+      ],
+      "info": "On 'journey' the drawer only opens for visits that started at the Best Seller Clone collection, and the fetch/XHR listeners are not installed at all for anyone else. On 'all' it opens on every add, site-wide, as it did before." },
+    { "type": "text", "id": "added_text", "label": "Toast after an add", "default": "Added to your bag" },
+    { "type": "text", "id": "error_text", "label": "If the bag cannot load", "default": "Your bag could not be loaded." },
+    { "type": "text", "id": "view_text", "label": "Fallback link text", "default": "Open your bag" },
+    { "type": "text", "id": "close_label", "label": "Close button label", "default": "Close" }
+  ]
+}
+{% endschema %}

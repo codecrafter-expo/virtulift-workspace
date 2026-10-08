@@ -1,0 +1,141 @@
+{%- comment -%}
+  gs-buybox-gtl-entry.liquid
+  Purpose: "Get The Look" entry row: heading + "{n} Products" + chevron on the first line, up to 4 stacked
+           thumbnails (3 + "+N" when more). Sources (GS-DATA-ADAPTER.md): gymshark.get_the_look JSON
+           ([{sku,title,colour,handle,price,inStock}] - thumbnails from all_products[handle] when the product is
+           available to the storefront, else a neutral initial tile), else product.metafields.custom.get_the_look
+           (list.product_reference, available products only). It is an in-page link to #gs-get-the-look (works
+           without JS); gs-buybox.js adds the header-offset smooth scroll and moves focus to the section heading.
+           Hidden when both sources are empty.
+  Owner:   BUYBOX
+  Events:  none
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign gs_look = product.metafields.gymshark.get_the_look.value
+  assign gtl_mode = 'none'
+  assign gtl_count = 0
+  if gs_look.size > 0
+    for item in gs_look
+      if item.handle != blank and item.handle != product.handle
+        assign look_check = all_products[item.handle]
+        if look_check != blank and look_check.available == true
+          assign gtl_count = gtl_count | plus: 1
+        endif
+      endif
+    endfor
+    if gtl_count > 0
+      assign gtl_mode = 'json'
+    endif
+  endif
+  comment
+    Fallback: when none of the imported look products exist in the store, use the product's custom.get_the_look list.
+  endcomment
+  if gtl_mode == 'none'
+    assign gtl_count = 0
+    assign gtl_products = product.metafields.custom.get_the_look.value
+    for p in gtl_products
+      if p.available
+        assign gtl_count = gtl_count | plus: 1
+      endif
+    endfor
+    if gtl_count > 0
+      assign gtl_mode = 'products'
+    endif
+  endif
+
+  assign heading = block.settings.heading | default: 'Get The Look'
+  if gtl_count == 1
+    assign count_label = block.settings.count_label_one | default: '{n} Product'
+  else
+    assign count_label = block.settings.count_label | default: '{n} Products'
+  endif
+  assign count_label = count_label | replace: '{n}', gtl_count
+
+  assign thumbs_shown = gtl_count
+  if gtl_count > 4
+    assign thumbs_shown = 3
+  endif
+  assign extra_count = gtl_count | minus: thumbs_shown
+  assign grid_cols = thumbs_shown
+  if gtl_count > 4
+    assign grid_cols = 4
+  endif
+  if grid_cols == 2
+    assign grid_cols = 4
+  endif
+-%}
+
+{%- if gtl_count > 0 -%}
+  <div class="gs-block gs-block--gtl" {{ block.shopify_attributes }}>
+    <a
+      class="gs-gtl"
+      href="#gs-get-the-look"
+      data-gs-gtl-entry
+      data-gs-target="#gs-get-the-look"
+      data-gs-count="{{ gtl_count }}"
+    >
+      <span class="gs-gtl__row">
+        <span class="gs-gtl__text">
+          <span class="gs-gtl__heading">{{ heading | escape }}</span>
+          <span class="gs-gtl__count">{{ count_label | escape }}</span>
+        </span>
+        <span class="gs-gtl__chevron" aria-hidden="true">{% render 'gs-icon', icon: 'chevron-right', size: 16 %}</span>
+        {%- if block.settings.a11y_suffix != blank -%}
+          <span class="gs-sr-only">. {{ block.settings.a11y_suffix | escape }}</span>
+        {%- endif -%}
+      </span>
+      <span class="gs-gtl__thumbs" data-gs-cols="{{ grid_cols }}" aria-hidden="true">
+        {%- assign shown = 0 -%}
+        {%- if gtl_mode == 'json' -%}
+          {%- for item in gs_look -%}
+            {%- assign look_check = all_products[item.handle] -%}{%- if shown < thumbs_shown and item.handle != product.handle and look_check != blank and look_check.available == true -%}
+              {%- assign shown = shown | plus: 1 -%}
+              {%- assign look_product = all_products[item.handle] -%}
+              <span class="gs-gtl__thumb">
+                {%- if look_product.featured_image != blank -%}
+                  <img
+                    src="{{ look_product.featured_image | image_url: width: 240 }}"
+                    srcset="{{ look_product.featured_image | image_url: width: 120 }} 120w, {{ look_product.featured_image | image_url: width: 240 }} 240w, {{ look_product.featured_image | image_url: width: 360 }} 360w"
+                    sizes="96px"
+                    width="{{ look_product.featured_image.width }}"
+                    height="{{ look_product.featured_image.height }}"
+                    loading="lazy"
+                    decoding="async"
+                    alt=""
+                  >
+                {%- else -%}
+                  <span class="gs-gtl__thumb-initial">{{ item.title | slice: 0, 1 | upcase }}</span>
+                {%- endif -%}
+              </span>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- else -%}
+          {%- for p in gtl_products -%}
+            {%- if p.available and shown < thumbs_shown -%}
+              {%- assign shown = shown | plus: 1 -%}
+              <span class="gs-gtl__thumb">
+                {%- if p.featured_image != blank -%}
+                  <img
+                    src="{{ p.featured_image | image_url: width: 240 }}"
+                    srcset="{{ p.featured_image | image_url: width: 120 }} 120w, {{ p.featured_image | image_url: width: 240 }} 240w, {{ p.featured_image | image_url: width: 360 }} 360w"
+                    sizes="96px"
+                    width="{{ p.featured_image.width }}"
+                    height="{{ p.featured_image.height }}"
+                    loading="lazy"
+                    decoding="async"
+                    alt=""
+                  >
+                {%- endif -%}
+              </span>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- if extra_count > 0 -%}
+          <span class="gs-gtl__thumb gs-gtl__thumb--extra">+{{ extra_count }}</span>
+        {%- endif -%}
+      </span>
+    </a>
+  </div>
+{%- endif -%}

@@ -1,0 +1,84 @@
+{% doc %}
+  Size guide dialog for the True Classic template. Renders custom.pdp_size_chart_data (the store's single live
+  size-chart source) as body and garment tables, one table per length, with in/cm and length toggles handled by
+  assets/tc-pdp.js. Renders nothing it cannot find.
+
+  @param {object} chart - parsed custom.pdp_size_chart_data value
+  @param {string} dialog_id - id for the <dialog>, opened by any [data-tc-open="<id>"] button
+
+  @example
+  {% render 'tc-size-guide', chart: product.metafields.custom.pdp_size_chart_data.value, dialog_id: 'tc-size-guide-main' %}
+{% enddoc %}
+{%- liquid
+  assign unit = chart.default_unit | default: 'in'
+  assign len = chart.default_length | default: 'full'
+  assign country = chart.default_country | default: 'US'
+  assign lengths = chart.lengths
+-%}
+<dialog class="tc tc-sheet" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title" data-tc-sheet data-tc-size-guide data-unit="{{ unit }}">
+  <div class="tc-sheet__inner">
+    <header class="tc-sheet__head">
+      <h2 class="tc-sheet__title" id="{{ dialog_id }}-title">{{ chart.title | default: 'Size guide' }}</h2>
+      <button type="button" class="tc-sheet__close" data-tc-close aria-label="Close size guide">&times;</button>
+    </header>
+
+    <div class="tc-sheet__controls">
+      {%- if lengths.size > 1 -%}
+        <div class="tc-toggle" role="group" aria-label="Length">
+          {%- for l in lengths -%}
+            <button type="button" data-tc-length="{{ l.code }}" aria-pressed="{% if l.code == len %}true{% else %}false{% endif %}">{{ l.label }}</button>
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+      <div class="tc-toggle" role="group" aria-label="Units">
+        <button type="button" data-tc-unit="in" aria-pressed="{% if unit == 'in' %}true{% else %}false{% endif %}">in</button>
+        <button type="button" data-tc-unit="cm" aria-pressed="{% if unit == 'cm' %}true{% else %}false{% endif %}">cm</button>
+      </div>
+    </div>
+
+    {%- assign sets = 'body,product' | split: ',' -%}
+    {%- for set in sets -%}
+      {%- if set == 'body' -%}
+        {%- assign rows = chart.body_measurements -%}
+        {%- assign set_title = chart.body_title -%}
+        {%- assign set_note = chart.body_note -%}
+      {%- else -%}
+        {%- assign rows = chart.product_measurements -%}
+        {%- assign set_title = chart.product_title -%}
+        {%- assign set_note = chart.product_note -%}
+      {%- endif -%}
+      {%- if rows.size > 0 -%}
+        <section class="tc-sheet__block">
+          {%- if set_title != blank -%}<h3 class="tc-sheet__subtitle">{{ set_title }}</h3>{%- endif -%}
+          {%- if set_note != blank -%}<p class="tc-muted">{{ set_note }}</p>{%- endif -%}
+          {%- for l in lengths -%}
+            {%- assign first = rows.first.measurements[l.code] -%}
+            <div class="tc-table-wrap" data-tc-length-table="{{ l.code }}"{% unless l.code == len %} hidden{% endunless %}>
+              <table class="tc-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Size</th>
+                    {%- if set == 'body' -%}<th scope="col">{{ country }}</th>{%- endif -%}
+                    {%- for pair in first -%}<th scope="col">{{ pair[0] | capitalize }}</th>{%- endfor -%}
+                  </tr>
+                </thead>
+                <tbody>
+                  {%- for row in rows -%}
+                    {%- assign ms = row.measurements[l.code] -%}
+                    <tr>
+                      <th scope="row">{{ row.size }}</th>
+                      {%- if set == 'body' -%}<td>{{ row.country_sizes[country] }}</td>{%- endif -%}
+                      {%- for pair in ms -%}
+                        <td data-in="{{ pair[1].in }}" data-cm="{{ pair[1].cm }}">{% if unit == 'cm' %}{{ pair[1].cm }}{% else %}{{ pair[1].in }}{% endif %}</td>
+                      {%- endfor -%}
+                    </tr>
+                  {%- endfor -%}
+                </tbody>
+              </table>
+            </div>
+          {%- endfor -%}
+        </section>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+</dialog>

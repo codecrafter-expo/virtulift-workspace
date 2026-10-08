@@ -1,0 +1,446 @@
+{% doc %}
+  True Classic product core: option roles, pack ladder mode, presets, colour photos, gallery, buy box (size and pack
+  rows, pack builder, price, add to bag), size guide, pair sheet and the JSON config read by assets/tc-pdp.js.
+  Shared by sections/tc-main-product.liquid (context 'page') and sections/tc-quick-shop.liquid (context 'quick', the
+  quick-shop sheet of the True Classic bag, which adds no delivery line, trust row, sticky bar or URL state).
+  Both host sections define the same setting ids; a setting missing from the quick-shop schema reads as blank.
+
+  @param {object} product - the product to render
+  @param {object} s - section.settings of the host section
+  @param {string} sid - host section id (element ids and radio names)
+  @param {string} context - 'page' or 'quick'
+
+  @example
+  {% render 'tc-product', product: product, s: section.settings, sid: section.id, context: 'page' %}
+{% enddoc %}
+{%- liquid
+  assign colour_names = s.colour_option_names | downcase | split: ','
+  assign size_names = s.size_option_names | downcase | split: ','
+  assign colour_index = -1
+  assign size_index = -1
+  for option in product.options_with_values
+    assign oname = option.name | downcase | strip
+    for n in colour_names
+      assign nn = n | strip
+      if oname == nn and colour_index == -1
+        assign colour_index = forloop.parentloop.index0
+      endif
+    endfor
+    for n in size_names
+      assign nn = n | strip
+      if oname == nn and size_index == -1
+        assign size_index = forloop.parentloop.index0
+      endif
+    endfor
+  endfor
+
+  assign current = product.selected_or_first_available_variant
+  assign chosen = product.selected_variant
+  assign current_colour = ''
+  if colour_index > -1
+    assign current_colour = current.options[colour_index]
+  endif
+  assign current_size = ''
+  if size_index > -1 and chosen
+    assign current_size = chosen.options[size_index]
+  endif
+  if size_index == -1
+    assign current_size = 'n/a'
+  endif
+
+  assign ladder = product.metafields.pack.ladder.value
+  assign ladder_mode = 'off'
+  assign unit_cents = product.price
+  assign default_qty = 1
+  if ladder != blank
+    assign unit_cents = ladder.unit_price.value | times: 100 | round
+    assign ladder_version = ladder.version.value | default: 0
+    assign verified_version = product.metafields.pack.verified.value.version | default: 0
+    if product.price_min == unit_cents and product.price_max == unit_cents
+      if ladder_version > 0 and verified_version == ladder_version
+        assign ladder_mode = 'live'
+      elsif s.preview_unverified and theme.role != 'main'
+        assign ladder_mode = 'preview'
+      endif
+    endif
+    if ladder_mode != 'off'
+      assign default_qty = ladder.default_qty.value | default: 1
+    endif
+  endif
+  assign tiers = ladder.tiers.value
+
+  assign size_chart = product.metafields.custom.pdp_size_chart_data.value
+
+  assign presets_src = product.metafields.pack.presets.value
+  if presets_src == blank
+    assign presets_src = product.metafields.custom.pack_config.value.presets
+  endif
+  assign builder_on = false
+  if ladder_mode != 'off' and colour_index > -1
+    assign builder_on = true
+  endif
+  assign pack_mode = false
+  if builder_on and default_qty > 1
+    assign pack_mode = true
+  endif
+  assign tc_colours_json = ''
+  assign show_pack_row = false
+  if ladder_mode != 'off' or colour_index > -1
+    assign show_pack_row = true
+  endif
+
+  assign tc_country = localization.country.iso_code
+  assign ship_here = false
+  if tc_country == s.shipping_country and current.requires_shipping
+    assign ship_here = true
+  endif
+  assign free_ship_cents = 0
+  assign ship_threshold = shop.metafields.custom.policy_shipping_threshold.value
+  if ship_threshold != blank and ship_here
+    assign free_ship_cents = ship_threshold | times: 100 | round
+  endif
+
+  comment
+    Colour -> photo map, keyed by media alt text (the store's colour convention), stored as |colour>url so each
+    lookup is one split. A colour's photo is the first one FRAMED LIKE THE PRODUCT'S MAIN PHOTO (same aspect ratio):
+    some colours lead with a full-body shot among side views, which made pack tiles and preset stacks look mismatched.
+    Pass two gives any colour without such a photo its first photo, so nothing is left without one.
+  endcomment
+  assign ref_ratio = product.featured_media.preview_image.aspect_ratio | default: 0.862
+  assign tc_media_map = ''
+  for m in product.media
+    if m.preview_image
+      assign ak = m.alt | downcase | strip
+      if ak != blank
+        assign diff = m.preview_image.aspect_ratio | minus: ref_ratio
+        if diff < 0
+          assign diff = 0 | minus: diff
+        endif
+        if diff <= 0.03
+          assign probe = '|' | append: ak | append: '>'
+          unless tc_media_map contains probe
+            assign mu = m.preview_image | image_url: width: 400
+            assign tc_media_map = tc_media_map | append: probe | append: mu
+          endunless
+        endif
+      endif
+    endif
+  endfor
+  for m in product.media
+    if m.preview_image
+      assign ak = m.alt | downcase | strip
+      if ak != blank
+        assign probe = '|' | append: ak | append: '>'
+        unless tc_media_map contains probe
+          assign mu = m.preview_image | image_url: width: 400
+          assign tc_media_map = tc_media_map | append: probe | append: mu
+        endunless
+      endif
+    endif
+  endfor
+-%}
+
+{%- capture tc_swatch_map -%}{% render 'swatch-colors' %}{%- endcapture -%}
+
+{%- comment -%}
+  Pay-later item: rendered only when Shopify's own payment_terms output says Shop Pay Installments is offered for
+  this product. The form is captured for that check and never printed.
+{%- endcomment -%}
+{%- assign has_paylater = false -%}
+{%- if context == 'page' and s.show_paylater -%}
+  {%- capture tc_terms -%}{%- form 'product', product -%}{{ form | payment_terms }}{%- endform -%}{%- endcapture -%}
+  {%- if tc_terms contains 'shopify-payment-terms' -%}
+    {%- if tc_terms contains 'eligible&quot;:true' or tc_terms contains '"eligible":true' -%}
+      {%- assign has_paylater = true -%}
+    {%- endif -%}
+  {%- endif -%}
+{%- endif -%}
+
+<tc-pdp
+  id="tc-{{ sid }}"
+  class="tc tc-pdp{% if context == 'quick' %} tc-pdp--quick{% else %} full-width{% endif %}"
+  data-tc-pdp
+  data-context="{{ context }}"
+  data-ladder-mode="{{ ladder_mode }}"
+  data-mode="{% if pack_mode %}pack{% else %}single{% endif %}"
+  data-theme-role="{{ theme.role }}"
+  data-section-id="{{ sid }}"
+>
+  <div class="tc-pdp__grid">
+    {% render 'tc-gallery', product: product, colour: current_colour, context: context %}
+
+    {%- comment -%} ---------------- buy box ---------------- {%- endcomment -%}
+    <div class="tc-buy">
+      {%- if context == 'quick' -%}
+        <h2 class="tc-title">{{ product.title }}</h2>
+      {%- else -%}
+        <h1 class="tc-title">{{ product.title }}</h1>
+      {%- endif -%}
+      {%- capture tc_rating -%}{% render 'tc-rating-data', product: product %}{%- endcapture -%}
+      {%- liquid
+        assign tc_rating_parts = tc_rating | strip | split: '|'
+        assign rating = tc_rating_parts[0] | times: 1.0
+        assign rating_count = tc_rating_parts[1] | times: 1
+      -%}
+      {%- if rating_count > 0 -%}
+        <a class="tc-rating" href="{% if context == 'quick' %}{{ product.url }}#reviews{% else %}#reviews{% endif %}" data-tc-rating>
+          <span class="tc-stars" style="--tc-rating: {{ rating }}" aria-hidden="true">★★★★★</span>
+          <span>{{ rating | round: 1 }} · {{ rating_count }} reviews</span>
+        </a>
+      {%- endif -%}
+
+      {%- if size_index > -1 or show_pack_row -%}
+      <div class="tc-rows" data-tc-rows>
+        {%- if size_index > -1 -%}
+          {%- assign size_option = product.options_with_values[size_index] -%}
+          <div class="tc-row" data-tc-row="size">
+            <button type="button" class="tc-row__head" aria-expanded="false" aria-controls="tc-panel-size-{{ sid }}" data-tc-row-toggle>
+              <span class="tc-row__label">{{ size_option.name }}</span>
+              <span class="tc-row__value" data-tc-summary="size">{% if current_size != blank %}{{ current_size }}{% else %}Select{% endif %}</span>
+              <span class="tc-row__action" data-tc-action>Edit</span>
+            </button>
+            <div class="tc-row__panel" id="tc-panel-size-{{ sid }}" data-tc-panel hidden>
+              <fieldset class="tc-fieldset">
+                <legend class="tc-visually-hidden">{{ size_option.name }}</legend>
+                <div class="tc-sizes" data-tc-sizes>
+                  {%- for value in size_option.values -%}
+                    <label class="tc-chip">
+                      <input type="radio" name="tc-size-{{ sid }}" value="{{ value | escape }}" data-tc-size{% if value == current_size %} checked{% endif %}>
+                      <span>{{ value }}</span>
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+              <p class="tc-inline-error" data-tc-size-error role="alert" hidden>Choose a size to continue.</p>
+              {%- if s.size_helper != blank -%}<p class="tc-muted">{{ s.size_helper }}</p>{%- endif -%}
+              <div class="tc-row__foot">
+                {%- if s.show_size_guide and size_chart != blank -%}
+                  <button type="button" class="tc-link" data-tc-open="tc-size-guide-{{ sid }}">Size guide</button>
+                {%- endif -%}
+              </div>
+            </div>
+          </div>
+        {%- endif -%}
+
+        {%- if show_pack_row -%}
+        <div class="tc-row" data-tc-row="pack">
+          <button type="button" class="tc-row__head" aria-expanded="false" aria-controls="tc-panel-pack-{{ sid }}" data-tc-row-toggle>
+            <span class="tc-row__thumb" data-tc-summary-thumb aria-hidden="true">
+              {%- if current.featured_media -%}{{ current.featured_media.preview_image | image_url: width: 120 | image_tag: loading: 'lazy', alt: '', width: 44, height: 52 }}{%- endif -%}
+            </span>
+            <span class="tc-row__stack">
+              <span class="tc-row__label" data-tc-summary="pack-label">{% if ladder_mode != 'off' and default_qty > 1 %}{{ default_qty }}-Pack{% elsif ladder_mode != 'off' %}Single{% elsif colour_index > -1 %}{{ product.options_with_values[colour_index].name }}{% else %}Quantity{% endif %}</span>
+              <span class="tc-row__value" data-tc-summary="colour">{{ current_colour }}</span>
+            </span>
+            <span class="tc-row__action" data-tc-action>Edit</span>
+          </button>
+          <div class="tc-row__panel" id="tc-panel-pack-{{ sid }}" data-tc-panel hidden>
+            {%- if ladder_mode != 'off' -%}
+              {%- if ladder_mode == 'preview' -%}
+                <p class="tc-notice" data-tc-preview-notice>Preview: these pack prices have not passed the cart price check yet, so the live store will not show them.</p>
+              {%- endif -%}
+              <fieldset class="tc-fieldset">
+                <legend class="tc-legend">Quantity</legend>
+                <div class="tc-tiers" data-tc-tiers>
+                  {%- for tier in tiers -%}
+                    {%- liquid
+                      assign t_cents = tier.price | times: 100 | round
+                      assign t_compare = unit_cents | times: tier.qty
+                      assign t_save = t_compare | minus: t_cents
+                      assign t_each = t_cents | times: 1.0 | divided_by: tier.qty | round
+                    -%}
+                    <label class="tc-tier{% if tier.badge != blank %} has-badge{% endif %}">
+                      <input type="radio" name="tc-pack-{{ sid }}" value="{{ tier.qty }}" data-tc-tier{% if tier.qty == default_qty %} checked{% endif %}>
+                      <span class="tc-tier__card">
+                        {%- if tier.badge == 'best_value' -%}<span class="tc-tier__badge">Best value</span>{%- endif -%}
+                        <span class="tc-tier__label">{{ tier.label }}</span>
+                        <span class="tc-tier__price">{{ t_cents | money }}</span>
+                        {%- if tier.qty > 1 -%}<span class="tc-tier__each">{{ t_each | money }} each</span>{%- else -%}<span class="tc-tier__each">1 pair</span>{%- endif -%}
+                        {%- if t_save > 0 -%}<span class="tc-tier__save">Save {{ t_save | money }}</span>{%- endif -%}
+                      </span>
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+              {%- if ladder.note.value != blank -%}<p class="tc-muted tc-note">{{ ladder.note.value }}</p>{%- endif -%}
+            {%- endif -%}
+
+            {%- if builder_on -%}
+              <div class="tc-builder" data-tc-builder{% unless pack_mode %} hidden{% endunless %}>
+                <p class="tc-colours-line">
+                  <span class="tc-legend-inline">Colors: <strong data-tc-pack-colours></strong></span>
+                  <button type="button" class="tc-link tc-link--inline" data-tc-more aria-expanded="false" hidden></button>
+                </p>
+                <fieldset class="tc-fieldset">
+                  <legend class="tc-visually-hidden">Color packs</legend>
+                  <div class="tc-presets" data-tc-presets></div>
+                </fieldset>
+                <div class="tc-bundle" data-tc-bundle>
+                  <p class="tc-bundle__head">
+                    <strong>Your bundle</strong>
+                    <span class="tc-muted">Tap a pair to change it</span>
+                    <span class="tc-bundle__count" data-tc-count></span>
+                  </p>
+                  <div class="tc-bundle__slots" data-tc-slots></div>
+                  <p class="tc-inline-error" data-tc-bundle-error role="status" hidden></p>
+                </div>
+              </div>
+            {%- endif -%}
+
+            {%- if colour_index > -1 -%}
+              {%- assign colour_option = product.options_with_values[colour_index] -%}
+              <fieldset class="tc-fieldset" data-tc-single{% if pack_mode %} hidden{% endif %}>
+                <legend class="tc-legend">{{ colour_option.name }}: <strong data-tc-colour-name>{{ current_colour }}</strong></legend>
+                <div class="tc-swatches" data-tc-swatches>
+                  {%- for value in colour_option.values -%}
+                    {%- liquid
+                      assign key = value | downcase | strip | replace: '  ', ' '
+                      assign sep = '|' | append: key | append: '>'
+                      assign hex = '#d4d4d8'
+                      assign parts = tc_swatch_map | split: sep
+                      if parts.size > 1
+                        assign hex = parts[1] | slice: 0, 7
+                      endif
+                      assign value_json = value | json
+                      assign cprobe = '|' | append: key | append: '>'
+                      assign cimg = ''
+                      if tc_media_map contains cprobe
+                        assign cimg = tc_media_map | split: cprobe | last | split: '|' | first
+                      endif
+                      assign img_json = cimg | json
+                      assign entry = '{"value":' | append: value_json | append: ',"hex":"' | append: hex | append: '","image":' | append: img_json | append: '}'
+                      if tc_colours_json != blank
+                        assign tc_colours_json = tc_colours_json | append: ','
+                      endif
+                      assign tc_colours_json = tc_colours_json | append: entry
+                    -%}
+                    <label class="tc-swatch" title="{{ value | escape }}">
+                      <input type="radio" name="tc-colour-{{ sid }}" value="{{ value | escape }}" data-tc-colour{% if value == current_colour %} checked{% endif %}>
+                      <span class="tc-swatch__dot" style="--tc-swatch: {{ hex }}"></span>
+                      <span class="tc-visually-hidden">{{ value }}</span>
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+            {%- endif -%}
+          </div>
+        </div>
+        {%- endif -%}
+      </div>
+      {%- endif -%}
+
+      <div class="tc-price" data-tc-price>
+        <p class="tc-price__main">
+          <s class="tc-price__compare" data-tc-compare hidden><span class="tc-visually-hidden">Regular price </span><span data-tc-compare-value></span></s>
+          <span class="tc-price__now"><span class="tc-visually-hidden">Price </span><span data-tc-now>{{ current.price | money }}</span></span>
+          <span class="tc-price__each" data-tc-each hidden></span>
+        </p>
+        <p class="tc-price__save" data-tc-save hidden></p>
+        <p class="tc-visually-hidden" aria-live="polite" aria-atomic="true" data-tc-live></p>
+      </div>
+
+      {%- if context == 'page' and s.show_delivery and ship_here -%}
+        {% render 'tc-delivery', s: s, free_ship_cents: free_ship_cents, builder_on: builder_on %}
+      {%- endif -%}
+
+      <div class="tc-atc">
+        <button type="button" class="tc-btn" data-tc-atc>{{ s.atc_label }}</button>
+        <p class="tc-inline-error" data-tc-atc-error role="alert" hidden></p>
+      </div>
+
+      {%- if context == 'page' and s.show_trust -%}
+        {% render 'tc-trust', part: 'row', product: product, s: s, sid: sid, ships: current.requires_shipping, free_ship_cents: free_ship_cents, has_paylater: has_paylater, show_estimate: false %}
+      {%- endif -%}
+    </div>
+  </div>
+
+  {%- if s.show_size_guide and size_chart != blank -%}
+    {%- assign size_guide_id = 'tc-size-guide-' | append: sid -%}
+    {% render 'tc-size-guide', chart: size_chart, dialog_id: size_guide_id %}
+  {%- endif -%}
+
+  {%- if builder_on -%}
+    <dialog class="tc tc-sheet" id="tc-slot-{{ sid }}" aria-labelledby="tc-slot-{{ sid }}-title" data-tc-slot-sheet>
+      <div class="tc-sheet__inner">
+        <header class="tc-sheet__head">
+          <h2 class="tc-sheet__title" id="tc-slot-{{ sid }}-title" data-tc-slot-title>Pair 1</h2>
+          <button type="button" class="tc-sheet__close" data-tc-close aria-label="Close">&times;</button>
+        </header>
+        <div class="tc-slot__preview" data-tc-slot-preview aria-hidden="true"></div>
+        <fieldset class="tc-fieldset">
+          <legend class="tc-legend">{{ product.options_with_values[colour_index].name }}: <strong data-tc-slot-colour-name></strong></legend>
+          <div class="tc-swatches" data-tc-slot-colours></div>
+        </fieldset>
+        {%- if size_index > -1 -%}
+          <fieldset class="tc-fieldset">
+            <legend class="tc-legend">Size for this pair: <strong data-tc-slot-size-name></strong></legend>
+            <div class="tc-sizes" data-tc-slot-sizes></div>
+            <p class="tc-muted">Every pair follows the pack size unless you choose a different size here.</p>
+          </fieldset>
+        {%- endif -%}
+        <div class="tc-slot__actions">
+          <button type="button" class="tc-btn" data-tc-slot-save>Save pair</button>
+          <button type="button" class="tc-link" data-tc-slot-remove>Remove this pair</button>
+        </div>
+      </div>
+    </dialog>
+  {%- endif -%}
+
+  {%- if context == 'page' and s.show_trust -%}
+    {%- liquid
+      assign show_estimate = false
+      if s.show_delivery and ship_here
+        assign show_estimate = true
+      endif
+    -%}
+    {% render 'tc-trust', part: 'sheets', product: product, s: s, sid: sid, ships: current.requires_shipping, free_ship_cents: free_ship_cents, has_paylater: has_paylater, show_estimate: show_estimate %}
+  {%- endif -%}
+
+  {%- if context == 'page' and s.show_sticky -%}
+    <div class="tc tc-sticky" data-tc-sticky aria-hidden="true" inert>
+      <div class="tc-sticky__inner">
+        <span class="tc-sticky__thumb" data-tc-sticky-thumb aria-hidden="true"></span>
+        <div class="tc-sticky__text">
+          <p class="tc-sticky__title">{{ product.title }}</p>
+          <p class="tc-sticky__summary" data-tc-sticky-summary></p>
+        </div>
+        <p class="tc-sticky__price" data-tc-sticky-price>{{ current.price | money }}</p>
+        <button type="button" class="tc-btn tc-sticky__btn" data-tc-sticky-atc>{{ s.atc_label }}</button>
+      </div>
+    </div>
+  {%- endif -%}
+
+  <script type="application/json" data-tc-config>
+    {
+      "sectionId": {{ sid | json }},
+      "context": {{ context | json }},
+      "url": {{ product.url | json }},
+      "productId": {{ product.id }},
+      "handle": {{ product.handle | json }},
+      "title": {{ product.title | json }},
+      "colourIndex": {{ colour_index }},
+      "sizeIndex": {{ size_index }},
+      "initialColour": {{ current_colour | json }},
+      "builder": {{ builder_on | json }},
+      "colours": [{{ tc_colours_json }}],
+      "presets": {{ presets_src | json }},
+      "colourLabel": {% if colour_index > -1 %}{{ product.options_with_values[colour_index].name | json }}{% else %}"Quantity"{% endif %},
+      "initialSize": {% if current_size != blank and current_size != 'n/a' %}{{ current_size | json }}{% else %}null{% endif %},
+      "moneyFormat": {{ shop.money_format | json }},
+      "atcLabel": {{ s.atc_label | json }},
+      "featuredImage": {% if product.featured_image %}{{ product.featured_image | image_url: width: 120 | json }}{% else %}null{% endif %},
+      "sellingPlan": {% if product.requires_selling_plan and product.selling_plan_groups.size > 0 %}{{ product.selling_plan_groups.first.selling_plans.first.id }}{% else %}null{% endif %},
+      "ladder": {
+        "mode": {{ ladder_mode | json }},
+        "unit": {{ unit_cents }},
+        "defaultQty": {{ default_qty }},
+        "tiers": [{%- if ladder_mode != 'off' -%}{%- for tier in tiers -%}{"qty": {{ tier.qty }}, "price": {{ tier.price | times: 100 | round }}, "label": {{ tier.label | json }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}{%- endif -%}]
+      },
+      "variants": [
+        {%- for v in product.variants -%}
+          {"id": {{ v.id }}, "options": {{ v.options | json }}, "available": {{ v.available | json }}, "price": {{ v.price }}, "image": {% if v.featured_media %}{{ v.featured_media.preview_image | image_url: width: 120 | json }}{% else %}null{% endif %}}{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ]
+    }
+  </script>
+</tc-pdp>

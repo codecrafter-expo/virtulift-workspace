@@ -1,0 +1,311 @@
+{%- comment -%}
+  sections/hl-coll-extras.liquid: the two content blocks Halara puts under the collection grid
+  (reference/audit/collection-diff.md items 48 and 49):
+    1. "FAQs + Styling Tips": heading 700 16px/19px with a 1px #ddd rule, then 14px/20px accordion rows.
+    2. "Related Categories": centred 700 16px heading, then 1px #333 pill links with a "+" pill that expands the list.
+  Content comes from section blocks, so it is set in the template (no store data).
+{%- endcomment -%}
+{%- liquid
+  assign faq_blocks = section.blocks | where: 'type', 'faq'
+  assign pill_blocks = section.blocks | where: 'type', 'pill'
+  assign pill_view = section.settings.pill_view | default: 'canvas-sidebar'
+-%}
+
+<section id="hl-coll-extras-{{ section.id }}" class="hl-extras">
+  <div class="hl-extras__inner">
+    {%- if section.settings.show_faq and faq_blocks.size > 0 -%}
+      <div class="hl-extras__faq">
+        <h2 class="hl-extras__title">{{ section.settings.faq_heading }}</h2>
+
+        <div class="hl-extras__list">
+          {%- for block in faq_blocks -%}
+            <details class="hl-extras__row" {{ block.shopify_attributes }}>
+              <summary class="hl-extras__q">
+                <span>{{ block.settings.question }}</span>
+                <svg class="hl-extras__chev" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M4.5 7.5 10 13l5.5-5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </summary>
+              <div class="hl-extras__a">{{ block.settings.answer }}</div>
+            </details>
+          {%- endfor -%}
+        </div>
+      </div>
+    {%- endif -%}
+
+    {%- if section.settings.show_related and pill_blocks.size > 0 -%}
+      <div class="hl-extras__related" data-hl-related>
+        <h2 class="hl-extras__title hl-extras__title--center">{{ section.settings.related_heading }}</h2>
+
+        <div class="hl-extras__pills">
+          {%- for block in pill_blocks -%}
+            {%- liquid
+              assign pill_link = block.settings.link
+              if block.settings.collection != blank
+                assign pill_link = block.settings.collection.url
+              endif
+              if pill_view != 'none' and pill_link contains '/collections/'
+                unless pill_link contains 'view='
+                  if pill_link contains '?'
+                    assign pill_link = pill_link | append: '&view=' | append: pill_view
+                  else
+                    assign pill_link = pill_link | append: '?view=' | append: pill_view
+                  endif
+                endunless
+              endif
+              assign pill_label = block.settings.label
+              if pill_label == blank and block.settings.collection != blank
+                assign pill_label = block.settings.collection.title
+              endif
+            -%}
+            <a
+              class="hl-extras__pill{% if forloop.index > section.settings.pills_visible %} hl-extras__pill--extra{% endif %}"
+              href="{{ pill_link | default: '#' }}"
+              {% if forloop.index > section.settings.pills_visible %}hidden{% endif %}
+              {{ block.shopify_attributes }}
+            >{{ pill_label }}</a>
+          {%- endfor -%}
+
+          {%- if pill_blocks.size > section.settings.pills_visible -%}
+            <button type="button" class="hl-extras__pill hl-extras__more" data-hl-related-more aria-label="Show more categories">+</button>
+          {%- endif -%}
+        </div>
+      </div>
+    {%- endif -%}
+  </div>
+</section>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@300;400;500;700&display=swap');
+  #shopify-section-{{ section.id }} { display: block; background: #ffffff; }
+
+  #hl-coll-extras-{{ section.id }} {
+    font-family: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background: #ffffff;
+    color: #121212;
+    padding: {{ section.settings.padding_top }}px 0 {{ section.settings.padding_bottom }}px;
+  }
+
+  #hl-coll-extras-{{ section.id }} * { box-sizing: border-box; }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__inner {
+    max-width: 1900px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__title {
+    margin: 0;
+    padding-bottom: 24px;
+    border-bottom: 1px solid #dddddd;
+    font: 700 16px/19px 'Mukta', sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #121212;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__row {
+    border-bottom: 1px solid #ececec;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__q {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 53px;
+    padding: 16px 0;
+    cursor: pointer;
+    list-style: none;
+    font: 400 14px/20px 'Mukta', sans-serif;
+    color: #000000;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__q::-webkit-details-marker { display: none; }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__chev {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    transition: transform .2s ease;
+  }
+
+  #hl-coll-extras-{{ section.id }} details[open] .hl-extras__chev { transform: rotate(180deg); }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__a {
+    padding: 0 0 16px;
+    font: 400 14px/22.4px 'Mukta', sans-serif;
+    color: #333333;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__a p { margin: 0 0 8px; }
+  #hl-coll-extras-{{ section.id }} .hl-extras__a p:last-child { margin-bottom: 0; }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__related { margin-top: 40px; }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__title--center {
+    text-align: center;
+    border-bottom: 0;
+    padding-bottom: 16px;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 16px;
+    border: 1px solid #333333;
+    border-radius: 24px;
+    background: #ffffff;
+    color: #121212;
+    text-decoration: none;
+    font: 400 16px/16px 'Mukta', sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+    min-height: 0;
+    cursor: pointer;
+  }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__pill[hidden] { display: none; }
+
+  #hl-coll-extras-{{ section.id }} .hl-extras__more { width: 44px; padding: 12px 0; }
+
+  @media screen and (min-width: 1024px) {
+    #hl-coll-extras-{{ section.id }} .hl-extras__inner { padding: 0 76px; }
+    #hl-coll-extras-{{ section.id }} .hl-extras__q { min-height: 69px; padding: 24px 0; }
+    #hl-coll-extras-{{ section.id }} .hl-extras__pill { padding: 15px 24px; }
+    #hl-coll-extras-{{ section.id }} .hl-extras__more { width: 54px; padding: 15px 0; }
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.querySelector('#hl-coll-extras-{{ section.id }} [data-hl-related]');
+    if (!root) return;
+    const more = root.querySelector('[data-hl-related-more]');
+    if (!more) return;
+    more.addEventListener('click', () => {
+      root.querySelectorAll('.hl-extras__pill--extra').forEach((p) => { p.hidden = false; });
+      more.hidden = true;
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Collection FAQ + pills",
+  "tag": "section",
+  "class": "section-hl-coll-extras",
+  "max_blocks": 30,
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "show_faq",
+      "label": "Show FAQ block",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "faq_heading",
+      "label": "FAQ heading",
+      "default": "FAQs + Styling Tips"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_related",
+      "label": "Show related categories",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "related_heading",
+      "label": "Related categories heading",
+      "default": "Related Categories"
+    },
+    {
+      "type": "range",
+      "id": "pills_visible",
+      "label": "Category pills shown before \"+\"",
+      "min": 2,
+      "max": 20,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "text",
+      "id": "pill_view",
+      "label": "Collection template suffix for pill links",
+      "default": "canvas-sidebar"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Padding top",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "default": 40
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Padding bottom",
+      "min": 0,
+      "max": 80,
+      "step": 2,
+      "default": 48
+    }
+  ],
+  "blocks": [
+    {
+      "type": "faq",
+      "name": "FAQ row",
+      "settings": [
+        {
+          "type": "text",
+          "id": "question",
+          "label": "Question"
+        },
+        {
+          "type": "richtext",
+          "id": "answer",
+          "label": "Answer"
+        }
+      ]
+    },
+    {
+      "type": "pill",
+      "name": "Category pill",
+      "settings": [
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Custom link"
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Collection FAQ + pills"
+    }
+  ]
+}
+{% endschema %}

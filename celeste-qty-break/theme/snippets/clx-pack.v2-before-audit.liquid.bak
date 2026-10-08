@@ -1,0 +1,1448 @@
+{%- comment -%}
+  clx-pack.liquid - True Classic's PDP quantity section, rebuilt for the two
+  Celeste UltraSculpt legging PDPs.
+  ===========================================================================
+
+  SOURCE OF TRUTH
+  True Classic's live PDP (/products/black-triblend-long-sleeve and its 3/6
+  pack siblings), measured 2026-10-06 at 375px and from its authored CSS.
+  Every value below that has a TC origin is TC's own number; the components
+  (slot editor, bundle slots) follow theme 145484972083's pdp-pack build, which
+  is where they were first reproduced for Celeste.
+
+  WHAT IT RENDERS - True Classic's six buy-box blocks, in TC's order:
+    A  Quantity: <tier>     6-Pack / 3-Pack / Singles          (<product-pack-selector>)
+    B  Color / Colors       Singles: 9 swatches + "More"       (<product-colors>)
+                            Packs: preset tiles + "Customize", a Custom Pack tile, "+"
+    C  Your Bundle n / N    slots + the add/edit popup          (<t-custom-pack>)
+    D  price row            $/legging, was, total, FALLSALE      (.liquid-pdp__price-row)
+    E  Arrives MM/DD-MM/DD  + "Ships Free" / "Add $x for ..."    (.cart-summary__expected-shipping)
+    F  quantity + Add To Cart                                   (.liquid-pdp__builder-button-wrapper)
+  On these two PDPs it hides the theme's own colour block and Add to Bag; both
+  stay in the DOM as the source of truth (this widget drives them, never
+  replaces them), so removing the block restores the PDP exactly.
+
+  BEHAVIOUR, matched to TC's TCustomPack element (read 2026-10-06):
+    - tier click: Singles shows swatches; a pack selects preset #1 (Top Seller).
+    - preset tile: selects that pack; leaves bundle mode.
+    - "Customize" on a tile: bundle mode, slots pre-filled with that pack's
+      colours at the current size. The popup does NOT open.
+    - Custom Pack tile: bundle mode, empty slots. The popup does NOT open; Add
+      To Cart reads "Choose Legging Sizes" and stays disabled until N / N.
+    - empty slot -> popup in add mode; filled slot -> edit mode ("Update").
+    - confirm closes the popup. TC does NOT auto-advance to the next slot.
+    - "tap to customize" shakes the slot grid; it bounces twice on first view.
+    - changing the main size (or length) re-sizes every slot, as TC's
+      applyMainSizeToAllSlots does.
+
+  WHERE IT DELIBERATELY DIFFERS FROM TC
+    - Cart model. TC posts ONE pack product per tier. Celeste has no pack
+      products; the tiers are one product x N lines, priced by the BXGY
+      "Buy 2, Get 1 Free" (3) and the "6-Pack Bundle" automatic (6). Same
+      form-shaping add as before: native id disabled, items[N][id] written,
+      the theme's bag router posts it.
+    - Font. TC uses Sk-Modernist, whose web licence is unclear. --clx-pk-font
+      is the one place to swap it in; DM Sans (open licence) stands in.
+    - Breakpoints. TC switches its price row and offer text on the VIEWPORT
+      (>=769px). Its desktop column is wide; Celeste's is 34% (~300-450px), so
+      viewport rules would overflow it. The same switches are keyed on this
+      widget's own width instead - TC's look at every real width.
+    - Promo price shows exact cents ($79.84), never TC's whole-dollar rounding
+      ($79.99 -> "$80"), so the line always equals what checkout charges.
+    - Length. TC packs vary only by size; Celeste also varies by length, so the
+      popup carries a Length row above Size.
+
+  GOTCHAS CARRIED FORWARD
+    - Inside a custom_liquid block, section-level {% assign %} vars are nil;
+      use the global `product`.
+    - The section sets #pdp-variant-id-<sid>.value with no change event; watch
+      option clicks instead.
+    - The live theme beats the UA's [hidden] rule; it is forced here.
+    - Shopify applies ONE product-class discount per line: the 6-pack discount
+      outbids the BXGY rather than stacking. FALLSALE is ORDER class, which is
+      the only way a code layers on top; Shopify floors its cents.
+
+  Params:
+    pk_section_id   (required) section.id
+    pk_handles      csv allowlist (default: the two commissioned PDPs)
+    pk_all_eligible true -> every member of buy-2-get-1-free
+    pk_free_ship    free-shipping threshold, cents (default 7500)
+    pk_unit_noun    "/legging"
+    pk_promo_code   default FALLSALE; '' hides the promo row
+    pk_promo_pct    default 20
+{%- endcomment -%}
+
+{%- liquid
+  assign pk_p = pk_product | default: product
+  assign pk_sid = pk_section_id
+  assign pk_ship_min = pk_free_ship | default: 7500
+  assign pk_noun = pk_unit_noun | default: 'legging'
+  assign pk_v = pk_p.selected_or_first_available_variant
+  assign pk_unit = pk_v.price
+  assign pk_unit_cmp = pk_v.compare_at_price
+
+  assign pk_eligible = false
+  for c in pk_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign pk_eligible = true
+      break
+    endif
+  endfor
+
+  assign pk_allow = pk_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign pk_allow_list = pk_allow | split: ','
+  assign pk_in_scope = false
+  if pk_all_eligible
+    assign pk_in_scope = true
+  else
+    for h in pk_allow_list
+      assign h_clean = h | strip
+      if h_clean == pk_p.handle
+        assign pk_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign pk_show = false
+  if pk_in_scope and pk_eligible
+    assign pk_show = true
+  endif
+-%}
+
+{%- if pk_show and pk_p and pk_v -%}
+{%- liquid
+  assign pk_colour_ix = -1
+  for opt in pk_p.options_with_values
+    assign oname = opt.name | downcase
+    if oname contains 'color' or oname contains 'colour'
+      assign pk_colour_ix = forloop.index0
+    endif
+  endfor
+  assign pk_colours = pk_p.options_with_values[pk_colour_ix].values
+
+  comment
+    3-Pack = the BXGY pays for 2 of 3, derived from the live unit price.
+    6-Pack = custom.pack_six_price when set (written by tools/set_pack_price.py in
+    the same run that creates the matching discount), else two BXGY rounds.
+  endcomment
+  assign pk3_total = pk_unit | times: 2
+  assign pk6_mf = pk_p.metafields.custom.pack_six_price.value
+  if pk6_mf
+    assign pk6_total = pk6_mf | times: 100 | round
+  else
+    assign pk6_total = pk_unit | times: 4
+  endif
+
+  assign pk_code = pk_promo_code | default: 'FALLSALE'
+  assign pk_code_pct = pk_promo_pct | default: 20
+
+  comment
+    Delivery window - the SAME maths as the live clx_trust_bar block ("Get it
+    Oct 12-Oct 16"): 2 business days to dispatch + 3-7 in transit, weekends
+    skipped, counted from tomorrow. Rendered in TC's MM/DD - MM/DD form.
+  endcomment
+  assign d_disp = 2
+  assign d_lo = d_disp | plus: 3
+  assign d_hi = d_disp | plus: 7
+  assign d_now = 'now' | date: '%s' | plus: 0
+  assign d_b = 0
+  assign d_low_s = 0
+  assign d_high_s = 0
+  for i in (1..30)
+    assign d_cur = i | times: 86400 | plus: d_now
+    assign d_wd = d_cur | date: '%w' | plus: 0
+    unless d_wd == 0 or d_wd == 6
+      assign d_b = d_b | plus: 1
+      if d_b == d_lo
+        assign d_low_s = d_cur
+      endif
+      if d_b == d_hi
+        assign d_high_s = d_cur
+        break
+      endif
+    endunless
+  endfor
+-%}
+
+<div class="clx-pk"
+     id="clx-pk-{{ pk_sid }}"
+     data-clx-pk
+     data-section-id="{{ pk_sid }}"
+     data-form-id="pdp-product-form-{{ pk_sid }}"
+     data-handle="{{ pk_p.handle | escape }}"
+     data-unit-price="{{ pk_unit }}"
+     data-unit-compare="{{ pk_unit_cmp | default: 0 }}"
+     data-six-price="{{ pk6_total }}"
+     data-ship-min="{{ pk_ship_min }}"
+     data-colour-axis="{{ pk_colour_ix }}"
+     data-noun="{{ pk_noun | escape }}"
+     data-code="{{ pk_code | escape }}"
+     data-code-pct="{{ pk_code_pct }}"
+     data-mode="single">
+
+  {%- comment -%} ===== A. Quantity ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__qty">
+    <div class="clx-pk__label"><pk-t>Quantity:</pk-t> <strong data-pk-qty-label>Single</strong></div>
+    <div class="clx-pk__tiers" role="radiogroup" aria-label="Quantity:">
+      <label class="clx-pk__tier clx-pk__tier--best" for="clx-pk-t6-{{ pk_sid }}">
+        <pk-t class="clx-pk__tierbadge">Best Deal</pk-t>
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t6-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="6" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">6-Pack</pk-t>
+        <small data-pk-save6></small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t3-{{ pk_sid }}">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t3-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="3" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">3-Pack</pk-t>
+        <small data-pk-save3></small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t1-{{ pk_sid }}">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t1-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="1" data-pk-tier checked>
+        <pk-t class="clx-pk__tier-name">Singles</pk-t>
+        <small>{{ pk_colours.size }} colors</small>
+      </label>
+    </div>
+  </div>
+
+  {%- comment -%} ===== B. Color(s) ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__colors">
+    <div class="clx-pk__label">
+      <pk-t data-pk-colors-word>Color:</pk-t>
+      <strong data-pk-colors-value aria-live="polite"></strong>
+      <a href="#" class="clx-pk__toggle" data-pk-colors-toggle role="button" aria-expanded="false" hidden></a>
+    </div>
+    <div class="clx-pk__swatches" data-pk-swatches data-limit="9"></div>
+    <div class="clx-pk__tiles" data-pk-tiles role="radiogroup" aria-label="Pack options" hidden></div>
+  </div>
+
+  {%- comment -%} ===== C. Your Bundle ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__bundle" data-pk-bundle hidden>
+    <div class="clx-pk__bundle-inner">
+      <div class="clx-pk__bundle-head">
+        <pk-t>Your Bundle<pk-t class="clx-pk__bundle-div" aria-hidden="true"> | </pk-t><button type="button" class="clx-pk__bundle-cta" data-pk-cta><pk-t class="clx-pk__cta-d">click to customize</pk-t><pk-t class="clx-pk__cta-m">tap to customize</pk-t><pk-t class="clx-pk__cta-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9c4-4 10-4 13 1 1.6 2.6 1.4 5.2-.4 7.2"/><path d="M12.6 15.2l3 2.6 2.8-3"/></svg></pk-t></button></pk-t>
+        <pk-t class="clx-pk__bundle-count" data-pk-count>0 / 3</pk-t>
+      </div>
+      <div class="clx-pk__slots" data-pk-slots></div>
+    </div>
+  </div>
+
+  {%- comment -%} ===== D. Price row ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__price-row">
+    <div class="clx-pk__pd">
+      <div class="clx-pk__pd-top">
+        <pk-t class="clx-pk__per" data-pk-per hidden><pk-t data-pk-per-val></pk-t><pk-t class="clx-pk__per-label">/{{ pk_noun }}</pk-t></pk-t>
+        <div class="clx-pk__pi" data-pk-pi>
+          <s data-pk-was hidden></s>
+          <pk-t data-pk-total>{{ pk_unit | money }}</pk-t>
+        </div>
+      </div>
+      {%- if pk_code != blank -%}
+      <div class="clx-pk__dc" data-pk-dc data-applied="false">
+        <div class="clx-pk__dc-content">
+          <div class="clx-pk__dc-details">
+            <pk-t class="clx-pk__dc-name">
+              <pk-t class="clx-pk__dc-price" data-pk-dc-price></pk-t>
+              <pk-t class="clx-pk__dc-offer">{{ pk_code_pct }}% OFF with {{ pk_code }}</pk-t>
+            </pk-t>
+          </div>
+          <button type="button" class="clx-pk__dc-btn" data-pk-dc-btn>
+            <pk-t class="clx-pk__dc-price clx-pk__dc-btn-price" data-pk-dc-btn-price></pk-t>
+            <pk-t class="clx-pk__dc-btn-text" data-pk-dc-btn-text>Apply Code</pk-t>
+            <pk-t class="clx-pk__dc-check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.3l2.4 2.4 5.2-5.4"/></svg></pk-t>
+          </button>
+        </div>
+        <div class="clx-pk__dc-status" data-pk-dc-status role="status" hidden></div>
+      </div>
+      {%- endif -%}
+    </div>
+  </div>
+
+  {%- comment -%} ===== E. Delivery ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__ship">
+    <pk-t class="clx-pk__ship-text">
+      <svg viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.2h13v9.6h-13z"/><path d="M14.5 6.4h5.2l3.6 3.6v2.8h-8.8z"/><circle cx="6" cy="14.6" r="1.9" fill="#fff"/><circle cx="19" cy="14.6" r="1.9" fill="#fff"/></svg>
+      <pk-t>
+        {%- if d_low_s > 0 and d_high_s > 0 -%}
+          <pk-t>Arrives</pk-t> <pk-t class="clx-pk__ship-date">{{ d_low_s | date: '%m/%d' }} - {{ d_high_s | date: '%m/%d' }}</pk-t>
+        {%- else -%}
+          <pk-t>Ships in 2 business days</pk-t>
+        {%- endif -%}
+      </pk-t>
+    </pk-t>
+    <pk-t class="clx-pk__ship-free" data-pk-shipfree data-state="add"></pk-t>
+  </div>
+
+  {%- comment -%} ===== F. Quantity + Add To Cart ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__buy">
+    <div class="clx-pk__qtysel" data-pk-qtysel>
+      <select aria-label="Quantity" data-pk-qtyselect>
+        {%- for n in (1..15) -%}<option value="{{ n }}">{{ n }}</option>{%- endfor -%}
+      </select>
+    </div>
+    <button type="button" class="clx-pk__atc" data-pk-atc>Add To Cart</button>
+  </div>
+
+  <div class="clx-pk__io" data-pk-io hidden></div>
+
+  {%- comment -%} ===== The popup (moved to <body> at boot so no ancestor can clip it) ===== {%- endcomment -%}
+  <div class="clx-pk-sheet" id="clx-pk-sheet-{{ pk_sid }}" data-pk-overlay data-open="false" role="dialog" aria-modal="true" aria-label="Add a {{ pk_noun }} to your bundle" aria-hidden="true" inert>
+    <div class="clx-pk-sheet__panel">
+      <div class="clx-pk-sheet__body">
+        <div class="clx-pk-sheet__gallery">
+          <button type="button" class="clx-pk-sheet__close" data-pk-close><pk-t class="clx-pk__vh">Close</pk-t><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+          <div class="clx-pk-sheet__strip" data-pk-strip></div>
+          <div class="clx-pk-sheet__progress" aria-hidden="true"><pk-t data-pk-progress></pk-t></div>
+        </div>
+        <div class="clx-pk-sheet__opt" data-pk-len-row>
+          <div class="clx-pk-sheet__opt-head"><div class="clx-pk-sheet__opt-label"><pk-t>Length:</pk-t> <strong data-pk-len-display></strong></div></div>
+          <div class="clx-pk-sheet__chips" data-pk-lens role="radiogroup" aria-label="Length"></div>
+        </div>
+        <div class="clx-pk-sheet__opt">
+          <div class="clx-pk-sheet__opt-head">
+            <div class="clx-pk-sheet__opt-label"><pk-t>Size:</pk-t> <strong data-pk-size-display></strong></div>
+            <button type="button" class="clx-pk-sheet__guide" data-pk-guide>Size Guide</button>
+          </div>
+          <div class="clx-pk-sheet__chips" data-pk-sizes role="radiogroup" aria-label="Size"></div>
+        </div>
+        <div class="clx-pk-sheet__colorhead"><pk-t>Color:</pk-t> <strong data-pk-sheet-colour></strong></div>
+        <div class="clx-pk__swatches clx-pk-sheet__swatches" data-pk-sheet-swatches data-limit="9"></div>
+      </div>
+      <div class="clx-pk-sheet__footer">
+        <button type="button" class="clx-pk-sheet__confirm" data-pk-confirm disabled aria-disabled="true"><pk-t data-pk-confirm-text>Select a size</pk-t></button>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" data-pk-config>
+    {
+      "colours": [
+        {%- comment -%}
+          Each colour's FIRST photo is a clean waist-down shot on almost every colourway,
+          which is what the slots and tiles want. A few colourways lead with callout
+          graphics instead (UltraSculpt Dawn Brown: photos 1-6; Sculpt Scrunch Carbon:
+          photo 1), so custom.pack_colour_images can name the photo to use, 1-based
+          within that colour: {"Dawn Brown": 8}. Only this widget reads it; the
+          product's own gallery order is untouched.
+        {%- endcomment -%}
+        {%- assign pk_pick = pk_p.metafields.custom.pack_colour_images.value -%}
+        {%- for cname in pk_colours -%}
+          {%- assign want = 1 -%}
+          {%- if pk_pick and pk_pick[cname] -%}{%- assign want = pk_pick[cname] | plus: 0 -%}{%- endif -%}
+          {%- assign hit = '' -%}
+          {%- assign first = '' -%}
+          {%- assign k = 0 -%}
+          {%- for m in pk_p.media -%}
+            {%- if m.alt == cname and m.preview_image -%}
+              {%- assign k = k | plus: 1 -%}
+              {%- if first == '' -%}{%- assign first = m.preview_image | image_url: width: 400 -%}{%- endif -%}
+              {%- if k == want -%}{%- assign hit = m.preview_image | image_url: width: 400 -%}{%- break -%}{%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if hit == '' -%}{%- assign hit = first -%}{%- endif -%}
+          {"name":{{ cname | json }},"img":{{ hit | json }},"pick":{{ want }}}{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ],
+      "fallbackImage": {{ pk_p.featured_image | image_url: width: 400 | json }},
+      "presets": {{ pk_p.metafields.custom.pack_config.value.presets | default: pk_p.metafields.pack.presets.value | json }}
+    }
+  </script>
+</div>
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap">
+
+<style>
+  /* ---------------------------------------------------------------------------
+     Tokens. Every colour is True Classic's own (brand vars read 2026-10-06).
+     --------------------------------------------------------------------------- */
+  .clx-pk, .clx-pk-sheet {
+    --clx-pk-font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --clx-ink: #0c0a09;          /* --brand-black */
+    --clx-muted: #595959;        /* label grey rgb(89,89,89) */
+    --clx-sub: #626262;          /* tier small rgb(98,98,98) */
+    --clx-line: #dbdbdb;         /* --brand-gray-light / --light-gray-border */
+    --clx-line-mid: #bcbcbc;     /* --brand-gray-medium */
+    --clx-line-dark: #acacac;    /* --brand-gray-medium-dark */
+    --clx-gray-dark: #474747;    /* --brand-gray-dark (bundle muted) */
+    --clx-slate: #667085;        /* --brand-gray-slate */
+    --clx-green: #45851e;        /* --brand-green */
+    --clx-red: #971b1b;          /* --brand-red */
+    --clx-promo: #c65e30;        /* --promo-bg-swap-background */
+    --clx-ring: #b54708;         /* selected swatch ring */
+    --clx-img: #dfe1df;          /* tile image ground */
+    --clx-img-2: #e6e7e9;        /* --brand-gray-img-bg-2 */
+    --clx-img-3: #dfdddb;        /* --brand-gray-img-bg-3 (filled slot) */
+    --clx-slot: #f9f9f9;
+    font-family: var(--clx-pk-font);
+    -webkit-font-smoothing: antialiased;
+  }
+  .clx-pk { container: clxpk / inline-size; margin: 16px 0 0; color: var(--clx-ink); }
+  /* the theme sets font-family on EVERY descendant (body.hl-pdp-page .shopify-section.shopdev *),
+     so inheritance alone loses - the token has to be applied to each node */
+  .clx-pk, .clx-pk *, .clx-pk-sheet, .clx-pk-sheet * { font-family: var(--clx-pk-font) !important; }
+  .clx-pk *, .clx-pk *::before, .clx-pk *::after,
+  .clx-pk-sheet *, .clx-pk-sheet *::before, .clx-pk-sheet *::after { box-sizing: border-box; }
+  .clx-pk p, .clx-pk-sheet p { margin: 0; }
+  /* <pk-t> instead of <span>: the theme forces `.pdp-info-panel p, .pdp-info-panel span
+     { font-size: 11.5px !important }`, and no theme rule can name a custom tag */
+  pk-t { font: inherit; color: inherit; }
+  .clx-pk button, .clx-pk-sheet button { font-family: inherit; letter-spacing: normal; text-transform: none; }
+
+  /* the live theme beats the UA [hidden] rule; this widget shows/hides by it */
+  .clx-pk[hidden], .clx-pk [hidden], .clx-pk-sheet [hidden] { display: none !important; }
+  .clx-pk__vh {
+    position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* block rhythm: TC children carry 20px (--pdp-ui-gap), and the bundle, price,
+     delivery and buy rows override to 12px */
+  .clx-pk__block { margin: 0 0 20px; }
+  .clx-pk__bundle, .clx-pk__price-row, .clx-pk__ship, .clx-pk__buy { margin-bottom: 12px; }
+
+  .clx-pk__label { font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: .03em; color: var(--clx-muted); }
+  .clx-pk__label strong { font-weight: 700; color: var(--clx-ink); }
+
+  /* ---- A. tiers (.liquid-pdp__pack-selector-*) ---- */
+  .clx-pk__qty { display: flex; flex-direction: column; gap: 16px; }
+  .clx-pk__tiers { display: flex; flex-direction: row; gap: 8px; }
+  .clx-pk__tier {
+    position: relative; flex: 1 1 0%; min-height: 40px; padding: 7px 5px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 16px; font-weight: 400; line-height: 15px; text-align: center; cursor: pointer;
+    margin: 0;
+  }
+  @media (hover: hover) { .clx-pk__tier:hover { border-color: var(--clx-ink); } }
+  .clx-pk__tier:has(input:checked) { border: 1px solid var(--clx-ink); outline: 1px solid var(--clx-ink); font-weight: 700; pointer-events: none; }
+  .clx-pk__tier:has(input:focus-visible) { outline: 2px solid var(--clx-ink); outline-offset: 2px; }
+  .clx-pk__tier small { font-size: 13px; color: var(--clx-sub); text-align: center; line-height: 15px; font-weight: 400; }
+  .clx-pk__tier--best small { color: var(--clx-red); }
+  .clx-pk__tierbadge {
+    position: absolute; top: -10px; left: 0; right: 0; margin: 0 auto; z-index: 1; width: fit-content;
+    padding: 3px 5px; border: 1px solid #fff; border-radius: 100px;
+    background: var(--clx-green); color: #fff; font-size: 9px; line-height: 1; font-weight: 700; text-transform: uppercase;
+  }
+  @media screen and (max-width: 399px) {
+    .clx-pk__tier { font-size: 15px; }
+    .clx-pk__tier small { font-size: 12px; }
+  }
+
+  /* ---- B. colours ---- */
+  .clx-pk__colors { display: flex; flex-direction: column; gap: 16px; }
+  .clx-pk__toggle { margin-left: 2px; color: var(--clx-ink); font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+  /* swatches (.liquid-pdp__product-color-swatch) */
+  .clx-pk__swatches { --sw: 32px; display: flex; flex-wrap: wrap; justify-content: flex-start; width: 100%; gap: 4px; }
+  @media screen and (max-width: 400px) { .clx-pk__swatches { --sw: 28px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__swatches { --sw: 28px; } }
+  .clx-pk__sw {
+    position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--sw); height: var(--sw); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  }
+  .clx-pk__sw[aria-checked="true"] { outline: 2px solid var(--clx-ring); }
+  .clx-pk__sw-c { width: calc(var(--sw) - 4px); height: calc(var(--sw) - 4px); border: 1px solid var(--clx-line); border-radius: 50%; background-size: cover; background-position: center; }
+  .clx-pk__sw--light .clx-pk__sw-c { border-color: var(--clx-line-dark); }
+  .clx-pk__sw-x { display: none; position: absolute; width: 22px; height: 2px; border-radius: 1px; background: #fff; transform: rotate(45deg); }
+  .clx-pk__sw--light .clx-pk__sw-x { background: #8a8a8a; }
+  .clx-pk__sw.is-off .clx-pk__sw-c { opacity: .4; }
+  .clx-pk__sw.is-off .clx-pk__sw-x { display: block; }
+  .clx-pk__sw.is-more-hidden { display: none; }
+  .clx-pk__swatches.is-all .clx-pk__sw.is-more-hidden { display: flex; }
+  .clx-pk__more {
+    flex: none; margin: 2px 0; height: calc(var(--sw) - 4px); padding: 0 10px; border: 0;
+    border-radius: calc(var(--sw) / 2); background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; cursor: pointer;
+  }
+  .clx-pk__swatches.is-all .clx-pk__more { border: 1px solid var(--clx-line-mid); color: var(--clx-gray-dark); background: #fff; }
+
+  /* pack tiles (.liquid-pdp__product-colors-buttons--4) */
+  .clx-pk__tiles { position: relative; width: 100%; display: grid; grid-template-columns: repeat(4, 1fr) max-content; gap: 8px 2px; }
+  .clx-pk__tiles.is-all { grid-template-columns: repeat(4, 1fr); }
+  .clx-pk__tiles .is-extra { display: none; }
+  .clx-pk__tiles.is-all .is-extra { display: flex; }
+  .clx-pk__tiles.is-all .clx-pk__plus { display: none; }
+  .clx-pk__tile { position: relative; width: 100%; aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center; }
+  .clx-pk__tile-btn {
+    display: block; position: relative; width: 94%; height: 95%; padding: 0; border: 0; border-radius: 5px;
+    overflow: hidden; background: var(--clx-img); cursor: pointer;
+  }
+  .clx-pk__tile-btn[aria-checked="true"] { outline: 2px solid var(--clx-ink); }
+  @media (hover: hover) { .clx-pk__tile-btn:hover { outline: 1px solid var(--clx-ink); } .clx-pk__tile-btn[aria-checked="true"]:hover { outline-width: 2px; } }
+  .clx-pk[data-mode="bundle"] .clx-pk__tile-btn[aria-checked="true"]:not(.is-custom) { outline: none; }
+  .clx-pk__tile-media { position: absolute; inset: 0; display: flex; transform: translateY(-13px); }
+  .clx-pk__tile-media img { flex: 1 1 0; min-width: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; display: block; background: var(--clx-img); }
+  .clx-pk__tile-edit {
+    position: absolute; bottom: 0; left: 0; width: 100%; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 6px 12px;
+    background: #fff; color: #000; cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap;
+    border: 1px solid var(--clx-img-2); border-top: 0; border-radius: 0 0 5px 5px; transition: background .15s;
+  }
+  .clx-pk__tile-edit:hover { background: #f5f5f5; }
+  .clx-pk__tile-edit svg { width: 11px; height: 11px; flex: none; }
+  @media (max-width: 767px) { .clx-pk__tile-edit { font-size: 12px; padding: 5px 9px; } }
+  @media (max-width: 389px) { .clx-pk__tile-edit svg { display: none; } }
+  @container clxpk (max-width: 330px) { .clx-pk__tile-edit { font-size: 11px; padding: 5px 2px; } .clx-pk__tile-edit svg { display: none; } }
+  .clx-pk__tile-btn.is-custom { background: #f2f2f2; }
+  .clx-pk__tile-btn.is-custom[aria-checked="true"], .clx-pk[data-mode="bundle"] .clx-pk__tile-btn.is-custom { outline: 2px solid var(--clx-ink); }
+  .clx-pk__custom-art { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9% 6% 8%; }
+  .clx-pk__custom-brand { max-width: 100%; overflow: hidden; font-size: 6px; font-weight: 700; letter-spacing: .05em; color: #2b2b2b; text-transform: uppercase; white-space: nowrap; }
+  .clx-pk__custom-stack { width: 78%; display: flex; flex-direction: column; gap: 2px; }
+  .clx-pk__custom-stack pk-t { display: block; height: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .clx-pk__custom-label { font-size: 9px; font-weight: 400; color: #2b2b2b; white-space: nowrap; }
+  .clx-pk__badge {
+    position: absolute; top: -6px; left: 0; right: 0; margin: 0 auto; z-index: 3; width: fit-content;
+    padding: 4px 7px; border-radius: 100px; background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; text-align: center; white-space: nowrap;
+  }
+  @media screen and (min-width: 1200px) { .clx-pk__badge { font-size: 15px; } }
+  @media screen and (max-width: 400px) { .clx-pk__badge { font-size: 12px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__badge { font-size: 11px; padding: 3px 6px; } }
+  /* TC's "rainbow-glow badge-glow--top-seller": a blurred, rotating conic glow under the pill */
+  @property --clx-glow { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  @keyframes clx-glow-rotate { to { --clx-glow: 360deg; } }
+  .clx-pk__badge::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    transform: translateY(50%) scale(.9, .5); filter: blur(20px); opacity: .5;
+    background: conic-gradient(from var(--clx-glow, 0deg), #ff4500, #ff6b00, #ffa500, #ffd700, #ffa500, #ff6b00, #ff4500);
+    animation: clx-glow-rotate 5s linear infinite;
+  }
+  @media screen and (max-width: 768px) { .clx-pk__badge::after { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .clx-pk__badge::after { animation: none; } }
+  .clx-pk__plus { display: flex; align-items: center; justify-content: center; width: 20px; margin: 0 0 0 3px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .clx-pk__plus > pk-t {
+    display: flex; align-items: center; justify-content: center; width: 20px; height: 95%;
+    border-radius: 5px; background: var(--clx-ink); color: #fff; font-size: 20px; font-weight: 700; line-height: 1;
+  }
+
+  /* ---- C. bundle (t-custom-pack) ---- */
+  .clx-pk__bundle-inner { container: clxslots / inline-size; }
+  .clx-pk__bundle-head {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__bundle-head > pk-t:first-child { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk__bundle-div { margin: 0 1px; font-weight: 400; color: var(--clx-gray-dark); }
+  .clx-pk__bundle-cta {
+    display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__cta-m { display: none; }
+  @media (max-width: 767px) { .clx-pk__cta-d { display: none; } .clx-pk__cta-m { display: inline; } }
+  .clx-pk__cta-arrow { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; margin-left: 2px; transform: rotate(-20deg) translate(0, 2px); }
+  .clx-pk__cta-arrow svg { display: block; width: 100%; height: 100%; }
+  @keyframes clx-cta-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .clx-pk__bundle-cta.is-visible { animation: clx-cta-bounce .5s ease-in-out 1.5s 2; }
+  @keyframes clx-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(5px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .clx-pk__slots.is-shaking { animation: clx-shake .3s; }
+  .clx-pk__bundle-count { color: var(--clx-gray-dark); font-size: 14px; font-weight: 400; }
+  .clx-pk__slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; --colw: calc((100cqw - 40px) / 6); }
+  @container clxslots (max-width: 580px) { .clx-pk__slots { grid-template-columns: repeat(3, 1fr); --colw: calc((100cqw - 16px) / 3); } }
+  @container clxslots (min-width: 581px) { .clx-pk__slots[data-count="3"] { grid-template-columns: repeat(5, 1fr); --colw: calc((100cqw - 32px) / 5); } }
+  .clx-pk__slot {
+    position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; overflow: hidden;
+    border: 2px dashed var(--clx-line); border-radius: 5px; background: var(--clx-slot); color: var(--clx-line);
+    cursor: pointer; transition: all .2s;
+  }
+  .clx-pk__slot--empty { justify-content: center; min-height: calc(var(--colw) * 5 / 4); }
+  .clx-pk__slot--empty:hover { border-color: var(--clx-ink); color: var(--clx-ink); }
+  .clx-pk__slot-plus { font-size: 2rem; line-height: 1; color: var(--clx-line); transition: transform .2s, color .2s; }
+  .clx-pk__slot--empty:hover .clx-pk__slot-plus { transform: scale(1.1); color: var(--clx-ink); }
+  .clx-pk__slot--filled { border-style: solid; background: var(--clx-img-3); }
+  .clx-pk__slot-img {
+    position: relative; z-index: 0; display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 40%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    mask-composite: intersect;
+  }
+  .clx-pk__slot-swatch { display: block; width: 100%; aspect-ratio: 4 / 5; }
+  .clx-pk__slot-text {
+    position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 100%; padding: 0 2px 4px; overflow: hidden; font-size: 12px; font-weight: 700; line-height: 1; color: #000; text-align: center;
+  }
+  @media (max-width: 767px) { .clx-pk__slot-text { font-size: 14px; padding-bottom: 6px; } }
+  @container clxslots (max-width: 330px) { .clx-pk__slot-text { font-size: 12px; } }
+  .clx-pk__slot--off .clx-pk__slot-img, .clx-pk__slot--off .clx-pk__slot-text { opacity: .5; }
+  .clx-pk__slot-x { position: absolute; top: 0; left: 0; z-index: 2; width: 100%; aspect-ratio: 4 / 5; pointer-events: none; }
+  .clx-pk__slot-x::before, .clx-pk__slot-x::after { content: ""; position: absolute; top: 50%; left: 50%; width: 56.57%; height: 2px; border-radius: 1px; background: #fff; }
+  .clx-pk__slot-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+  .clx-pk__slot-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+  .clx-pk__slot-hover { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+  .clx-pk__slot-hover > pk-t { display: grid; place-items: center; width: 30%; aspect-ratio: 1 / 1; border-radius: 50%; background: #fff; color: #000; }
+  .clx-pk__slot-hover svg { display: block; width: 50%; height: 50%; }
+  @media (min-width: 768px) and (hover: hover) { .clx-pk__slot--filled:hover .clx-pk__slot-hover { opacity: 1; } }
+
+  /* ---- D. price row (.liquid-pdp__price-row / .pdp-price-and-discount) ---- */
+  .clx-pk__price-row { display: flex; flex-direction: column; gap: 12px; }
+  .clx-pk__pd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .clx-pk__pd-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .clx-pk__pd:has(.clx-pk__dc) .clx-pk__pd-top { padding-bottom: 6px; border-bottom: 1px solid var(--clx-line); }
+  .clx-pk__per { display: block; align-self: baseline; white-space: nowrap; font-size: 23px; line-height: 1.4; font-weight: 700; color: var(--clx-green); }
+  .clx-pk__per-label { color: var(--clx-slate); font-size: 17px; font-weight: 400; }
+  .clx-pk__pi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; min-height: 25.2px; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--clx-ink); }
+  .clx-pk__pi s { font-weight: 400; font-size: 17px; color: var(--clx-slate); }
+  .clx-pk__pi.is-code-on { font-weight: 400; }
+  .clx-pk__dc { grid-column: 1 / -1; display: grid; gap: 6px; width: 100%; }
+  .clx-pk__dc-content { display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 12px; min-height: 36px; }
+  .clx-pk__dc-details { flex: 1 1 auto; min-width: 0; }
+  .clx-pk__dc-name { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 8px 0; font-size: 16px; font-weight: 700; line-height: 1.2; letter-spacing: .01em; overflow-wrap: anywhere; }
+  .clx-pk__dc-price { font-size: 20px; font-weight: 700; line-height: 1; color: var(--clx-red); white-space: nowrap; }
+  .clx-pk__dc-offer { font-size: 14px; font-weight: 700; color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-btn {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    flex: 0 0 140px; width: 140px; min-width: 0; margin-top: 4px; padding: 6px 12px;
+    border: 1px solid transparent; border-radius: 5px; background: var(--clx-promo); color: #fff;
+    font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color .2s ease-in-out, opacity .2s ease-in-out;
+  }
+  .clx-pk__dc-btn[disabled] { opacity: .5; cursor: default; pointer-events: none; }
+  .clx-pk__dc-btn-price, .clx-pk__dc-check { display: none; }
+  .clx-pk__dc-btn.is-loading .clx-pk__dc-btn-text { display: none; }
+  .clx-pk__dc-btn.is-loading::after { content: ""; width: 1rem; height: 1rem; border: 2px solid; border-inline-end-color: transparent; border-radius: 50%; animation: clx-spin .8s linear infinite; }
+  @keyframes clx-spin { to { transform: rotate(360deg); } }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-details { display: none; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn {
+    flex: 1 1 auto; width: 100%; justify-content: flex-start; gap: 6px; margin-top: 0; padding: 6px 0;
+    border: 0; border-radius: 0; background: transparent; color: var(--clx-ink); cursor: default; transition: none; opacity: 1;
+  }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-price { display: inline; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-check { align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--clx-green); color: #fff; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-check { display: inline-flex; margin-left: auto; }
+  .clx-pk__dc-check svg { display: block; width: 12px; height: 12px; }
+  .clx-pk__dc-status { min-height: 1.25rem; font-size: .85rem; line-height: 1.4; color: #b42318; }
+  /* TC's >=769px rules, keyed on this column's width so a 300px desktop column keeps the stacked layout */
+  @container clxpk (min-width: 420px) {
+    .clx-pk__dc-name { width: max-content; }
+    .clx-pk__dc-offer, .clx-pk__dc-btn-text { font-size: 15px; }
+    .clx-pk__dc-offer { transform: none; }
+    .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { transform: none; }
+  }
+
+  /* ---- E. delivery (.cart-summary__expected-shipping) ---- */
+  .clx-pk__ship { display: flex; justify-content: flex-start; align-items: center; gap: 5px; }
+  .clx-pk__ship-text { display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1.4; color: var(--clx-ink); }
+  .clx-pk__ship-text svg { width: 26px; min-width: 26px; height: auto; margin-right: 8px; }
+  .clx-pk__ship-date { font-weight: 700; }
+  .clx-pk__ship-free {
+    display: flex; align-items: center; gap: 4px; margin-inline-start: auto; white-space: nowrap;
+    color: var(--clx-green); font-size: 14px; font-weight: 700; animation: clx-pop .6s ease both;
+  }
+  .clx-pk__ship-free svg { width: 12px; min-width: 12px; height: auto; }
+  .clx-pk__ship-free[data-state="add"] { color: #000; }
+  @keyframes clx-pop { 0% { opacity: 0; transform: scale(.9); } 60% { opacity: 1; transform: scale(1.04); } 100% { transform: scale(1); } }
+
+  /* ---- F. buy row (.liquid-pdp__builder-button-wrapper) ---- */
+  .clx-pk__buy { display: flex; flex-flow: wrap; width: 100%; }
+  .clx-pk__qtysel { display: flex; position: relative; margin-right: 10px; max-height: 46px; }
+  .clx-pk[data-mode="preset"] .clx-pk__qtysel, .clx-pk[data-mode="bundle"] .clx-pk__qtysel { display: none; }
+  .clx-pk__qtysel select {
+    height: 44px; min-height: 0; max-width: 50px; margin: 0; padding: 9px 8px; border: 1px solid var(--clx-line); border-radius: 5px;
+    background-image: none;
+    background: #fff; color: var(--clx-ink); font: 400 16px/1.5 var(--clx-pk-font); cursor: pointer;
+    -webkit-appearance: menulist; appearance: auto;
+  }
+  .clx-pk__atc {
+    flex: 1 1 0%; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin: 0;
+    padding: 10px 12px; border: 0; border-radius: 5px; background: var(--clx-ink); color: #fff;
+    font-size: 16px; font-weight: 700; line-height: 24px; text-transform: capitalize; cursor: pointer;
+  }
+  .clx-pk__atc:hover { background: #323232; }
+  .clx-pk__atc:disabled { opacity: .5; pointer-events: none; }
+
+  /* ---------------------------------------------------------------------------
+     The popup (t-custom-pack__fs-overlay). Bottom sheet below 768px, centred
+     560px modal above - TC's own transitions and timings.
+     --------------------------------------------------------------------------- */
+  .clx-pk-sheet {
+    position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; justify-content: flex-end;
+    background: rgba(0,0,0,0); pointer-events: none; transition: background .28s; color: var(--clx-ink);
+  }
+  .clx-pk-sheet[data-open="true"] { background: rgba(0,0,0,.6); pointer-events: auto; }
+  .clx-pk-sheet__panel {
+    position: relative; display: flex; flex-direction: column; max-height: 100vh; overflow: hidden;
+    background: #fff; border-radius: 22px 22px 0 0; transform: translateY(100%);
+    transition: transform .34s cubic-bezier(.32,0,.2,1), opacity .24s;
+  }
+  .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0); }
+  @media screen and (min-width: 768px) {
+    .clx-pk-sheet { justify-content: center; align-items: center; padding: 24px; }
+    .clx-pk-sheet__panel { width: 100%; max-width: 560px; max-height: 95vh; border-radius: 16px; transform: translateY(16px) scale(.98); opacity: 0; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .clx-pk-sheet__close {
+    position: absolute; top: 12px; right: 12px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+    border: 1px solid rgba(40,40,40,.1); border-radius: 50%; background: rgba(255,255,255,.85); color: #1a1a1a;
+    cursor: pointer; backdrop-filter: blur(4px); transition: background .15s;
+  }
+  .clx-pk-sheet__close:hover { background: #fff; }
+  .clx-pk-sheet__close svg { width: 14px; height: 14px; }
+  .clx-pk-sheet__body { --xpad: 18px; flex: 1 1 auto; overflow-y: auto; padding: 0 var(--xpad) 12px; overscroll-behavior: contain; }
+  @media screen and (max-width: 767px) { .clx-pk-sheet__body { --xpad: 12px; } }
+  @media screen and (min-width: 768px) { .clx-pk-sheet__body { padding-top: 14px; } }
+  .clx-pk-sheet__gallery { position: relative; margin-bottom: 16px; }
+  @media (max-width: 767px) { .clx-pk-sheet__gallery { margin: 0 calc(var(--xpad) * -1) 16px; } }
+  .clx-pk-sheet__strip {
+    display: flex; gap: 2px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    height: 206px; background: #fff;
+  }
+  .clx-pk-sheet__strip::-webkit-scrollbar { display: none; }
+  .clx-pk-sheet__strip img { flex: none; height: 100%; aspect-ratio: 4 / 5; object-fit: cover; scroll-snap-align: start; background: var(--clx-img-3); }
+  @media (min-width: 768px) { .clx-pk-sheet__strip { height: 280px; } .clx-pk-sheet__strip img { border-radius: 8px; } }
+  .clx-pk-sheet__progress { height: 4px; background: rgba(12,10,9,.12); }
+  .clx-pk-sheet__progress pk-t { display: block; height: 100%; width: 0; background: var(--clx-ink); transition: width .15s linear; }
+  .clx-pk-sheet__opt { margin-bottom: 16px; }
+  .clx-pk-sheet__opt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .clx-pk-sheet__opt-label, .clx-pk-sheet__colorhead { font-size: 14px; line-height: 1.4; font-weight: 400; color: var(--clx-muted); }
+  .clx-pk-sheet__opt-head strong, .clx-pk-sheet__colorhead strong { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk-sheet__guide { padding: 0; border: 0; background: none; color: var(--clx-ink); font-size: 14px; text-decoration: underline; cursor: pointer; }
+  .clx-pk-sheet__chips { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; }
+  .clx-pk-sheet__chip {
+    flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 14px; font-weight: 400; cursor: pointer;
+  }
+  @media (hover: hover) { .clx-pk-sheet__chip:hover { border-color: var(--clx-ink); } }
+  .clx-pk-sheet__chip[aria-checked="true"] { border-color: var(--clx-ink); background: var(--clx-ink); color: #fff; font-weight: 700; }
+  .clx-pk-sheet__chip.is-off { opacity: .5; text-decoration: line-through; }
+  .clx-pk-sheet__colorhead { display: flex; align-items: center; gap: 4px; margin: 0 0 16px; }
+  .clx-pk-sheet__footer { flex-shrink: 0; padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .clx-pk-sheet__confirm {
+    display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px 12px; border: 0; border-radius: 5px;
+    background: var(--clx-ink); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.2; text-transform: capitalize; cursor: pointer;
+    transition: background-color .2s ease-in-out;
+  }
+  .clx-pk-sheet__confirm:hover { background: #323232; }
+  .clx-pk-sheet__confirm:disabled, .clx-pk-sheet__confirm[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .clx-pk-sheet, .clx-pk-sheet__panel { transition: none; } }
+</style>
+
+<script>
+(function () {
+  var SID = {{ pk_sid | json }};
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn();
+  };
+
+  ready(function boot () {
+  var ROOT = document.getElementById('clx-pk-' + SID);
+  if (!ROOT || ROOT.dataset.clxPkInit) return;
+  ROOT.dataset.clxPkInit = '1';
+
+  var root = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+  var $ = function (s, r) { return (r || ROOT).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || ROOT).querySelectorAll(s)); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+  var FORM_ID = ROOT.getAttribute('data-form-id');
+  var SHIP_MIN = parseInt(ROOT.getAttribute('data-ship-min'), 10) || 0;
+  var SIX = parseInt(ROOT.getAttribute('data-six-price'), 10) || 0;
+  var NOUN = ROOT.getAttribute('data-noun') || 'item';
+  var CODE = ROOT.getAttribute('data-code') || '';
+  var PCT = parseFloat(ROOT.getAttribute('data-code-pct')) || 0;
+  var HANDLE = ROOT.getAttribute('data-handle');
+  var IO = $('[data-pk-io]');
+  var CFG = {};
+  try { CFG = JSON.parse($('[data-pk-config]').textContent); } catch (e) { CFG = {}; }
+
+  /* ---------------------------------------------------------------- variants */
+  var json = function (id) {
+    var el = document.getElementById(id + '-' + SID);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  };
+  var VARIANTS = json('ProductJson') || [];
+  var OPTS = json('ProductOptionsJson') || [];
+  var AXES = OPTS.length || 3;
+  /* The section merges custom.pdp_variant_matrix past Liquid's 250-variant cap.
+     It has been cross-wired to another product before, so only trust it when it
+     demonstrably describes THIS product. */
+  (function mergeMatrix () {
+    var m = json('ProductMatrixJson');
+    if (!m || !m.v || !m.v.length || !m.o) return;
+    var have = Object.create(null), i;
+    for (i = 0; i < VARIANTS.length; i++) have[VARIANTS[i].id] = 1;
+    var overlap = 0;
+    for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+    if (overlap < Math.min(VARIANTS.length, m.v.length) * 0.5) return;
+    var names = m.n || [], dicts = m.o || [];
+    for (i = 0; i < m.v.length; i++) {
+      var row = m.v[i];
+      if (have[row[0]]) continue;
+      var opts = [], j;
+      for (j = 0; j < names.length; j++) { var d = dicts[j] || [], ix = row[1 + j]; opts.push(ix >= 0 && ix < d.length ? d[ix] : null); }
+      var p = 1 + names.length;
+      VARIANTS.push({ id: row[0], title: opts.filter(Boolean).join(' / '), available: row[p + 2] === 1, price: row[p], compare_at_price: row[p + 1], options: opts });
+    }
+  }());
+  if (!VARIANTS.length) { ROOT.hidden = true; return; }
+
+  var optsOf = function (v) { return (v.options || String(v.title || '').split(' / ')).slice(0, AXES); };
+  var axisOf = function (re, dflt) {
+    for (var i = 0; i < OPTS.length; i++) if (re.test(String(OPTS[i] || ''))) return i;
+    return dflt;
+  };
+  var CA = axisOf(/colou?r/i, 0), LA = axisOf(/length/i, -1), ZA = axisOf(/size/i, AXES - 1);
+  var VALUES = [];
+  for (var a = 0; a < AXES; a++) {
+    var seen = Object.create(null), list = [];
+    VARIANTS.forEach(function (v) { var x = optsOf(v)[a]; if (x != null && !seen[x]) { seen[x] = 1; list.push(x); } });
+    VALUES.push(list);
+  }
+  var byId = Object.create(null);
+  VARIANTS.forEach(function (v) { byId[String(v.id)] = v; });
+  var find = function (colour, len, size) {
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var o = optsOf(VARIANTS[i]);
+      if (o[CA] === colour && (LA < 0 || o[LA] === len) && o[ZA] === size) return VARIANTS[i];
+    }
+    return null;
+  };
+  var buyable = function (colour, len, size) { var v = find(colour, len, size); return !!(v && v.available); };
+  var colourHasAny = function (colour, len) {
+    return VARIANTS.some(function (v) { var o = optsOf(v); return v.available && o[CA] === colour && (LA < 0 || !len || o[LA] === len); });
+  };
+
+  /* --------------------------------------------------------------- money */
+  var money = function (c) { var s = (Math.round(c) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); return '$' + s; };
+  var moneyTrim = function (c) { return money(c).replace(/\.00$/, ''); };
+  var dollarsFloor = function (c) { return '$' + Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+  var afterCode = function (c) { return c - Math.floor(c * PCT / 100); };       /* Shopify floors the code's cents */
+
+  /* --------------------------------------------- the main pickers above */
+  var activeValue = function (pos) {
+    var el = document.querySelector('.pdp-option-selector[data-section-id="' + SID + '"][data-option-position="' + pos + '"].active');
+    return el ? el.getAttribute('data-option-value') : null;
+  };
+  var mainColour = function () { return activeValue(CA + 1) || (VALUES[CA] && VALUES[CA][0]); };
+  var mainLength = function () { return LA < 0 ? null : (activeValue(LA + 1) || (VALUES[LA] && VALUES[LA][0])); };
+  var mainSize = function () { return activeValue(ZA + 1); };   /* null until the shopper picks - the theme's own gate */
+  var nativeId = function () { return document.getElementById('pdp-variant-id-' + SID); };
+  var nativeAtc = function () { return document.getElementById('pdp-add-to-bag-' + SID); };
+  var mainVariant = function () {
+    if (!mainSize()) return null;
+    var el = nativeId();
+    return (el && byId[String(el.value)]) || null;
+  };
+
+  /* swatch colours come from the PDP's own grid, so they can never drift */
+  var SW = (function () {
+    var map = Object.create(null);
+    document.querySelectorAll('.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value]').forEach(function (btn) {
+      var inner = btn.querySelector('.pdp-swatch-inner');
+      if (!inner) return;
+      var cs = getComputedStyle(inner);
+      map[btn.getAttribute('data-option-value')] = { bg: cs.backgroundColor, img: cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '' };
+    });
+    return map;
+  }());
+  var isLight = function (rgb) {
+    var m = String(rgb || '').match(/\d+/g); if (!m) return false;
+    return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) > 205;
+  };
+
+  var pushing = false;
+  var pushMain = function (pos, value) {
+    if (!value || activeValue(pos) === value) return;
+    var btn = document.querySelector('.pdp-option-selector[data-section-id="' + SID + '"][data-option-position="' + pos + '"][data-option-value="' + String(value).replace(/"/g, '\\"') + '"]');
+    if (!btn) return;
+    pushing = true;
+    try { btn.click(); } catch (e) {}
+    setTimeout(function () { pushing = false; }, 0);
+  };
+
+  /* --------------------------------------------------------- colour data */
+  var COLOURS = (CFG.colours && CFG.colours.length ? CFG.colours : (VALUES[CA] || []).map(function (n) { return { name: n, img: '' }; }));
+  var CBY = Object.create(null);
+  COLOURS.forEach(function (c) { CBY[c.name] = c; });
+  var imgFor = function (name) { return (CBY[name] && CBY[name].img) || CFG.fallbackImage || ''; };
+  var cycle = function (list, n) { var out = []; for (var i = 0; i < n; i++) out.push(list[i % list.length]); return out; };
+
+  /* presets: custom.pack_config when an operator set it, else derived from the
+     product's own colour order so a new product needs no data entry */
+  var PRESETS = (function () {
+    var raw = CFG.presets;
+    if (raw && typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
+    var names = COLOURS.map(function (c) { return c.name; });
+    if (Array.isArray(raw) && raw.length) {
+      var out = raw.map(function (p, i) {
+        var cs = (p.colours || p.colors || []).filter(function (c) { return names.indexOf(c) !== -1; });
+        return cs.length ? { id: 'p' + i, colours: cs, badge: p.badge || (i === 0 ? 'Top Seller' : '') } : null;
+      }).filter(Boolean);
+      if (out.length) return out;
+    }
+    var C = names, list = [];
+    if (C.length >= 3) list.push({ id: 'p0', colours: [C[0], C[1], C[2]], badge: 'Top Seller' });
+    else if (C.length) list.push({ id: 'p0', colours: [C[0]], badge: 'Top Seller' });
+    if (C.length) list.push({ id: 'p1', colours: [C[0]], badge: '' });
+    if (C.length >= 6) list.push({ id: 'p2', colours: [C[3], C[4], C[5]], badge: '' });
+    if (C.length >= 9) list.push({ id: 'p3', colours: [C[6], C[7], C[8]], badge: '' });
+    if (C.length >= 12) list.push({ id: 'p4', colours: [C[9], C[10], C[11]], badge: '' });
+    if (C.length >= 15) list.push({ id: 'p5', colours: [C[12], C[13], C[14]], badge: '' });
+    return list;
+  }());
+  var presetById = function (id) { for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === id) return PRESETS[i]; return null; };
+
+  /* --------------------------------------------------------------- state */
+  var S = {
+    qty: 1,
+    mode: 'single',            /* single | preset | bundle */
+    preset: PRESETS.length ? PRESETS[0].id : null,
+    sel: [],                   /* bundle selections, append-ordered: {colour, len, size} */
+    colorsOpen: false, tilesOpen: false, swAll: false,
+    sheet: { index: -1, mode: 'add', colour: null, len: null, size: null, swAll: false },
+    promo: false
+  };
+
+  /* the combos actually being bought */
+  var currentItems = function () {
+    var n = S.qty, len = mainLength(), size = mainSize();
+    if (S.mode === 'single') return [{ colour: mainColour(), len: len, size: size }];
+    if (S.mode === 'preset') {
+      var p = presetById(S.preset) || PRESETS[0];
+      return cycle(p ? p.colours : [mainColour()], n).map(function (c) { return { colour: c, len: len, size: size }; });
+    }
+    return S.sel.slice(0, n);
+  };
+
+  /* ----------------------------------------------------------- rendering */
+  var PENCIL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10.9 2.4l2.7 2.7-8.2 8.2-3.3.6.6-3.3z"/><path d="M9.4 3.9l2.7 2.7"/></svg>';
+  var CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 6.3l2.4 2.4 5.2-5.4"/></svg>';
+
+  var swatchHtml = function (name, checked, off, hiddenByLimit) {
+    var c = SW[name] || {};
+    var style = c.img ? 'background-image:' + c.img + ';' : ('background-color:' + (c.bg || '#d9d9d9') + ';');
+    return '<button type="button" class="clx-pk__sw' + (isLight(c.bg) ? ' clx-pk__sw--light' : '') + (off ? ' is-off' : '') + (hiddenByLimit ? ' is-more-hidden' : '') + '"'
+         + ' role="radio" aria-checked="' + (checked ? 'true' : 'false') + '" aria-label="' + esc(name) + '" title="' + esc(name) + '" data-pk-sw="' + esc(name) + '">'
+         + '<pk-t class="clx-pk__sw-c" style="' + style + '"></pk-t><pk-t class="clx-pk__sw-x"></pk-t></button>';
+  };
+
+  /* TC: 9 visible; the rest behind "More"; available colours sorted first */
+  var renderSwatchRow = function (box, current, len, size, allOpen) {
+    var limit = parseInt(box.getAttribute('data-limit'), 10) || 9;
+    var names = COLOURS.map(function (c) { return c.name; });
+    var avail = function (n) { return size ? buyable(n, len, size) : colourHasAny(n, len); };
+    names.sort(function (x, y) { return Number(!avail(x)) - Number(!avail(y)); });
+    /* the chosen colour is never hidden behind "More" */
+    var ci = names.indexOf(current);
+    if (ci >= limit) { names.splice(ci, 1); names.splice(limit - 1, 0, current); }
+    var hiddenAvail = names.slice(limit).some(avail);
+    var html = names.map(function (n, i) { return swatchHtml(n, n === current, !avail(n), i >= limit); }).join('');
+    if (names.length > limit) html += '<button type="button" class="clx-pk__more" data-pk-more>' + (allOpen ? 'Less' : 'More') + '</button>';
+    box.innerHTML = html;
+    box.classList.toggle('is-all', !!allOpen);
+    var more = box.querySelector('[data-pk-more]');
+    if (more && !hiddenAvail && !allOpen) more.hidden = names.length <= limit;
+  };
+
+  var colourLine = function () {
+    var word = $('[data-pk-colors-word]'), val = $('[data-pk-colors-value]'), tog = $('[data-pk-colors-toggle]');
+    if (S.mode === 'single') { word.textContent = 'Color:'; val.textContent = mainColour() || ''; tog.hidden = true; return; }
+    word.textContent = 'Colors:';
+    if (S.mode === 'bundle') { val.textContent = 'Custom Colors'; tog.hidden = true; return; }
+    var seen = Object.create(null), names = [];
+    currentItems().forEach(function (it) { if (it.colour && !seen[it.colour]) { seen[it.colour] = 1; names.push(it.colour); } });
+    if (names.length <= 2) { val.textContent = names.join(', '); tog.hidden = true; return; }
+    tog.hidden = false;
+    if (S.colorsOpen) { val.textContent = names.join(', '); tog.textContent = 'Hide'; tog.setAttribute('aria-expanded', 'true'); }
+    else { val.textContent = names.slice(0, 2).join(', '); tog.textContent = '+' + (names.length - 2) + ' More'; tog.setAttribute('aria-expanded', 'false'); }
+  };
+
+  var tileMedia = function (colours) {
+    var uniq = [];
+    colours.forEach(function (c) { if (uniq.indexOf(c) === -1) uniq.push(c); });
+    return uniq.slice(0, 3).map(function (c) { return '<img src="' + esc(imgFor(c)) + '" alt="" loading="lazy" decoding="async">'; }).join('');
+  };
+
+  var renderTiles = function () {
+    var box = $('[data-pk-tiles]');
+    var html = '';
+    PRESETS.forEach(function (p, i) {
+      /* TC's --4 grid: preset 1, the Custom Pack tile, presets 2-3, then "+"; the rest are extras */
+      var extra = i >= 3;
+      var checked = S.mode !== 'single' && S.mode !== 'bundle' && S.preset === p.id;
+      html += '<div class="clx-pk__tile' + (extra ? ' is-extra' : '') + '">'
+            + (p.badge ? '<pk-t class="clx-pk__badge"><pk-t aria-hidden="true">&#x1F525;</pk-t> ' + esc(p.badge) + '</pk-t>' : '')
+            + '<div class="clx-pk__tile-btn" role="radio" tabindex="0" aria-checked="' + (checked ? 'true' : 'false') + '" aria-label="' + esc(S.qty + '-Pack: ' + p.colours.join(', ')) + '" data-pk-preset="' + p.id + '">'
+            + '<pk-t class="clx-pk__tile-media">' + tileMedia(p.colours) + '</pk-t>'
+            + '<button type="button" class="clx-pk__tile-edit" data-pk-edit="' + p.id + '" aria-label="Customize pack">' + PENCIL + '<pk-t>Customize</pk-t></button>'
+            + '</div></div>';
+      if (i === 0) {
+        var stack = cycle(COLOURS.slice(0, 4).map(function (c) { return (SW[c.name] || {}).bg || '#ccc'; }), 4)
+          .map(function (bg) { return '<pk-t style="background:' + bg + '"></pk-t>'; }).join('');
+        html += '<div class="clx-pk__tile">'
+              + '<div class="clx-pk__tile-btn is-custom" role="radio" tabindex="0" aria-checked="' + (S.mode === 'bundle' ? 'true' : 'false') + '" aria-label="Build your own pack" data-pk-byo>'
+              + '<pk-t class="clx-pk__custom-art"><pk-t class="clx-pk__custom-brand">Celeste L&rsquo;Amour</pk-t><pk-t class="clx-pk__custom-stack">' + stack + '</pk-t><pk-t class="clx-pk__custom-label">Custom Pack</pk-t></pk-t>'
+              + '</div></div>';
+      }
+    });
+    if (PRESETS.length > 3) html += '<button type="button" class="clx-pk__plus" data-pk-plus aria-label="Show more packs" aria-expanded="' + (S.tilesOpen ? 'true' : 'false') + '"><pk-t aria-hidden="true">+</pk-t></button>';
+    box.innerHTML = html;
+    /* never hide the shopper's own pick behind "+" */
+    var idx = -1; PRESETS.forEach(function (p, i) { if (p.id === S.preset) idx = i; });
+    box.classList.toggle('is-all', S.tilesOpen || (S.mode === 'preset' && idx >= 3));
+  };
+
+  var slotLabel = function (it) {
+    var len = it.len ? (/full/i.test(it.len) ? 'Full' : (/7\/8/.test(it.len) ? '7/8' : it.len)) : '';
+    return [it.size, len].filter(Boolean).join(' · ');
+  };
+
+  var renderSlots = function () {
+    var box = $('[data-pk-slots]'), n = S.qty, html = '';
+    box.setAttribute('data-count', String(n));
+    for (var i = 0; i < n; i++) {
+      var it = S.sel[i];
+      if (it) {
+        var off = it.size && !buyable(it.colour, it.len, it.size);
+        var src = imgFor(it.colour);
+        html += '<button type="button" class="clx-pk__slot clx-pk__slot--filled' + (off ? ' clx-pk__slot--off' : '') + '" data-pk-slot="' + i + '" data-pk-slot-filled aria-label="Edit slot ' + (i + 1) + '">'
+              + (src ? '<img class="clx-pk__slot-img" src="' + esc(src) + '" alt="' + esc(it.colour) + '" loading="lazy">' : '<pk-t class="clx-pk__slot-swatch" style="background:' + ((SW[it.colour] || {}).bg || '#ccc') + '"></pk-t>')
+              + (off ? '<pk-t class="clx-pk__slot-x" aria-hidden="true"></pk-t>' : '')
+              + '<pk-t class="clx-pk__slot-hover" aria-hidden="true"><pk-t>' + PENCIL + '</pk-t></pk-t>'
+              + '<pk-t class="clx-pk__slot-text"><pk-t>' + esc(it.colour) + '</pk-t><pk-t>' + esc(slotLabel(it)) + '</pk-t></pk-t>'
+              + '</button>';
+      } else {
+        html += '<button type="button" class="clx-pk__slot clx-pk__slot--empty" data-pk-slot="' + i + '" data-pk-slot-empty aria-label="Add a ' + esc(NOUN) + ' to slot ' + (i + 1) + '"><pk-t class="clx-pk__slot-plus">+</pk-t></button>';
+      }
+    }
+    box.innerHTML = html;
+    $('[data-pk-count]').textContent = Math.min(S.sel.length, n) + ' / ' + n;
+  };
+
+  /* ----------------------------------------------------------- pricing */
+  var totals = function () {
+    var v = mainVariant();
+    var unit = v ? v.price : parseInt(ROOT.getAttribute('data-unit-price'), 10);
+    var cmp = v ? (v.compare_at_price || 0) : (parseInt(ROOT.getAttribute('data-unit-compare'), 10) || 0);
+    var q = S.qty, total;
+    if (q === 1) total = unit * (parseInt($('[data-pk-qtyselect]').value, 10) || 1);
+    else if (q === 6 && SIX > 0) total = SIX;
+    else total = Math.round(unit * (q / 3) * 2);
+    return { unit: unit, cmp: cmp, was: unit * q, total: total, code: CODE ? afterCode(total) : total };
+  };
+
+  var renderPrice = function () {
+    var t = totals(), q = S.qty;
+    var per = $('[data-pk-per]'), was = $('[data-pk-was]'), tot = $('[data-pk-total]'), pi = $('[data-pk-pi]');
+    tot.textContent = money(t.total);
+    pi.classList.toggle('is-code-on', S.promo);
+    if (q === 1) {
+      per.hidden = true;
+      var qs = parseInt($('[data-pk-qtyselect]').value, 10) || 1;
+      if (t.cmp > t.unit) { was.textContent = money(t.cmp * qs); was.hidden = false; } else was.hidden = true;
+    } else {
+      /* TC's per-item figure follows the applied code ($99.99 -> $26.66/shirt with FALLSALE) */
+      $('[data-pk-per-val]').textContent = money(Math.floor((S.promo ? t.code : t.total) / q));
+      per.hidden = false;
+      was.textContent = money(t.was); was.hidden = false;
+    }
+    /* tier savings, TC-style: what the pack saves against singles at the code price, floored to whole dollars */
+    var unit = t.unit;
+    var p3 = Math.round(unit * 2), p6 = SIX > 0 ? SIX : unit * 4;
+    var c3 = CODE ? afterCode(p3) : p3, c6 = CODE ? afterCode(p6) : p6;
+    $('[data-pk-save3]').textContent = 'Save ' + dollarsFloor(unit * 3 - c3);
+    $('[data-pk-save6]').textContent = 'Save ' + dollarsFloor(unit * 6 - c6);
+    if (CODE) {
+      var codePrice = moneyTrim(t.code);
+      $('[data-pk-dc-price]').textContent = codePrice;
+      $('[data-pk-dc-btn-price]').textContent = codePrice;
+    }
+    /* delivery */
+    var basis = S.promo ? t.code : t.total, sf = $('[data-pk-shipfree]');
+    if (basis >= SHIP_MIN) { sf.setAttribute('data-state', 'free'); sf.innerHTML = CHECK + '<pk-t>Ships Free</pk-t>'; }
+    else { sf.setAttribute('data-state', 'add'); sf.textContent = 'Add ' + money(SHIP_MIN - basis) + ' for Free Shipping'; }
+  };
+
+  var bundleComplete = function () {
+    return S.sel.length >= S.qty && S.sel.slice(0, S.qty).every(function (it) { return it && it.size; });
+  };
+  /* could the form be shaped right now? single mode always defers to the theme's own size gate */
+  var packReady = function () {
+    if (S.mode === 'single') return true;
+    if (S.mode === 'bundle' && !bundleComplete()) return false;
+    var items = currentItems();
+    return items.length >= S.qty && items.every(function (it) { return it.size && buyable(it.colour, it.len, it.size); });
+  };
+  var renderAtc = function () {
+    var btn = $('[data-pk-atc]'), label = 'Add To Cart', disabled = false;
+    if (S.mode === 'bundle' && !bundleComplete()) { label = 'Choose ' + NOUN.charAt(0).toUpperCase() + NOUN.slice(1) + ' Sizes'; disabled = true; }
+    else if (!mainSize() && S.mode !== 'bundle') label = 'Select a Size';
+    else {
+      var items = currentItems(), sold = items.some(function (it) { return it.size && !buyable(it.colour, it.len, it.size); });
+      if (sold) { label = 'Sold Out'; disabled = true; }
+    }
+    btn.textContent = label;
+    btn.disabled = disabled;
+  };
+
+  var render = function (opts) {
+    opts = opts || {};
+    ROOT.setAttribute('data-mode', S.mode);
+    $('[data-pk-qty-label]').textContent = S.qty === 1 ? 'Single' : String(S.qty);
+    $$('[data-pk-tier]').forEach(function (r) { r.checked = parseInt(r.value, 10) === S.qty; });
+    var single = S.mode === 'single';
+    $('[data-pk-swatches]').hidden = !single;
+    $('[data-pk-tiles]').hidden = single;
+    $('[data-pk-bundle]').hidden = S.mode !== 'bundle';
+    if (single) renderSwatchRow($('[data-pk-swatches]'), mainColour(), mainLength(), mainSize(), S.swAll);
+    else renderTiles();
+    if (S.mode === 'bundle') renderSlots();
+    colourLine();
+    renderPrice();
+    renderAtc();
+    sync();
+  };
+
+  /* ------------------------------------------------------- form shaping */
+  var setNativeDisabled = function (off) { var el = nativeId(); if (el) el.disabled = !!off; };
+  var qtyInput = function () {
+    var el = IO.querySelector('[data-pk-qty-input]');
+    if (!el) { el = document.createElement('input'); el.type = 'hidden'; el.name = 'quantity'; el.setAttribute('form', FORM_ID); el.setAttribute('data-pk-qty-input', ''); }
+    return el;
+  };
+  var sync = function () {
+    IO.textContent = '';
+    if (S.mode === 'single') {
+      setNativeDisabled(false);
+      var q = qtyInput(); q.value = $('[data-pk-qtyselect]').value || '1'; IO.appendChild(q);
+      return;
+    }
+    var items = currentItems();
+    if (items.length < S.qty || items.some(function (it) { return !it.size; })) { setNativeDisabled(false); return; }
+    var ids = [];
+    for (var i = 0; i < items.length; i++) {
+      var v = find(items[i].colour, items[i].len, items[i].size);
+      if (!v || !v.available) { setNativeDisabled(false); return; }
+      ids.push(v.id);
+    }
+    ids.forEach(function (id, i) {
+      [['id', id], ['quantity', 1]].forEach(function (pair) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = 'items[' + i + '][' + pair[0] + ']'; inp.value = pair[1]; inp.setAttribute('form', FORM_ID);
+        IO.appendChild(inp);
+      });
+    });
+    setNativeDisabled(true);
+  };
+
+  /* ------------------------------------------------------- tier / modes */
+  var setQty = function (q) {
+    S.qty = q;
+    if (q === 1) S.mode = 'single';
+    else {
+      if (S.mode === 'single') { S.mode = 'preset'; S.preset = S.preset || (PRESETS[0] && PRESETS[0].id); }
+      if (S.mode === 'bundle' && S.sel.length > q) S.sel = S.sel.slice(0, q);
+      if (S.mode === 'preset') { var p = presetById(S.preset); if (p) pushMain(CA + 1, p.colours[0]); }
+    }
+    render();
+  };
+  var choosePreset = function (id) {
+    S.mode = 'preset'; S.preset = id; S.colorsOpen = false;
+    var p = presetById(id); if (p) pushMain(CA + 1, p.colours[0]);
+    render();
+  };
+  var customizePreset = function (id) {
+    var p = presetById(id); if (!p) return;
+    S.preset = id; S.mode = 'bundle';
+    var len = mainLength(), size = mainSize();
+    S.sel = cycle(p.colours, S.qty).map(function (c) { return { colour: c, len: len, size: size }; });
+    render();
+  };
+  var buildOwn = function () { S.mode = 'bundle'; S.sel = []; render(); };
+
+  /* the main size/length re-sizes every slot (TC's applyMainSizeToAllSlots) */
+  var applyMainToSlots = function () {
+    if (S.mode !== 'bundle' || !S.sel.length) return;
+    var len = mainLength(), size = mainSize();
+    S.sel = S.sel.map(function (it) { return { colour: it.colour, len: len || it.len, size: size || it.size }; });
+  };
+
+  /* ---------------------------------------------------------- the popup */
+  var OV = ROOT.querySelector('[data-pk-overlay]');
+  document.body.appendChild(OV);                       /* no ancestor transform/overflow can clip it */
+  var $o = function (s) { return OV.querySelector(s); };
+  var opener = null, media = null, mediaLoading = null;
+
+  var loadMedia = function () {
+    if (media) return Promise.resolve(media);
+    if (mediaLoading) return mediaLoading;
+    mediaLoading = fetch(root + 'products/' + HANDLE + '.js', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (p) {
+        var map = Object.create(null), sized = function (src) { return src + (src.indexOf('?') > -1 ? '&' : '?') + 'width=600'; };
+        (p.media || []).forEach(function (m) {
+          var alt = String(m.alt || '').trim(), src = m.src || (m.preview_image && m.preview_image.src);
+          if (!alt || !src || m.media_type && m.media_type !== 'image') return;
+          (map[alt] = map[alt] || []).push(sized(src));
+        });
+        /* lead the strip with the same clean photo the slot shows (custom.pack_colour_images),
+           as TC leads with the product shot; callouts stay further along, as TC's do */
+        Object.keys(map).forEach(function (c) {
+          var pick = (CBY[c] && CBY[c].pick) || 1;
+          if (pick > 1 && map[c][pick - 1]) map[c] = [map[c][pick - 1]].concat(map[c].filter(function (_, i) { return i !== pick - 1; }));
+        });
+        media = map; return map;
+      })
+      .catch(function () { media = Object.create(null); return media; });
+    return mediaLoading;
+  };
+
+  var renderGallery = function () {
+    var strip = $o('[data-pk-strip]'), name = S.sheet.colour;
+    var paint = function (list) {
+      if (!list || !list.length) list = [imgFor(name)].filter(Boolean);
+      strip.innerHTML = list.slice(0, 8).map(function (u, i) { return '<img src="' + esc(u) + '" alt="' + esc(name + ' ' + (i + 1)) + '" loading="' + (i < 3 ? 'eager' : 'lazy') + '">'; }).join('');
+      strip.scrollLeft = 0; progress();
+    };
+    paint(media ? media[name] : null);
+    if (!media) loadMedia().then(function (m) { if (S.sheet.colour === name) paint(m[name]); });
+  };
+  var progress = function () {
+    var strip = $o('[data-pk-strip]'), bar = $o('[data-pk-progress]');
+    var max = strip.scrollWidth - strip.clientWidth;
+    var frac = strip.clientWidth / Math.max(strip.scrollWidth, 1);
+    bar.style.width = Math.min(100, (frac + (max > 0 ? (strip.scrollLeft / max) * (1 - frac) : 1 - frac)) * 100) + '%';
+  };
+
+  var chipsHtml = function (axis, values, current, okFn) {
+    return values.map(function (val) {
+      var ok = okFn(val);
+      var label = axis === 'len' ? (/full/i.test(val) ? 'Full Length' : val) : val;
+      return '<button type="button" class="clx-pk-sheet__chip' + (ok ? '' : ' is-off') + '" role="radio" aria-checked="' + (val === current ? 'true' : 'false') + '" data-pk-' + axis + '="' + esc(val) + '">' + esc(label) + '</button>';
+    }).join('');
+  };
+
+  var renderSheet = function () {
+    var sh = S.sheet;
+    if (LA >= 0) {
+      $o('[data-pk-len-display]').textContent = sh.len || '';
+      $o('[data-pk-lens]').innerHTML = chipsHtml('len', VALUES[LA], sh.len, function (l) { return sh.colour ? colourHasAny(sh.colour, l) : true; });
+    } else $o('[data-pk-len-row]').hidden = true;
+    $o('[data-pk-size-display]').textContent = sh.size || '';
+    $o('[data-pk-sizes]').innerHTML = chipsHtml('size', VALUES[ZA], sh.size, function (z) { return sh.colour ? buyable(sh.colour, sh.len, z) : true; });
+    $o('[data-pk-sheet-colour]').textContent = sh.colour || '';
+    renderSwatchRow($o('[data-pk-sheet-swatches]'), sh.colour, sh.len, sh.size, sh.swAll);
+    var ready = !!(sh.colour && sh.size && buyable(sh.colour, sh.len, sh.size));
+    var c = $o('[data-pk-confirm]');
+    c.disabled = !ready; c.setAttribute('aria-disabled', ready ? 'false' : 'true');
+    $o('[data-pk-confirm-text]').textContent = ready ? (sh.mode === 'edit' ? 'Update' : 'Add to Bundle') : 'Select a size';
+  };
+
+  var openSheet = function (index, mode) {
+    var sh = S.sheet, it = S.sel[index];
+    sh.index = index; sh.mode = mode;
+    /* add keeps the last colour picked, like TC's modal; edit loads the slot */
+    sh.colour = (mode === 'edit' && it) ? it.colour : (sh.colour || mainColour());
+    sh.len = (it && it.len) || mainLength();
+    sh.size = (it && it.size) || mainSize();
+    sh.swAll = false;
+    opener = document.activeElement;
+    OV.setAttribute('data-open', 'true'); OV.setAttribute('aria-hidden', 'false'); OV.removeAttribute('inert');
+    document.body.style.overflow = 'hidden';
+    renderSheet(); renderGallery();
+    requestAnimationFrame(function () { var x = $o('[data-pk-close]'); if (x) x.focus({ preventScroll: true }); });
+  };
+  var closeSheet = function () {
+    var chart = document.getElementById('pdp-size-chart-modal-' + SID);
+    if (chart) chart.style.zIndex = '';
+    S.sheet.index = -1;
+    OV.setAttribute('data-open', 'false'); OV.setAttribute('aria-hidden', 'true'); OV.setAttribute('inert', '');
+    document.body.style.overflow = '';
+    if (opener && document.contains(opener)) { try { opener.focus({ preventScroll: true }); } catch (e) {} }
+    opener = null;
+  };
+  var confirmSheet = function () {
+    var sh = S.sheet;
+    if (!(sh.colour && sh.size && buyable(sh.colour, sh.len, sh.size))) return;
+    var item = { colour: sh.colour, len: sh.len, size: sh.size };
+    if (sh.mode === 'edit' && S.sel[sh.index]) S.sel[sh.index] = item;
+    else if (S.sel.length < S.qty) S.sel.push(item);
+    /* the first pick seeds the PDP's own size/length, so the shopper is never asked twice */
+    if (!mainSize()) pushMain(ZA + 1, sh.size);
+    closeSheet();
+    render();
+  };
+
+  OV.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t === OV || t.closest('[data-pk-close]')) { closeSheet(); return; }
+    if (t.closest('[data-pk-confirm]')) { confirmSheet(); return; }
+    if (t.closest('[data-pk-guide]')) {
+      /* TC opens the size guide OVER the popup. The theme's chart is a fixed modal at
+         z-index 99999 and this popup sits above site teasers, so lift the chart for the
+         moment it is open rather than closing the shopper's half-made pick. */
+      var modal = document.getElementById('pdp-size-chart-modal-' + SID);
+      var g = document.querySelector('.pdp-size-chart-link[data-size-chart-open="' + SID + '"]') || document.querySelector('.pdp-size-chart-link');
+      if (modal) modal.style.zIndex = '2147483001';
+      if (g) g.click();
+      return;
+    }
+    var more = t.closest('[data-pk-more]');
+    if (more) { S.sheet.swAll = !S.sheet.swAll; renderSheet(); return; }
+    var sw = t.closest('[data-pk-sw]');
+    if (sw) {
+      S.sheet.colour = sw.getAttribute('data-pk-sw');
+      if (S.sheet.size && !buyable(S.sheet.colour, S.sheet.len, S.sheet.size) && !colourHasAny(S.sheet.colour, S.sheet.len)) S.sheet.size = null;
+      renderSheet(); renderGallery(); return;
+    }
+    var z = t.closest('[data-pk-size]');
+    if (z) { S.sheet.size = z.getAttribute('data-pk-size'); renderSheet(); return; }
+    var l = t.closest('[data-pk-len]');
+    if (l) { S.sheet.len = l.getAttribute('data-pk-len'); renderSheet(); return; }
+  });
+  $o('[data-pk-strip]').addEventListener('scroll', progress, { passive: true });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && OV.getAttribute('data-open') === 'true') closeSheet(); });
+
+  /* ---------------------------------------------------- promo code */
+  var DC = $('[data-pk-dc]');
+  var setPromo = function (on) {
+    S.promo = !!on;
+    if (DC) {
+      DC.setAttribute('data-applied', on ? 'true' : 'false');
+      var b = $('[data-pk-dc-btn]');
+      b.classList.toggle('clx-pk__dc-btn--applied', !!on);
+      b.disabled = false; b.classList.remove('is-loading');
+      $('[data-pk-dc-btn-text]').textContent = on ? ('Getting ' + PCT + '% OFF with ' + CODE) : 'Apply Code';
+      if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    }
+    renderPrice();
+  };
+  var readPromo = function () {
+    if (!CODE) return Promise.resolve(false);
+    return fetch(root + 'cart.js', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        var hit = (c.discount_codes || []).filter(function (d) { return String(d.code).toUpperCase() === CODE.toUpperCase(); })[0];
+        /* an EMPTY cart reports every armed code as applicable:false - there is
+           nothing for an order discount to attach to yet - so armed counts there */
+        return !!hit && (c.item_count === 0 ? true : !!hit.applicable);
+      })
+      .catch(function () { return false; });
+  };
+  if (DC) {
+    $('[data-pk-dc-btn]').addEventListener('click', function () {
+      if (S.promo) return;
+      var b = this, status = $('[data-pk-dc-status]');
+      b.disabled = true; b.classList.add('is-loading'); status.hidden = true;
+      /* Shopify's own route arms the code for this session; no navigation */
+      fetch(root + 'discount/' + encodeURIComponent(CODE) + '?redirect=' + encodeURIComponent(root + 'cart.js'), { credentials: 'same-origin' })
+        .then(function () { return readPromo(); })
+        .then(function (on) {
+          if (on) { setPromo(true); return; }
+          b.disabled = false; b.classList.remove('is-loading');
+          status.textContent = "We couldn't apply this discount code. Please try again."; status.hidden = false;
+        });
+    });
+    readPromo().then(setPromo);
+    document.addEventListener('cart:updated', function () { readPromo().then(setPromo); });
+  }
+
+  /* ---------------------------------------------------------- events */
+  ROOT.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.matches('[data-pk-tier]')) { setQty(parseInt(t.value, 10) || 1); return; }
+    if (t.matches('[data-pk-qtyselect]')) { renderPrice(); sync(); return; }
+  });
+
+  ROOT.addEventListener('click', function (e) {
+    var t = e.target;
+    var tog = t.closest('[data-pk-colors-toggle]');
+    if (tog) { e.preventDefault(); S.colorsOpen = !S.colorsOpen; colourLine(); return; }
+
+    var more = t.closest('[data-pk-more]');
+    if (more) { S.swAll = !S.swAll; render(); return; }
+    var sw = t.closest('[data-pk-sw]');
+    if (sw && S.mode === 'single') { pushMain(CA + 1, sw.getAttribute('data-pk-sw')); setTimeout(function () { render(); }, 60); return; }
+
+    var plus = t.closest('[data-pk-plus]');
+    if (plus) { S.tilesOpen = true; renderTiles(); return; }
+    var edit = t.closest('[data-pk-edit]');
+    if (edit) { e.stopPropagation(); customizePreset(edit.getAttribute('data-pk-edit')); return; }
+    var byo = t.closest('[data-pk-byo]');
+    if (byo) { buildOwn(); return; }
+    var pre = t.closest('[data-pk-preset]');
+    if (pre) { choosePreset(pre.getAttribute('data-pk-preset')); return; }
+
+    var cta = t.closest('[data-pk-cta]');
+    if (cta) {
+      var g = $('[data-pk-slots]');
+      g.classList.remove('is-shaking'); void g.offsetWidth; g.classList.add('is-shaking');
+      return;
+    }
+    var empty = t.closest('[data-pk-slot-empty]');
+    if (empty) { openSheet(S.sel.length, 'add'); return; }
+    var filled = t.closest('[data-pk-slot-filled]');
+    if (filled) { openSheet(parseInt(filled.getAttribute('data-pk-slot'), 10), 'edit'); return; }
+
+    var atc = t.closest('[data-pk-atc]');
+    if (atc) {
+      sync();
+      var n = nativeAtc();
+      if (n) n.click();
+      return;
+    }
+  });
+  ROOT.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="radio"][tabindex]')) { e.preventDefault(); e.target.click(); }
+  });
+
+  /* TC bounces the CTA twice the first time it scrolls into view */
+  (function () {
+    var cta = $('[data-pk-cta]');
+    if (!cta || typeof IntersectionObserver === 'undefined') return;
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) { en.target.classList.remove('is-visible'); return; }
+        en.target.classList.remove('is-visible'); void en.target.offsetWidth; en.target.classList.add('is-visible');
+      });
+    }, { threshold: 0.5 }).observe(cta);
+  }());
+
+  /* the PDP's own pickers: re-read them after every click (no change event fires) */
+  document.addEventListener('click', function (e) {
+    if (pushing || !e.target.closest) return;
+    var hit = e.target.closest('.pdp-color-swatch[data-section-id="' + SID + '"], .pdp-option-selector[data-section-id="' + SID + '"]');
+    if (!hit) return;
+    setTimeout(function () { applyMainToSlots(); render(); }, 60);
+  }, true);
+
+  /* last word before the theme's bag router reads FormData */
+  var preflight = function (e) {
+    var t = e.target.closest && e.target.closest('#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID) + ', [data-pk-atc]');
+    if (t) sync();
+  };
+  window.addEventListener('pointerdown', preflight, true);
+  /* The theme's sticky "+ ADD TO BAG" bar posts the same form. With a pack unfinished the form
+     is still in single mode, so that tap would add ONE legging. Stop it, bring the shopper
+     back to the pack and point at what is missing - as the disabled main button does. */
+  window.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('#pp-sticky-atc-btn-' + CSS.escape(SID));
+    if (!t || packReady()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ROOT.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    var g = $('[data-pk-slots]');
+    if (S.mode === 'bundle' && g) { g.classList.remove('is-shaking'); void g.offsetWidth; g.classList.add('is-shaking'); }
+  }, true);
+  window.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') preflight(e); }, true);
+
+  /* hide the theme's own colour block and Add to Bag on THIS product only; both
+     stay in the DOM as the source of truth this widget drives */
+  (function () {
+    var css = document.createElement('style');
+    css.textContent =
+      '.pp-section-' + SID.replace(/[^\w-]/g, '') + ' .pdp-color-option-block{display:none!important}' +
+      /* zero-height + invisible, NOT clipped: the theme's sticky bar is an IntersectionObserver on
+         #pdp-add-to-bag, and a clipped target never intersects, so the bar would stop updating.
+         Left in flow right under this widget, it keeps the geometry the observer expects. */
+      '[data-hl-block="add_to_bag"]:has(#pdp-add-to-bag-' + CSS.escape(SID) + '){height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;visibility:hidden!important;pointer-events:none!important}';
+    document.head.appendChild(css);
+    var blk = document.querySelector('.pdp-color-swatch[data-section-id="' + SID + '"]');
+    blk = blk && blk.closest('.pdp-color-option-block');
+    if (blk) blk.style.setProperty('display', 'none', 'important');
+  }());
+
+  render();
+  });
+}());
+</script>
+{%- endif -%}

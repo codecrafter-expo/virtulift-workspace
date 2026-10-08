@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winning Video Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --page:#f9f9f9; --surface:#fff; --ink:#000;
+  --ink-5:rgba(0,0,0,.05); --ink-10:rgba(0,0,0,.1); --ink-50:rgba(0,0,0,.5); --ink-60:rgba(0,0,0,.6);
+  --indigo:#615fff; --indigo-ink:#4f46e5; --indigo-soft:rgba(97,95,255,.1);
+  --green:#16a34a; --green-soft:#dcfce7;
+  --amber-ink:#92400e; --amber-soft:#fef3c7;
+  --red:#fb2c36;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --elev:0 0 0 1px rgba(0,0,0,.1), 0 6px 6px -3px rgba(0,0,0,.05), 0 12px 12px -6px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --page:#0e0e11; --surface:#17171c; --ink:#f3f3f5;
+    --ink-5:rgba(255,255,255,.05); --ink-10:rgba(255,255,255,.12); --ink-50:rgba(255,255,255,.5); --ink-60:rgba(255,255,255,.65);
+    --indigo:#8785ff; --indigo-ink:#a5a3ff; --indigo-soft:rgba(135,133,255,.14);
+    --green:#4ade80; --green-soft:rgba(74,222,128,.14);
+    --amber-ink:#fcd34d; --amber-soft:rgba(252,211,77,.14);
+    --elev:0 0 0 1px rgba(255,255,255,.1), 0 6px 6px -3px rgba(0,0,0,.3), 0 12px 12px -6px rgba(0,0,0,.3);
+  }
+}
+:root[data-theme="dark"]{
+  --page:#0e0e11; --surface:#17171c; --ink:#f3f3f5;
+  --ink-5:rgba(255,255,255,.05); --ink-10:rgba(255,255,255,.12); --ink-50:rgba(255,255,255,.5); --ink-60:rgba(255,255,255,.65);
+  --indigo:#8785ff; --indigo-ink:#a5a3ff; --indigo-soft:rgba(135,133,255,.14);
+  --green:#4ade80; --green-soft:rgba(74,222,128,.14);
+  --amber-ink:#fcd34d; --amber-soft:rgba(252,211,77,.14);
+  --elev:0 0 0 1px rgba(255,255,255,.1), 0 6px 6px -3px rgba(0,0,0,.3), 0 12px 12px -6px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--page);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:860px;margin:0 auto;padding:40px 16px 96px}
+h1{font-size:28px;font-weight:600;line-height:1.25;margin:0 0 10px}
+h2{font-size:19px;font-weight:600;margin:0 0 6px}
+h3{font-size:15px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 12px}
+.lede{color:var(--ink-60);font-size:16px;margin:0 0 4px;max-width:60ch}
+.hdr{margin-bottom:28px}
+.sec{margin-top:40px}
+.sec>.sec-h{margin-bottom:14px}
+.sec-h p{color:var(--ink-60);font-size:14px;margin:4px 0 0}
+.card{background:var(--surface);border-radius:14px;box-shadow:var(--elev);overflow:hidden}
+.card+.card{margin-top:10px}
+/* progress */
+.bar{display:flex;align-items:center;gap:12px;margin:18px 0 26px}
+.track{flex:1;height:7px;border-radius:99px;background:var(--ink-10);overflow:hidden}
+.fill{height:100%;width:0;background:var(--indigo);border-radius:99px;transition:width .35s ease}
+.bar b{font-size:13px;font-weight:600;color:var(--ink-60);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* picker */
+.picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.opt{position:relative;background:var(--surface);border-radius:14px;box-shadow:var(--elev);padding:16px;cursor:pointer;transition:box-shadow .15s,transform .15s}
+.opt:hover{transform:translateY(-1px)}
+.opt[aria-pressed="true"]{box-shadow:0 0 0 2px var(--indigo),var(--elev)}
+.opt .t{font-weight:600;font-size:15px;margin-bottom:3px}
+.opt .d{font-size:13px;color:var(--ink-60);line-height:1.45}
+.pill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;padding:2px 7px;border-radius:99px;background:var(--indigo-soft);color:var(--indigo-ink);margin-bottom:7px}
+/* steps */
+.step{display:flex;gap:14px;padding:16px 18px;align-items:flex-start;cursor:pointer;user-select:none}
+.num{flex:0 0 26px;height:26px;border-radius:99px;background:var(--ink-5);color:var(--ink-60);display:grid;place-items:center;font-size:13px;font-weight:600;margin-top:1px}
+.done .num{background:var(--green-soft);color:var(--green)}
+.step-t{flex:1;min-width:0}
+.step-t .s{font-size:13px;color:var(--ink-60);margin-top:2px}
+.chev{flex:0 0 auto;color:var(--ink-50);transition:transform .2s;margin-top:4px}
+.open .chev{transform:rotate(90deg)}
+.body{display:none;padding:0 18px 18px 58px}
+.open .body{display:block}
+ol.mini,ul.mini{margin:0 0 12px;padding-left:18px}
+ol.mini li,ul.mini li{margin:0 0 7px}
+code{font-family:var(--mono);font-size:13px;background:var(--ink-5);padding:1px 5px;border-radius:5px}
+pre{position:relative;background:var(--ink-5);border-radius:10px;padding:12px 44px 12px 13px;overflow-x:auto;margin:0 0 12px}
+pre code{background:none;padding:0;font-size:12.5px;line-height:1.6;display:block;white-space:pre}
+.copy{position:absolute;top:7px;right:7px;border:0;background:var(--surface);box-shadow:var(--elev);color:var(--ink-60);font:600 11px Inter,sans-serif;padding:4px 9px;border-radius:7px;cursor:pointer}
+.copy:hover{color:var(--ink)}
+.copy.ok{background:var(--green-soft);color:var(--green)}
+.works{display:flex;gap:9px;background:var(--green-soft);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px;align-items:flex-start}
+.works b{color:var(--green);flex:0 0 auto}
+.warn{display:flex;gap:9px;background:var(--amber-soft);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px;align-items:flex-start}
+.warn b{color:var(--amber-ink);flex:0 0 auto}
+.btn{border:0;background:var(--indigo);color:#fff;font:600 13.5px Inter,sans-serif;padding:8px 15px;border-radius:9px;cursor:pointer}
+.btn:hover{background:var(--indigo-ink)}
+.btn.ghost{background:var(--ink-5);color:var(--ink-60)}
+/* rules editor */
+.rule{padding:15px 18px}
+.rule+.rule{border-top:1px solid var(--ink-10)}
+.rule .rh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:3px}
+.rule .rd{font-size:13px;color:var(--ink-60);margin-bottom:8px}
+textarea{width:100%;min-height:74px;background:var(--page);color:var(--ink);border:1px solid var(--ink-10);border-radius:9px;padding:9px 11px;font:13px/1.6 var(--mono);resize:vertical}
+textarea:focus{outline:2px solid var(--indigo);outline-offset:-1px}
+.saved{font-size:11.5px;font-weight:600;color:var(--green);opacity:0;transition:opacity .3s}
+.saved.on{opacity:1}
+/* table */
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th,.tbl td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--ink-10);vertical-align:top}
+.tbl th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-50);font-weight:600}
+.tbl td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tr:last-child td{border-bottom:0}
+/* faq */
+.q{padding:13px 18px;cursor:pointer;font-size:14.5px;font-weight:500;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.q+.a{display:none;padding:0 18px 15px;font-size:13.5px;color:var(--ink-60)}
+.faq.open .a{display:block}
+.faq+.faq{border-top:1px solid var(--ink-10)}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--ink-10);font-size:12.5px;color:var(--ink-50)}
+.hide{display:none!important}
+@media(max-width:560px){
+  main{padding:26px 16px 72px}
+  h1{font-size:23px}
+  .body{padding-left:18px}
+  pre{padding-right:13px}
+  .copy{position:static;display:inline-block;margin-bottom:7px}
+}
+</style>
+</head>
+<body>
+<main>
+
+<div class="hdr">
+  <h1>Turn other people&rsquo;s winning videos into your ads</h1>
+  <p class="lede">Paste one product page. The engine finds the videos that already sell that product,
+  downloads the best ones, takes out the brand names and the offers that don&rsquo;t match your page,
+  and leaves the hook alone. Setup takes about 20 minutes. After that it&rsquo;s one command.</p>
+</div>
+
+<div class="bar">
+  <div class="track"><div class="fill" id="fill"></div></div>
+  <b id="count">0 of 9 done</b>
+</div>
+
+<section class="sec">
+  <div class="sec-h">
+    <h2>What are you pulling?</h2>
+    <p>Not sure? Pick TikTok videos. That&rsquo;s where the sales data is.</p>
+  </div>
+  <div class="picker">
+    <button class="opt" data-track="video" aria-pressed="true">
+      <span class="pill">Start here</span>
+      <div class="t">TikTok videos</div>
+      <div class="d">From Kalodata. Real sales numbers per video, so you can rank by money instead of views.</div>
+    </button>
+    <button class="opt" data-track="static" aria-pressed="false">
+      <div class="t">Facebook &amp; Instagram ads</div>
+      <div class="d">From Foreplay. Still images. Edited in ChatGPT through Chrome.</div>
+    </button>
+    <button class="opt" data-track="both" aria-pressed="false">
+      <div class="t">Both</div>
+      <div class="d">Run the video steps first, then the image steps.</div>
+    </button>
+  </div>
+</section>
+
+<!-- ============ VIDEO TRACK ============ -->
+<section class="sec trk video">
+  <div class="sec-h">
+    <h2>Videos from Kalodata</h2>
+    <p>Nine steps. Steps 1 and 2 are one-time. After that you only ever run step 9.</p>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">1</div><div class="step-t"><h3>Install it once</h3>
+      <div class="s">Python bits and ffmpeg. About 5 minutes.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Open a terminal in the engine folder and run this. It installs the reader that finds words
+      inside video frames, and the listener that writes down what people say.</p>
+      <pre><code>pip install requests opencv-python rapidocr_onnxruntime faster-whisper imagehash</code></pre>
+      <p>You also need <code>ffmpeg</code> on your PATH. Check it:</p>
+      <pre><code>ffmpeg -version</code></pre>
+      <div class="warn"><b>!</b><div>On this machine <code>python3</code> is a broken Microsoft Store stub that
+      exits quietly. Always type <code>python</code>.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if <code>ffmpeg -version</code> prints a version number
+      and the pip line ends with no red text.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">2</div><div class="step-t"><h3>Log in to Kalodata in Chrome</h3>
+      <div class="s">Just stay logged in. The engine borrows your session.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Open <code>kalodata.com</code> in Chrome and sign in. Leave the tab open. The engine reads
+      Kalodata through your own logged-in browser, so there is no API key and it spends no credits.</p>
+      <div class="warn"><b>!</b><div>Kalodata sits behind a Cloudflare challenge. It only works from a
+      real logged-in browser &mdash; a plain script will be blocked.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if you can see the Video page with rows of numbers
+      and not a login screen.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">3</div><div class="step-t"><h3>Tell it about your product page</h3>
+      <div class="s">This is what everything else gets measured against.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Edit <code>data/landing_page.json</code>. Put in your price and your offer. This file is the
+      whole point: anything in a video that disagrees with this file is what gets taken out. Anything
+      that agrees with it is left alone.</p>
+      <pre><code>{
+  "brand": "Celeste L'Amour",
+  "product_title": "UltraSculpt High-Rise Pocket Legging",
+  "price_usd": 49.90,
+  "price_strings": ["$49.90", "$49.95"],
+  "offer": {
+    "headline": "Buy 2 Get 1 Free",
+    "aliases": ["b2g1f", "buy 2 get 1 free"],
+    "volume_ladder": ["10% off", "20% off"]
+  }
+}</code></pre>
+      <div class="works"><b>&#10003;</b><div>It worked if your own price survives a test and a competitor
+      price does not:
+      <pre style="margin-top:8px"><code>python tools/rules.py</code></pre>
+      The first line should flag 8 things. The second line should flag nothing.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">4</div><div class="step-t"><h3>Pick the shops that sell what you sell</h3>
+      <div class="s">This is the single biggest lever. Do not skip it.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>On Kalodata, search the brand whose product is closest to yours and open its shop page.
+      The number after <code>id=</code> in the address bar is the shop id. Collect two or three.</p>
+      <p>For the UltraSculpt legging the three Halara storefronts are already in the engine:</p>
+      <table class="tbl">
+        <tr><th>Shop</th><th>Id</th><th>Revenue / 30d</th></tr>
+        <tr><td>Halara US</td><td class="n">7495304734897637668</td><td class="n">$8.87m</td></tr>
+        <tr><td>Halara Glam</td><td class="n">7495394207367596894</td><td class="n">&mdash;</td></tr>
+        <tr><td>Halara shop</td><td class="n">7495134004458195071</td><td class="n">&mdash;</td></tr>
+      </table>
+      <div class="warn"><b>!</b><div><b>Use shops, not the category filter.</b> Kalodata files Halara&rsquo;s
+      best sellers under categories you would not guess, so filtering by &ldquo;Leggings&rdquo; shows you a
+      $2.7k video and hides the $1.35m one. Shops do not have that problem.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if each shop page shows a Revenue figure and a
+      &ldquo;Last 365 days&rdquo; option in the date picker.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">5</div><div class="step-t"><h3>Pull the winning videos</h3>
+      <div class="s">Ranked by money made in the last 365 days.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Paste this into the Chrome console on any Kalodata page. It asks each shop for its videos
+      over a full year, sorted by revenue, and saves the result to your Downloads folder.</p>
+      <pre><code>const H={'content-type':'application/json',language:'en',country:'US',currency:'USD'};
+const SHOPS={'7495304734897637668':'Halara US','7495394207367596894':'Halara Glam','7495134004458195071':'Halara shop'};
+const rows=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const num=s=>{const m=String(s).replace(/[$,]/g,''),n=parseFloat(m);
+  return /k$/i.test(m)?n*1e3:/m$/i.test(m)?n*1e6:n};
+for(const id of Object.keys(SHOPS)){
+  for(let p=1;p&lt;=12;p++){
+    const r=await fetch('https://www.kalodata.com/shop/detail/searchVideos',{method:'POST',headers:H,
+      credentials:'include',body:JSON.stringify({id,shopId:id,country:'US',
+      startDate:'2025-10-01',endDate:'2026-09-30',cateIds:[],showCateIds:[],
+      pageNo:p,pageSize:100,sort:[{field:'revenue',type:'DESC'}]})});
+    const d=(await r.json()).data||[];
+    d.forEach(v=>rows.push({shop:SHOPS[id],video_id:v.id,creator_handle:v.handle,
+      gmv_365d:Math.round(num(v.revenue)),gmv_raw:v.revenue,views:v.views,item_sold:v.sale,
+      duration_sec:v.original_duration,publish_date:v.publish_date,is_ad:v.ad,is_ai:v.ai_video,
+      content_type:v.content_type,follower_count:v.follower_count,description:v.description}));
+    console.log(SHOPS[id],'page',p,d.length);
+    await sleep(1400);
+    if(d.length&lt;100||Math.min(...d.map(v=&gt;num(v.revenue)))&lt;50000)break;
+  }
+}
+const seen=new Set(),out=rows.filter(r=&gt;r.gmv_365d&gt;=50000&amp;&amp;!seen.has(r.video_id)&amp;&amp;seen.add(r.video_id))
+  .sort((a,b)=&gt;b.gmv_365d-a.gmv_365d).map((r,i)=&gt;({rank:i+1,...r}));
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
+a.download='pool.json';a.click();
+console.log('saved',out.length,'videos');</code></pre>
+      <p>Move <code>pool.json</code> into <code>data/</code>, then rank and filter it against your page:</p>
+      <pre><code>python tools/align_and_shortlist.py --limit 250</code></pre>
+      <div class="warn"><b>!</b><div>Go slower than feels necessary. Fire more than about nine requests
+      back to back and Kalodata starts returning empty lists that look exactly like &ldquo;no results&rdquo;
+      instead of an error. The <code>sleep(1400)</code> is load-bearing.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if the script prints a count and
+      <code>align_and_shortlist.py</code> shows a GMV range where the lowest number is still above
+      $50,000.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">6</div><div class="step-t"><h3>Download them</h3>
+      <div class="s">About 25 minutes for 250 videos.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <pre><code>python tools/download_videos.py --shortlist data/shortlist.json --limit 250</code></pre>
+      <p>It tries Kalodata&rsquo;s own file store first, which needs no cookies at all, and falls back to
+      reading the TikTok page directly. Safe to re-run &mdash; it skips anything already on disk.</p>
+      <div class="warn"><b>!</b><div>Don&rsquo;t reach for yt-dlp. It has been broken for TikTok since
+      September 2026 and fails on every URL. Also: a file can end in <code>.mp4</code> and contain only
+      an audio track, which breaks everything downstream silently. The downloader checks each file
+      and quarantines those in <code>audio_only/</code>.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if the last log line reads
+      <code>=== done: N ok, 0 cached, few failed ===</code> and <code>videos/</code> has roughly as many
+      files as your shortlist.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">7</div><div class="step-t"><h3>Find the brands and the offers</h3>
+      <div class="s">Reads the screen and listens to the audio. The slow step.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <pre><code>python tools/detect.py --limit 250 --workers 5</code></pre>
+      <p>Two passes per video. One reads the words burned onto the picture. The other writes down
+      what is said out loud and marks the exact moment each brand name is spoken. It also works out
+      where your hook ends, so the next step knows what it must not touch.</p>
+      <div class="warn"><b>!</b><div>Speech-to-text does not know these brands and writes
+      &ldquo;Halara&rdquo; as &ldquo;Hilara&rdquo;. The engine handles this two ways: it feeds the brand
+      list to the transcriber up front, and it also does a close-enough match afterwards. If you add a
+      new brand in step 8, add it to both places or it will be heard and then ignored.</div></div>
+      <p>Then run the product-fit pass. It re-reads what each video <em>says</em> and throws out
+      anything selling a different garment:</p>
+      <pre><code>python tools/rescore_alignment.py</code></pre>
+      <div class="warn"><b>!</b><div>Do not skip this. Step 5 can only read the TikTok caption, which
+      is usually three hashtags and an emoji &mdash; so wide-leg waffle pants, 7-inch shorts and flare
+      jeans all sailed through as &ldquo;unknown&rdquo;. They are real bestsellers and they really do
+      clear $50k; they are just not leggings. On the first run this caught <b>21 of 250</b>. They get
+      badged in the review page, not deleted.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if the log shows lines with
+      <code>mutes=1</code> or higher on most videos (all zeros means the brand list is wrong), and
+      the fit pass prints a <code>leggings / unclear / off_product</code> split.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">8</div><div class="step-t"><h3>Set what counts as a brand or an offer</h3>
+      <div class="s">Edit the lists below. They save as you type.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>These are the words the engine hunts for. Copy them into <code>tools/rules.py</code> when you
+      change them. Your own price and your own offer are never removed.</p>
+      <div class="card" style="box-shadow:none;border:1px solid var(--ink-10)">
+        <div class="rule">
+          <div class="rh"><h3>Brand names</h3><span class="saved">Saved</span></div>
+          <div class="rd">Anyone else&rsquo;s name. Removed everywhere, including inside the hook.</div>
+          <textarea data-k="brands">halara, lululemon, gymshark, alo yoga, vuori, aerie, shein, temu, crz yoga, comfrt, chiccurve, hugcurve, fabletics, athleta, nike, adidas, old navy, amazon, walmart, target, skims, spanx, nvgtn, echt, yitty, popflex</textarea>
+        </div>
+        <div class="rule">
+          <div class="rh"><h3>Offers that aren&rsquo;t yours</h3><span class="saved">Saved</span></div>
+          <div class="rd">Prices, discounts and codes that contradict your page.</div>
+          <textarea data-k="offers">any price that is not $49.90, any discount that is not 10% or 20%, discount codes, free shipping, free exchanges, free returns, money back guarantee</textarea>
+        </div>
+        <div class="rule">
+          <div class="rh"><h3>TikTok-only instructions</h3><span class="saved">Saved</span></div>
+          <div class="rd">Things that make no sense once the video points at your own site.</div>
+          <textarea data-k="cta">link in bio, orange cart, yellow basket, tiktok shop, click the cart, tap the cart, add to cart below, check my bio, use my code, creator code, swipe up</textarea>
+        </div>
+        <div class="rule">
+          <div class="rh"><h3>Dated promos</h3><span class="saved">Saved</span></div>
+          <div class="rd">They expire, so they can&rsquo;t run forever.</div>
+          <textarea data-k="promo">black friday, cyber monday, prime day, flash sale, today only, ends tonight, last day, limited time, while supplies last, biggest sale, clearance, bogo</textarea>
+        </div>
+        <div class="rule">
+          <div class="rh"><h3>Claims you can&rsquo;t make</h3><span class="saved">Saved</span></div>
+          <div class="rd">Handled differently &mdash; see the warning below.</div>
+          <textarea data-k="claims">bbl, snatched, sculpt your curves, suck you in, lipo, surgery, weight loss</textarea>
+        </div>
+      </div>
+      <div class="warn"><b>!</b><div><b>Claims are not treated like brands.</b> A brand name is never the
+      reason a video works, so it always goes. But a claim is very often the hook itself &mdash; one of
+      your top videos opens on the words &ldquo;BBL leggings&rdquo;. Removing that would delete the thing
+      you wanted to keep. So inside the hook, claims are flagged for you to decide. Outside the hook
+      they are removed automatically.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">9</div><div class="step-t"><h3>Edit, then check the work</h3>
+      <div class="s">The only two commands you&rsquo;ll run from now on.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <pre><code>python tools/edit.py --limit 250 --workers 6
+python tools/qc_edits.py --workers 5
+python tools/second_pass.py --max-rounds 2
+python tools/qc_edits.py --workers 5</code></pre>
+      <div class="warn"><b>!</b><div><b>Run the checker twice, with a second pass between.</b>
+      Speech-to-text does not give the same answer every time. The first listen can miss a brand
+      that the second listen hears plainly &mdash; those are real spoken mentions that never got
+      muted, not broken edits. The second pass treats the finished video as the new source and goes
+      again. It stops on its own, because each round can only take things out.</div></div>
+      <p>The editor blurs each brand word only for the seconds it is on screen, and silences each
+      spoken brand only for the length of that word. Nothing is ever cut, so the video is the same
+      length it started.</p>
+      <p>The checker then re-watches and re-listens to the <em>finished</em> file and fails it if any
+      brand survived, if the hook went quiet, or if the length changed. Checking the plan instead of
+      the output would prove nothing.</p>
+      <div class="works"><b>&#10003;</b><div>It worked if <code>qc_edits.py</code> ends with a line like
+      <code>QC: 240/250 pass</code>. Open <code>data/qc_report.json</code> to see exactly what any
+      failure was.</div></div>
+      <button class="btn next">Done</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ STATIC TRACK ============ -->
+<section class="sec trk static hide">
+  <div class="sec-h">
+    <h2>Still images from Foreplay</h2>
+    <p>Same idea, different tools. The editing happens inside ChatGPT, driven through Chrome.</p>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">1</div><div class="step-t"><h3>Pull a board</h3>
+      <div class="s">Foreplay is already connected.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Ask for the boards you have, then pull the ads from the one you want. Each ad comes back
+      with a link so you can open it on Foreplay in one click.</p>
+      <pre><code>Show me my Foreplay boards. Then pull every ad from the activewear board
+and save them to analysis/foreplay_static1/data/.</code></pre>
+      <div class="works"><b>&#10003;</b><div>It worked if you get a <code>board_*.json</code> file with a
+      <code>data</code> list in it.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">2</div><div class="step-t"><h3>Download and read the images</h3>
+      <div class="s">Finds brand words in the ad copy, free and offline.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <pre><code>python data/dl.py
+python tools/ads_facts.py</code></pre>
+      <p>This writes <code>ads_facts.json</code>: one row per ad with its format, how long it has been
+      running, and every brand word found in its copy. Long-running ads are the ones worth copying.</p>
+      <div class="works"><b>&#10003;</b><div>It worked if <code>ads_facts.json</code> lists brand hits
+      with a <code>class</code> like <code>wordmark</code> or <code>product_line</code>.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">3</div><div class="step-t"><h3>Swap the branding in ChatGPT</h3>
+      <div class="s">Through Chrome. About 2 minutes per batch of 6.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p>Open a <strong>fresh</strong> ChatGPT conversation, upload your logo as the first message, then
+      send a batch of images with this instruction:</p>
+      <pre><code>Create images: replace the brand mark on the garment waistband with the exact
+logo I sent in this conversation. Keep the person, pose, fabric, lighting and
+colour identical. Return 6 SEPARATE individual images, one per attached photo
+— never a collage or a grid. Remove any competitor branding from props, but do
+NOT add my logo to props; it belongs on the garment only.</code></pre>
+      <div class="warn"><b>!</b><div>Three traps, all learned the hard way.
+      <b>One:</b> &ldquo;do all 6&rdquo; makes it return a single contact sheet &mdash; you must say
+      &ldquo;separate individual images, never a collage&rdquo;.
+      <b>Two:</b> a long thread poisons colour. After about 100 images a burgundy legging came back
+      olive, matching the thread&rsquo;s palette instead of its own source. Start a fresh chat per batch.
+      <b>Three:</b> saying &ldquo;check the waistband, hip and any bag or mat&rdquo; is read as
+      <em>brand the props</em>, and it stamped the logo onto yoga mats.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if you get one image per source photo, each about
+      1060&times;1484, and the colour matches the photo you sent.</div></div>
+      <button class="btn next">Done, next step</button>
+    </div>
+  </div>
+
+  <div class="card step-card">
+    <div class="step"><div class="num">4</div><div class="step-t"><h3>Run the two checks</h3>
+      <div class="s">One legal, one visual. Both catch things a glance cannot.</div></div><div class="chev">&rsaquo;</div></div>
+    <div class="body">
+      <p><strong>Check one &mdash; are you too close to their photo?</strong> This is the one that
+      matters legally. It measures how far each output sits from the competitor image it came from
+      and fails anything that is basically still their photograph.</p>
+      <pre><code>python tools/still_qc.py --out regen/</code></pre>
+      <p>Under 16 means too close &mdash; rebuild it. 16 to 34 is the band you want: recognisably the
+      same idea, not the same picture. Over 34 and you may have lost the concept.</p>
+      <p><strong>Check two &mdash; did the colour quietly change?</strong></p>
+      <pre><code>python tools/colour_drift.py --pairs regen/AS1-1</code></pre>
+      <div class="warn"><b>!</b><div>This is not a theoretical risk. About a hundred images into one
+      conversation, a burgundy legging came back <b>olive</b> &mdash; the model had started matching
+      the palette of the preceding images instead of the photo attached to that message. Every single
+      image looked fine on its own. Only the numbers caught it. Compare an output against the photo it
+      was made from, never against a different product shot.</div></div>
+      <div class="works"><b>&#10003;</b><div>It worked if every image is in the 16&ndash;34 band on
+      check one and under 45 on check two. Anything that drifts goes back through step 3 in a brand
+      new chat &mdash; not the same one.</div></div>
+      <button class="btn next">Done</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PROMPTS ============ -->
+<section class="sec">
+  <div class="sec-h">
+    <h2>Things to ask it</h2>
+    <p>Paste any of these into a chat in this folder.</p>
+  </div>
+  <div class="card">
+    <div class="rule">
+      <div class="rh"><h3>Refresh the pool</h3><button class="copy pcopy">Copy</button></div>
+      <div class="rd">Every month</div>
+      <textarea readonly>Re-pull the Kalodata shop videos for the last 365 days, rebuild the shortlist, and tell me which videos are new since last time and which dropped out. Do not download anything yet.</textarea>
+    </div>
+    <div class="rule">
+      <div class="rh"><h3>What do the winners have in common?</h3><button class="copy pcopy">Copy</button></div>
+      <div class="rd">After each pull</div>
+      <textarea readonly>Read the transcripts in data/detections/ for my top 30 videos by GMV. Tell me in plain words what the hooks have in common: the first line, the camera move, who is on screen, and what problem they open with. Then write me 10 new hooks in that shape for my landing page.</textarea>
+    </div>
+    <div class="rule">
+      <div class="rh"><h3>Which ones need me to look at them?</h3><button class="copy pcopy">Copy</button></div>
+      <div class="rd">After each edit run</div>
+      <textarea readonly>Open data/edit_report.json and show me every video where needs_human is true. For each one tell me what was flagged, whether it is in the hook, and what you would replace it with so the hook still lands.</textarea>
+    </div>
+    <div class="rule">
+      <div class="rh"><h3>Point it at a different product</h3><button class="copy pcopy">Copy</button></div>
+      <div class="rd">New product page</div>
+      <textarea readonly>Here is a new landing page: [URL]. Read it, rewrite data/landing_page.json to match its price and offer, find the three best-matching shops on Kalodata, and run the whole pipeline end to end. Stop and show me the shortlist before downloading.</textarea>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="sec">
+  <div class="sec-h"><h2>When it goes wrong</h2></div>
+  <div class="card">
+    <div class="faq"><div class="q">Kalodata returned nothing and no error<span>&rsaquo;</span></div>
+      <div class="a">You went too fast. It answers <code>200 OK</code> with an empty list instead of
+      refusing, so it looks like &ldquo;no results&rdquo;. Wait a minute and re-run with a longer sleep.
+      Same thing happens if you drop the <code>language</code>, <code>country</code> or
+      <code>currency</code> headers.</div></div>
+    <div class="faq"><div class="q">&ldquo;Query exceeds span&rdquo;<span>&rsaquo;</span></div>
+      <div class="a">The main video list refuses any range longer than 31 days. That is why this guide
+      uses the shop pages instead &mdash; those accept a full 365 days in one go and give you real
+      trailing-year revenue.</div></div>
+    <div class="faq"><div class="q">There aren&rsquo;t 250 videos above $50k<span>&rsaquo;</span></div>
+      <div class="a">There are, but only if you ask the right way. Filtering the whole Leggings category
+      month by month finds about 28. Asking the three Halara shops for a full year finds 487. Shops
+      beat categories because Kalodata files big sellers under categories you would not guess.</div></div>
+    <div class="faq"><div class="q">It muted a word that wasn&rsquo;t a brand<span>&rsaquo;</span></div>
+      <div class="a">The close-enough matcher went too wide. Raise <code>FUZZY_MIN_RATIO</code> in
+      <code>tools/rules.py</code> from 0.82 toward 0.88. Related: do not use the small fast transcriber
+      with the brand list turned on &mdash; it hallucinates brands onto innocent words and once turned
+      &ldquo;Booty&rdquo; into &ldquo;Vuori&rdquo;.</div></div>
+    <div class="faq"><div class="q">A blurred box covers more than the brand<span>&rsaquo;</span></div>
+      <div class="a">On purpose. Frames are sampled every two seconds, so a box is assumed to stay until
+      the next sample. If the caption changes in between, the blur overshoots by about a second. Letting
+      it overshoot hides a size label; letting it undershoot leaks a brand name. Raise
+      <code>OCR_FPS</code> to 1.0 if the overshoot bothers you.</div></div>
+    <div class="faq"><div class="q">ffmpeg: &ldquo;Could not open encoder before EOF&rdquo;<span>&rsaquo;</span></div>
+      <div class="a">Two different causes, both fixed in the engine. A filter output can only be used
+      once, so each blur has to <code>split</code> the stream first. And <code>boxblur</code> refuses any
+      radius of half the box height or more, which silently killed every clip with a short caption.</div></div>
+    <div class="faq"><div class="q">Can I use these videos as they are?<span>&rsaquo;</span></div>
+      <div class="a">No. This is someone else&rsquo;s footage, face and voice. Treat the output as a
+      <em>brief</em> &mdash; copy the structure, the hook and the shot order, then film or generate your
+      own. Putting your logo on a creator&rsquo;s video does not make it yours, and shipping one to an
+      ad account is an exposure, not a shortcut.</div></div>
+    <div class="faq"><div class="q">It missed a logo on a garment<span>&rsaquo;</span></div>
+      <div class="a">Expected. The engine reads <em>words</em>, not shapes. A Nike swoosh or an
+      embroidered mark with no letters will not be found. Those need a human pass or a vision model.</div></div>
+  </div>
+</section>
+
+<footer>
+  Winning Video Engine &middot; sources Kalodata and Foreplay &middot; brand names belong to their owners.
+  Output is reference material for building your own creative, not footage to publish.
+</footer>
+
+</main>
+<script>
+(function(){
+  var LS='wve.v1';
+  var state={};
+  try{ state=JSON.parse(localStorage.getItem(LS)||'{}')||{}; }catch(e){ state={}; }
+  function save(){ try{ localStorage.setItem(LS,JSON.stringify(state)); }catch(e){} }
+
+  /* ---- track picker ---- */
+  var opts=[].slice.call(document.querySelectorAll('.opt'));
+  function applyTrack(t){
+    opts.forEach(function(o){ o.setAttribute('aria-pressed', o.dataset.track===t?'true':'false'); });
+    document.querySelectorAll('.trk').forEach(function(s){
+      var show = s.classList.contains(t) || t==='both';
+      s.classList.toggle('hide', !show);
+    });
+    tally();
+  }
+  opts.forEach(function(o){
+    o.addEventListener('click',function(){ state.track=o.dataset.track; save(); applyTrack(state.track); });
+  });
+
+  /* ---- steps ---- */
+  var cards=[].slice.call(document.querySelectorAll('.step-card'));
+  cards.forEach(function(c,i){
+    c.dataset.id='s'+i;
+    var head=c.querySelector('.step');
+    head.addEventListener('click',function(){ c.classList.toggle('open'); });
+    var nb=c.querySelector('.next');
+    if(nb) nb.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      state[c.dataset.id]=true; save();
+      c.classList.add('done'); c.classList.remove('open');
+      var vis=cards.filter(function(x){ return !x.closest('.trk')||!x.closest('.trk').classList.contains('hide'); });
+      var n=vis[vis.indexOf(c)+1];
+      if(n){ n.classList.add('open'); n.scrollIntoView({behavior:'smooth',block:'center'}); }
+      tally();
+    });
+    if(state[c.dataset.id]) c.classList.add('done');
+  });
+
+  function tally(){
+    var vis=cards.filter(function(c){
+      var t=c.closest('.trk'); return !t||!t.classList.contains('hide');
+    });
+    var d=vis.filter(function(c){ return c.classList.contains('done'); }).length;
+    document.getElementById('count').textContent=d+' of '+vis.length+' done';
+    document.getElementById('fill').style.width=(vis.length? (d/vis.length*100):0)+'%';
+  }
+
+  /* ---- copy buttons on every pre ---- */
+  document.querySelectorAll('pre').forEach(function(p){
+    var b=document.createElement('button');
+    b.className='copy'; b.textContent='Copy';
+    b.addEventListener('click',function(ev){
+      ev.stopPropagation();
+      var txt=p.querySelector('code').innerText;
+      navigator.clipboard.writeText(txt).then(function(){
+        b.textContent='Copied'; b.classList.add('ok');
+        setTimeout(function(){ b.textContent='Copy'; b.classList.remove('ok'); },1400);
+      });
+    });
+    p.insertBefore(b,p.firstChild);
+  });
+
+  /* ---- prompt copy ---- */
+  document.querySelectorAll('.pcopy').forEach(function(b){
+    b.addEventListener('click',function(){
+      var ta=b.closest('.rule').querySelector('textarea');
+      navigator.clipboard.writeText(ta.value).then(function(){
+        b.textContent='Copied'; b.classList.add('ok');
+        setTimeout(function(){ b.textContent='Copy'; b.classList.remove('ok'); },1400);
+      });
+    });
+  });
+
+  /* ---- rule editors autosave ---- */
+  document.querySelectorAll('textarea[data-k]').forEach(function(ta){
+    var k='rule.'+ta.dataset.k;
+    if(state[k]!=null) ta.value=state[k];
+    var tag=ta.closest('.rule').querySelector('.saved'), t;
+    ta.addEventListener('input',function(){
+      state[k]=ta.value; save();
+      if(tag){ tag.classList.add('on'); clearTimeout(t); t=setTimeout(function(){ tag.classList.remove('on'); },1200); }
+    });
+  });
+
+  /* ---- faq ---- */
+  document.querySelectorAll('.faq').forEach(function(f){
+    f.querySelector('.q').addEventListener('click',function(){ f.classList.toggle('open'); });
+  });
+
+  applyTrack(state.track||'video');
+})();
+</script>
+</body>
+</html>

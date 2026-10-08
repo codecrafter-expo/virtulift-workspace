@@ -1,0 +1,255 @@
+{% comment %}
+  WHAT: Customer login, email + password sign-in, a toggle-able password
+  recovery panel using the #recover hash pattern (Shopify redirects back
+  here with that hash after a recovery email is sent), a link to
+  register, and a guest-checkout continue button.
+
+  USE WHEN: always present on templates/customers/login.json.
+  DO NOT USE WHEN: never placed anywhere else, and never duplicated.
+  KEY SETTINGS: color_scheme and padding_block, that is the whole schema.
+  REQUIRES: the guest-checkout button only renders when
+  shop.checkout.guest_login is true, a Shopify checkout setting under
+  Settings > Checkout, not a section setting, it disappears
+  automatically when that option is off.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <login-panels class="customer-login" data-reveal-group>
+    <div class="customer-login__panel" data-login-panel>
+      <h1 class="customer-login__heading h2">{{ 'customer.login.title' | t }}</h1>
+
+      {% form 'customer_login' %}
+        {%- if form.errors -%}
+          <div class="customer-login__errors" role="alert">
+            {%- for field in form.errors -%}
+              <p class="field__error">{{ form.errors.messages[field] }}</p>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        <div class="stack">
+          <div class="field">
+            <label class="field__label" for="CustomerEmail-{{ section.id }}">{{ 'customer.login.email' | t }}</label>
+            <input
+              type="email"
+              class="input"
+              id="CustomerEmail-{{ section.id }}"
+              name="customer[email]"
+              autocomplete="username"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+            >
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="CustomerPassword-{{ section.id }}">{{ 'customer.login.password' | t }}</label>
+            <input
+              type="password"
+              class="input"
+              id="CustomerPassword-{{ section.id }}"
+              name="customer[password]"
+              autocomplete="current-password"
+              required
+            >
+          </div>
+
+          <button type="submit" class="button button--large button--full">
+            {{ 'customer.login.sign_in' | t }}
+          </button>
+        </div>
+      {% endform %}
+
+      <div class="customer-login__links">
+        <a href="#recover" class="button--link text-sm" data-login-link="recover">
+          {{ 'customer.login.forgot_password' | t }}
+        </a>
+        <a href="{{ routes.account_register_url }}" class="button--link text-sm">
+          {{ 'customer.login.create_account' | t }}
+        </a>
+      </div>
+
+      {%- if shop.checkout.guest_login -%}
+        <a href="{{ routes.cart_url }}" class="button button--secondary button--full customer-login__guest">
+          {{ 'customer.login.guest_continue' | t }}
+        </a>
+      {%- endif -%}
+    </div>
+
+    <div class="customer-login__panel" data-recover-panel hidden>
+      <h2 class="customer-login__heading h3">{{ 'customer.recover_password.title' | t }}</h2>
+
+      {% form 'recover_customer_password' %}
+        {%- if form.posted_successfully? -%}
+          <p class="customer-login__success" role="status">
+            {% render 'icon', icon: 'check-circle' %}
+            {{ 'customer.recover_password.success' | t }}
+          </p>
+        {%- else -%}
+          {%- if form.errors -%}
+            <div class="customer-login__errors" role="alert">
+              {%- for field in form.errors -%}
+                <p class="field__error">{{ form.errors.messages[field] }}</p>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          <p class="customer-login__subtext muted text-sm">{{ 'customer.recover_password.subtext' | t }}</p>
+
+          <div class="stack">
+            <div class="field">
+              <label class="field__label" for="RecoverEmail-{{ section.id }}">{{ 'customer.login.email' | t }}</label>
+              <input
+                type="email"
+                class="input"
+                id="RecoverEmail-{{ section.id }}"
+                name="email"
+                autocomplete="username"
+                required
+              >
+            </div>
+
+            <button type="submit" class="button button--large button--full">
+              {{ 'customer.recover_password.submit' | t }}
+            </button>
+          </div>
+        {%- endif -%}
+      {% endform %}
+
+      <a href="#login" class="button--link text-sm" data-login-link="login">
+        {{ 'customer.recover_password.cancel' | t }}
+      </a>
+    </div>
+  </login-panels>
+</div>
+
+{% stylesheet %}
+  .customer-login {
+    display: grid;
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    width: 100%;
+  }
+
+  .customer-login__panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .customer-login__panel[hidden] {
+    display: none;
+  }
+
+  .customer-login__heading {
+    margin: 0;
+  }
+
+  .customer-login__errors {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .customer-login__success {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-success);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .customer-login__subtext {
+    margin: 0;
+  }
+
+  .customer-login__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .customer-login__guest {
+    margin-block-start: var(--space-2);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('login-panels')) {
+    class LoginPanels extends HTMLElement {
+      connectedCallback() {
+        this.loginPanel = this.querySelector('[data-login-panel]');
+        this.recoverPanel = this.querySelector('[data-recover-panel]');
+
+        // window-level listener: previously outlived every re-render of this
+        // section, since nothing ever removed it. One AbortController now
+        // covers both listeners so disconnectedCallback can tear them down
+        // together in a single call.
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
+        this.addEventListener(
+          'click',
+          (event) => {
+            const link = event.target.closest('[data-login-link]');
+            if (!link) return;
+            event.preventDefault();
+            this.show(link.dataset.loginLink);
+            window.history.replaceState(null, '', link.getAttribute('href'));
+          },
+          { signal }
+        );
+
+        window.addEventListener('hashchange', () => this.sync(), { signal });
+        this.sync();
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+
+      sync() {
+        this.show(window.location.hash === '#recover' ? 'recover' : 'login');
+      }
+
+      show(name) {
+        const showRecover = name === 'recover';
+        if (this.recoverPanel) this.recoverPanel.hidden = !showRecover;
+        if (this.loginPanel) this.loginPanel.hidden = showRecover;
+      }
+    }
+
+    customElements.define('login-panels', LoginPanels);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Customer login",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ]
+}
+{% endschema %}

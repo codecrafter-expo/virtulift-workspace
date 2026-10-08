@@ -1,0 +1,25 @@
+{% doc %}
+  Prints a cart line's properties as a JSON object. Capture it.
+  Liquid's `json` filter turns line-item properties into an array of [key, value] pairs, and the Ajax Cart API rejects
+  that shape ("expected Array to be a Hash: properties"), so re-adding a line would fail.
+
+  @param {object} line - a cart line
+
+  @example
+  {%- capture props_json -%}{% render 'tc-props-json', line: item %}{%- endcapture -%}
+{% enddoc %}
+{%- liquid
+  assign out = '{'
+  assign i = 0
+  for prop in line.properties
+    assign k = prop.first | json
+    assign v = prop.last | json
+    if i > 0
+      assign out = out | append: ','
+    endif
+    assign out = out | append: k | append: ':' | append: v
+    assign i = i | plus: 1
+  endfor
+  assign out = out | append: '}'
+  echo out
+-%}

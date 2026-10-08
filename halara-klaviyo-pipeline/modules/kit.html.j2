@@ -1,0 +1,226 @@
+{# Celeste L'Amour 17-module kit. Brand hex is hardcoded (brand is fixed). Jinja {{ }} = COPY slots.
+   Klaviyo Liquid is wrapped in {% raw %} so Jinja passes it through verbatim. #}
+
+{% macro m0_announcement(c) %}
+<tr><td align="center" style="background:#0F3F1C;padding:11px 16px;"><span style="font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#F5F5F2;font-weight:500;">{{ c.announcement | default('Free shipping on US orders $75+') }}</span></td></tr>
+{% endmacro %}
+
+{% macro urgency(c) %}
+<tr><td align="center" style="background:#0F3F1C;padding:13px 24px;border-top:1px solid #155026;"><span style="font-family:'Oswald',Arial,sans-serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#F4D24B;">&#9203; {{ c.urgency | default('Your cart & 15% off expire in 24 hours') }}</span></td></tr>
+{% endmacro %}
+
+{% macro m1_header(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:20px 24px 10px;">{% if c.img.logo %}<a href="{{ c.shop_url }}" style="text-decoration:none;"><img src="{{ c.img.logo }}" width="150" alt="Celeste L'Amour" style="display:block;width:150px;height:auto;margin:0 auto;"></a>{% else %}<span class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:25px;font-weight:500;letter-spacing:.04em;color:#0F3F1C;">Celeste L'Amour</span>{% endif %}</td></tr>
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:2px 18px 18px;border-bottom:1px solid #E3E0D8;">
+{% for n in c.nav %}<a href="{{ n.href }}" style="font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#0F3F1C;text-decoration:none;padding:0 9px;">{{ n.label }}</a>{% endfor %}
+</td></tr>
+{% endmacro %}
+
+{% macro hero(c) %}
+<tr><td><div style="background:linear-gradient(135deg,#13491F,#2C6B39);padding:60px 28px;text-align:center;">
+  <div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:#F5F5F2;">{{ c.eyebrow | default('Welcome to Celeste L\'Amour') }}</div>
+  <div class="h-hero" style="font-family:'Oswald',Arial,sans-serif;font-size:46px;line-height:1.02;font-weight:700;text-transform:uppercase;color:#FFFFFF;margin-top:14px;">{{ c.headline | default('Every version of you') }}</div>
+  <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#E3E0D8;margin-top:14px;">{{ c.subcopy | default('First to know about new drops, restocks and members-only offers.') }}</div>
+  <a href="{{ c.cta_href | default(c.shop_url) }}" style="display:inline-block;margin-top:22px;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;padding:13px 32px;">{{ c.cta_label | default('Shop new in') }}</a>
+</div></td></tr>
+{% endmacro %}
+
+{% macro headline(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:34px 32px 6px;">
+  <div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:{{ c.eyebrow_color | default('#7FAE7D') }};">{{ c.eyebrow | default('') }}</div>
+  <div class="h-hero dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:38px;line-height:1.05;font-weight:700;text-transform:uppercase;color:#0F3F1C;margin-top:10px;">{{ c.headline | default('') }}</div>
+  {% if c.subcopy %}<div class="dm-sub" style="font-family:'Jost',Arial,sans-serif;font-size:14px;color:#6B6B6B;line-height:1.55;margin-top:14px;">{{ c.subcopy }}</div>{% endif %}
+</td></tr>
+{% if c.cta_label %}<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:20px 32px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#0F3F1C" style="border-radius:2px;"><a href="{% if c.cta_href %}{{ c.cta_href }}{% elif c.mode in ['viewed','added'] %}{% raw %}{{ event.URL }}{% endraw %}{% elif c.mode=='cart' %}{% raw %}{{ event.extra.checkout_url }}{% endraw %}{% else %}{{ c.shop_url }}{% endif %}" style="display:inline-block;font-family:'Oswald',Arial,sans-serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#FFFFFF;text-decoration:none;padding:15px 40px;">{{ c.cta_label }}</a></td></tr></table></td></tr>{% endif %}
+{% endmacro %}
+
+{% macro product(c) %}
+{% if c.mode == 'cart' or c.mode == 'order' %}
+{# Dynamic mode: loop the real Shopify line items from the triggering event (Checkout Started /
+   Placed Order both carry event.extra.line_items). Falls back to the static hero card if the
+   event has no items, so the email never renders empty. #}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:18px 24px 8px;">
+{% raw %}{% if event.extra.line_items %}{% for item in event.extra.line_items %}{% endraw %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E0D8;border-radius:3px;margin-bottom:10px;"><tr>
+    <td width="42%" class="stack" style="vertical-align:top;padding:14px;"><img src="{% raw %}{% if item.product.images.0.src %}{{ item.product.images.0.src }}{% else %}{% endraw %}{{ c.image | default(c.img.product) }}{% raw %}{% endif %}{% endraw %}" width="100%" alt="{% raw %}{{ item.product.title|default:'Your item' }}{% endraw %}" style="display:block;border-radius:2px;width:100%;max-width:240px;"></td>
+    <td width="58%" class="stack stack-pad center-sm" style="vertical-align:middle;padding:14px 16px;">
+      <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:18px;text-transform:uppercase;color:#0F3F1C;line-height:1.2;">{% raw %}{{ item.product.title|default:'Your item' }}{% endraw %}</div>
+      <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;margin-top:4px;">{% raw %}{% if item.variant_title %}{{ item.variant_title }} &middot; {% endif %}Qty {{ item.quantity|default:'1' }}{% endraw %}</div>
+      {% if c.scarcity %}<div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#E87AA8;margin-top:6px;">{{ c.scarcity }}</div>{% endif %}
+      <div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:16px;color:#111;margin-top:8px;">{% raw %}${{ item.line_price|default:item.price }}{% endraw %}</div>
+    </td>
+  </tr></table>
+{% raw %}{% endfor %}{% else %}{% endraw %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E0D8;border-radius:3px;"><tr>
+    <td width="42%" class="stack" style="vertical-align:top;padding:14px;"><img src="{{ c.image | default(c.img.product) }}" width="100%" alt="{{ c.alt | default('Your item') }}" style="display:block;border-radius:2px;width:100%;max-width:240px;"></td>
+    <td width="58%" class="stack stack-pad center-sm" style="vertical-align:middle;padding:14px 16px;">
+      <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:18px;text-transform:uppercase;color:#0F3F1C;line-height:1.2;">{{ c.product | default("L'Amour UltraSculpt&trade; Training Leggings") }}</div>
+      <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;margin-top:4px;">{{ c.meta | default('Saved in your cart') }}</div>
+      <div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:16px;color:#111;margin-top:8px;">{{ c.price | default('') }}</div>
+    </td>
+  </tr></table>
+{% raw %}{% endif %}{% endraw %}
+  {% if c.cta_label %}<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:6px;"><tr><td align="center" {% if c.cta_solid %}bgcolor="#0F3F1C"{% else %}style="border:1.5px solid #0F3F1C;"{% endif %} style="border-radius:2px;{% if not c.cta_solid %}border:1.5px solid #0F3F1C;{% endif %}"><a href="{% if c.cta_href %}{{ c.cta_href }}{% elif c.mode=='cart' %}{% raw %}{{ event.extra.checkout_url }}{% endraw %}{% else %}{{ c.shop_url }}{% endif %}" style="display:inline-block;font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:{% if c.cta_solid %}#FFFFFF{% else %}#0F3F1C{% endif %};text-decoration:none;padding:12px 26px;">{{ c.cta_label }}</a></td></tr></table>{% endif %}
+</td></tr>
+{% elif c.mode == 'added' %}
+{# Added-to-Cart mode: Shopify's "Added to Cart" is a SINGLE-product event — no line_items array
+   and no checkout_url. Properties with spaces need Klaviyo's bracket syntax. Falls back to the
+   hero product if a property is missing so the card never renders blank. #}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:18px 24px 8px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E0D8;border-radius:3px;"><tr>
+    <td width="42%" class="stack" style="vertical-align:top;padding:14px;"><img src="{% raw %}{% if event.ImageURL %}{{ event.ImageURL }}{% else %}{% endraw %}{{ c.image | default(c.img.product) }}{% raw %}{% endif %}{% endraw %}" width="100%" alt="{{ c.alt | default('The item in your cart') }}" style="display:block;border-radius:2px;width:100%;max-width:240px;"></td>
+    <td width="58%" class="stack stack-pad center-sm" style="vertical-align:middle;padding:14px 16px;">
+      <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:18px;text-transform:uppercase;color:#0F3F1C;line-height:1.2;">{% raw %}{{ event.["Product Name"]|default:"Your item" }}{% endraw %}</div>
+      <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;margin-top:4px;">{% raw %}{% if event.["Variant Name"] %}{{ event.["Variant Name"] }} &middot; {% endif %}Qty {{ event.Quantity|default:1 }}{% endraw %}</div>
+      {% if c.scarcity %}<div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#E87AA8;margin-top:6px;">{{ c.scarcity }}</div>{% endif %}
+      <div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:16px;color:#111;margin-top:8px;">{% raw %}${{ event.Price }}{% endraw %}</div>
+      {% if c.cta_label %}<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td align="center" {% if c.cta_solid %}bgcolor="#0F3F1C"{% else %}style="border:1.5px solid #0F3F1C;"{% endif %} style="border-radius:2px;{% if not c.cta_solid %}border:1.5px solid #0F3F1C;{% endif %}"><a href="{% raw %}{{ event.URL }}{% endraw %}" style="display:inline-block;font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:{% if c.cta_solid %}#FFFFFF{% else %}#0F3F1C{% endif %};text-decoration:none;padding:12px 26px;">{{ c.cta_label }}</a></td></tr></table>{% endif %}
+    </td>
+  </tr></table>
+</td></tr>
+{% else %}
+{# Viewed / static mode: name and image swap to the real viewed product when the event carries
+   the standard onsite properties (Name / ImageURL); otherwise the hero product renders. #}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:18px 24px 8px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E0D8;border-radius:3px;"><tr>
+    <td width="42%" class="stack" style="vertical-align:top;padding:14px;"><img src="{% if c.mode in ['viewed','added'] %}{% raw %}{% if event.ImageURL %}{{ event.ImageURL }}{% else %}{% endraw %}{% endif %}{{ c.image | default(c.img.product) }}{% if c.mode in ['viewed','added'] %}{% raw %}{% endif %}{% endraw %}{% endif %}" width="100%" alt="{{ c.alt | default('Your item') }}" style="display:block;border-radius:2px;width:100%;max-width:240px;"></td>
+    <td width="58%" class="stack stack-pad center-sm" style="vertical-align:middle;padding:14px 16px;">
+      <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:18px;text-transform:uppercase;color:#0F3F1C;line-height:1.2;">{% if c.mode in ['viewed','added'] %}{% raw %}{% if event.Name %}{{ event.Name }}{% else %}{% endraw %}{% endif %}{{ c.product | default("L'Amour UltraSculpt&trade; Training Leggings") }}{% if c.mode in ['viewed','added'] %}{% raw %}{% endif %}{% endraw %}{% endif %}</div>
+      <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;margin-top:4px;">{{ c.meta | default('The piece you were eyeing') }}</div>
+      {% if c.scarcity %}<div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#E87AA8;margin-top:6px;">{{ c.scarcity }}</div>{% endif %}
+      <div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:16px;color:#111;margin-top:8px;">{{ c.price | default('') }}{% if c.price_with_code %} <span style="color:#7FAE7D;font-size:13px;">{{ c.price_with_code }}</span>{% endif %}</div>
+      {% if c.cta_label %}<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td align="center" {% if c.cta_solid %}bgcolor="#0F3F1C"{% else %}style="border:1.5px solid #0F3F1C;"{% endif %} style="border-radius:2px;{% if not c.cta_solid %}border:1.5px solid #0F3F1C;{% endif %}"><a href="{% if c.cta_href %}{{ c.cta_href }}{% elif c.mode in ['viewed','added'] %}{% raw %}{{ event.URL }}{% endraw %}{% else %}{{ c.shop_url }}{% endif %}" style="display:inline-block;font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:{% if c.cta_solid %}#FFFFFF{% else %}#0F3F1C{% endif %};text-decoration:none;padding:12px 26px;">{{ c.cta_label }}</a></td></tr></table>{% endif %}
+    </td>
+  </tr></table>
+</td></tr>
+{% endif %}
+{% endmacro %}
+
+{% macro promise(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:18px 24px 6px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0F3F1C;"><tr><td align="center" style="padding:28px 26px;">
+    <div style="font-family:'Oswald',Arial,sans-serif;font-size:22px;font-weight:700;text-transform:uppercase;color:#FFFFFF;">{{ c.title | default('The Celeste L\'Amour promise') }}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
+      <td width="33%" align="center" style="vertical-align:top;padding:0 6px;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:13px;text-transform:uppercase;color:#F4D24B;">Free shipping</div><div style="font-family:'Jost',Arial,sans-serif;font-size:11px;color:#E3E0D8;margin-top:5px;">On orders $75+</div></td>
+      <td width="33%" align="center" style="vertical-align:top;padding:0 6px;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:13px;text-transform:uppercase;color:#F4D24B;">30-day returns</div><div style="font-family:'Jost',Arial,sans-serif;font-size:11px;color:#E3E0D8;margin-top:5px;">Love it or send it back</div></td>
+      <td width="33%" align="center" style="vertical-align:top;padding:0 6px;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:13px;text-transform:uppercase;color:#F4D24B;">XS – 3X</div><div style="font-family:'Jost',Arial,sans-serif;font-size:11px;color:#E3E0D8;margin-top:5px;">Same fit, every size</div></td>
+    </tr></table>
+  </td></tr></table>
+</td></tr>
+{% endmacro %}
+
+{% macro offer(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:20px 24px 8px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4D24B;border-radius:3px;"><tr><td align="center" style="padding:28px 24px;">
+    <div style="font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#0F3F1C;">{{ c.offer_eyebrow | default('Come back & save') }}</div>
+    <div class="h-off" style="font-family:'Oswald',Arial,sans-serif;font-size:46px;font-weight:700;text-transform:uppercase;color:#111;line-height:1;margin:6px 0;">{{ c.offer_headline | default('15% off') }}</div>
+    <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#111;">{{ c.offer_sub | default('your cart') }}</div>
+    <div style="display:inline-block;margin-top:16px;border:1.5px dashed #0F3F1C;padding:10px 20px;"><span style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#6B6B6B;">Code</span><span style="font-family:'Oswald',Arial,sans-serif;font-size:17px;letter-spacing:.06em;color:#111;font-weight:600;">&nbsp;{{ c.code | default('WELCOME15') }}</span></div>
+    {% if c.expiry %}<div style="font-family:'Oswald',Arial,sans-serif;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#0F3F1C;margin-top:14px;">{{ c.expiry }}</div>{% endif %}
+  </td></tr></table>
+</td></tr>
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:8px 32px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#0F3F1C" style="border-radius:2px;"><a href="{% if c.cta_href %}{{ c.cta_href }}{% elif c.mode=='cart' %}{% raw %}{{ event.extra.checkout_url }}{% endraw %}{% elif c.mode in ['viewed','added'] %}{% raw %}{{ event.URL }}{% endraw %}{% else %}{{ c.shop_url }}{% endif %}" style="display:inline-block;font-family:'Oswald',Arial,sans-serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#FFFFFF;text-decoration:none;padding:15px 40px;">{{ c.cta_label | default('Claim & check out') }}</a></td></tr></table></td></tr>
+{% endmacro %}
+
+{% macro reviews(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:16px 24px 8px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dm-soft" style="background:#F5F5F2;"><tr><td align="center" style="padding:26px 22px;">
+    <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:26px;color:#E87AA8;font-weight:700;letter-spacing:3px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+    <div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#E87AA8;margin-top:4px;">{{ c.proof | default('What early customers are saying') }}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="rev" style="margin-top:16px;"><tr>
+      <td width="48%" style="background:#fff;border-radius:3px;padding:15px;vertical-align:top;"><div style="color:#E87AA8;font-size:12px;letter-spacing:2px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div><div style="font-family:'Jost',Arial,sans-serif;font-size:12.5px;color:#111;line-height:1.55;margin-top:6px;">{{ c.review1 | default('"The sculpt is unreal — squat-proof, smoothing, and they actually stay up."') }}</div><div style="font-size:11px;color:#6B6B6B;margin-top:8px;">{{ c.review1_by | default('— Maya R., Verified') }}</div></td>
+      <td width="4%">&nbsp;</td>
+      <td width="48%" style="background:#fff;border-radius:3px;padding:15px;vertical-align:top;"><div style="color:#E87AA8;font-size:12px;letter-spacing:2px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div><div style="font-family:'Jost',Arial,sans-serif;font-size:12.5px;color:#111;line-height:1.55;margin-top:6px;">{{ c.review2 | default('"Finally leggings cut for real curves. Perfect fit from XS to 3X."') }}</div><div style="font-size:11px;color:#6B6B6B;margin-top:8px;">{{ c.review2_by | default('— Jordan K., Verified') }}</div></td>
+    </tr></table>
+  </td></tr></table>
+</td></tr>
+{% endmacro %}
+
+{% macro xsell(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:26px 24px 6px;"><div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:22px;text-transform:uppercase;color:#0F3F1C;font-weight:600;">{{ c.xsell_title | default('You may also love') }}</div></td></tr>
+<tr><td class="dm-card" style="background:#FFFFFF;padding:12px 24px 28px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="xsell"><tr>
+  {% for p in c.xsell_items | default([{'n':'UltraSculpt&trade; Everyday Legging','p':'Shop now','href':c.links.featured_products.scrunch_leggings.href,'img':c.img.scrunch_leggings},{'n':'UltraSculpt&trade; Lace Flare','p':'Shop now','href':c.links.featured_products.classic_scrunch.href,'img':c.img.classic_scrunch},{'n':'Shop Best Sellers','p':'View all','href':c.links.collections.best_sellers,'img':c.img.workout}]) %}
+    <td width="32%" class="stack" style="vertical-align:top;text-align:center;"><a href="{{ p.href | default(c.shop_url) }}" style="text-decoration:none;color:inherit;"><img src="{{ p.img | default(c.img.product) }}" width="100%" alt="{{ p.n }}" style="display:block;border-radius:2px;width:100%;"><div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:12px;color:#111;margin-top:8px;">{{ p.n }}</div><div style="font-size:12px;color:#6B6B6B;">{{ p.p }}</div></a></td>{% if not loop.last %}<td width="2%" class="gap">&nbsp;</td>{% endif %}
+  {% endfor %}
+  </tr></table>
+</td></tr>
+{% endmacro %}
+
+{% macro grid4(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:18px 24px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g4">
+  {% for row in [c.row1 | default([{'n':'Best Sellers','p':'Shop now','href':c.links.collections.best_sellers,'img':c.img.workout},{'n':'New In','p':'Shop now','href':c.links.collections.new_in,'img':c.img.new_in}]), c.row2 | default([{'n':'Leggings','p':'Shop now','href':c.links.collections.leggings,'img':c.img.side_green},{'n':'Dresses &amp; Skirts','p':'Shop now','href':c.links.collections.dresses,'img':c.img.dresses}])] %}
+  <tr>{% for p in row %}<td width="48%" class="stack" style="vertical-align:top;text-align:center;padding-bottom:14px;"><a href="{{ p.href | default(c.shop_url) }}" style="text-decoration:none;color:inherit;"><img src="{{ p.img | default(c.img.product) }}" width="100%" alt="{{ p.n }}" style="display:block;border-radius:2px;width:100%;"><div class="dm-ink" style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#111;margin-top:8px;">{{ p.n }}</div><div style="font-size:12px;color:#6B6B6B;">{{ p.p }}</div></a></td>{% if not loop.last %}<td width="4%" class="gap">&nbsp;</td>{% endif %}{% endfor %}</tr>
+  {% endfor %}
+</table></td></tr>
+{% endmacro %}
+
+{% macro fabric(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:26px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for f in c.fabrics | default([{'n':'01','t':'UltraSculpt&trade;','d':'Targeted compression with a W-shaped lift band and tummy-control waist.','img':c.img.product},{'n':'02','t':'SoftlyZero&trade;','d':'Double-brushed microfiber for a buttery, barely-there feel.','img':c.img.side_green},{'n':'03','t':'Built to move','d':'Four-way stretch that holds its sculpt through every squat and stride.','img':c.img.workout}]) %}
+  <tr><td width="34%" style="vertical-align:top;"><img src="{{ f.img | default(c.img.product) }}" width="100%" alt="{{ f.t }}" style="display:block;border-radius:2px;width:100%;height:auto;"></td><td width="6%"></td><td width="60%" style="vertical-align:top;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:30px;font-weight:700;color:#7FAE7D;line-height:1;">{{ f.n }}</div><div style="font-family:'Oswald',Arial,sans-serif;font-size:16px;text-transform:uppercase;color:#0F3F1C;margin:2px 0 4px;">{{ f.t }}</div><div style="font-family:'Jost',Arial,sans-serif;font-size:12.5px;color:#6B6B6B;line-height:1.55;">{{ f.d }}</div></td></tr>
+  <tr><td colspan="3" style="height:18px;"></td></tr>
+  {% endfor %}
+</table></td></tr>
+{% endmacro %}
+
+{% macro callout(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:8px 24px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0F3F1C;"><tr><td align="center" style="padding:34px 28px;">
+  <div style="font-family:'Oswald',Arial,sans-serif;font-size:28px;font-weight:700;text-transform:uppercase;color:#FFFFFF;">{{ c.callout_headline | default('Designed for every body') }}</div>
+  <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#E3E0D8;margin-top:10px;line-height:1.5;">{{ c.callout_sub | default('From XS to 3X — the same four-way stretch, the same fit in every size.') }}</div>
+  <a href="{{ c.callout_href | default(c.shop_url) }}" style="display:inline-block;margin-top:18px;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;padding:12px 30px;">{{ c.callout_cta | default('Shop your size') }}</a>
+</td></tr></table></td></tr>
+{% endmacro %}
+
+{% macro dual(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:22px 24px;">
+  <a href="{{ c.dual_a_href | default(c.links.collections.new_in) }}" style="display:inline-block;border:1.5px solid #0F3F1C;color:#0F3F1C;font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;padding:12px 22px;margin:4px;">{{ c.dual_a | default('Shop new in') }}</a>
+  <a href="{{ c.dual_b_href | default(c.links.collections.best_sellers) }}" style="display:inline-block;border:1.5px solid #0F3F1C;color:#0F3F1C;font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;padding:12px 22px;margin:4px;">{{ c.dual_b | default('Shop bestsellers') }}</a>
+</td></tr>
+{% endmacro %}
+
+{% macro community(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:26px 24px 6px;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#E87AA8;">The Celeste L'Amour Circle</div><div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:24px;text-transform:uppercase;color:#0F3F1C;margin-top:4px;">{{ c.community_headline | default('Tag us & get featured') }}</div></td></tr>
+<tr><td class="dm-card" style="background:#FFFFFF;padding:14px 24px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{% for im in c.community_imgs | default([c.img.lifestyle_back, c.img.workout, c.img.side_green, c.img.product]) %}<td width="24%" style="vertical-align:top;"><img src="{{ im }}" width="100%" alt="Celeste L'Amour community" style="display:block;border-radius:2px;width:100%;height:auto;"></td>{% if not loop.last %}<td width="1.3%"></td>{% endif %}{% endfor %}</tr></table><div align="center" style="margin-top:16px;"><a href="{{ c.community_href | default(c.social[0].href) }}" style="display:inline-block;background:#E87AA8;color:#fff;font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;padding:11px 26px;">{{ c.community_cta | default('@celestelamourofficial on Instagram') }}</a></div></td></tr>
+{% endmacro %}
+
+{% macro founder(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+  <td width="42%" class="stack" style="vertical-align:top;"><img src="{{ c.founder_img | default(c.img.workout) }}" width="100%" alt="Celeste L'Amour activewear" style="display:block;width:100%;height:auto;"></td>
+  <td width="58%" class="stack" style="vertical-align:middle;padding:26px 26px 26px 22px;">
+    <div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#7FAE7D;">{{ c.founder_eyebrow | default('A note from us') }}</div>
+    <div class="dm-ink" style="font-family:'Oswald',Arial,sans-serif;font-size:22px;text-transform:uppercase;color:#0F3F1C;line-height:1.2;margin:8px 0 10px;">{{ c.founder_headline | default('Built for every version of you') }}</div>
+    <div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;line-height:1.6;">{{ c.founder_body | default('We started Celeste L\'Amour to make shapewear that sculpts, supports and feels like a second skin — designed to flatter every body and every curve, no compromises.') }}</div>
+    <a href="{{ c.founder_href | default(c.story_url) }}" style="display:inline-block;margin-top:16px;font-family:'Oswald',Arial,sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#0F3F1C;text-decoration:none;border-bottom:1.5px solid #0F3F1C;padding-bottom:3px;">{{ c.founder_cta | default('Read our story') }}</a>
+  </td></tr></table></td></tr>
+{% endmacro %}
+
+{% macro trust(c) %}
+<tr><td class="dm-card" style="background:#FFFFFF;border-top:1px solid #E3E0D8;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+  <td width="33%" align="center" style="padding:20px 8px;"><div style="color:#0F3F1C;font-size:16px;">&#9654;</div><div style="font-family:'Oswald',Arial,sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#0F3F1C;margin-top:7px;line-height:1.4;">Free shipping<br>over $75</div></td>
+  <td width="33%" align="center" style="padding:20px 8px;"><div style="color:#0F3F1C;font-size:16px;">&#8634;</div><div style="font-family:'Oswald',Arial,sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#0F3F1C;margin-top:7px;line-height:1.4;">30-day<br>returns</div></td>
+  <td width="33%" align="center" style="padding:20px 8px;"><div style="color:#0F3F1C;font-size:16px;">&#9776;</div><div style="font-family:'Oswald',Arial,sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#0F3F1C;margin-top:7px;line-height:1.4;">Pay later<br>available</div></td>
+</tr></table></td></tr>
+{% endmacro %}
+
+{% macro bnpl(c) %}
+<tr><td align="center" style="background:#F5F5F2;padding:16px 24px;"><span style="font-family:'Jost',Arial,sans-serif;font-size:12px;color:#6B6B6B;">Pay in 4 with </span><span style="font-family:'Jost',Arial,sans-serif;font-size:12px;color:#0F3F1C;font-weight:600;">Shop&nbsp;Pay</span><span style="color:#C9C6BD;"> · </span><span style="font-family:'Jost',Arial,sans-serif;font-size:12px;color:#0F3F1C;font-weight:600;">Afterpay</span><span style="color:#C9C6BD;"> · </span><span style="font-family:'Jost',Arial,sans-serif;font-size:12px;color:#0F3F1C;font-weight:600;">Klarna</span></td></tr>
+{% endmacro %}
+
+{% macro derisk(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:14px 32px 4px;"><div style="font-family:'Jost',Arial,sans-serif;font-size:12.5px;color:#6B6B6B;line-height:1.55;">{{ c.derisk | default('Still not sure? <b style="color:#0F3F1C;">Free 30-day returns</b> — try the fit at home, send it back free if it&#39;s not the one.') }}</div></td></tr>
+{% endmacro %}
+
+{% macro sms(c) %}
+<tr><td align="center" class="dm-card" style="background:#F5F5F2;border-top:1px solid #E3E0D8;padding:26px 24px;"><div style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#E87AA8;">Join the list</div><div style="font-family:'Oswald',Arial,sans-serif;font-size:22px;text-transform:uppercase;color:#0F3F1C;margin-top:4px;">Get 10% off — text us</div><div style="font-family:'Jost',Arial,sans-serif;font-size:13px;color:#6B6B6B;margin-top:8px;">Text <b style="color:#0F3F1C;">{{ c.sms_keyword | default('CELESTE') }}</b> to <b style="color:#0F3F1C;">{{ c.sms_shortcode | default('55512') }}</b> for early drops &amp; exclusive offers</div></td></tr>
+{% endmacro %}
+
+{% macro banner(c) %}
+{# Full-width linked creative. Only place offer creatives (baked-in promo claims) in offer_ok emails. #}
+<tr><td class="dm-card" style="background:#FFFFFF;padding:14px 24px 8px;"><a href="{{ c.banner_href | default(c.shop_url) }}" style="text-decoration:none;"><img src="{{ c.banner_img | default(c.img.features_offer) }}" width="100%" alt="{{ c.banner_alt | default('Celeste L\'Amour leggings') }}" style="display:block;border-radius:3px;width:100%;height:auto;"></a></td></tr>
+{% endmacro %}
+
+{% macro footer(c) %}
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;border-top:1px solid #E3E0D8;padding:22px 24px 8px;">{% for s in c.social %}<a href="{{ s.href }}" style="font-family:'Oswald',Arial,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#0F3F1C;text-decoration:none;padding:0 10px;">{{ s.label }}</a>{% endfor %}</td></tr>
+<tr><td align="center" class="dm-card" style="background:#FFFFFF;padding:10px 24px 16px;"><div style="font-family:'Jost',Arial,sans-serif;font-size:10px;color:#9A9A9A;line-height:1.7;">Copyright &copy; 2026 Celeste L'Amour. All rights reserved.<br>You're receiving this because you signed up at celestelamour.com.<br><a href="{% raw %}{% unsubscribe %}{% endraw %}" style="color:#6B6B6B;">Unsubscribe</a> · <a href="{% raw %}{% manage_preferences %}{% endraw %}" style="color:#6B6B6B;">Manage preferences</a><br>{{ c.company_address | default('Celeste L\'Amour') }}</div></td></tr>
+{% endmacro %}

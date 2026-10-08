@@ -1,0 +1,891 @@
+{%- comment -%}
+  amz-gallery - pieces 2 and 3 of pdp/reference/MOBILE-PARITY-PLAN.md, shipped as one change.
+
+    PIECE 2, per-slide height. The stage takes the shape of the slide you are looking at, so a 1:1 shot
+    shows 343x343 at a 375 viewport, a 4:5 shot 343x429 and the 1.66 landscape 343x207. Nothing cropped,
+    nothing letterboxed.
+
+    PIECE 3, paired opening slide, mobile only. Media 0 and media <pair_second_index> share ONE full-width
+    slide, so the gallery opens at 169px and goes full width on the first swipe.
+
+  WHAT WAS HERE BEFORE AND WHY IT WAS WRONG. This section pinned --tc-ratio to 0.80 at both breakpoints and
+  switched slide images to object-fit: contain. Slide 0 is 1600x1600 on all 20 combos, so the first thing
+  every shopper saw was a 343x343 image letterboxed inside a 343x429 grey box. The old header comment
+  concluded "WHY NOT JUST COPY TRUE CLASSIC - their shots are all one aspect". That is beside the point and
+  it is deleted here so nobody rebuilds it: production True Classic runs TWO heights in one gallery
+  (measured 234 and 469 at 375, pdp/reference/TC-MOBILE-PRODUCTION.md S1) with Swiper autoHeight, and their
+  paired item is nothing special - it is one half-width box at a fixed shape. Neither behaviour needs a
+  single aspect ratio.
+
+  MEASURED, this session, every combo of product 7982538883123 mapped through pdp/data/pack_gallery.json.
+  Design against these numbers; they are not estimates.
+
+      slide counts        7 (x5), 6 (x5), 5 (x10)
+      position 0 ratio    1.0000 on all 20 combos, every file 1600x1600
+      position 1 ratio    0.8000 (x10), 1.0000 (x5), 1.0781 (x3), 1.0511 (x1), 1.0071 (x1)
+      full-width heights  at 343: 343.0 (1:1), 428.8 (4:5), 230.7 / 227.7 / 223.1 / 206.6 (the landscapes)
+      widest swing        Two Pockets||2#black, slides 2 and 3: 428.8 then 206.6, adjacent
+
+  HOW THE HEIGHT WORKS. assets/tc-pdp.css already sizes the stage from a custom property:
+
+      .tc .tc-gallery__track{ aspect-ratio: var(--tc-ratio, .862) }
+
+  so nothing here overrides a theme rule - it FEEDS that one. The controller writes ONE number,
+  --tc-ratio, as inline style on the TRACK. Three consequences, all of them the reason for this choice:
+
+    1. A RATIO is width-independent, so the height is correct at every viewport with no resize handler and
+       no pixel arithmetic. Writing a px height instead would need one.
+    2. The inline property lives on the track, and swapGallery only ever rewrites track.innerHTML, so the
+       height survives every colour and pocket change with no flash.
+    3. It goes on the TRACK, not on .tc-gallery. tc-pdp.css also has
+       ".tc .tc-gallery__thumb img{aspect-ratio: var(--tc-ratio,.862)}" - writing it one level up would
+       resize the entire desktop thumb rail on every swipe.
+
+  The one weakness of feeding a custom property is that any rule which sets aspect-ratio literally kills
+  the channel. amz-pack-selector still ships a two_up_gallery block whose
+  "body.amz-ps-compact .tc .tc-gallery__track{aspect-ratio:2/1}" (0,3,1) would do exactly that, and whose
+  "body.amz-ps-compact .tc .tc-gallery__slide{flex:0 0 50%}" would take installGalleryNav's perPage() to 2.
+  It is false in the template today and plan item 4.4 deletes it, but that is another file's change, so
+  the stylesheet below RESTATES both theme rules at (0,4,1) and (0,5,1). Piece 2 cannot be switched off
+  from outside this file.
+
+  NO CSS TRANSITION AND NO requestAnimationFrame ANYWHERE, on purpose. Under automation the pane is
+  document.hidden, which freezes both, so a design whose correctness can only be demonstrated by an
+  animation cannot be checked here. A custom property is not interpolated without @property registration
+  either, so --tc-ratio changes are discrete by construction and getBoundingClientRect() reads the final
+  height in the same task it was written. That is what makes the verification script honest. True
+  Classic's own transition list could not be read (same document.hidden problem), so snapping is the
+  default; height_behavior: "follow" is there if the grow is later confirmed.
+
+  WHEN THE HEIGHT CHANGES. On settle, not at the halfway point of a drag. apply() rounds scrollLeft to a
+  page and only writes when the track is within 2% of it, with a 140ms tail timer and a scrollend listener
+  as the backstops. That matters because of the measured 428.8 -> 206.6 step at indices 2 and 3: a design
+  that flips at Math.round(pos) moves the page 222px under a finger that is still on the screen.
+
+  HOW THE PAIR WORKS. Under 990px the img of media 0 and the img of media k are moved into two panes of
+  ONE .tc-gallery__slide. One slide is not a detail: installGalleryNav computes
+  perPage() = round(track.clientWidth / firstChildWidth), so two half-width slides would make perPage 2 and
+  every later page step would overscroll. Every top-level child stays exactly one page wide, so perPage(),
+  pages(), pageOffset(), pageFromScroll() and the theme's own go(i) = i * clientWidth are all untouched.
+
+  The two emptied original slides are PARKED, hidden, inside the pair, so unpairing above the breakpoint is
+  an exact reversal rather than a re-derivation.
+
+  THE GUTTER IS A PERCENTAGE, AND THAT IS LOAD-BEARING. With gap = f * W the pane width is W(1-f)/2, so the
+  paired slide's ratio is 2a/(1-f) - a constant, independent of viewport width, computable in Liquid at
+  render time. That is what lets the stylesheet paint the opener at the right height on the first byte
+  instead of painting slide 0's 343px stage and collapsing 173px to 169px. A pixel gutter would make the
+  ratio width-dependent and put that shift back.
+
+  THE PRE-PAINT RULE IS GUARDED TWICE, because an unguarded one is worse than none: it would squash every
+  full-width slide into a 343x169 band and crop the 1:1 hero in half on any path where the pair is not
+  built. It applies only under html.amz-g-js (set by the first line of the script below, so a page whose
+  scripts never run keeps the server's own square stage) and only when the track actually has
+  pair_min_slides children (which also excludes tc-gallery.liquid's one-child placeholder branch). Every
+  other non-pairing path - a partner with no <img>, a clamped index, a throw inside buildPair - is covered
+  by the controller writing the real ratio inline in the same synchronous pass.
+
+  THE PAIR CROPS ITS SECOND PANE, AND HERE IS EXACTLY HOW MUCH. The pane box is slide 0's own shape, read
+  from its width/height attributes, which is 1.0000 on all 20 combos - so the MAIN flat-lay that 100% of
+  shoppers see first crops by nothing, ever. The partner is then cover-cropped to that box: no loss on the
+  6 combos where it is square or near-square, 4.9% and 7.2% of width on 4 of them, and 20% of height (10%
+  off the top, 10% off the bottom) on the 10 combos where position 1 is 1600x2000. That is a knowing trade
+  and it is the same one True Classic makes - their paired items are their ordinary 0.8 stage at half
+  width and are visibly cropped at the edges. The alternative, sizing the box to the TALLER of the two,
+  would take 20% off the WIDTH of the MAIN shot on those same 10 combos, which cuts the outer two leggings
+  out of a four-legging flat-lay. Two levers exist for the cases where the crop is not acceptable:
+  pair_second_index re-points the partner, and pair_partner_fit switches that one pane to contain.
+
+  THE SECOND PANE IS A SETTING, NOT A CONSTANT. MOBILE-PARITY-PLAN.md ADDENDUM, finding 2: position 1 is
+  not reliably a second product photograph. Of three files sampled, one is a clean four-model shot, one a
+  lifestyle collage with burned-in copy, one a feature infographic. Nothing in the metadata separates them.
+  The shortest combo has 5 media, so any index from 1 to 4 is valid on all 20.
+
+  data-tc-slide MEANS THE PAGE INDEX WHILE PAIRED, not the media index, and it is renumbered on every
+  apply(). It is also STRIPPED from the two panes and the two parked originals, which is not cosmetic:
+  paint() promotes the next image with track.querySelector('[data-tc-slide="' + (first+1) + '"] img'), a
+  DESCENDANT search that would otherwise match a nested node first in document order and leave the real
+  next slide lazy and blank. Anything written later that assumes data-tc-slide is the media index will be
+  quietly off by one.
+
+  THIS SLOT IS DELIBERATELY TWO STILLS. True Classic's paired slide leads with an autoplaying video. All
+  152 of this product's Shopify media are IMAGE. The scrape's two videos are Amazon-hosted HLS manifests on
+  m.media-amazon.com - their CDN, their transcode, and an ownership problem before a technical one. Do not
+  "fix" this by pointing a <video> at that m3u8. Also: liquid-pdp.js's slideTo(hasVideoAtPosition0 ? 1 : 0)
+  branch tests for class js-carousel-video, which the measured production DOM does not carry - that branch
+  belongs to a different, non-paired layout and must not be ported.
+
+  WIDTH: INSET AT 343, NOT FULL BLEED AT 375. True Classic's gallery is edge to edge because their page has
+  no side padding; ours sits inside .tc.tc-pdp{padding:12px 16px 48px}. Going full bleed means a negative
+  margin plus 100vw on a grid item whose siblings carry min-width:0, which is a standard way to introduce
+  horizontal page scroll on a phone, and it costs the track's border-radius. The trade is 9%: the opener is
+  169px where a bled one would be 185px, and a 4:5 slide is 429 where theirs is 469. A 16px inset is a far
+  smaller defect than a page that scrolls sideways, so the gallery stays inset and no bleed setting is
+  offered - if it is ever wanted it belongs in the page's padding, not in a negative margin here.
+
+  BREAKPOINT 989 IS HARD-CODED. tc-pdp.css switches to the thumb-rail layout at min-width:990px and
+  swapGallery gates the thumb write on the same query. A settable breakpoint lets the pair exist while the
+  rail is visible, and the rail maps thumb index to slide index one-to-one, so every thumb from the second
+  on would open the wrong image.
+{%- endcomment -%}
+
+{%- liquid
+  assign pane_ar = section.settings.pair_pane_ratio | divided_by: 100.0
+  assign gap_frac = section.settings.pair_gap_permille | divided_by: 1000.0
+  assign gap_pct = section.settings.pair_gap_permille | divided_by: 10.0
+  assign one_minus_gap = 1.0 | minus: gap_frac
+  assign pair_ar = pane_ar | times: 2.0 | divided_by: one_minus_gap | round: 4
+  assign fallback_ar = section.settings.stage_ratio | divided_by: 100.0
+-%}
+
+{%- comment -%}
+  INTRINSIC DIMENSIONS, STAMPED FROM product.media AND KEYED BY FILENAME.
+
+  Everything here sizes a slide from its image's real shape, and reads that shape from the img's width and
+  height attributes. The deployed amz-pack-selector emits `<img src alt loading sizes>` with NO dimensions,
+  and it replaces the server's slides at mount, so on first paint every ratio is 0: the stage falls back to
+  stage_ratio and reorder() correctly declines to judge a swap it cannot see. The only recovery was the
+  capture 'load' listener, but slides past the first are loading="lazy" and off-screen horizontally, so
+  they do not decode until an idle promotion lands - and by then the shopper may have swiped away.
+
+  Piece 1 solved this by writing the attributes in amz-pack-selector. That file is now shared with the
+  amazon-product-scraper branch and cannot be edited from here, so the same facts are emitted from THIS
+  section instead. Shopify's CDN keeps the filename across every `width=` rendition, which makes it a
+  stable join key between product.media and whatever swapGallery later writes into the track.
+
+  The result is that a slide's shape is known synchronously, at apply(), on every path - including after
+  each colour change - with no decode and no retry.
+{%- endcomment -%}
+{%- comment -%}
+  PIECE 12a - PER-SLIDE ALT TEXT.
+
+  Every image in a combo currently carries the SAME alt: the raw pack code, e.g.
+  "1#black/Pink/Blue/Ins Green Premium", repeated seven times - including on the SIZE CHART slide.
+  Verified live: seven images, one distinct alt between them.
+
+  The plan says to "carry each medium's own alt in the payload". That would change nothing, and this is
+  worth stating plainly: each medium's OWN alt in Shopify already IS that same repeated pack code -
+  `711PIlx9LzL.jpg`, the size chart, is stored with alt "1#black/Pink/Blue/Ins Green Premium" just like
+  every photograph. There is no per-image description to carry.
+
+  So the alt is composed from what is actually KNOWN and verifiable, and nothing is invented:
+  - the SIZE CHART is identifiable by filename, and is described as a chart rather than as a colourway;
+  - every other shot gets the colourway's readable display name from `amz.pack_colors` ("Black, Pink,
+    Blue, Green" rather than "1#black/Pink/Blue/Ins Green Premium") plus its position in the set.
+  What each photograph actually DEPICTS is not recorded anywhere, so it is not guessed at.
+{%- endcomment -%}
+{%- capture colour_display -%}
+  {%- assign pack_colours = product.metafields.amz.pack_colors.value -%}
+  {%- if pack_colours -%}
+    {%- for entry in pack_colours -%}
+      {{- entry[0] -}}~{{- entry[1].display | default: entry[0] -}}|
+    {%- endfor -%}
+  {%- endif -%}
+{%- endcapture -%}
+
+{%- capture dims_raw -%}
+  {%- for m in product.media -%}
+    {%- if m.preview_image -%}
+      {%- assign dfile = m.preview_image | image_url: width: 1 | split: '?' | first | split: '/' | last -%}
+      {{- dfile -}}:{{- m.preview_image.width -}}:{{- m.preview_image.height -}},
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+<style>
+  /* ---------------------------------------------------------------- piece 2: the height channel
+     Nothing here sets a height. tc-pdp.css's own rule does that from --tc-ratio, which the script writes
+     on the track. These two rules restate the theme's own declarations at a specificity no sibling
+     section can beat, so the channel cannot be closed from outside this file (amz-pack-selector's
+     two_up_gallery block is (0,3,1); these are (0,4,1) and (0,5,1)). If that block is deleted as plan
+     item 4.4 says, these two rules become harmless duplicates rather than dead code. */
+  html .tc .tc-gallery:not(.tc-gallery--quick) .tc-gallery__track{
+    aspect-ratio: var(--tc-ratio, 0.862);
+  }
+  html .tc .tc-gallery:not(.tc-gallery--quick) .tc-gallery__track > .tc-gallery__slide{
+    flex: 0 0 100%;
+  }
+
+  /* Slide images keep the theme's object-fit: cover. With the stage matching the snapped slide's own
+     ratio the box and the image are the same shape, so cover crops exactly nothing - which is why the old
+     object-fit: contain override is deleted rather than kept "to be safe". Cover is also what the
+     neighbouring slide needs mid-swipe, while it is briefly boxed at the previous slide's ratio: a crop
+     reads as a normal carousel, a letterbox reads as a broken image. */
+
+  /* ---------------------------------------------------------------- piece 3: the paired opener
+     ONE .tc-gallery__slide, so installGalleryNav's perPage() stays 1 and its page arithmetic is
+     untouched. The panes are deliberately NOT .tc-gallery__slide: scroll-snap-align applies to any
+     descendant of a scroll container, so panes carrying the theme's "start" would be snap targets inside
+     the opener and a mandatory-snap track could settle on the right-hand half. */
+  html .tc .tc-gallery .tc-gallery__slide.amz-g__pair{
+    display: flex;
+    align-items: stretch;
+    column-gap: {{ gap_pct }}%;
+    overflow: hidden;
+  }
+  /* min-width:0 is required: a replaced element's min-content contribution is its intrinsic width, which
+     would otherwise beat flex-basis:0 and push the second pane out of the slide. */
+  html .tc .tc-gallery .amz-g__pane{
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+    background: var(--tc-soft, #f2f2f2);
+    scroll-snap-align: none;
+  }
+  html .tc .tc-gallery .amz-g__pane > img{
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  html .tc .tc-gallery .amz-g__pane--partner > img{
+    object-fit: {{ section.settings.pair_partner_fit }};
+  }
+  /* The two emptied original slides live here so unpairing is a move back, not a rebuild. They hold no
+     images, they are not track children, and nothing counts them. */
+  html .tc .tc-gallery .amz-g__park{ display: none; }
+
+  {%- if section.settings.pair_enabled -%}
+  /* The value the stage paints with BEFORE the controller measures anything.
+
+     snippets/tc-gallery.liquid writes an inline --tc-ratio on .tc-gallery from the first colour-matched
+     medium - slide 0's real ratio, which is 1.0 on all 20 combos. That is right on desktop, where slide 0
+     is the first slide, and wrong on mobile, where the first slide is the pair: the stage would paint at
+     343 and collapse to 169. This rule, set on the track itself (a property set on the element beats one
+     inherited from its parent), pre-empts it with the pair's ratio - a constant derived from the two
+     settings the script also reads, so CSS and JS cannot drift.
+
+     Guarded twice. html.amz-g-js is added by the first line of the script below, so a page whose scripts
+     never run keeps the server's square stage instead of a 169px band with the hero cropped in half. The
+     :has() test is installGalleryNav-free child counting: it requires at least pair_min_slides children,
+     which is the same condition buildPair() applies and which also excludes tc-gallery.liquid's
+     single-child placeholder branch. tc-pdp.css already depends on :has(), so this adds no new
+     requirement. */
+  @media (max-width: 989px){
+    html.amz-g-js .tc .tc-gallery:not(.tc-gallery--quick) .tc-gallery__track:has(> .tc-gallery__slide:nth-child({{ section.settings.pair_min_slides }})){
+      --tc-ratio: {{ pair_ar }};
+    }
+  }
+  {%- endif -%}
+</style>
+
+<script>
+  (function () {
+    /* FIRST, before anything can throw: the pre-paint rule above is gated on this class. */
+    try { document.documentElement.classList.add('amz-g-js'); } catch (e) {}
+
+    /* A monotonic sequence, not a one-shot guard. In the theme editor a re-rendered section runs a second
+       copy of this script with NEW settings; a "return if already installed" guard would leave the old
+       config running against the new stylesheet. The newer copy takes the track over, the older one can
+       never take it back, and neither ping-pongs. */
+    window.__amzGallerySeq = (window.__amzGallerySeq || 0) + 1;
+    var SEQ = window.__amzGallerySeq;
+
+    var CFG = {
+      pairOn:    {{ section.settings.pair_enabled | json }},
+      pairIndex: {{ section.settings.pair_second_index }},
+      minSlides: {{ section.settings.pair_min_slides }},
+      gapFrac:   {{ gap_frac }},
+      paneAr:    {{ pane_ar }},
+      pairAr:    {{ pair_ar }},
+      fallback:  {{ fallback_ar }},
+      follow:    {{ section.settings.height_behavior | json }} === 'follow',
+      desktop:   {{ section.settings.height_desktop | json }},
+      dipFix:    {{ section.settings.dip_fix | json }}
+    };
+
+    /* filename -> width/height, from product.media. See the comment above the capture. */
+    var DIMS = (function (raw) {
+      var map = {}, rows = String(raw || '').split(','), i, p, w, h;
+      for (i = 0; i < rows.length; i++) {
+        p = rows[i].split(':');
+        if (p.length !== 3 || !p[0]) continue;
+        w = parseInt(p[1], 10) || 0;
+        h = parseInt(p[2], 10) || 0;
+        if (w > 0 && h > 0) map[p[0]] = w / h;
+      }
+      return map;
+    })({{ dims_raw | strip_newlines | strip | json }});
+
+    /* colour value -> readable display, from amz.pack_colors. See the comment above the capture. */
+    var DISPLAY = (function (raw) {
+      var map = {}, rows = String(raw || '').split('|'), i, p;
+      for (i = 0; i < rows.length; i++) {
+        p = rows[i].split('~');
+        if (p.length === 2 && p[0]) map[p[0]] = p[1];
+      }
+      return map;
+    })({{ colour_display | strip_newlines | strip | json }});
+
+    /* Filenames that are the size-selection chart rather than a photograph of the garment. Read from the
+       PRODUCT first, because this template now serves the socks and the bra as well and the leggings' two
+       chart files mean nothing on either of them - the setting is only a fallback. A product with no
+       chart simply matches nothing, and every slide is described as a photograph. */
+    var CHART = (function (raw) {
+      var set = {}, parts = String(raw || '').split(','), i, k;
+      for (i = 0; i < parts.length; i++) {
+        k = parts[i].replace(/^\s+|\s+$/g, '');
+        if (k) set[k] = true;
+      }
+      return set;
+    })({{ product.metafields.amz_pdp.chart_files.value | json }});
+
+    var CHART_ALT = {{ section.settings.chart_alt | json }};
+    var VIEW_WORD = {{ section.settings.view_word | json }};
+    var KEEP_INDEX = {{ section.settings.keep_index_on_pocket | json }};
+
+    var BP = 989;        /* tc-pdp.css's own breakpoint. See the header comment: not a setting. */
+    var SETTLE = 0.02;   /* within 2% of a page - about 7px at 343 - counts as landed */
+    var TAIL = 140;      /* ms of scroll silence after which the gesture is treated as finished */
+    var DIP_EPS = 0.02;  /* a slide must be >2% shorter to be worth moving - see reorder() */
+
+    var tracked = [];
+
+    function bindTrack(track) {
+      if (!track) return;
+      var prevInstance = track.__amzStage;
+      if (prevInstance && prevInstance.seq >= SEQ) return;
+      if (prevInstance && typeof prevInstance.destroy === 'function') prevInstance.destroy();
+
+      var mq = window.matchMedia('(max-width: ' + BP + 'px)');
+      var ratios = [];
+      var lastWritten = -1;
+      var tail = 0;
+      var listeners = [];
+      var mo = window.MutationObserver ? new MutationObserver(onMutate) : null;
+
+      /* Every listener is bound to the track itself, to window, or to the MediaQueryList - never to an
+         ancestor, because amz-* sections re-parent nodes and an ancestor-scoped listener stops matching. */
+      function on(target, type, fn, opts) {
+        if (!target || !target.addEventListener) return;
+        target.addEventListener(type, fn, opts);
+        listeners.push([target, type, fn, opts]);
+      }
+
+      function kids() { return Array.prototype.slice.call(track.children); }
+      function pairNode() { return track.querySelector('[data-amz-pair]'); }
+      function wantPair() { return !!CFG.pairOn && mq.matches; }
+      function heightOn() { return !!CFG.desktop || mq.matches; }
+      function num(v) { var n = parseFloat(v); return (isFinite(n) && n > 0) ? n : 0; }
+
+      /* Read the ATTRIBUTES, not naturalWidth: piece 1 writes them on every slide, they are present
+         before decode, and swapGallery rewrites them on every rebuild. naturalWidth is the fallback for
+         an image that somehow carried none, and the delegated load listener re-measures on decode. */
+      function imgRatio(img) {
+        if (!img) return 0;
+        var w = num(img.getAttribute('width'));
+        var h = num(img.getAttribute('height'));
+        if (w > 0 && h > 0) return w / h;
+        w = img.naturalWidth || 0;
+        h = img.naturalHeight || 0;
+        if (w > 0 && h > 0) return w / h;
+        /* No attributes and not decoded. Look the shape up by filename in the table this section stamped
+           from product.media - the one path that answers before the image has loaded, which is what makes
+           the stage correct on first paint and after every swapGallery rewrite. */
+        var s = img.getAttribute('src') || img.src || '';
+        if (!s) return 0;
+        return DIMS[s.split('?')[0].split('/').pop()] || 0;
+      }
+
+      /* The pair's ratio is 2a/(1-f) where a is the MAIN shot's own ratio and f the gutter fraction -
+         the arithmetic the stylesheet's constant comes from, re-derived here from the live attributes so
+         a combo whose slide 0 is not square still gets an uncropped MAIN. */
+      function slideRatio(slide) {
+        if (slide.hasAttribute('data-amz-pair')) {
+          var pane = slide.querySelector('.amz-g__pane');
+          var a = imgRatio(pane && pane.querySelector('img')) || CFG.paneAr;
+          var d = 1 - CFG.gapFrac;
+          return (d > 0 && a > 0) ? (2 * a / d) : CFG.pairAr;
+        }
+        return imgRatio(slide.querySelector('img'));
+      }
+
+      function buildPair() {
+        var list = kids();
+        if (list.length < CFG.minSlides) return;
+        var k = Math.floor(Number(CFG.pairIndex)) || 1;
+        if (k < 1 || k > list.length - 1) k = 1;
+        var a = list[0];
+        var b = list[k];
+        var ia = a.querySelector('img');
+        var ib = b.querySelector('img');
+        if (!ia || !ib || a === b) return;
+
+        var pair = document.createElement('div');
+        pair.className = 'tc-gallery__slide amz-g__pair';
+        pair.setAttribute('data-amz-pair', String(k));
+        pair.setAttribute('aria-roledescription', 'slide');
+
+        var p0 = document.createElement('div');
+        p0.className = 'amz-g__pane amz-g__pane--main';
+        var p1 = document.createElement('div');
+        p1.className = 'amz-g__pane amz-g__pane--partner';
+        var park = document.createElement('div');
+        park.className = 'amz-g__park';
+        park.setAttribute('aria-hidden', 'true');
+
+        track.insertBefore(pair, a);
+        p0.appendChild(ia);
+        p1.appendChild(ib);
+        park.appendChild(a);
+        park.appendChild(b);
+        pair.appendChild(p0);
+        pair.appendChild(p1);
+        pair.appendChild(park);
+      }
+
+      function unbuildPair() {
+        var pair = pairNode();
+        if (!pair) return;
+        var k = parseInt(pair.getAttribute('data-amz-pair'), 10);
+        if (!(k >= 1)) k = 1;
+        var panes = pair.querySelectorAll('.amz-g__pane');
+        var park = pair.querySelector('.amz-g__park');
+        var a = park ? park.children[0] : null;
+        var b = park ? park.children[1] : null;
+
+        /* Malformed - never leave half a pair on screen. Drop it and let the next swapGallery rebuild
+           the track from the payload. */
+        if (!a || !b || panes.length < 2) { pair.parentNode.removeChild(pair); return; }
+
+        var i0 = panes[0].querySelector('img');
+        var i1 = panes[1].querySelector('img');
+        if (i0) a.appendChild(i0);
+        if (i1) b.appendChild(i1);
+
+        track.insertBefore(a, pair);
+        pair.parentNode.removeChild(pair);
+
+        var list = kids();
+        if (k >= list.length) track.appendChild(b);
+        else track.insertBefore(b, list[k]);
+      }
+
+      /* data-tc-slide must equal the CHILD index, and must not exist on anything nested inside the pair -
+         see the header comment on paint()'s descendant search. */
+      function renumber() {
+        var list = kids();
+        for (var i = 0; i < list.length; i++) list[i].setAttribute('data-tc-slide', String(i));
+        var stale = track.querySelectorAll('.amz-g__pair [data-tc-slide]');
+        for (var j = 0; j < stale.length; j++) stale[j].removeAttribute('data-tc-slide');
+      }
+
+      /* THE HEIGHT DIP. On five of this product's twenty combos the media carry a short landscape shot at
+         m3, one place after the two that form the opener, so the stage ran 169 -> 429 -> 207 -> 429: a
+         trough between two tall slides. Swapping those two makes it 169 -> 207 -> 429 -> 429, a ramp.
+
+         CONDITIONAL, NEVER POSITIONAL. Every combo has its own image set and they are 5, 6 or 7 media
+         long. Simulated over all twenty from the real CDN dimensions, this predicate fires on exactly the
+         five that have a trough, removes every mobile trough, and leaves the other fifteen byte-identical.
+         A blind swap would have reordered all twenty and scrambled the fifteen that were already clean.
+
+         Desktop improves but cannot be made perfect: with no pair, m0 and m1 are two full-width slides, so
+         the short shot still sits below them. The worst dip falls from 356px to 219px and the direction
+         changes halve. Flattening it entirely would mean opening on the landscape shot, which is wrong. */
+      function openerLen() { return pairNode() ? 1 : 2; }
+
+      function reorder() {
+        if (!CFG.dipFix) return false;
+        var list = kids();
+        var o = openerLen();
+        if (list.length < o + 2) return false;
+        var a = list[o];
+        var b = list[o + 1];
+        if (!a || !b || a.hasAttribute('data-amz-pair') || b.hasAttribute('data-amz-pair')) return false;
+        /* Only ever resequence while the shopper is still on the opening page. Every path that reaches
+           here can land long after first paint - pageshow, orientationchange, a late mq change, and above
+           all the capture 'load' listener, which fires whenever a lazy image finally decodes. Swapping two
+           pages out from under someone already looking at one of them teleports the image they are
+           reading. If they have moved on, leave the order alone for this render. */
+        if (Math.abs(track.scrollLeft) > track.clientWidth * 0.5) return false;
+        var ra = slideRatio(a);
+        var rb = slideRatio(b);
+        /* Zero means the image has not decoded and carries no width/height attribute - piece 1 would have
+           supplied those, but it was overwritten on the shared file. Do nothing now; the delegated load
+           listener calls this again after decode. Guessing here would swap on a fallback ratio. */
+        if (!(ra > 0) || !(rb > 0)) return false;
+        /* A LARGER ratio is a SHORTER image. The margin keeps two near-square shots (1.0 vs 1.007, a 4px
+           difference) from being shuffled for nothing. */
+        if (!(rb > ra * (1 + DIP_EPS))) return false;
+        track.insertBefore(b, a);
+        return true;
+      }
+
+      /* The desktop thumb rail is indexed by MEDIA - verified live, thumb i is exactly slide i's shot - so
+         moving a slide without its thumb makes the rail scroll to the wrong page. Matching by filename
+         rather than by index keeps this correct for any pair_second_index, and re-checking on every apply
+         repairs the case where the slides were swapped on mobile while the rail was not yet rendered.
+         The observer watches only the track, so writing to the rail cannot feed it. */
+      function baseName(img) {
+        var s = img && (img.getAttribute('src') || img.src);
+        return s ? s.split('/').pop().split('?')[0] : '';
+      }
+
+      function thumbFor(slide, rail) {
+        var img = slide.querySelector('img');
+        var want = baseName(img);
+        if (!want) return null;
+        var btns = rail.children;
+        for (var i = 0; i < btns.length; i++) {
+          var ti = btns[i].querySelector('img');
+          if (ti && baseName(ti) === want) return btns[i];
+        }
+        return null;
+      }
+
+      function syncThumbs() {
+        if (!CFG.dipFix) return;
+        /* Paired means mobile, where the rail is display:none AND already mismatched - seven thumbs
+           against six pages, because the pair swallows two media. That mismatch predates this and piece 11
+           owns it; renumbering here would only bake it in. Leave the rail alone and fix it on the desktop
+           pass, which runs on the same apply() when the breakpoint is crossed. */
+        if (pairNode()) return;
+        var host = track.parentNode;
+        while (host && !(host.classList && host.classList.contains('tc-gallery'))) host = host.parentNode;
+        var rail = host ? host.querySelector('.tc-gallery__thumbs, [data-tc-thumbs]') : null;
+        if (!rail || !rail.children.length) return;
+        var list = kids();
+        var o = openerLen();
+        if (list.length >= o + 2) {
+          var ta = thumbFor(list[o], rail);
+          var tb = thumbFor(list[o + 1], rail);
+          if (ta && tb && ta !== tb && ta.parentNode === rail && tb.parentNode === rail) {
+            var idx = Array.prototype.indexOf;
+            if (idx.call(rail.children, ta) > idx.call(rail.children, tb)) rail.insertBefore(ta, tb);
+          }
+        }
+        /* data-tc-thumb is the rail's equivalent of data-tc-slide and MUST be rewritten after a move, not
+           just carried along. The two consumers read it differently: paint() highlights by CHILD ORDER, so
+           moving the node alone fixes the highlight, but the delegated click handler does
+           go(Number(thumb.getAttribute('data-tc-thumb')) / perPage()) - it reads the ATTRIBUTE. Leaving it
+           stale means the thumbnail you tap opens a different slide, which is the one failure a
+           src-matching check does not reveal. Unpaired, child index is the page index, so this is exact. */
+        for (var i = 0; i < rail.children.length; i++) {
+          if (rail.children[i].hasAttribute('data-tc-thumb')) {
+            rail.children[i].setAttribute('data-tc-thumb', String(i));
+          }
+        }
+      }
+
+      function fileKey(src) {
+        return String(src || '').split('/').pop().split('?')[0].replace(/\.[a-z0-9]+$/i, '');
+      }
+
+      function currentColour() {
+        var r = document.querySelectorAll('[data-amz-ps-pack]');
+        for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+        return null;
+      }
+
+      /* PIECE 12a. Every image in the track, in DOM order, so the two panes of the paired opener are
+         numbered 1 and 2 rather than sharing a slide's number. The chart is named for what it is; a
+         photograph gets the colourway's readable name and its position, because that is all that is
+         actually known about it. Idempotent - an alt that already says the right thing is not rewritten,
+         so this cannot feed the observer. */
+      function labelSlides() {
+        var imgs = track.querySelectorAll('img');
+        if (!imgs.length) return;
+        var colour = currentColour();
+        var display = (colour && DISPLAY[colour]) || colour || '';
+        for (var i = 0; i < imgs.length; i++) {
+          var want;
+          if (CHART[fileKey(imgs[i].getAttribute('src') || imgs[i].src)]) {
+            want = CHART_ALT;
+          } else if (display) {
+            want = display + ' - ' + VIEW_WORD + ' ' + (i + 1) + ' of ' + imgs.length;
+          } else {
+            continue;
+          }
+          if (imgs[i].getAttribute('alt') !== want) imgs[i].setAttribute('alt', want);
+        }
+      }
+
+      /* PIECE 12b. A pocket change rebuilds the track and their swapGallery sets scrollLeft = 0, so a
+         shopper comparing the same shot across pocket styles is thrown back to the first slide. Measured:
+         page 2 becomes page 0 while the slide count stays at 7.
+
+         The index is captured when the POCKET radio changes, and put back only if the rebuilt gallery has
+         the same number of pages AND the colourway did not change - a colour change genuinely is a new
+         set of images and should start at the beginning, which is why this is not simply "never reset". */
+      var pend = null;
+
+      function currentPage() {
+        var w = track.clientWidth;
+        return w ? Math.round(Math.abs(track.scrollLeft) / w) : 0;
+      }
+
+      function restorePending() {
+        if (!pend) return;
+        if (Date.now() > pend.until) { pend = null; return; }
+        if (track.children.length !== pend.pages) return;
+        if (currentColour() !== pend.colour) { pend = null; return; }
+        if (pend.index <= 0) { pend = null; return; }
+        var w = track.clientWidth;
+        if (!w) return;
+        var prev = track.style.scrollBehavior;
+        track.style.scrollBehavior = 'auto';
+        track.scrollLeft = Math.min(pend.index * w, track.scrollWidth - w);
+        track.style.scrollBehavior = prev;
+        pend = null;
+        update(true);
+        try { resync(); } catch (e) {}
+      }
+
+      if (KEEP_INDEX) {
+        on(document, 'change', function (e) {
+          var t = e.target;
+          if (!t || !t.matches) return;
+          if (!t.matches('[data-amz-ps-team], [data-tc-row="amzpockets"] input[type="radio"]')) return;
+          pend = {
+            index: currentPage(),
+            pages: track.children.length,
+            colour: currentColour(),
+            until: Date.now() + 3000
+          };
+        }, true);
+      }
+
+      function measure() {
+        var list = kids();
+        ratios = [];
+        for (var i = 0; i < list.length; i++) ratios.push(slideRatio(list[i]) || CFG.fallback);
+      }
+
+      function write(r) {
+        if (!(r > 0)) return;
+        r = Math.round(r * 10000) / 10000;
+        if (r === lastWritten) return;
+        lastWritten = r;
+        track.style.setProperty('--tc-ratio', String(r));
+      }
+
+      function release() {
+        track.style.removeProperty('--tc-ratio');
+        lastWritten = -1;
+      }
+
+      /* Pure and synchronous: index from scrollLeft, ratio from attributes, one property write. No frame
+         is required for correctness, which is what makes it verifiable in a hidden pane. */
+      function update(force) {
+        if (!heightOn()) { release(); return; }
+        var n = ratios.length;
+        if (!n) return;
+        var w = track.clientWidth;
+        if (!w) return;
+
+        var pos = Math.abs(track.scrollLeft) / w;
+        if (!isFinite(pos) || pos < 0) pos = 0;
+        if (pos > n - 1) pos = n - 1;
+
+        if (CFG.follow && !force) {
+          var lo = Math.floor(pos);
+          var t = pos - lo;
+          var a = ratios[lo] || CFG.fallback;
+          var b = ratios[Math.min(lo + 1, n - 1)] || a;
+          /* Interpolate the HEIGHT (1/ratio), not the ratio, so the stage moves linearly with the finger.
+             At rest t is 0 and the value is exactly slide lo's own ratio. */
+          var inv = (1 / a) * (1 - t) + (1 / b) * t;
+          write(inv > 0 ? 1 / inv : a);
+          return;
+        }
+
+        var i = Math.round(pos);
+        /* Mid-gesture the height is left alone: the measured 428.8 -> 206.6 step between adjacent slides
+           would otherwise move the page 222px under a finger that is still down. */
+        if (!force && Math.abs(pos - i) > SETTLE) return;
+        write(ratios[i] || CFG.fallback);
+      }
+
+      /* The pair changes the child count, so the progress bar and the active thumb are stale until
+         something repaints them. g.sync is amz-pack-selector's page-aware paint once installGalleryNav
+         has run and the theme's own otherwise; both touch only attributes and styles, never childList,
+         so this cannot feed the observer. Nothing here patches the instance. */
+      function resync() {
+        var all = document.querySelectorAll('tc-pdp');
+        for (var i = 0; i < all.length; i++) {
+          var g = all[i].gallery;
+          if (g && g.track === track && typeof g.sync === 'function') {
+            try { g.sync(); } catch (e) {}
+            return;
+          }
+        }
+      }
+
+      function structure() {
+        var has = !!pairNode();
+        var want = wantPair();
+        if (want === has) return;
+        if (want) buildPair(); else unbuildPair();
+      }
+
+      function apply() {
+        try {
+          /* Each stage is isolated: a throw inside the pair must never stop the height being written,
+             because an unwritten height on mobile is the pre-paint constant applied to a full-width
+             slide - the one genuinely bad state this design can produce. */
+          try { structure(); } catch (e1) {}
+          /* After structure(), so openerLen() sees the final pairing, and before renumber(), so the moved
+             slides are numbered in their new positions. Its own childList write is drained by the
+             takeRecords() in the finally below, exactly like structure()'s. */
+          try { reorder(); } catch (eR) {}
+          try { renumber(); } catch (e2) {}
+          try { syncThumbs(); } catch (eT) {}
+          try { labelSlides(); } catch (eA) {}
+          measure();
+          lastWritten = -1;
+          update(true);
+          /* After update(true), so the height is already right for whichever page we land on. */
+          try { restorePending(); } catch (eP) {}
+          try { resync(); } catch (e3) {}
+        } finally {
+          /* The re-entry guard. Observer callbacks are microtasks, so a boolean flag cleared
+             synchronously can never be seen by one; draining the queue here, while still synchronous,
+             is what stops our own moves re-invoking the observer. */
+          if (mo) mo.takeRecords();
+        }
+      }
+
+      /* swapGallery replaces track.innerHTML on every colour and pocket change and would destroy the
+         pair. It is the only writer on this product: tc-pdp.js's showColour awaits
+         /products/<handle>.js, which 404s on a DRAFT product, and returns before touching the track.
+         That changes the day the product is published - see the residual risks - but the observer
+         re-pairs after any writer, known or not. */
+      function onMutate(recs) {
+        for (var i = 0; i < recs.length; i++) {
+          var r = recs[i];
+          if (r.type === 'childList' && (r.addedNodes.length || r.removedNodes.length)) { apply(); return; }
+        }
+      }
+
+      function onScroll() {
+        update(false);
+        if (tail) window.clearTimeout(tail);
+        tail = window.setTimeout(function () { tail = 0; update(true); }, TAIL);
+      }
+
+      on(track, 'scroll', onScroll, { passive: true });
+      on(track, 'scrollend', function () { update(true); });
+      /* load does not bubble, hence capture. This is how a slide whose image carried no width/height
+         self-heals once it decodes, and it costs a measure, not a restructure. */
+      on(track, 'load', function (e) {
+        if (!e.target || e.target.nodeName !== 'IMG') return;
+        /* reorder() needs real ratios, and on this theme the images carry no width/height attribute - piece
+           1 would have written them, but the shared file it lived in was overwritten - so at the first
+           apply() every ratio is still 0 and the swap cannot be judged. This is the moment it becomes
+           knowable. Deliberately still a measure and not a restructure: only renumber and the rail are
+           touched, and only when a slide actually moved. */
+        var moved = false;
+        try { moved = reorder(); } catch (eR) {}
+        if (moved) {
+          try { renumber(); } catch (e2) {}
+          try { syncThumbs(); } catch (eT) {}
+        }
+        measure();
+        update(true);
+        if (moved) { try { resync(); } catch (e3) {} }
+        /* Our own move, drained here while still synchronous, so the observer does not re-enter apply(). */
+        if (moved && mo) mo.takeRecords();
+      }, true);
+      on(window, 'resize', function () { update(true); }, { passive: true });
+      on(window, 'orientationchange', function () { apply(); }, { passive: true });
+      on(window, 'pageshow', function () { apply(); });
+      if (mq.addEventListener) on(mq, 'change', function () { apply(); });
+      else if (mq.addListener) mq.addListener(function () { apply(); });
+
+      function destroy() {
+        if (mo) mo.disconnect();
+        if (tail) { window.clearTimeout(tail); tail = 0; }
+        for (var i = 0; i < listeners.length; i++) {
+          var L = listeners[i];
+          try { L[0].removeEventListener(L[1], L[2], L[3]); } catch (e) {}
+        }
+        listeners.length = 0;
+        if (track.__amzStage && track.__amzStage.seq === SEQ) track.__amzStage = null;
+      }
+
+      /* Read-only handle. Everything above is synchronous, so a hidden pane can force a measurement and
+         read the resulting rect back in the same task, with no animation and no user gesture. */
+      track.__amzStage = {
+        seq: SEQ,
+        destroy: destroy,
+        apply: apply,
+        update: update,
+        measure: measure,
+        ratios: function () { return ratios.slice(); },
+        paired: function () { return !!pairNode(); },
+        cfg: CFG
+      };
+
+      if (mo) mo.observe(track, { childList: true });
+      if (tracked.indexOf(track) < 0) tracked.push(track);
+      apply();
+    }
+
+    function sweep() {
+      for (var i = tracked.length - 1; i >= 0; i--) {
+        var t = tracked[i];
+        if (!document.documentElement.contains(t)) {
+          if (t.__amzStage && t.__amzStage.destroy) t.__amzStage.destroy();
+          tracked.splice(i, 1);
+        }
+      }
+    }
+
+    /* The page gallery only. The bag's quick-shop sheet carries .tc-gallery--quick, shows two slides at a
+       time and its first image is not the page's LCP image; plan piece 8 reuses this controller there
+       deliberately, and until then it is left alone. */
+    var tries = 0;
+    function ensure() {
+      sweep();
+      var list = document.querySelectorAll('[data-tc-gallery]:not(.tc-gallery--quick) [data-tc-track]');
+      for (var i = 0; i < list.length; i++) bindTrack(list[i]);
+      /* This section may be ordered after tc-main-product, in which case the track does not exist yet.
+         Same bounded-poll idiom as amz-pack-selector's start(). */
+      if (!list.length && tries++ < 60) window.setTimeout(ensure, 60);
+    }
+
+    ensure();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensure);
+    window.addEventListener('load', ensure);
+    document.addEventListener('shopify:section:load', function () { tries = 0; ensure(); });
+    document.addEventListener('shopify:section:unload', sweep);
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Amazon gallery fit",
+  "tag": "div",
+  "class": "section-amz-gallery",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "paragraph", "content": "The gallery stage takes the height of the slide you are looking at, so a square shot shows square and a 4:5 shot shows 4:5, neither cropped nor letterboxed. On mobile the first two media share one compact opening slide, so the buy box starts higher up the page." },
+    { "type": "header", "content": "Stage height" },
+    { "type": "select", "id": "height_behavior", "label": "When the stage changes height", "info": "Settle is the safe default: one change per slide, after the swipe lands. Follow grows the stage as you drag, which is prettier and writes on every scroll tick; two adjacent slides on this product are 429px and 207px, so Follow also moves the page under the finger.", "options": [
+      { "value": "settle", "label": "On settle - once, when the slide lands" },
+      { "value": "follow", "label": "Follow the swipe - the stage tracks the drag" }
+    ], "default": "settle" },
+    { "type": "checkbox", "id": "height_desktop", "label": "Also above 990px", "info": "Off keeps the theme's fixed stage on desktop, where the gallery column changing height also changes the page height on every arrow press. The cropping this fixes is not mobile-only, so it is on by default.", "default": true },
+    { "type": "range", "id": "stage_ratio", "label": "Fallback stage shape", "info": "Only used for a slide whose image carries no width and height attributes. Width as a percentage of height: 80 is a 4:5 portrait, 100 is square.", "min": 60, "max": 140, "step": 5, "default": 80, "unit": "%" },
+    { "type": "header", "content": "Piece 12 - alt text and position" },
+    { "type": "text", "id": "chart_files", "label": "Size-chart filenames", "info": "FORMAT REFERENCE ONLY - this setting is not read. The filenames come from the product metafield amz_pdp.chart_files. Comma separated, without the extension.", "default": "711PIlx9LzL,71OtaZroeAL" },
+    { "type": "text", "id": "chart_alt", "label": "Alt text for the size chart", "default": "Size selection chart" },
+    { "type": "text", "id": "view_word", "label": "Word used for a photograph", "info": "Each shot reads: colours, then the word, then 3 of 7. What a photograph actually depicts is not recorded anywhere, so it is not guessed at.", "default": "view" },
+    { "type": "checkbox", "id": "keep_index_on_pocket", "label": "Keep the slide position when only the pocket style changes", "info": "A colour change is a different set of images and still starts at the first slide.", "default": true },
+    { "type": "checkbox", "id": "dip_fix", "label": "Lift a short slide out of a trough", "info": "When the slide just after the opener is more than 2% shorter than the one before it, the two swap so the stage ramps up instead of dipping. Conditional, so a gallery that already rises is left alone. On this product it affects 5 of the 20 colour and pocket combinations.", "default": true },
+    { "type": "header", "content": "Paired opening slide" },
+    { "type": "checkbox", "id": "pair_enabled", "label": "Two media on the opening slide, on mobile", "info": "Below 990px only, and both sit inside ONE full-width slide so the carousel still steps one page per swipe. Matches production True Classic, whose gallery opens at 234px with two media side by side and goes full width on the first swipe.", "default": true },
+    { "type": "range", "id": "pair_second_index", "label": "Which medium joins the first one", "info": "1 is the second image, which is Amazon's PT01 slot. On some colourways PT01 is a marketing graphic rather than a second product shot, which is what this is for. The shortest combo has 5 media, so 4 is always valid.", "min": 1, "max": 4, "step": 1, "default": 1 },
+    { "type": "range", "id": "pair_pane_ratio", "label": "Expected shape of the first shot", "info": "Width as a percentage of height. Only the value the opener paints with before the script measures: the real shape is read from the image itself. 100 is square, which is what all 20 colourways measure. Change this only if the first shot stops being square.", "min": 60, "max": 140, "step": 5, "default": 100, "unit": "%" },
+    { "type": "select", "id": "pair_partner_fit", "label": "How the second medium fills its half", "info": "Cover fills the box and crops what does not fit, which on the ten colourways whose second medium is 4:5 means 10 percent off the top and 10 off the bottom. Contain shows it whole on the stage colour instead, which is the better choice if the second medium is an infographic with words in it.", "options": [
+      { "value": "cover", "label": "Cover - fill the half, crop what does not fit" },
+      { "value": "contain", "label": "Contain - show the whole medium" }
+    ], "default": "cover" },
+    { "type": "range", "id": "pair_gap_permille", "label": "Gutter between the two halves", "info": "Thousandths of the gallery width. 12 is about 4px on a 375 phone. A proportional gutter is what makes the opening height a constant, so the stage paints at the right height immediately instead of collapsing on load.", "min": 0, "max": 40, "step": 1, "default": 12 },
+    { "type": "range", "id": "pair_min_slides", "label": "Fewest slides that still pair", "info": "Below this the pair would leave too little left to swipe to. This number is also the guard on the pre-paint stylesheet rule, so lowering it below 3 is not advisable.", "min": 2, "max": 8, "step": 1, "default": 3 }
+  ],
+  "presets": [{ "name": "Amazon gallery fit" }]
+}
+{% endschema %}

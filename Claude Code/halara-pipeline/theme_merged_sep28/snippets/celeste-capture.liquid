@@ -1,0 +1,610 @@
+{% comment %}
+  ============================================================================
+  CELESTE CAPTURE SUITE
+  Email capture (spin wheel or direct offer) -> phone capture -> teaser pills.
+  Desktop and mobile. Writes to Klaviyo list R7g5UR with real marketing
+  consent on both channels.
+
+  WHAT
+    A recreation of Halara's capture stack, rebuilt in Celeste's own tokens
+    and rendered by the theme rather than by a vendor. Theme-rendered is the
+    deliberate choice: layout/theme.liquid carries a <style id="hl-no-klaviyo">
+    block that sets display:none on anything matching [class*="klaviyo-form"]
+    at <=767px across six templates, including product.buy-2-get-1-free and
+    collection.offer. A Klaviyo-native form is therefore invisible on mobile
+    on the highest-traffic pages. Nothing in this suite uses that class prefix.
+
+  USE WHEN
+    Rendered exactly once, from layout/theme.liquid, immediately before
+    {%- render 'justuno-embed' -%} (currently line 171 on theme 145901649971).
+
+  REQUIRES
+    assets/celeste-capture.css
+    assets/celeste-capture.js
+
+  DO NOT USE WHEN
+    A Klaviyo-native popup is published and targeting the same pages. Run one
+    or the other, never both, or a visitor gets two popups.
+
+  KEY SETTINGS
+    All of them are the constants in the "CONFIGURATION" block below. They are
+    literals rather than theme settings on purpose: this installs as one file
+    with no edit to config/settings_schema.json, which is the risky file to
+    touch on a live theme.
+  ============================================================================
+{% endcomment %}
+
+{%- liquid
+  # ---------------------------------------------------------------- CONFIG --
+
+  # MASTER SWITCH. false renders nothing at all.
+  assign clc_enabled = true
+
+  # SKIN. 'halara' reproduces Halara's own palette and type exactly;
+  # 'celeste' uses the store's own tokens. Geometry, behaviour and copy
+  # are identical either way - only colours and fonts change.
+  assign clc_skin = 'halara'
+
+  # DRY RUN. true = the payload is logged to the console and NOTHING is sent
+  # to Klaviyo. Flip to false only after the go-live checklist in
+  # docs/GO-LIVE.md has been walked. Leaving this true is safe; leaving it
+  # false before the codes exist is not.
+  assign clc_dry_run = false
+
+  # Console logging. Turn off once live.
+  assign clc_debug = false
+
+  # -- Klaviyo. companyId is the PUBLIC key, safe in page source; it is the
+  #    same value klaviyo.js already exposes via the app embed.
+  assign clc_company_id = 'RwqmDP'
+  # clc_list_id is "Email List" - the list the LIVE welcome series (flow
+  # Y3y4hq) triggers from. Deliberately NOT the "SMS List" Vj8Tys, which is
+  # double opt-in and triggers nothing: SMS sendability in Klaviyo comes from
+  # the profile's channel consent, not from list membership.
+  assign clc_list_id = 'R7g5UR'
+
+  # -- Offer mechanic.
+  #    'offer' = one modal, one code. Ships as the default because WELCOME15
+  #              is the only code confirmed to exist.
+  #    'wheel' = the six-segment spin wheel. Switch to it ONLY after
+  #              tools/create_discount_codes.py has been run and every code in
+  #              the prize table below resolves in Shopify.
+  assign clc_mechanic = 'wheel'
+
+  # The single-offer code, and the fallback the wheel falls back to.
+  #
+  # The code is still named WELCOME15, but on 2026-09-26 it was changed in
+  # Shopify from an uncapped 15% to a FLAT $5.00 per order, to put a hard
+  # ceiling on the margin exposure. Shopify cannot cap a percentage - a code
+  # discount is either an uncapped percentage or a fixed amount, and exact
+  # min(15%, $5) needs a Discount Function - so the label has to say $5, not
+  # 15%, or the popup promises more than checkout will give.
+  assign clc_offer_label = '$5 off your first order'
+  assign clc_offer_code  = 'WELCOME15'
+
+  # Show the won code in the popup, or only name the prize and let the welcome
+  # email carry the code. false is the safer setting for 'wheel': the prize
+  # table is client-side, so every code in it is readable in view-source and a
+  # visitor could take the top one without ever submitting. Halara avoids this
+  # by drawing server-side; we avoid it by not printing the code.
+  assign clc_reveal_code = true
+
+  # -- Triggers. 'timer' | 'scroll' | 'both'. Halara A/B tests exactly these
+  #    two off a cookie: variant 1 is a 5s timer, variant 2 is three scroll
+  #    gestures. 5000 matches their timer variant.
+  assign clc_trigger_mode = 'timer'
+  assign clc_delay_ms     = 5000
+  assign clc_exit_intent = false
+  assign clc_min_pv       = 1
+
+  # -- Phone step.
+  assign clc_sms_enabled = true
+  # chain = open the phone step straight after a successful email submit
+  assign clc_sms_chain = true
+  assign clc_sms_delay_ms = 2600
+  # THE "SEND VIA SMS" TAB. Two values, both from Klaviyo > Settings > SMS,
+  # and both must be right or the tab is worse than absent - it opens the
+  # visitor's Messages app addressed to nobody, or to the right number with a
+  # word Klaviyo is not listening for, and they think they subscribed.
+  #
+  #   clc_sms_send_to  the account's sending number in E.164 (a short code
+  #                    like '51739' is also valid). NOT exposed by the API -
+  #                    read it off Settings > SMS > Sending numbers.
+  #   clc_sms_keyword  a SUBSCRIBE keyword, from Keyword responses >
+  #                    "Subscribe keywords". JOIN was already registered there
+  #                    and Active (verified 2026-09-26 in the Klaviyo UI - the
+  #                    API does not expose keywords at all, at any revision).
+  #                    STOP / HELP / START / YES are COMPLIANCE keywords and
+  #                    are not substitutes: START only resubscribes a number
+  #                    that previously opted out, and YES is the double-opt-in
+  #                    confirmation reply.
+  #
+  #                    JOIN subscribes to "SMS List" (Vj8Tys), NOT to the
+  #                    "Email List" (R7g5UR) the typed-phone path uses. That is
+  #                    deliberate and it is not a mismatch to "fix": a handset
+  #                    texting a keyword arrives at Klaviyo as a PHONE-ONLY
+  #                    profile with nothing tying it to the browser session, so
+  #                    it cannot be merged with the email profile and does not
+  #                    belong on a list named Email List. Halara solves the tie
+  #                    with a per-session CRM token - their handset sends
+  #                    "SUBSCRIBE HALARA (ref:2EF2MY)" - and Klaviyo has no
+  #                    equivalent, so we send the bare keyword. Appending
+  #                    anything risks missing the keyword match entirely.
+  #
+  #                    What makes the welcome text fire is neither list: it is
+  #                    the SMS channel consent the keyword grants, which emits
+  #                    "Subscribed to Text Messaging Marketing" (YgXBWM), the
+  #                    trigger on live flow XCZFTT.
+  #
+  # LEAVE clc_sms_send_to BLANK until it is confirmed. Blank hides the tab and
+  # opens the modal on manual entry, which is the safe state.
+  # Only run at or below this viewport width. Klaviyo's own Default Flyout
+  # (UQjxHq) is a FULLSCREEN form that lands almost entirely on desktop and is
+  # the store's main onsite signup source; mobile is the gap this suite fills.
+  # Below the breakpoint the two never compete. 0 = run at every width.
+  # The coupon bundle behind the wheel prize. Face value $98, marketed as
+  # "$100" exactly as Halara does. Each tier is a REAL Shopify code created by
+  # tools/create_bundle_codes.py - Shopify cannot put four tiers behind one
+  # code, so the bundle is four codes and the thresholds are in the names.
+  # THE 59:59 PILL on the win panel (wheel.couponExpires + wheel.claimMinutes).
+  # What it enforces is real: after claimMinutes the engine drops the prize
+  # from the popup and the teaser, so the shopper genuinely stops being shown
+  # this code. What it does NOT mean is that the code dies - FRE100 / FRE139 /
+  # FRE159 / FRE179 run to 2026-10-04, because Shopify expiry is global and
+  # cannot be "60 minutes from THIS shopper's spin". Halara's pill has exactly
+  # the same gap. To make the timer literally true, shorten the codes' endsAt
+  # (applies to everyone at once); to drop the claim, set couponExpires false
+  # and the pill disappears.
+  assign clc_bundle_raw = 'FRE100~$8 off any order|FRE139~$12 off orders $139+|FRE159~$15 off orders $159+|FRE179~$20 off orders $179+'
+
+  assign clc_max_width = 767
+
+  assign clc_sms_send_to = '+18776110234'
+  assign clc_sms_keyword = 'JOIN'
+
+  # -- Copy.
+  assign clc_sms_headline  = 'Get it by text too'
+  assign clc_sms_offer     = 'your code by text'
+  assign clc_sms_offer_sub = 'plus first access to drops and restocks'
+
+  # -- The image on the desktop phone modal. Any Shopify Files image works.
+  assign clc_sms_image = 'celeste-popup-tennis-pink.jpg'
+-%}
+
+{%- if clc_enabled -%}
+
+{{ 'celeste-capture.css' | asset_url | stylesheet_tag }}
+
+<div id="clc-capture" class="clc-cap" data-clc-skin="{{ clc_skin }}">
+  <div class="clc-cap__scrim" data-open="false"></div>
+
+  {%- comment -%} ===================== STEP 1 - EMAIL ===================== {%- endcomment -%}
+  <div class="clc-modal clc-wheel" data-clc-modal="wheel" role="dialog" aria-modal="true"
+       aria-labelledby="clc-wheel-title" aria-hidden="true" data-open="false">
+    <div class="clc-wheel__panel">
+
+      {%- if clc_mechanic == 'wheel' -%}
+        <div class="clc-wheel__stage" aria-hidden="true">
+          <div class="clc-wheel__disc">
+            <canvas class="clc-wheel__canvas" data-clc-wheel-canvas width="560" height="560"></canvas>
+            <div class="clc-wheel__pin">{{ 'Spin' }}</div>
+            <div class="clc-wheel__marker"></div>
+          </div>
+        </div>
+      {%- endif -%}
+
+      <div class="clc-wheel__body"{% if clc_mechanic != 'wheel' %} data-clc-offer-only{% endif %}>
+        <button class="clc-modal__close" type="button" data-clc-close aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1 1l14 14M15 1L1 15" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+
+        <div data-clc-step="form">
+          <div data-clc-collapse>
+          <p class="clc-eyebrow">A FREE GIFT</p>
+          {%- if clc_mechanic == 'wheel' -%}
+            <h2 class="clc-title" id="clc-wheel-title"><em>100%</em> GUARANTEED PRIZES!</h2>
+            <p class="clc-sub">Just Enter Your Email Address To Spin The Lucky Wheel.</p>
+          {%- else -%}
+            {%- comment -%}
+              Offer mode has no wheel and no draw, so it must NOT borrow the
+              wheel's "100% GUARANTEED PRIZES" line - there is one fixed code
+              and nothing is being won.
+            {%- endcomment -%}
+            <h2 class="clc-title" id="clc-wheel-title">Take <em>{{ clc_offer_label }}</em></h2>
+            <p class="clc-sub">Just Enter Your Email Address To Claim Your Offer.</p>
+          {%- endif -%}
+
+          </div>
+          <form data-clc-email-form novalidate>
+            <div class="clc-field">
+              <label class="clc-field__label" for="clc-email">Email address</label>
+              <input class="clc-input" id="clc-email" type="email" name="email"
+                     placeholder="Enter your Email" autocomplete="email"
+                     data-clc-email role="combobox" aria-expanded="false"
+                     aria-controls="clc-suggest" aria-autocomplete="list" required>
+              <ul class="clc-suggest" id="clc-suggest" role="listbox" data-clc-suggest hidden></ul>
+              <p class="clc-error" data-clc-email-error data-show="false" role="alert"></p>
+            </div>
+            <button class="clc-btn" type="submit" data-clc-email-submit>
+              GO!
+            </button>
+          </form>
+
+          <p class="clc-newusers">*One use per customer.</p>
+          <p class="clc-legal">
+            By clicking &quot;GO!&quot;, you agree to receive marketing emails about Celeste L’Amour.
+            You can withdraw your consent at any time.
+          </p>
+          <p class="clc-legal">
+            By clicking &quot;GO!&quot;, you have read and agree to Celeste L’Amour’s
+            <a href="{{ 'policies/terms-of-service' | prepend: '/' | prepend: routes.root_url | replace: '//', '/' }}">Terms and Conditions</a>,
+            <a href="#" data-clc-rules-open>Activity Rules</a> and acknowledge Celeste L’Amour’s
+            <a href="{{ 'policies/privacy-policy' | prepend: '/' | prepend: routes.root_url | replace: '//', '/' }}">Privacy Policy</a>.
+          </p>
+        </div>
+
+        <div data-clc-step="won" hidden>
+          <div class="clc-won">
+            {%- comment -%}
+              Wheel mode only. Offer mode has no draw and issues a discount
+              code, so "you've won a free gift" would be two false claims in
+              one line.
+            {%- endcomment -%}
+            {%- if clc_mechanic == 'wheel' -%}
+              <p class="clc-won__label">YOU’VE WON A FREE GIFT</p>
+            {%- else -%}
+              <p class="clc-won__label">YOU’RE IN</p>
+            {%- endif -%}
+            {%- if clc_mechanic == 'wheel' -%}
+              {%- comment -%}
+                The coupon ticket. "$100 COUPONS" is the bundle's FACE VALUE -
+                the sum of the tiers below it - not a $100 discount, which is
+                why the tiers are itemised right here rather than left implied.
+                Halara can leave them implied because their checkout expands
+                one code into the whole ladder and auto-applies the best tier;
+                Shopify cannot do that without a Discount Function, so the
+                customer has to be able to see which code fits their cart.
+              {%- endcomment -%}
+              <p class="clc-won__prize" data-clc-prize-label hidden>—</p>
+              <div class="clc-ticket">
+                <div class="clc-ticket__disc">
+                  <span class="clc-ticket__cur">$</span><span class="clc-ticket__big" data-clc-prize-big>100</span>
+                  <span class="clc-ticket__unit" data-clc-prize-unit>coupons</span>
+                </div>
+                <p class="clc-ticket__code">Extra Code:<strong data-clc-prize-code>FRE100</strong></p>
+              </div>
+              <p class="clc-won__pitch">
+                Order now and enjoy a $55 coupon bundle with the extra code
+                &lsquo;<strong data-clc-pitch-code>FRE100</strong>&rsquo;!
+              </p>
+              <ul class="clc-bundle">
+                {%- assign clc_tiers = clc_bundle_raw | split: '|' -%}
+                {%- for tier in clc_tiers -%}
+                  {%- assign bits = tier | split: '~' -%}
+                  <li><strong>{{ bits[0] }}</strong><span>{{ bits[1] }}</span></li>
+                {%- endfor -%}
+              </ul>
+              {%- comment -%}
+                Shopify will not let two ORDER-class codes sit in one cart, so
+                the bundle is used one coupon at a time across orders. Saying
+                so here is the difference between a bundle and a lie: without
+                it "$55 coupons" reads as $55 off this order, which it is not.
+              {%- endcomment -%}
+              <p class="clc-bundle__note">One code per order &middot; stacks with multi-buy pricing</p>
+              <p class="clc-countdown" data-clc-countdown hidden>
+                <span class="clc-countdown__pill" data-clc-countdown-clock>59:59</span>
+              </p>
+            {%- else -%}
+              <p class="clc-won__prize" data-clc-prize-label>—</p>
+              <p class="clc-countdown" data-clc-countdown hidden>
+                Yours for the next <span data-clc-countdown-clock>59:59</span>
+              </p>
+              <div class="clc-code" data-clc-code-box{% unless clc_reveal_code %} hidden{% endunless %}>
+                <span class="clc-code__value" data-clc-prize-code>—</span>
+                <button class="clc-code__copy" type="button" data-clc-copy-code>Copy</button>
+              </div>
+            {%- endif -%}
+            <p class="clc-sub" style="margin-inline:auto" data-clc-code-inbox{% if clc_reveal_code %} hidden{% endif %}>
+              Your code is on its way to your inbox — it’ll be waiting at checkout.
+            </p>
+            <p class="clc-error" data-clc-won-error data-show="false" role="alert"></p>
+            <div class="clc-won__rack">
+              <a class="clc-btn" href="{{ routes.cart_url }}" data-clc-check-bag hidden>CHECK MY BAG</a>
+              <button class="clc-btn" type="button" data-clc-add-bag hidden>ADD TO BAG</button>
+              <button class="clc-btn clc-btn--ghost" type="button" data-clc-close>SHOP MORE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {%- comment -%} ===================== STEP 2 - PHONE ===================== {%- endcomment -%}
+  {%- if clc_sms_enabled -%}
+  <div class="clc-modal clc-sms" data-clc-modal="sms" role="dialog" aria-modal="true"
+       aria-labelledby="clc-sms-title" aria-hidden="true" data-open="false">
+    <div class="clc-sms__panel">
+
+      {%- comment -%}
+        Settings > Files upload, addressed with file_url. If the filename is
+        wrong the filter returns blank and the media column is simply omitted,
+        so a missing image degrades to a clean single-column modal rather than
+        a broken <img>.
+      {%- endcomment -%}
+      {%- assign clc_img_url = clc_sms_image | file_url -%}
+      {%- if clc_img_url != blank -%}
+        <div class="clc-sms__media" aria-hidden="true">
+          <img src="{{ clc_img_url }}" alt="" loading="lazy" decoding="async"
+               width="375" height="600">
+        </div>
+      {%- endif -%}
+
+      <div class="clc-sms__body">
+        <button class="clc-modal__close" type="button" data-clc-close aria-label="Close">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1 1l14 14M15 1L1 15" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+
+        <div data-clc-sms-step="form">
+          <p class="clc-eyebrow">Unlock</p>
+          <h2 class="clc-title" id="clc-sms-title" style="font-size:clamp(26px,3vw,34px)">{{ clc_sms_headline }}</h2>
+          <p class="clc-sms__off">{{ clc_sms_offer }}</p>
+          <p class="clc-sms__order">{{ clc_sms_offer_sub }}</p>
+          <p class="clc-sms__cond">*conditions apply</p>
+
+          <div class="clc-sms__tabs" role="tablist" aria-label="How to subscribe">
+            <button class="clc-sms__tab" type="button" role="tab" id="clc-tab-sms"
+                    aria-controls="clc-panel-sms" aria-selected="true" tabindex="0"
+                    data-clc-sms-tab="sms">Send via SMS</button>
+            <button class="clc-sms__tab" type="button" role="tab" id="clc-tab-manual"
+                    aria-controls="clc-panel-manual" aria-selected="false" tabindex="-1"
+                    data-clc-sms-tab="manual">Enter Phone number</button>
+          </div>
+
+          <div role="tabpanel" id="clc-panel-sms" aria-labelledby="clc-tab-sms" data-clc-sms-panel="sms">
+            <p class="clc-sms__hint">
+              Tap the button below to send an SMS and subscribe:<br>
+              (Message is pre-filled; Please do not edit it.)
+            </p>
+            <button class="clc-btn" type="button" data-clc-sms-send>Tap to subscribe via SMS</button>
+          </div>
+
+          <div role="tabpanel" id="clc-panel-manual" aria-labelledby="clc-tab-manual" data-clc-sms-panel="manual" hidden>
+          <form data-clc-phone-form novalidate>
+            <div class="clc-field">
+              <label class="clc-field__label" for="clc-phone">Mobile number</label>
+              <div class="clc-tel">
+                {%- comment -%}
+                  ISO code, not a flag emoji: Windows ships no glyphs for
+                  regional-indicator pairs, so a flag degrades to bare letters
+                  there anyway.
+                {%- endcomment -%}
+                <span class="clc-tel__prefix">
+                  <span class="clc-tel__iso" data-clc-dial-flag aria-hidden="true">US</span>
+                  <span data-clc-dial-label>+1</span>
+                  <svg width="9" height="6" viewBox="0 0 9 6" fill="none" aria-hidden="true"><path d="M1 1l3.5 3.5L8 1" stroke="currentColor" stroke-width="1.3"/></svg>
+                  {%- comment -%}
+                    ONLY the countries the Klaviyo account can actually send
+                    to. Sender information lists one sender - a US/Canada
+                    toll-free number (+1 877 611 0234) - so offering GB or AU
+                    here would take a consent the account cannot honour: the
+                    profile subscribes, the confirmation text never arrives,
+                    and the shopper is left believing they signed up. Halara
+                    gates the same way, with a per-site ISO allow-list
+                    ({10:["US"],24:["GB"],25:["AU"],30:["CA"]}).
+                    Add a row here only after adding that country in
+                    Klaviyo > Settings > SMS > SMS countries.
+                  {%- endcomment -%}
+                  <select class="clc-tel__select" data-clc-dial aria-label="Country calling code">
+                    <option value="1" data-iso="US" selected>United States +1</option>
+                    <option value="1" data-iso="CA">Canada +1</option>
+                  </select>
+                </span>
+                {%- comment -%}
+                  type=tel + inputmode=numeric, NOT type=number. Halara ships
+                  type="number" on this field; on iOS that gives the spinner
+                  keypad rather than the phone pad and silently drops a typed
+                  "+" or "(". Non-digits are stripped in JS instead.
+                {%- endcomment -%}
+                <input class="clc-tel__input" id="clc-phone" type="tel" inputmode="numeric"
+                       autocomplete="tel-national" placeholder="Mobile Numbers"
+                       data-clc-phone required>
+              </div>
+              <p class="clc-error" data-clc-phone-error data-show="false" role="alert"></p>
+            </div>
+
+            <button class="clc-btn clc-btn--stack" type="submit" data-clc-phone-submit>
+              <span>TEXT ME MY CODE</span>
+              <span class="clc-btn__sub">plus first access to drops</span>
+            </button>
+          </form>
+          </div>
+            <button class="clc-btn clc-btn--ghost" type="button" data-clc-sms-decline>NO THANKS</button>
+
+          {%- comment -%}
+            TCPA disclosure. Structure ported from Halara's, brand swapped.
+            Every element is load-bearing and none of it should be trimmed for
+            layout: express written consent, "not a condition of any purchase",
+            HELP/STOP, frequency, rates, and links to terms and privacy.
+          {%- endcomment -%}
+          <p class="clc-legal">
+            By submitting this form, you agree to receive recurring automated promotional and
+            personalized marketing text messages (e.g. cart reminders) from Celeste L’Amour at the
+            cell number used when signing up. Consent is not a condition of any purchase.
+            Reply HELP for help and STOP to cancel. Msg frequency varies. Msg and data rates may apply.
+            <a href="{{ 'policies/terms-of-service' | prepend: '/' | prepend: routes.root_url | replace: '//', '/' }}">SMS Terms</a> &amp;
+            <a href="{{ 'policies/privacy-policy' | prepend: '/' | prepend: routes.root_url | replace: '//', '/' }}">Privacy Policy</a>.
+          </p>
+          <p class="clc-sms__foot">Promo cannot be stacked with other offers and other discounts</p>
+        </div>
+
+        {%- comment -%}
+          The MO ("Send via SMS") completion state. It is NOT the same panel as
+          "done" and must never claim the subscription: all that has happened is
+          that the handset's Messages app was handed a pre-filled draft. The
+          visitor may read it and back out, and we cannot observe either way -
+          there is no callback from the carrier to the page. So this panel gives
+          an instruction, not a confirmation, and keeps a route back to manual
+          entry for the case where the sms: link opened nothing at all.
+        {%- endcomment -%}
+        <div data-clc-sms-step="mo" hidden>
+          <div class="clc-won">
+            <p class="clc-won__label">Almost there</p>
+            <p class="clc-won__prize" style="font-size:clamp(26px,3vw,34px)">Send the text</p>
+            <p class="clc-sub" style="margin-inline:auto">
+              Your Messages app should have opened with <strong>{{ clc_sms_keyword }}</strong>
+              ready to send to {{ clc_sms_send_to }}. Send it exactly as written, then
+              <strong>reply YES</strong> to the confirmation text and your code is on its way.
+              Reply HELP for assistance, STOP to cancel. Msg frequency varies.
+              Msg and data rates may apply.
+            </p>
+            <button class="clc-btn" type="button" data-clc-close>SHOP MORE</button>
+            <button class="clc-link" type="button" data-clc-sms-manual>Messages didn&rsquo;t open? Enter your number</button>
+          </div>
+        </div>
+
+        <div data-clc-sms-step="done" hidden>
+          <div class="clc-won">
+            <p class="clc-won__label">You’re on the list</p>
+            <p class="clc-won__prize" style="font-size:clamp(26px,3vw,34px)">One more tap</p>
+            <p class="clc-sub" style="margin-inline:auto">We’ve texted you. <strong>Reply YES to confirm</strong> and your code is on its way. Reply HELP for assistance, STOP to cancel. Msg frequency varies. Msg and data rates may apply.</p>
+            <button class="clc-btn" type="button" data-clc-close>SHOP MORE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {%- endif -%}
+
+  {%- comment -%} ======================== TEASERS ========================= {%- endcomment -%}
+
+  <!-- Activity Rules overlay. Halara links this from the second consent
+       sentence and renders five numbered rules; without it that link is dead
+       and the consent sentence references a document that does not exist. -->
+  <div class="clc-modal clc-rules" data-clc-modal="rules" role="dialog" aria-modal="true"
+       aria-labelledby="clc-rules-title" aria-hidden="true" data-open="false">
+    <div class="clc-rules__panel">
+      <button class="clc-modal__close" type="button" data-clc-close aria-label="Close">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1 1l14 14M15 1L1 15" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <h2 class="clc-title" id="clc-rules-title" style="font-size:clamp(24px,3vw,30px)">Activity Rules</h2>
+      <ol class="clc-rules__list">
+        <li>Eligible customer: both new customers and existing customers.</li>
+        <li>Each successful email submission will earn you a chance to receive a gift.</li>
+        <li>Gift may be a free product, discount code, gift card, or discounted product, etc., as may be updated by Celeste L’Amour from time to time.</li>
+        <li>Free gifts are not sold separately.</li>
+        <li>Celeste L’Amour reserves all rights to clarify or change these Rules at any time.</li>
+      </ol>
+      <button class="clc-btn" type="button" data-clc-close>GOT IT</button>
+    </div>
+  </div>
+
+  <div class="clc-teasers">
+    {%- if clc_sms_enabled -%}
+    <div class="clc-teaser clc-teaser--sms" data-clc-teaser="sms" hidden>
+      <button class="clc-teaser__open" type="button" data-clc-teaser-open>
+        <svg class="clc-teaser__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="5" y="1.5" width="10" height="17" rx="1.6" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M8.6 15.4h2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        Get {{ clc_sms_offer }}</button>
+      <button class="clc-teaser__x" type="button" data-clc-teaser-x aria-label="Dismiss">
+        <svg viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </div>
+    {%- endif -%}
+
+    <div class="clc-teaser clc-teaser--email" data-clc-teaser="email" hidden>
+      <button class="clc-teaser__open" type="button" data-clc-teaser-open>
+        <svg class="clc-teaser__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="1.5" y="4" width="17" height="12" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M2.5 5.5L10 11l7.5-5.5" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+        <span data-clc-teaser-label>{% if clc_mechanic == 'wheel' %}Spin for your offer{% else %}Get {{ clc_offer_label }}{% endif %}</span></button>
+      <button class="clc-teaser__x" type="button" data-clc-teaser-x aria-label="Dismiss">
+        <svg viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="clc-capture-config">
+{
+  "dryRun": {{ clc_dry_run | json }},
+  "maxWidth": {{ clc_max_width | json }},
+  "debug": {{ clc_debug | json }},
+  "klaviyo": {
+    "companyId": {{ clc_company_id | json }},
+    "listId": {{ clc_list_id | json }},
+    "revision": "2025-01-15"
+  },
+  "triggers": {
+    "mode": {{ clc_trigger_mode | json }},
+    "delayMs": {{ clc_delay_ms | json }},
+    "exitIntent": {{ clc_exit_intent | json }},
+    "minPageViews": {{ clc_min_pv | json }},
+    "repopDays": [1, 7],
+    "repopRecurDays": 7,
+    "channelSuppression": true
+  },
+  "teasers": { "email": true, "sms": {{ clc_sms_enabled | json }} },
+  "sms": {
+    "enabled": {{ clc_sms_enabled | json }},
+    "chainAfterEmail": {{ clc_sms_chain | json }},
+    "chainDelayMs": {{ clc_sms_delay_ms | json }},
+    "sendToNumber": {{ clc_sms_send_to | json }},
+    "keyword": {{ clc_sms_keyword | json }},
+    "minPageViews": 2,
+    "closeHours": 24,
+    "blockedRegions": []
+  },
+  "direct": { "label": {{ clc_offer_label | json }}, "code": {{ clc_offer_code | json }} },
+  "wheel": {
+    "enabled": {% if clc_mechanic == 'wheel' %}true{% else %}false{% endif %},
+    "revealCode": {{ clc_reveal_code | json }},
+    "claimMinutes": 60,
+    "couponExpires": true,
+    "colors": {
+      "segA": "#FFFFFF", "segB": "#B9E6B3",
+      "inkA": "#244317", "inkB": "#244317",
+      "rim": "#244317",
+      "faceImage": "",
+
+      "headFont": "NexaBold, Jost, sans-serif", "bodyFont": "Mukta, sans-serif"
+    },
+    "prizes": [
+      { "big": "$15", "small": "coupons", "label": "$15 coupon bundle", "code": "FRE100", "weight": 0 },
+      { "big": "$55", "small": "coupons", "label": "$55 coupon bundle", "code": "FRE100", "weight": 100 },
+      { "big": "$30", "small": "coupons", "label": "$30 coupon bundle", "code": "FRE100", "weight": 0 },
+      { "big": "$20", "small": "coupons", "label": "$20 coupon bundle", "code": "FRE100", "weight": 0 },
+      { "big": "$40", "small": "coupons", "label": "$40 coupon bundle", "code": "FRE100", "weight": 0 },
+      { "big": "$25", "small": "coupons", "label": "$25 coupon bundle", "code": "FRE100", "weight": 0 }
+    ],
+    "bundle": [
+      { "code": "FRE100", "text": "$8 off any order" },
+      { "code": "FRE139", "text": "$12 off orders $139+" },
+      { "code": "FRE159", "text": "$15 off orders $159+" },
+      { "code": "FRE179", "text": "$20 off orders $179+" }
+    ]
+  },
+  "emailDomains": ["gmail.com","yahoo.com","hotmail.com","outlook.com","icloud.com","aol.com","live.com","me.com","comcast.net","msn.com"],
+  "copy": {
+    "emailError": "That email doesn't look right — check it and try again.",
+    "phoneError": "Enter a valid mobile number for the country selected.",
+    "emailTypo": "Did you mean {suggestion}? Tap send again to use what you typed.",
+    "emailUndeliverable": "Please enter a valid email address. We couldn't deliver emails to this address.",
+    "networkError": "Something went wrong on our end. Please try again.",
+    "copied": "Copied",
+    "sending": "Sending",
+    "giftNotFree": "We couldn't add your gift — it isn't set up as free yet. Your code still works at checkout.",
+    "giftUnavailable": "We couldn't add your gift right now. Your code still works at checkout.",
+    "yourCode": "YOUR CODE",
+    "smsConsentRequired": "Tick the box to agree to receive texts, or clear the number."
+  },
+  "excludePaths": ["/checkouts", "/account", "/cart"],
+  "includePaths": ["/", "/collections", "/products", "/search"]
+}
+</script>
+
+<script src="{{ 'celeste-capture.js' | asset_url }}" defer></script>
+
+{%- endif -%}

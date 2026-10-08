@@ -1,0 +1,638 @@
+
+document.addEventListener('DOMContentLoaded', function() {
+var sectionId = 'template--19946604167219__shopdev_halara_legging_product_page_new_3GeCfY';
+var ppMoneyFormat = "${{amount}}";
+var variantJsonEl = document.getElementById('ProductJson-' + sectionId);
+var optionsJsonEl = document.getElementById('ProductOptionsJson-' + sectionId);
+if (!variantJsonEl || !optionsJsonEl) return;
+var variants = JSON.parse(variantJsonEl.textContent);
+var optionNames = JSON.parse(optionsJsonEl.textContent);(function () {
+  var mEl = document.getElementById('ProductMatrixJson-' + sectionId);
+  if (!mEl) return;
+  var m;
+  try { m = JSON.parse(mEl.textContent); } catch (e) { return; }
+  if (!m || !m.v || !m.v.length || m.v.length <= variants.length) return;
+  // Keep whatever Liquid already gave us (it carries featured_image / featured_media, which
+  // the matrix deliberately does not) and only ADD the rows that were cut off.
+  var byId = {};
+  for (var k = 0; k < variants.length; k++) byId[variants[k].id] = true;
+  var names = m.n || [], dicts = m.o || [];
+  for (var i = 0; i < m.v.length; i++) {
+    var row = m.v[i], id = row[0];
+    if (byId[id]) continue;
+    var opts = [];
+    for (var j = 0; j < names.length; j++) {
+      var d = dicts[j] || [], ix = row[1 + j];
+      opts.push(ix >= 0 && ix < d.length ? d[ix] : null);
+    }
+    var pIdx = 1 + names.length;
+    variants.push({
+      id: id,
+      title: opts.filter(Boolean).join(' / '),
+      available: row[pIdx + 2] === 1,
+      price: row[pIdx],
+      compare_at_price: row[pIdx + 1],
+      option1: opts[0] || null, option2: opts[1] || null, option3: opts[2] || null,
+      options: opts
+    });
+  }
+})();
+var selectedOptions = {};
+document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"].active').forEach(function(el) {
+var pos = el.getAttribute('data-option-position');
+selectedOptions[pos] = el.getAttribute('data-option-value');
+});
+var optionSelectors = document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"]');
+optionSelectors.forEach(function(selector) {
+selector.addEventListener('click', function() {
+var position = this.getAttribute('data-option-position');
+var value = this.getAttribute('data-option-value');
+document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"][data-option-position="' + position + '"]').forEach(function(s) {
+s.classList.remove('active');
+s.classList.remove('is-selected');
+if (s.hasAttribute('aria-pressed')) s.setAttribute('aria-pressed', 'false');
+});
+this.classList.add('active');
+this.classList.add('is-selected');
+if (this.hasAttribute('aria-pressed')) this.setAttribute('aria-pressed', 'true');
+selectedOptions[position] = value;
+var optionIndex = parseInt(position) - 1;
+var optionNameLower = (optionNames[optionIndex] || '').toLowerCase();
+if (optionNameLower === 'color' || optionNameLower === 'colour' || optionNameLower.indexOf('color') !== -1 || optionNameLower.indexOf('colour') !== -1) {
+var colorLabel = document.getElementById('pdp-color-label-' + sectionId);
+if (colorLabel) colorLabel.textContent = value;
+}if (optionNameLower === 'length' || optionNameLower === 'size type') {
+var lengthLabel = document.getElementById('pdp-length-label-' + sectionId);
+if (lengthLabel) lengthLabel.textContent = value;
+}
+else if (optionNameLower === 'size' || optionNameLower.indexOf('size') !== -1) {
+var sizeLabel = document.getElementById('pdp-size-label-' + sectionId);
+if (sizeLabel) sizeLabel.textContent = value;
+}
+var isSizeChange = parseInt(position, 10) === getSizeOptionPosition();
+updateSizeAvailability(!isSizeChange);
+var matchedVariant = findVariant();
+if (matchedVariant) {
+updateVariant(matchedVariant);
+bscSetCombo(true);
+} else {
+/* BSC 2026-09-29: findVariant() returns null when the chosen colour x axis x size does not
+   exist. The matrix is SPARSE - most colours ship in only some Size Types - so this is a
+   normal click, not an edge case. Previously nothing happened: the PREVIOUS variant stayed
+   bound to the form and Add to Bag stayed enabled, so the shopper could add a variant they
+   had not chosen. Refuse instead. */
+bscSetCombo(false);
+}
+});
+});
+function findVariant() {
+var firstMatch = null; // no size chosen yet: prefer an in-stock variant of the chosen colour
+for (var i = 0; i < variants.length; i++) {
+var variant = variants[i];
+var match = true;
+for (var pos in selectedOptions) {
+var idx = parseInt(pos) - 1;
+if (variant.options && variant.options[idx] !== selectedOptions[pos]) {
+match = false;
+break;
+}
+}
+if (match) { if (variant.available) return variant; if (!firstMatch) firstMatch = variant; }
+}
+return firstMatch;
+}
+function getSizeOptionPosition() {
+for (var i = 0; i < optionNames.length; i++) {
+var n = String(optionNames[i] || '').toLowerCase();if (n === 'size') return i + 1;
+}
+// Fallback for a differently named size option ("Size (US)", "US Size"), but never the axis.
+for (var j = 0; j < optionNames.length; j++) {
+var n2 = String(optionNames[j] || '').toLowerCase();
+if (n2 === 'size type' || n2 === 'length') continue;
+if (n2.indexOf('size') !== -1) return j + 1;
+}
+return 0;
+}
+function variantMatchesExcept(variant, exceptPos, value, posStr) {
+if (!variant.options) return false;
+if (variant.options[exceptPos - 1] !== value) return false;
+for (var pos in selectedOptions) {
+if (pos === posStr) continue;
+if (variant.options[parseInt(pos, 10) - 1] !== selectedOptions[pos]) return false;
+}
+return true;
+}
+function updateSizeAvailability(allowAutoSwitch) {
+var sizePos = getSizeOptionPosition();
+if (!sizePos) return false;
+var posStr = String(sizePos);
+var buttons = Array.prototype.slice.call(document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-size-option-block .pdp-size-btn[data-section-id="' + sectionId + '"][data-option-position="' + posStr + '"]'));
+if (!buttons.length) return false;
+var firstAvailableBtn = null;
+var selectedStillAvailable = false;
+buttons.forEach(function(btn) {
+var value = btn.getAttribute('data-option-value');
+var available = variants.some(function(v) { return v.available && variantMatchesExcept(v, sizePos, value, posStr); });
+btn.classList.toggle('pdp-size-unavailable', !available);
+btn.setAttribute('aria-disabled', available ? 'false' : 'true');
+if (available && !firstAvailableBtn) firstAvailableBtn = btn;
+if (available && value === selectedOptions[posStr]) selectedStillAvailable = true;
+});
+if (allowAutoSwitch && selectedOptions[posStr] && !selectedStillAvailable && firstAvailableBtn) {
+buttons.forEach(function(b) {
+b.classList.remove('active', 'is-selected');
+if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+});
+firstAvailableBtn.classList.add('active', 'is-selected');
+if (firstAvailableBtn.hasAttribute('aria-pressed')) firstAvailableBtn.setAttribute('aria-pressed', 'true');
+selectedOptions[posStr] = firstAvailableBtn.getAttribute('data-option-value');
+var autoSizeLabel = document.getElementById('pdp-size-label-' + sectionId);
+if (autoSizeLabel) autoSizeLabel.textContent = selectedOptions[posStr];
+return true;
+}
+return false;
+}
+function normalizeMediaValue(value) {
+return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function getSelectedColorValue() {
+for (var i = 0; i < optionNames.length; i++) {
+var optionName = String(optionNames[i] || '').toLowerCase();
+if (optionName === 'color' || optionName === 'colour' || optionName.indexOf('color') !== -1 || optionName.indexOf('colour') !== -1) {
+return selectedOptions[String(i + 1)] || '';
+}
+}
+return '';
+}
+function getVariantMediaId(variant) {
+if (!variant) return '';
+if (variant.featured_media && variant.featured_media.id) return String(variant.featured_media.id);
+if (variant.featured_image && variant.featured_image.id) return String(variant.featured_image.id);
+return '';
+}
+function uniqueMediaItems(items) {
+var seen = {};
+var unique = [];
+items.forEach(function(item) {
+var id = item.getAttribute('data-media-id') || unique.length;
+if (!seen[id]) {
+seen[id] = true;
+unique.push(item);
+}
+});
+return unique;
+}
+function updateProductMedia(variant) {
+var grid = document.getElementById('pdp-media-grid-' + sectionId);
+if (!grid) return;
+var maxVisible = parseInt(grid.getAttribute('data-max-visible-media'), 10) || 6;
+var mediaItems = Array.prototype.slice.call(grid.querySelectorAll('.pdp-media-item[data-section-id="' + sectionId + '"]'));
+if (!mediaItems.length) return;
+var selectedColor = normalizeMediaValue(getSelectedColorValue());
+var variantMediaId = getVariantMediaId(variant);
+var matchedItems = [];
+if (selectedColor) {
+matchedItems = mediaItems.filter(function(item) {
+var alt = normalizeMediaValue(item.getAttribute('data-media-alt'));
+return alt && alt.indexOf(selectedColor) !== -1;
+});
+}
+if (!matchedItems.length && variantMediaId) {
+var startIndex = mediaItems.findIndex(function(item) {
+return String(item.getAttribute('data-media-id')) === variantMediaId;
+});
+if (startIndex > -1) {
+matchedItems = mediaItems.slice(startIndex, startIndex + maxVisible);
+}
+}
+if (!matchedItems.length) {
+matchedItems = mediaItems;
+}
+if (variantMediaId) {
+var featured = matchedItems.filter(function(item) {
+return String(item.getAttribute('data-media-id')) === variantMediaId;
+});
+var rest = matchedItems.filter(function(item) {
+return String(item.getAttribute('data-media-id')) !== variantMediaId;
+});
+matchedItems = featured.concat(rest);
+}
+matchedItems = uniqueMediaItems(matchedItems.concat(mediaItems)).slice(0, maxVisible);
+mediaItems.forEach(function(item) {
+item.classList.remove('is-visible');
+});
+matchedItems.forEach(function(item) {
+item.classList.add('is-visible');
+});
+var thumbsWrap = document.getElementById('pdp-mobile-media-thumbs-' + sectionId);
+if (thumbsWrap) {
+var matchedIds = matchedItems.map(function(item) { return String(item.getAttribute('data-media-id')); });
+var firstVisibleThumb = null;
+thumbsWrap.querySelectorAll('.pdp-mobile-media-thumb[data-section-id="' + sectionId + '"]').forEach(function(thumb) {
+var isVisible = matchedIds.indexOf(String(thumb.getAttribute('data-media-id'))) > -1;
+thumb.classList.toggle('is-visible', isVisible);
+thumb.classList.remove('active');
+if (isVisible && !firstVisibleThumb) firstVisibleThumb = thumb;
+});
+if (firstVisibleThumb) firstVisibleThumb.classList.add('active');
+}
+}
+function bscSetCombo(ok) {
+  var root = document.querySelector('.pp-section-' + sectionId);
+  if (!root) return;
+  var form = document.getElementById('pdp-product-form-' + sectionId);
+  var btn = form ? form.querySelector('button[type="submit"]') : null;
+  var err = document.getElementById('pdp-size-error-' + sectionId);
+  if (btn) {
+    btn.disabled = !ok;
+    btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
+    if (!ok) { btn.classList.add('is-unavailable'); } else { btn.classList.remove('is-unavailable'); }
+  }
+  if (!ok) {
+    // Blank the bound id so a stale variant cannot be posted even if the button is re-enabled.
+    root.querySelectorAll('input[name="id"][type="hidden"]').forEach(function (i) { i.value = ''; });
+    if (err) { err.textContent = 'That combination is not available. Try another size or colour.'; err.hidden = false; }
+  } else if (err && /not available/.test(err.textContent || '')) {
+    err.hidden = true; err.textContent = 'Please Select Size';
+  }
+}
+
+function updateVariant(variant) {
+var sectionEl = document.querySelector('.pp-section-' + sectionId);
+if (sectionEl) {
+sectionEl.querySelectorAll('input[name="id"][type="hidden"]').forEach(function(input) {
+input.value = variant.id;
+});
+var ptInput = sectionEl.querySelector('.pdp-installments-form input[name="id"]');
+if (ptInput) ptInput.dispatchEvent(new Event('change', { bubbles: true }));
+}
+updateProductMedia(variant);
+var sectionRoot = document.querySelector('.pp-section-' + sectionId);
+if (sectionRoot) {
+var pdpInlinePromoHtml = "\u003ca href=\"\/collections\/buy-2-get-1-free\" class=\"pdp-promo-pill pdp-inline-promo-pill\"\u003e\u003cspan class=\"pdp-promo-text\" data-promo-locked\u003eBuy 2, Get 1 Free\u003c\/span\u003e\u003cspan class=\"pdp-promo-arrow\" aria-hidden=\"true\"\u003e\u0026rsaquo;\u003c\/span\u003e\u003c\/a\u003e";
+sectionRoot.querySelectorAll('.pdp-price-display').forEach(function(priceDisplay) {
+var showCompare = priceDisplay.getAttribute('data-show-compare-price') !== 'false';
+var priceHtml = '';
+if (variant.compare_at_price && variant.compare_at_price > variant.price) {
+priceHtml = '<span class="pdp-sale-price">' + formatMoney(variant.price) + '</span>';
+if (showCompare) {
+priceHtml += '<span class="pdp-compare-price">' + formatMoney(variant.compare_at_price) + '</span>';
+priceHtml += '<span class="pdp-discount-pct">-' + Math.round((variant.compare_at_price - variant.price) * 100 / variant.compare_at_price) + '%</span>';
+}
+} else {
+priceHtml = '<span class="pdp-regular-price">' + formatMoney(variant.price) + '</span>';
+}
+priceHtml += pdpInlinePromoHtml;
+priceDisplay.innerHTML = priceHtml;
+});
+}
+var addBtn = document.getElementById('pdp-add-to-bag-' + sectionId);
+if (addBtn) {
+if (variant.available) {
+addBtn.disabled = false;
+addBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+addBtn.textContent = "+ ADD TO BAG";
+} else {
+addBtn.disabled = true;
+addBtn.classList.add('opacity-50', 'cursor-not-allowed');
+addBtn.textContent = "SOLD OUT";
+}
+}
+var url = new URL(window.location.href);
+url.searchParams.set('variant', variant.id);
+window.history.replaceState({}, '', url.toString());
+}
+function formatMoney(cents) {
+if (typeof cents === 'string') cents = parseInt(cents, 10);
+if (window.Shopify && typeof Shopify.formatMoney === 'function') {
+return Shopify.formatMoney(cents, ppMoneyFormat || Shopify.money_format);
+}
+return '$' + (cents / 100).toFixed(2);
+}
+var ppSelects = document.querySelectorAll('.shopdev-halara-legging-product-page-new .pp-variant-option-select[data-section-id="' + sectionId + '"]');
+ppSelects.forEach(function(sel) {
+sel.addEventListener('change', function() {
+var position = this.getAttribute('data-option-position');
+var value = this.value;
+selectedOptions[position] = value;
+// Also update the main option selectors if they exist
+document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"][data-option-position="' + position + '"]').forEach(function(s) {
+s.classList.remove('active');
+if (s.getAttribute('data-option-value') === value) {
+s.classList.add('active');
+}
+});
+var ppIsSizeChange = parseInt(position, 10) === getSizeOptionPosition();
+updateSizeAvailability(!ppIsSizeChange);
+var matchedVariant = findVariant();
+if (matchedVariant) {
+updateVariant(matchedVariant);
+bscSetCombo(true);
+} else {
+/* BSC 2026-09-29: findVariant() returns null when the chosen colour x axis x size does not
+   exist. The matrix is SPARSE - most colours ship in only some Size Types - so this is a
+   normal click, not an edge case. Previously nothing happened: the PREVIOUS variant stayed
+   bound to the form and Add to Bag stayed enabled, so the shopper could add a variant they
+   had not chosen. Refuse instead. */
+bscSetCombo(false);
+}
+});
+});
+updateProductMedia(findVariant());
+updateSizeAvailability(false);
+var mobileThumbsWrap = document.getElementById('pdp-mobile-media-thumbs-' + sectionId);
+var mobileMediaGrid = document.getElementById('pdp-media-grid-' + sectionId);
+if (mobileThumbsWrap && mobileMediaGrid) {
+mobileThumbsWrap.querySelectorAll('.pdp-mobile-media-thumb[data-section-id="' + sectionId + '"]').forEach(function(thumb) {
+thumb.addEventListener('click', function() {
+var mediaId = this.getAttribute('data-media-id');
+var target = mobileMediaGrid.querySelector('.pdp-media-item[data-media-id="' + mediaId + '"]');
+if (target) {
+mobileMediaGrid.scrollTo({ left: target.offsetLeft - mobileMediaGrid.offsetLeft, behavior: 'smooth' });
+}
+mobileThumbsWrap.querySelectorAll('.pdp-mobile-media-thumb').forEach(function(t) { t.classList.remove('active'); });
+this.classList.add('active');
+});
+});
+var thumbScrollTimer;
+mobileMediaGrid.addEventListener('scroll', function() {
+window.clearTimeout(thumbScrollTimer);
+thumbScrollTimer = window.setTimeout(function() {
+var visibleItems = Array.prototype.slice.call(mobileMediaGrid.querySelectorAll('.pdp-media-item.is-visible'));
+if (!visibleItems.length) return;
+var closest = visibleItems[0];
+var closestDistance = Math.abs(mobileMediaGrid.scrollLeft - closest.offsetLeft);
+visibleItems.forEach(function(item) {
+var distance = Math.abs(mobileMediaGrid.scrollLeft - item.offsetLeft);
+if (distance < closestDistance) {
+closest = item;
+closestDistance = distance;
+}
+});
+var activeMediaId = closest.getAttribute('data-media-id');
+mobileThumbsWrap.querySelectorAll('.pdp-mobile-media-thumb').forEach(function(t) {
+t.classList.toggle('active', String(t.getAttribute('data-media-id')) === String(activeMediaId));
+});
+}, 80);
+});
+}
+(function initZoom() {
+var grid = document.getElementById('pdp-media-grid-' + sectionId);
+if (!grid) return;
+var overlay = document.createElement('div');
+overlay.className = 'pdp-zoom-overlay';
+overlay.setAttribute('role', 'dialog');
+overlay.setAttribute('aria-modal', 'true');
+overlay.setAttribute('aria-label', 'Zoomed product image');
+var zoomImg = document.createElement('img');
+zoomImg.alt = '';
+var closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.className = 'pdp-zoom-close';
+closeBtn.setAttribute('aria-label', 'Close zoom');
+closeBtn.innerHTML = '&times;';
+overlay.appendChild(zoomImg);
+overlay.appendChild(closeBtn);var zoomNote = document.createElement('span');
+zoomNote.className = 'bsc-model-note';
+(function () {
+  var src = document.querySelector('.pdp-media-item .bsc-model-note');
+  if (src && src.textContent.trim()) { zoomNote.textContent = src.textContent.trim(); overlay.appendChild(zoomNote); }
+})();
+document.body.appendChild(overlay);
+var zoomed = false;
+function hiRes(src) { return src ? src.replace(/([?&])(?:width|w)=\d+/i, '$1width=1600') : src; }
+function openZoom(src, alt) {
+zoomImg.src = hiRes(src);
+zoomImg.alt = alt || '';
+zoomImg.style.transform = 'scale(1)';
+zoomImg.style.cursor = 'zoom-in';
+zoomed = false;
+overlay.classList.add('is-open');
+document.documentElement.style.overflow = 'hidden';
+closeBtn.focus();
+}
+function closeZoom() {
+overlay.classList.remove('is-open');
+document.documentElement.style.overflow = '';
+zoomImg.removeAttribute('src');
+}
+grid.addEventListener('click', function(e) {
+if (e.target.closest && e.target.closest('.pdp-shop-look-trigger')) return;
+var picture = e.target.closest && e.target.closest('.pdp-media-item.is-visible img');
+if (!picture) return;
+e.preventDefault();
+openZoom(picture.currentSrc || picture.src, picture.alt);
+});
+zoomImg.addEventListener('click', function(e) {
+e.stopPropagation();
+zoomed = !zoomed;
+zoomImg.style.transform = zoomed ? 'scale(2)' : 'scale(1)';
+zoomImg.style.cursor = zoomed ? 'zoom-out' : 'zoom-in';
+});
+closeBtn.addEventListener('click', closeZoom);
+overlay.addEventListener('click', function(e) { if (e.target === overlay) closeZoom(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && overlay.classList.contains('is-open')) closeZoom(); });
+})();
+var stickyAtc = document.getElementById('pp-sticky-atc-' + sectionId);
+var addToBagBtn = document.getElementById('pdp-add-to-bag-' + sectionId);
+if (stickyAtc && addToBagBtn) {
+var stickyObserver = new IntersectionObserver(function(entries) {
+entries.forEach(function(entry) {
+// Halara parity: the bar appears only once the shopper has scrolled PAST the add button, never on the first
+// screen (where it would sit over the bottom of the product photo).
+if (!entry.isIntersecting && entry.boundingClientRect.top < 0) {
+stickyAtc.classList.add('visible');
+} else {
+stickyAtc.classList.remove('visible');
+}
+});
+}, { threshold: 0 });
+stickyObserver.observe(addToBagBtn);
+}
+function initOfferingsCarousel(blockId) {
+var root = document.querySelector('[data-offerings-root="' + blockId + '"]');
+if (!root || root.dataset.inited === 'true') return;
+root.dataset.inited = 'true';
+var currentIndex = 0;
+var timer = null;
+var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var dataEl = document.getElementById('pp-offerings-data-' + blockId);
+function esc(v) {
+return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'})[c];
+});
+}
+function parseAdvancedData() {
+if (!dataEl) return null;
+var payload;
+try { payload = JSON.parse(dataEl.textContent || '{}'); } catch(e) { return null; }
+if (!payload || !payload.advanced) return null;
+var data;
+try { data = JSON.parse(payload.advanced); } catch(e) { return null; }
+if (!Array.isArray(data) || !data.length) return null;
+return { tabs: data.slice(0, 6), config: payload };
+}
+function renderAdvanced() {
+var parsed = parseAdvancedData();
+if (!parsed) return;
+var tabsWrap = root.querySelector('#pdp-offerings-tabs-' + blockId);
+var panelsWrap = root.querySelector('#pdp-offering-panels-' + blockId);
+var dotsWrap = root.querySelector('#pp-offerings-dots-' + blockId);
+if (!tabsWrap || !panelsWrap) return;
+tabsWrap.innerHTML = parsed.tabs.map(function(tab, i) {
+var icon = tab.icon || 'gift';
+var label = tab.title || tab.label || ('Offer ' + (i + 1));
+var image = tab.image || tab.icon_image || '';
+var activeImage = tab.active_image || tab.active_icon_image || '';
+var iconHtml = image
+? '<img class="pdp-offerings-default-img '+(activeImage ? 'has-active' : '')+'" src="'+esc(image)+'" alt="" draggable="false">' + (activeImage ? '<img class="pdp-offerings-active-img" src="'+esc(activeImage)+'" alt="" draggable="false">' : '')
+: '<i class="ph ph-'+esc(icon)+'"></i>';
+return '<button type="button" class="pp-offering-card pdp-offering-tab-card'+(i === 0 ? ' active' : '')+'" role="tab" aria-selected="'+(i === 0 ? 'true' : 'false')+'" aria-controls="pdp-offering-panel-'+blockId+'-'+i+'" id="pdp-offering-tab-'+blockId+'-'+i+'" data-offering-index="'+i+'" data-offerings-id="'+blockId+'"><span class="pp-offering-icon" aria-hidden="true">'+iconHtml+'</span><span class="pp-offering-label">'+esc(label)+'</span></button>';
+}).join('');
+panelsWrap.innerHTML = parsed.tabs.map(function(tab, i) {
+var cards = Array.isArray(tab.cards) && tab.cards.length ? tab.cards.slice(0, 5) : [{
+title: tab.card_title || tab.title || tab.label || 'Offer',
+subtitle: tab.text || tab.subtitle || tab.description || '',
+url: tab.url || tab.link || '#',
+image: tab.card_image || ''
+}];
+var cardsHtml = cards.map(function(card) {
+var url = card.url || card.link || '#';
+var target = (card.open_new_tab || card.new_tab) ? ' target="_blank" rel="noopener"' : '';
+var img = card.image ? '<img class="pdp-offering-card-img" src="'+esc(card.image)+'" alt="" draggable="false">' : '';
+var badge = card.badge ? '<span class="pdp-offering-card-badge">'+esc(card.badge)+'</span>' : '';
+var arrow = (card.show_arrow === false || parsed.config.showArrow === false) ? '' : '<i class="ph ph-caret-right pdp-offering-card-arrow" aria-hidden="true"></i>';
+var style = card.background || card.card_bg ? ' style="background:'+esc(card.background || card.card_bg)+';"' : '';
+return '<a class="pdp-offering-promo-card" href="'+esc(url)+'"'+target+' aria-label="'+esc(card.title || 'Offer')+'"'+style+'><span class="pdp-offering-card-main">'+img+'<span class="pdp-offering-card-copy">'+badge+'<strong>'+esc(card.title || '')+'</strong><small>'+esc(card.subtitle || card.text || card.description || '')+'</small></span></span>'+arrow+'</a>';
+}).join('');
+return '<div class="pdp-offering-panel'+(i === 0 ? ' active' : '')+'" id="pdp-offering-panel-'+blockId+'-'+i+'" role="tabpanel" aria-labelledby="pdp-offering-tab-'+blockId+'-'+i+'" data-offering-panel="'+i+'">'+cardsHtml+'</div>';
+}).join('');
+if (dotsWrap) {
+dotsWrap.innerHTML = parsed.tabs.map(function(_, i) {
+return '<button type="button" class="pp-offerings-dot'+(i === 0 ? ' active' : '')+'" data-offering-dot="'+i+'" data-offerings-id="'+blockId+'" aria-label="Offering '+(i + 1)+'"></button>';
+}).join('');
+}
+}
+renderAdvanced();
+function enableDragScroll(track){if(!track||track.dataset.dragReady==='true')return;track.dataset.dragReady='true';var sx=0,sl=0,drag=false,moved=false,pid=null,th=7;track.addEventListener('pointerdown',function(e){if(e.button!==0)return;if(e.pointerType&&e.pointerType!=='mouse')return;pid=e.pointerId;sx=e.clientX;sl=track.scrollLeft;drag=true;moved=false;track.dataset.dragMoved='false';track.classList.add('is-dragging');root.dataset.dragging='true';stop();});track.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-sx;if(Math.abs(dx)>th){if(!moved){try{track.setPointerCapture(pid)}catch(_){}}moved=true;track.dataset.dragMoved='true'}track.scrollLeft=sl-dx;if(moved)e.preventDefault();});function end(){if(!drag)return;drag=false;track.classList.remove('is-dragging');root.dataset.dragging='false';if(moved){root.dataset.dragPreventClick='true';window.setTimeout(function(){root.dataset.dragPreventClick='false';track.dataset.dragMoved='false'},140);restartAfterInteraction();}else if(root.getAttribute('data-pause')==='false')start();}track.addEventListener('pointerup',end);track.addEventListener('pointercancel',end);track.addEventListener('lostpointercapture',end);track.addEventListener('dragstart',function(e){e.preventDefault()});}
+function enableOfferDrag(){var tabs=root.querySelector('#pdp-offerings-tabs-'+blockId);if(tabs)enableDragScroll(tabs);root.querySelectorAll('.pdp-offering-panel').forEach(enableDragScroll);root.querySelectorAll('.pdp-offering-promo-card img,.pdp-offering-tab-card img').forEach(function(img){img.setAttribute('draggable','false')});}
+root.addEventListener('click',function(e){if(root.dataset.dragPreventClick==='true'){e.preventDefault();e.stopImmediatePropagation();root.dataset.dragPreventClick='false'}},true);
+enableOfferDrag();
+function getEls() {
+return {
+tabs: Array.prototype.slice.call(root.querySelectorAll('.pdp-offering-tab-card[data-offerings-id="' + blockId + '"]')),
+dots: Array.prototype.slice.call(root.querySelectorAll('.pp-offerings-dot[data-offerings-id="' + blockId + '"]')),
+panels: Array.prototype.slice.call(root.querySelectorAll('.pdp-offering-panel'))
+};
+}
+function getIdx(el,attr){var n=parseInt(el&&el.getAttribute(attr),10);return isNaN(n)?null:n}
+function pageX(){return window.pageXOffset||document.documentElement.scrollLeft||document.body.scrollLeft||0}
+function pageY(){return window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0}
+function restorePageXY(x,y){if(pageX()!==x||pageY()!==y)window.scrollTo(x,y)}
+function focusNoPageScroll(el){if(!el||!el.focus)return;var x=pageX(),y=pageY();try{el.focus({preventScroll:true})}catch(e){try{el.focus()}catch(_){return}window.requestAnimationFrame(function(){restorePageXY(x,y)})}}
+function centerTabHorizontally(tab){if(!tab)return;var track=tab.closest&&tab.closest('.pdp-offerings-tab-strip');if(!track)track=tab.parentElement;if(!track)return;var left=tab.offsetLeft-track.offsetLeft-(track.clientWidth-tab.offsetWidth)/2;left=Math.max(0,left);if(track.scrollTo)track.scrollTo({left:left,behavior:reduceMotion?'auto':'smooth'});else track.scrollLeft=left}
+var els = getEls();
+if (!els.tabs.length || !els.panels.length) return;
+function nextIndex(delta){els=getEls();var loop=root.getAttribute('data-loop')!=='false';var pos=els.tabs.findIndex(function(t){return getIdx(t,'data-offering-index')===currentIndex});if(pos<0)pos=0;var next=pos+delta;if(next<0)next=loop?els.tabs.length-1:0;if(next>=els.tabs.length)next=loop?0:els.tabs.length-1;var n=getIdx(els.tabs[next],'data-offering-index');return n===null?next:n}
+function setActive(index, focusTab, userInitiated) {
+els = getEls();
+if (!els.tabs.length || !els.panels.length) return;
+var pos=els.tabs.findIndex(function(t){return getIdx(t,'data-offering-index')===index});
+if(pos<0){var loop=root.getAttribute('data-loop')!=='false';if(index<0)pos=loop?els.tabs.length-1:0;else if(index>=els.tabs.length)pos=loop?0:els.tabs.length-1;else pos=index}
+index=getIdx(els.tabs[pos],'data-offering-index');if(index===null)index=pos;
+currentIndex = index;
+els.tabs.forEach(function(tab, i) {
+var ti=getIdx(tab,'data-offering-index'),active=(ti===null?i===pos:ti===index);
+tab.classList.toggle('active', active);
+tab.setAttribute('aria-selected', active ? 'true' : 'false');
+tab.setAttribute('tabindex', active ? '0' : '-1');
+});
+els.dots.forEach(function(dot, i) {var di=getIdx(dot,'data-offering-dot');dot.classList.toggle('active', di===null?i===pos:di===index);});
+els.panels.forEach(function(panel, i) {
+var pi=getIdx(panel,'data-offering-panel'),active=(pi===null?i===pos:pi===index);
+panel.classList.toggle('active', active);
+panel.hidden = !active;
+panel.setAttribute('aria-hidden', active ? 'false' : 'true');
+if(active)panel.scrollLeft=0;
+});
+if (els.tabs[pos]) {
+centerTabHorizontally(els.tabs[pos]);
+if (focusTab) focusNoPageScroll(els.tabs[pos]);
+}
+if (userInitiated) restartAfterInteraction();
+}
+function stop() {
+if (timer) {
+window.clearInterval(timer);
+timer = null;
+}
+}
+function start() {
+stop();
+if (reduceMotion) return;
+if (root.getAttribute('data-autoplay') !== 'true') return;
+if (window.Shopify && Shopify.designMode) return;
+var delay = parseInt(root.getAttribute('data-delay'), 10) || 3500;
+timer = window.setInterval(function() { setActive(nextIndex(1), false, false); }, Math.max(delay, 1200));
+}
+function restartAfterInteraction() {
+stop();
+if (root.getAttribute('data-autoplay') === 'true') window.setTimeout(start, 4000);
+}
+root.addEventListener('click', function(e) {
+if(root.dataset.dragPreventClick==='true')return;
+var tab = e.target.closest && e.target.closest('.pdp-offering-tab-card[data-offerings-id="' + blockId + '"]');
+var dot = e.target.closest && e.target.closest('.pp-offerings-dot[data-offerings-id="' + blockId + '"]');
+var nav = e.target.closest && e.target.closest('.pp-offerings-nav-btn[data-offerings-id="' + blockId + '"]');
+if (tab) {e.preventDefault();var ti=getIdx(tab,'data-offering-index');setActive(ti===null?getEls().tabs.indexOf(tab):ti, false, true);}
+else if (dot) {e.preventDefault();var di=getIdx(dot,'data-offering-dot');setActive(di===null?getEls().dots.indexOf(dot):di, false, true);}
+else if (nav) {e.preventDefault();setActive(nextIndex(nav.getAttribute('data-dir') === 'prev' ? -1 : 1), false, true);}
+});
+root.addEventListener('keydown', function(e) {
+var isTab = e.target && e.target.matches && e.target.matches('.pdp-offering-tab-card[data-offerings-id="' + blockId + '"]');
+if (!isTab) return;
+var ti=getIdx(e.target,'data-offering-index');if(ti===null)ti=currentIndex;
+if (e.key === 'ArrowRight') { e.preventDefault(); setActive(nextIndex(1), true, true); }
+if (e.key === 'ArrowLeft') { e.preventDefault(); setActive(nextIndex(-1), true, true); }
+if (e.key === 'Home') { e.preventDefault(); setActive(getIdx(getEls().tabs[0],'data-offering-index')||0, true, true); }
+if (e.key === 'End') { var t=getEls().tabs; e.preventDefault(); setActive(getIdx(t[t.length-1],'data-offering-index')||t.length-1, true, true); }
+if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActive(ti, false, true); }
+});
+if (root.getAttribute('data-pause') !== 'false') {
+root.addEventListener('mouseenter', stop);
+root.addEventListener('mouseleave', start);
+root.addEventListener('focusin', stop);
+root.addEventListener('focusout', start);
+}
+setActive(0, false, false);
+start();
+}
+document.querySelectorAll('[data-offerings-root]').forEach(function(root) {
+initOfferingsCarousel(root.getAttribute('data-offerings-root'));
+});
+if (window.Shopify && Shopify.designMode) {
+document.addEventListener('shopify:section:load', function(event) {
+var scopedRoots = event.target ? event.target.querySelectorAll('[data-offerings-root]') : [];
+scopedRoots.forEach(function(root) {
+root.dataset.inited = 'false';
+initOfferingsCarousel(root.getAttribute('data-offerings-root'));
+});
+});
+}
+var visitorsCounters = document.querySelectorAll('.shopdev-halara-legging-product-page-new .pp-visitors-counter');
+visitorsCounters.forEach(function(counter) {
+var textEl = counter.querySelector('span:last-child');
+if (textEl) {
+setInterval(function() {
+var text = textEl.textContent;
+var match = text.match(/^(\d+)/);
+if (match) {
+var base = parseInt(match[1]);
+var variation = Math.floor(Math.random() * 5) - 2;
+var newVal = Math.max(1, base + variation);
+textEl.textContent = text.replace(/^\d+/, newVal);
+}
+}, 5000);
+}
+});
+});

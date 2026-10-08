@@ -1,0 +1,325 @@
+{% comment %}
+  WHAT: Single order detail, line items with quantities, prices and
+  discounts, order totals, shipping and billing address, fulfillment
+  status, and a tracking link when a fulfillment has one.
+
+  USE WHEN: always present on templates/customers/order.json, reached
+  only by a logged-in customer viewing one of their own past orders,
+  via the order links on main-account.liquid.
+  DO NOT USE WHEN: never placed anywhere else, and never duplicated.
+  KEY SETTINGS: color_scheme and padding_block, that is the whole schema.
+  REQUIRES: a logged-in customer viewing their own order.customer_url,
+  Shopify blocks access otherwise. The tracking link only shows when a
+  fulfillment actually has a tracking_url.
+{% endcomment %}
+
+{%- liquid
+  assign is_paid = false
+  if order.financial_status == 'paid'
+    assign is_paid = true
+  endif
+
+  assign is_fulfilled = false
+  if order.fulfillment_status == 'fulfilled'
+    assign is_fulfilled = true
+  endif
+
+  assign shipping_total = 0
+  for shipping_method in order.shipping_methods
+    assign shipping_total = shipping_total | plus: shipping_method.price
+  endfor
+
+  assign tracking_url = blank
+  assign tracking_number = blank
+  for line_item in order.line_items
+    if line_item.fulfillment.tracking_url != blank and tracking_url == blank
+      assign tracking_url = line_item.fulfillment.tracking_url
+      assign tracking_number = line_item.fulfillment.tracking_number
+    endif
+  endfor
+
+  assign unfulfilled_label = 'customer.orders.unfulfilled' | t
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="customer-order" data-reveal-group>
+    <a href="{{ routes.account_url }}" class="customer-order__back muted text-sm">
+      {% render 'icon', icon: 'arrow-left', size: 14 %}
+      {{ 'customer.account.return' | t }}
+    </a>
+
+    <div class="customer-order__header">
+      <div>
+        <h1 class="h2">{{ order.name }}</h1>
+        <p class="muted text-sm">{{ order.created_at | date: '%B %d, %Y' }}</p>
+      </div>
+      <div class="customer-order__status">
+        <span class="badge {% if is_paid %}badge--success{% else %}badge--outline{% endif %}">
+          {{ order.financial_status_label }}
+        </span>
+        <span class="badge {% if is_fulfilled %}badge--success{% else %}badge--outline{% endif %}">
+          {{ order.fulfillment_status_label | default: unfulfilled_label }}
+        </span>
+      </div>
+    </div>
+
+    {%- if tracking_url != blank -%}
+      <a href="{{ tracking_url }}" class="button button--secondary button--small customer-order__tracking" target="_blank" rel="noopener">
+        {% render 'icon', icon: 'truck', size: 16 %}
+        {%- if tracking_number != blank -%}
+          {{ 'customer.orders.track_package_with_number' | t: number: tracking_number }}
+        {%- else -%}
+          {{ 'customer.orders.track_package' | t }}
+        {%- endif -%}
+      </a>
+    {%- endif -%}
+
+    <div class="customer-order__table-wrap">
+      <table class="customer-order__table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'customer.orders.product' | t }}</th>
+            <th scope="col">{{ 'products.product.quantity' | t }}</th>
+            <th scope="col">{{ 'customer.orders.price' | t }}</th>
+            <th scope="col" class="text-right">{{ 'customer.orders.total' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for line_item in order.line_items -%}
+            <tr>
+              <td>
+                <div class="customer-order__product">
+                  {% render 'image', image: line_item.image, ratio: 'square', width: 200, sizes: '72px', class: 'customer-order__product-image', placeholder: 'product-1' %}
+                  <div>
+                    <a href="{{ line_item.url }}" class="customer-order__product-title">{{ line_item.title }}</a>
+                    {%- unless line_item.variant.title == 'Default Title' -%}
+                      <p class="text-sm muted">{{ line_item.variant.title }}</p>
+                    {%- endunless -%}
+                    {%- for discount in line_item.discount_allocations -%}
+                      <p class="customer-order__discount text-sm">
+                        {% render 'icon', icon: 'sparkle', size: 12 %}
+                        {{ discount.discount_application.title }} (&minus;{{ discount.amount | money }})
+                      </p>
+                    {%- endfor -%}
+                  </div>
+                </div>
+              </td>
+              <td class="tabular">{{ line_item.quantity }}</td>
+              <td class="tabular">{{ line_item.original_price | money }}</td>
+              <td class="text-right tabular">{{ line_item.final_line_price | money }}</td>
+            </tr>
+          {%- endfor -%}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="customer-order__summary">
+      <div class="customer-order__totals">
+        <div class="customer-order__totals-row">
+          <span>{{ 'sections.cart.subtotal' | t }}</span>
+          <span class="tabular">{{ order.subtotal_price | money }}</span>
+        </div>
+        {%- if order.total_discounts > 0 -%}
+          <div class="customer-order__totals-row customer-order__totals-row--discount">
+            <span>{{ 'customer.orders.discount' | t }}</span>
+            <span class="tabular">&minus;{{ order.total_discounts | money }}</span>
+          </div>
+        {%- endif -%}
+        <div class="customer-order__totals-row">
+          <span>{{ 'customer.orders.shipping' | t }}</span>
+          <span class="tabular">{{ shipping_total | money }}</span>
+        </div>
+        <div class="customer-order__totals-row">
+          <span>{{ 'customer.orders.tax' | t }}</span>
+          <span class="tabular">{{ order.total_tax | money }}</span>
+        </div>
+        <div class="customer-order__totals-row customer-order__totals-row--total">
+          <span class="h5">{{ 'sections.cart.total' | t }}</span>
+          <span class="h5 tabular">{{ order.total_price | money }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="customer-order__addresses">
+      {%- if order.shipping_address -%}
+        <div class="card card--bordered card--padded customer-order__address">
+          <h2 class="h6">{{ 'customer.orders.shipping_address' | t }}</h2>
+          <div class="rte">{{ order.shipping_address | format_address }}</div>
+        </div>
+      {%- endif -%}
+      {%- if order.billing_address -%}
+        <div class="card card--bordered card--padded customer-order__address">
+          <h2 class="h6">{{ 'customer.orders.billing_address' | t }}</h2>
+          <div class="rte">{{ order.billing_address | format_address }}</div>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .customer-order {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .customer-order__back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    text-decoration: none;
+    width: fit-content;
+  }
+
+  .customer-order__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .customer-order__header h1 {
+    margin: 0;
+  }
+
+  .customer-order__status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .customer-order__tracking {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: fit-content;
+  }
+
+  .customer-order__table-wrap {
+    overflow-x: auto;
+  }
+
+  .customer-order__table {
+    min-width: 640px;
+  }
+
+  .customer-order__table th,
+  .customer-order__table td {
+    padding: var(--space-3);
+    text-align: left;
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    vertical-align: top;
+  }
+
+  .customer-order__table th {
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .customer-order__product {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .customer-order__product > div {
+    min-width: 0;
+  }
+
+  .customer-order__product-image {
+    width: 56px;
+    flex-shrink: 0;
+  }
+
+  .customer-order__product-title {
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .customer-order__discount {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-sale);
+    margin-block-start: var(--space-1);
+  }
+
+  .customer-order__summary {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .customer-order__totals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(100%, 320px);
+    padding: var(--space-5);
+    background-color: rgb(var(--color-text-rgb) / 0.035);
+    border-radius: var(--radius-card);
+  }
+
+  .customer-order__totals-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .customer-order__totals-row--discount {
+    color: var(--color-sale);
+  }
+
+  .customer-order__totals-row--total {
+    padding-block-start: var(--space-2);
+    margin-block-start: var(--space-1);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .customer-order__addresses {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .customer-order__address h2 {
+    margin: 0 0 var(--space-2);
+  }
+
+  @media screen and (min-width: 700px) {
+    .customer-order__addresses {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Customer order",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

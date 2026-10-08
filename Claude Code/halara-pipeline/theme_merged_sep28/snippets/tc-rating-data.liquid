@@ -1,0 +1,40 @@
+{% doc %}
+  Prints "average|count|scale" for the product's published reviews, or "0|0|5" when it has none. Capture it and split.
+  Sources, in order: the standard reviews.rating / reviews.rating_count metafields (written by review apps), then the
+  published star buckets in Air Reviews' own summary (air_reviews_product.data). The air_reviews_product.review_avg /
+  review_count metafields are deliberately NOT used: on this store they hold figures the app's own summary does not
+  back (for example 37,118 reviews against 0 published).
+
+  @param {object} product - the product whose rating to print
+
+  @example
+  {%- capture tc_rating -%}{% render 'tc-rating-data', product: product %}{%- endcapture -%}
+  {%- assign parts = tc_rating | strip | split: '|' -%}
+{% enddoc %}
+{%- liquid
+  assign avg = product.metafields.reviews.rating.value.rating | default: 0
+  assign scale = product.metafields.reviews.rating.value.scale_max | default: 5
+  assign count = product.metafields.reviews.rating_count.value | default: 0
+  if count == 0
+    assign scale = 5
+    assign avg = 0
+    assign summary = product.metafields.air_reviews_product.data.value.reviewSummary
+    if summary != blank
+      assign n5 = summary.five_star.published | default: 0
+      assign n4 = summary.four_star.published | default: 0
+      assign n3 = summary.three_star.published | default: 0
+      assign n2 = summary.two_star.published | default: 0
+      assign n1 = summary.one_star.published | default: 0
+      assign count = n5 | plus: n4 | plus: n3 | plus: n2 | plus: n1
+      if count > 0
+        assign p5 = n5 | times: 5
+        assign p4 = n4 | times: 4
+        assign p3 = n3 | times: 3
+        assign p2 = n2 | times: 2
+        assign pts = p5 | plus: p4 | plus: p3 | plus: p2 | plus: n1
+        assign avg = pts | times: 1.0 | divided_by: count
+      endif
+    endif
+  endif
+  echo avg | round: 1 | append: '|' | append: count | append: '|' | append: scale
+-%}

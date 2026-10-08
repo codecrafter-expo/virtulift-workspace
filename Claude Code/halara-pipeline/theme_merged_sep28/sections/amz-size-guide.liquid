@@ -1,0 +1,437 @@
+{%- comment -%}
+  amz-size-guide - piece 7 of the mobile parity plan.
+
+  WHY A NEW SECTION RATHER THAN THE THEME'S OWN GUIDE. tc-product.liquid gates both its button and its
+  dialog on `product.metafields.custom.pdp_size_chart_data.value`, which is null on this product, and
+  tc-pdp.js then hides any stray [data-tc-open="size-guide"]. The `show_size_guide: true` in our template
+  is inert. Its renderer is also a measurement TABLE with an in/cm toggle driven by td[data-in] cells, so
+  feeding it would print a two-column table and a toggle that changed nothing. No tc-* file is touched.
+
+  IT OPENS THROUGH THE THEME'S OWN MACHINERY. tc-pdp.js has a document-level handler:
+  [data-tc-open="<id>"] calls document.getElementById(id).showModal(), [data-tc-close] closes, and a
+  backdrop click on dialog.tc-sheet closes too. Verified live on this theme before building: a probe
+  dialog opened and closed through that handler with no code of our own.
+
+  WHERE EVERY NUMBER COMES FROM. The trailing image in this product's own gallery is a "SIZE SELECTION"
+  chart - 711PIlx9LzL.jpg on 17 colourways and 71OtaZroeAL.jpg on the other 3, identical tables. It
+  publishes four named models with a height and a weight each. Those four rows are the entire dataset and
+  the default of `size_rows` below. Nothing here is estimated, interpolated or invented.
+
+  TWO LIMITS THE GUIDE STATES ABOUT ITSELF, because they are the honest difference from True Classic:
+  - True Classic prints a BAND per size ("130-150 lbs"). This is ONE PERSON per size. The tiles therefore
+    read "Jenna wears S-M at 5'4", 144 lb" - a reference point, not a range - and must never be rewritten
+    into a band we do not have.
+  - 4X-LARGE APPEARS IN NEITHER CHART. It gets a dashed tile saying so rather than an invented figure.
+    Any size option with no row in `size_rows` renders that way automatically, so this stays true if the
+    option list changes.
+
+  The metric column is unit CONVERSION of those same figures, not new data: inches to centimetres and
+  pounds to kilograms, rounded to whole units.
+
+  The tinted tile ramp is True Classic's own, read off their live cards and recorded in
+  TC-MOBILE-PRODUCTION.md section 4. It is decoration carrying no information, which is why reusing it is
+  fine; the text flips to white at the fourth step exactly as theirs does.
+{%- endcomment -%}
+
+{%- liquid
+  assign size_opt = section.settings.size_option_name
+  assign sizes = ''
+  for o in product.options_with_values
+    if o.name == size_opt
+      assign sizes = o.values | join: '~'
+    endif
+  endfor
+-%}
+
+{%- if sizes != blank -%}
+{%- assign dlg_id = 'amz-size-guide-' | append: section.id -%}
+{%- assign stops = '#E8EBED,#C5D0D5,#8FA7B5,#5E8293,#3D5F72,#2B4759,#1B3545' | split: ',' -%}
+{%- assign size_list = sizes | split: '~' -%}
+{%- comment -%}
+  ROWS COME FROM THE PRODUCT, NOT THE TEMPLATE. This template now serves the leggings, the socks and the
+  bra. Only the leggings publishes a size chart, so the four sourced rows cannot live in a template
+  setting - a socks shopper would be shown Jenna, Hayley, Rose and Emilee, who are wearing leggings.
+  `amz_pdp.size_rows` is read first and the setting is only a fallback. The namespace is amz_pdp rather
+  than amz so this cannot collide with the scraper branch's own amz.* writes.
+{%- endcomment -%}
+{%- comment -%}
+  NO SETTING FALLBACK, DELIBERATELY. `| default: section.settings.size_rows` looks harmless but it chains
+  past the template value to the SCHEMA DEFAULT, which documents the format using the leggings' four real
+  models. Blank the template value - or add this section to a new template and forget to set it - and a
+  socks shopper is shown Jenna, Hayley, Rose and Emilee as their own size chart, under a heading that says
+  "What the brand's own size chart shows". An unsourced product must read as unsourced, so the product
+  metafield is the ONLY source. A nil here splits to an empty array, nothing matches, and the section
+  renders nothing at all.
+{%- endcomment -%}
+{%- assign rows_raw = product.metafields.amz_pdp.size_rows.value -%}
+{%- assign rows = rows_raw | split: ';' -%}
+
+{%- comment -%}
+  AND IF NOTHING IS SOURCED, THIS SECTION RENDERS NOTHING AT ALL. A grid of "No published reference"
+  tiles is not a size guide; it is a dialog that wastes a tap. amz-open-rows checks for this dialog before
+  it inserts its Size Guide helper, so no link is offered either.
+{%- endcomment -%}
+{%- assign sourced = 0 -%}
+{%- for s in size_list -%}
+  {%- for r in rows -%}
+    {%- assign f = r | split: '|' -%}
+    {%- assign rkey = f[0] | strip -%}
+    {%- if rkey == s -%}
+      {%- assign inches_probe = f[2] | strip | plus: 0 -%}
+      {%- if inches_probe > 0 -%}{%- assign sourced = sourced | plus: 1 -%}{%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+
+{%- comment -%}
+  Reorder, for the same reason piece 6 reorders the chips: Shopify stores this product's Size values with
+  the SECOND-SMALLEST first, and rendering `options_with_values` verbatim reproduces that here. It would
+  also misassign the tint ramp, which is indexed by position - Large-X-Large would take the lightest stop
+  and Small-Medium the second, so the shade would stop tracking the size. The order string is shared with
+  piece 6. A size not named in it keeps its relative position and follows, so an untuned product is left
+  exactly as the theme rendered it.
+
+  Both sides of `contains` are wrapped in the separator, so "Large" cannot match inside "Large-X-Large".
+{%- endcomment -%}
+{%- assign order_list = section.settings.size_order | split: ',' -%}
+{%- assign ordered = '~' -%}
+{%- for o in order_list -%}
+  {%- assign ov = o | strip -%}
+  {%- if size_list contains ov -%}
+    {%- assign probe = '~' | append: ov | append: '~' -%}
+    {%- unless ordered contains probe -%}
+      {%- assign ordered = ordered | append: ov | append: '~' -%}
+    {%- endunless -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- for s in size_list -%}
+  {%- assign probe = '~' | append: s | append: '~' -%}
+  {%- unless ordered contains probe -%}
+    {%- assign ordered = ordered | append: s | append: '~' -%}
+  {%- endunless -%}
+{%- endfor -%}
+{%- assign trimmed = ordered | remove_first: '~' | split: '~' -%}
+{%- if trimmed.size == size_list.size -%}
+  {%- assign size_list = trimmed -%}
+{%- endif -%}
+
+{%- if sourced > 0 -%}
+<dialog id="{{ dlg_id }}" class="tc tc-sheet amz-sg" data-amz-size-guide-dialog aria-label="{{ section.settings.heading | escape }}">
+  <div class="amz-sg__head">
+    <div class="amz-sg__unit" role="radiogroup" aria-label="{{ section.settings.unit_label | escape }}">
+      <label class="amz-sg__unit-opt">
+        <input type="radio" name="{{ dlg_id }}-unit" value="imperial" checked data-amz-sg-unit>
+        <span>{{ section.settings.imperial_label }}</span>
+      </label>
+      <label class="amz-sg__unit-opt">
+        <input type="radio" name="{{ dlg_id }}-unit" value="metric" data-amz-sg-unit>
+        <span>{{ section.settings.metric_label }}</span>
+      </label>
+    </div>
+    <button type="button" class="amz-sg__close" data-tc-close aria-label="{{ section.settings.close_label | escape }}">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M2 2 L14 14 M14 2 L2 14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="amz-sg__body">
+    <h2 class="amz-sg__title">{{ section.settings.heading }}</h2>
+    <p class="amz-sg__sub">{{ section.settings.subheading }}</p>
+
+    <div class="amz-sg__grid">
+      {%- for s in size_list -%}
+        {%- assign idx = forloop.index0 -%}
+        {%- assign tint = stops[idx] | default: '#1B3545' -%}
+        {%- assign model = '' -%}
+        {%- assign inches = 0 -%}
+        {%- assign pounds = 0 -%}
+        {%- for r in rows -%}
+          {%- assign f = r | split: '|' -%}
+          {%- assign key = f[0] | strip -%}
+          {%- if key == s -%}
+            {%- assign model = f[1] | strip -%}
+            {%- assign inches = f[2] | strip | plus: 0 -%}
+            {%- assign pounds = f[3] | strip | plus: 0 -%}
+          {%- endif -%}
+        {%- endfor -%}
+
+        {%- if inches > 0 and pounds > 0 -%}
+          {%- assign feet = inches | divided_by: 12 -%}
+          {%- assign rem = feet | times: 12 -%}
+          {%- assign rem = inches | minus: rem -%}
+          {%- comment -%}
+            The divisors are floats on purpose. Liquid's divided_by does INTEGER division when both
+            operands are integers, so `240 | times: 4536 | divided_by: 10000` truncates to 108 where the
+            real figure is 108.864 and the correct rounding is 109. Feet above is deliberately the other
+            way round - integer division is exactly what 64 -> 5 needs.
+          {%- endcomment -%}
+          {%- assign cm = inches | times: 254 | divided_by: 100.0 | round -%}
+          {%- assign kg = pounds | times: 4536 | divided_by: 10000.0 | round -%}
+          <div class="amz-sg__card{% if idx >= 3 %} amz-sg__card--dark{% endif %}" style="background: {{ tint }}">
+            <span class="amz-sg__size">{{ s }}</span>
+            <span class="amz-sg__label">{{ section.settings.wears_label }}</span>
+            <span class="amz-sg__val" data-amz-sg-imperial>{{ feet }}'{{ rem }}" &middot; {{ pounds }} lb</span>
+            <span class="amz-sg__val" data-amz-sg-metric hidden>{{ cm }} cm &middot; {{ kg }} kg</span>
+            <span class="amz-sg__model">{{ model }}</span>
+          </div>
+        {%- else -%}
+          <div class="amz-sg__card amz-sg__card--none">
+            <span class="amz-sg__size">{{ s }}</span>
+            <span class="amz-sg__none">{{ section.settings.no_data_text }}</span>
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+
+    <p class="amz-sg__meta">{{ section.settings.footnote }}</p>
+    <p class="amz-sg__src">{{ section.settings.source_note }}</p>
+  </div>
+</dialog>
+
+<style data-amz-size-guide>
+  .tc.amz-sg{ border: 0; color: var(--tc-fg, #0f0f12); }
+  .tc.amz-sg::backdrop{ background: rgba(0,0,0,.45); }
+
+  .tc.amz-sg .amz-sg__head{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid rgba(0,0,0,.08);
+    position: sticky; top: 0; background: inherit; z-index: 1;
+  }
+  .tc.amz-sg .amz-sg__unit{ display: inline-flex; border: 1px solid rgba(0,0,0,.2); border-radius: 999px; overflow: hidden; }
+  .tc.amz-sg .amz-sg__unit-opt{ margin: 0; }
+  .tc.amz-sg .amz-sg__unit-opt input{ position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .tc.amz-sg .amz-sg__unit-opt span{
+    display: block; padding: 5px 14px; font-size: 12px; line-height: 16px; cursor: pointer;
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .tc.amz-sg .amz-sg__unit-opt input:checked + span{ background: #0f0f12; color: #fff; }
+  .tc.amz-sg .amz-sg__unit-opt input:focus-visible + span{ outline: 2px solid currentColor; outline-offset: -2px; }
+
+  .tc.amz-sg .amz-sg__close{
+    border: 0; background: none; padding: 6px; cursor: pointer; color: inherit; line-height: 0;
+  }
+
+  .tc.amz-sg .amz-sg__body{ padding: 18px 16px 28px; }
+  .tc.amz-sg .amz-sg__title{ margin: 0; font-size: 20px; line-height: 26px; text-align: center; }
+  .tc.amz-sg .amz-sg__sub{ margin: 6px 0 18px; text-align: center; font-size: 13px; line-height: 18px; color: var(--tc-muted, #5f5f68); }
+
+  /* Three across, like the live True Classic grid. minmax(0,1fr) rather than 1fr so a long size name
+     cannot push the track wider than its share - the min-width:auto default is what made an earlier panel
+     compute 1296px inside a 375px sheet. */
+  .tc.amz-sg .amz-sg__grid{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+  .tc.amz-sg .amz-sg__card{
+    border-radius: 8px; padding: 10px 8px 12px; min-height: 104px;
+    display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  }
+  .tc.amz-sg .amz-sg__card--dark{ color: #fff; }
+  .tc.amz-sg .amz-sg__card--none{
+    background: transparent; border: 1px dashed rgba(0,0,0,.28); color: var(--tc-muted, #5f5f68);
+  }
+  .tc.amz-sg .amz-sg__size{ font-size: 15px; line-height: 20px; font-weight: 700; overflow-wrap: anywhere; }
+  .tc.amz-sg .amz-sg__label{ font-size: 10px; line-height: 14px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; margin-top: 4px; }
+  .tc.amz-sg .amz-sg__val{ font-size: 13px; line-height: 18px; font-weight: 600; }
+  .tc.amz-sg .amz-sg__model{ font-size: 11px; line-height: 15px; opacity: .8; margin-top: auto; }
+  .tc.amz-sg .amz-sg__none{ font-size: 11px; line-height: 15px; margin-top: 6px; }
+
+  .tc.amz-sg .amz-sg__meta{ margin: 18px 0 0; font-size: 12px; line-height: 17px; text-align: center; }
+  .tc.amz-sg .amz-sg__src{ margin: 8px 0 0; font-size: 11px; line-height: 16px; text-align: center; color: var(--tc-muted, #5f5f68); }
+
+  @media (min-width: 700px){
+    .tc.amz-sg .amz-sg__body{ padding: 24px 24px 32px; }
+    .tc.amz-sg .amz-sg__grid{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+</style>
+
+<script data-amz-size-guide>
+  (function () {
+    'use strict';
+
+    var DLG = document.getElementById({{ dlg_id | json }});
+    if (!DLG) return;
+
+    var STOPS = {{ stops | json }};
+    var ORDER = String({{ section.settings.size_order | json }}).split(',');
+
+    var SIZE_TABLE = {
+      xs: 1, xsmall: 1, extrasmall: 1,
+      s: 2, small: 2,
+      m: 3, medium: 3,
+      l: 4, large: 4,
+      xl: 5, xlarge: 5, extralarge: 5,
+      xxl: 6, xxlarge: 6,
+      xxxl: 7, xxxlarge: 7,
+      xxxxl: 8, xxxxlarge: 8
+    };
+
+    /* Same ranking as the size chips in amz-open-rows, for the same reason: this template serves three
+       products with different size vocabularies. Liquid renders the tiles in the theme's stored order and
+       this puts them in ascending order, because the TINT RAMP is assigned by position - on the bra, whose
+       sizes the leggings order string does not name at all, the shade would otherwise stop tracking the
+       size. Re-tinting here keeps the ramp and the order in agreement whatever the product. */
+    function sizeRank(v) {
+      var raw = String(v == null ? '' : v);
+      var joined = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+      var m = joined.match(/^(\d+)x(?:l|large)$/);
+      if (m) return 4 + parseInt(m[1], 10);
+      if (SIZE_TABLE[joined] !== undefined) return SIZE_TABLE[joined];
+      var toks = raw.toLowerCase().split(/[^a-z0-9]+/);
+      for (var i = 0; i < toks.length; i++) {
+        if (!toks[i]) continue;
+        var mm = toks[i].match(/^(\d+)x(?:l|large)?$/);
+        if (mm) return 4 + parseInt(mm[1], 10);
+        if (SIZE_TABLE[toks[i]] !== undefined) return SIZE_TABLE[toks[i]];
+      }
+      return 999;
+    }
+
+    function orderTiles() {
+      var grid = DLG.querySelector('.amz-sg__grid');
+      if (!grid) return;
+      var cards = Array.prototype.slice.call(grid.children);
+      if (cards.length < 2) return;
+
+      var explicit = {};
+      for (var i = 0; i < ORDER.length; i++) {
+        var k = ORDER[i].replace(/^\s+|\s+$/g, '');
+        if (k) explicit[k] = i;
+      }
+      var labels = cards.map(function (c) {
+        var el = c.querySelector('.amz-sg__size');
+        return el ? el.textContent.replace(/^\s+|\s+$/g, '') : '';
+      });
+      var all = labels.length > 0;
+      for (var j = 0; j < labels.length; j++) {
+        if (explicit[labels[j]] === undefined) { all = false; break; }
+      }
+      var rankOf = all ? function (v) { return explicit[v]; } : sizeRank;
+
+      var want = cards.map(function (c, i) { return { c: c, i: i, r: rankOf(labels[i]) }; });
+      want.sort(function (a, b) { return a.r !== b.r ? a.r - b.r : a.i - b.i; });
+
+      for (var n = 0; n < want.length; n++) {
+        if (grid.children[n] !== want[n].c) grid.insertBefore(want[n].c, grid.children[n] || null);
+        var card = want[n].c;
+        /* A tile with no sourced figures keeps its dashed treatment and takes no tint. */
+        if (card.classList.contains('amz-sg__card--none')) continue;
+        card.style.background = STOPS[n] || STOPS[STOPS.length - 1];
+        card.classList.toggle('amz-sg__card--dark', n >= 3);
+      }
+    }
+
+    orderTiles();
+
+    /* The toggle swaps which of the two pre-rendered spans is shown. Both are printed by Liquid from the
+       same sourced figures, so switching units cannot drift from the data or depend on JS arithmetic. */
+    function applyUnit(metric) {
+      var imp = DLG.querySelectorAll('[data-amz-sg-imperial]');
+      var met = DLG.querySelectorAll('[data-amz-sg-metric]');
+      var i;
+      for (i = 0; i < imp.length; i++) imp[i].hidden = metric;
+      for (i = 0; i < met.length; i++) met[i].hidden = !metric;
+    }
+
+    DLG.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t && t.hasAttribute && t.hasAttribute('data-amz-sg-unit')) applyUnit(t.value === 'metric');
+    });
+
+    /* The theme closes dialog.tc-sheet on a backdrop click, and [data-tc-close] on the button. Nothing
+       else is wired here: showModal already traps focus and Escape. */
+  })();
+</script>
+{%- endif -%}
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "AMZ size guide",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "A size guide in True Classic's tinted-tile shape, built from the SIZE SELECTION chart in this product's own gallery images. The theme's own guide is inert on this product because custom.pdp_size_chart_data is null."
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Size Guide"
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "What the brand's own size chart shows."
+    },
+    {
+      "type": "text",
+      "id": "size_rows",
+      "label": "Sourced rows",
+      "info": "FORMAT REFERENCE ONLY - this setting is not read. The rows come from the product metafield amz_pdp.size_rows, so one product's models can never appear on another. Format: size|model|height in inches|weight in lb, separated by semicolons.",
+      "default": "Small-Medium|Jenna|64|144;Large-X-Large|Hayley|67|195;XX-Large|Rose|66|240;3X-Large|Emilee|67|245"
+    },
+    {
+      "type": "text",
+      "id": "size_option_name",
+      "label": "Size option name",
+      "default": "Size"
+    },
+    {
+      "type": "text",
+      "id": "size_order",
+      "label": "Size order",
+      "info": "Comma separated, and should match piece 6's order in AMZ open rows. Shopify stores this product's sizes with the second-smallest first; this also drives which tint each tile gets.",
+      "default": "Small-Medium, Large-X-Large, XX-Large, 3X-Large, 4X-Large"
+    },
+    {
+      "type": "text",
+      "id": "wears_label",
+      "label": "Tile label",
+      "default": "Wears"
+    },
+    {
+      "type": "text",
+      "id": "no_data_text",
+      "label": "Text for a size with no published figures",
+      "default": "No published reference for this size."
+    },
+    {
+      "type": "text",
+      "id": "footnote",
+      "label": "Footnote",
+      "default": "One model per size, not a measured range. Between sizes, size up."
+    },
+    {
+      "type": "text",
+      "id": "source_note",
+      "label": "Source note",
+      "default": "Heights and weights as published on the brand's own size chart. Metric values are converted from those figures."
+    },
+    {
+      "type": "text",
+      "id": "unit_label",
+      "label": "Unit toggle label",
+      "default": "Units"
+    },
+    {
+      "type": "text",
+      "id": "imperial_label",
+      "label": "Imperial label",
+      "default": "IN / LB"
+    },
+    {
+      "type": "text",
+      "id": "metric_label",
+      "label": "Metric label",
+      "default": "CM / KG"
+    },
+    {
+      "type": "text",
+      "id": "close_label",
+      "label": "Close button label",
+      "default": "Close size guide"
+    }
+  ]
+}
+{% endschema %}

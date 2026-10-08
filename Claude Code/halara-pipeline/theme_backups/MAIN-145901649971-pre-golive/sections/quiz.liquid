@@ -1,0 +1,709 @@
+{% comment %}
+  WHAT: Multi-step product finder quiz. Steps are blocks, each step's options
+  carry a tag or product handle that gets tallied against the fallback
+  collection's products client-side to pick a recommendation. No result is
+  fabricated, if nothing scores a match, the fallback collection link is
+  shown instead.
+
+  USE WHEN: the catalogue is varied enough (skin types, goals, use cases)
+  that a short quiz can meaningfully route shoppers to different products.
+  DO NOT USE WHEN: the store sells one or few products with no real
+  differentiation to quiz about, there is nothing for the matching logic to
+  distinguish.
+  KEY SETTINGS: Is_page_heading promotes the heading to H1, only turn it on
+  when nothing above this section already provides one. Require_email gates
+  the result behind an email capture.
+  REQUIRES: at least one step block (shows a "no steps configured" message
+  otherwise) and a fallback collection with tagged products for the matching
+  logic to score against.
+{% endcomment %}
+
+{%- liquid
+  assign step_blocks = section.blocks | where: 'type', 'step'
+  assign has_steps = false
+  if step_blocks.size > 0
+    assign has_steps = true
+  endif
+  assign heading_tag = 'h2'
+  if section.settings.is_page_heading
+    assign heading_tag = 'h1'
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  {%- unless has_steps -%}
+    <div class="product-quiz narrow">
+      <div class="product-quiz__header" data-reveal>
+        {%- if section.settings.heading != blank -%}
+          <{{ heading_tag }} class="product-quiz__heading h2">{{ section.settings.heading }}</{{ heading_tag }}>
+        {%- endif -%}
+      </div>
+      <p class="muted text-center">{{ 'sections.quiz.no_steps' | t }}</p>
+    </div>
+  {%- else -%}
+  <product-quiz
+    class="product-quiz narrow"
+    data-require-email="{{ section.settings.require_email }}"
+    data-cta-next="Next"
+    data-cta-final="See my result"
+    data-email-heading="{{ section.settings.email_capture_heading | escape }}"
+    data-result-heading="{{ section.settings.result_heading | escape }}"
+  >
+    <div class="product-quiz__header" data-reveal>
+      {%- if section.settings.heading != blank -%}
+        <{{ heading_tag }} class="product-quiz__heading h2">{{ section.settings.heading }}</{{ heading_tag }}>
+      {%- endif -%}
+      {%- if section.settings.intro_text != blank -%}
+        <p class="product-quiz__intro muted">{{ section.settings.intro_text }}</p>
+      {%- endif -%}
+    </div>
+
+    <p class="visually-hidden" role="status" aria-live="polite" data-quiz-live></p>
+
+    {%- if section.settings.show_progress_bar -%}
+      <div class="product-quiz__progress-wrap">
+        <p class="product-quiz__progress-text text-sm muted" data-quiz-progress-text></p>
+        <div class="progress">
+          <div class="progress__fill" data-quiz-progress-fill></div>
+        </div>
+      </div>
+    {%- endif -%}
+
+    <div class="product-quiz__steps">
+      {%- assign step_index = -1 -%}
+      {%- for block in section.blocks -%}
+        {%- if block.type == 'step' -%}
+          {%- assign step_index = step_index | plus: 1 -%}
+          <fieldset class="product-quiz__step" data-quiz-step {% unless step_index == 0 %}hidden{% endunless %} {{ block.shopify_attributes }}>
+            <legend class="product-quiz__question h3" data-quiz-question tabindex="-1">{{ block.settings.question }}</legend>
+            {%- if block.settings.helper_text != blank -%}
+              <p class="product-quiz__helper muted">{{ block.settings.helper_text }}</p>
+            {%- endif -%}
+
+            <div class="product-quiz__options grid grid--3">
+              {%- for i in (1..6) -%}
+                {%- assign label_key = 'option_' | append: i | append: '_label' -%}
+                {%- assign value_key = 'option_' | append: i | append: '_value' -%}
+                {%- assign image_key = 'option_' | append: i | append: '_image' -%}
+                {%- assign opt_label = block.settings[label_key] -%}
+                {%- assign opt_value = block.settings[value_key] -%}
+                {%- assign opt_image = block.settings[image_key] -%}
+                {%- if opt_label != blank -%}
+                  <label class="product-quiz__option">
+                    <input
+                      type="radio"
+                      class="product-quiz__option-input visually-hidden"
+                      name="quiz-{{ section.id }}-step-{{ step_index }}"
+                      value="{{ opt_value | default: opt_label | escape }}"
+                    >
+                    {%- if opt_image != blank -%}
+                      {% render 'image', image: opt_image, ratio: 'square', width: 300, sizes: '120px', class: 'product-quiz__option-media' %}
+                    {%- endif -%}
+                    <span class="product-quiz__option-label">{{ opt_label }}</span>
+                  </label>
+                {%- endif -%}
+              {%- endfor -%}
+            </div>
+          </fieldset>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+
+    <div class="product-quiz__nav">
+      <button type="button" class="button button--secondary" data-quiz-back hidden>
+        {% render 'icon', icon: 'arrow-left', size: 16 %}
+        <span>{{ 'general.back' | t }}</span>
+      </button>
+      <button type="button" class="button button--accent" data-quiz-next disabled>
+        <span class="button__text">Next</span>
+      </button>
+    </div>
+
+    {%- if section.settings.require_email -%}
+      <div class="product-quiz__email" data-quiz-email hidden>
+        {%- if section.settings.email_capture_heading != blank -%}
+          <h3 class="product-quiz__email-heading h3">{{ section.settings.email_capture_heading }}</h3>
+        {%- endif -%}
+        {% form 'customer', class: 'product-quiz__email-form' %}
+          <input type="hidden" name="contact[tags]" value="newsletter, quiz">
+          <div class="field">
+            <label class="field__label" for="QuizEmail-{{ section.id }}">Email</label>
+            <input
+              class="input"
+              type="email"
+              id="QuizEmail-{{ section.id }}"
+              name="contact[email]"
+              autocomplete="email"
+              required
+            >
+          </div>
+          <button type="submit" class="button button--accent button--full">
+            <span class="button__text">{{ section.settings.cta_text | default: 'See my result' }}</span>
+            <span class="button__spinner"><span class="spinner"></span></span>
+          </button>
+        {% endform %}
+      </div>
+    {%- endif -%}
+
+    <div class="product-quiz__result" data-quiz-result hidden data-reveal>
+      {%- if section.settings.result_heading != blank -%}
+        <h3 class="product-quiz__result-heading h3">{{ section.settings.result_heading }}</h3>
+      {%- endif -%}
+
+      <div class="product-quiz__match card card--bordered card--padded" data-quiz-match hidden>
+        <img class="product-quiz__match-image" data-quiz-result-image alt="" loading="lazy" width="220" height="220">
+        <div class="product-quiz__match-info">
+          <p class="product-quiz__match-title" data-quiz-result-title></p>
+          <p class="product-quiz__match-price" data-quiz-result-price></p>
+          <a class="button button--accent" href="#" data-quiz-result-link>
+            {{ section.settings.cta_text | default: 'Shop now' }}
+          </a>
+        </div>
+      </div>
+
+      <div class="product-quiz__fallback" data-quiz-fallback hidden>
+        <p class="muted">We couldn't find an exact match for your answers this time.</p>
+        {%- if section.settings.fallback_collection != blank -%}
+          <a class="button button--secondary" href="{{ section.settings.fallback_collection.url }}">
+            Shop {{ section.settings.fallback_collection.title }}
+          </a>
+        {%- endif -%}
+      </div>
+
+      <button type="button" class="button button--link" data-quiz-restart>Retake the quiz</button>
+    </div>
+
+    <script type="application/json" data-quiz-products>
+      [
+        {%- if section.settings.fallback_collection != blank -%}
+          {%- for product in section.settings.fallback_collection.products limit: 50 -%}
+            {
+              "handle": {{ product.handle | json }},
+              "title": {{ product.title | json }},
+              "url": {{ product.url | json }},
+              "image": {{ product.featured_image | image_url: width: 400 | json }},
+              "price": {{ product.price | json }},
+              "tags": {{ product.tags | json }}
+            }{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        {%- endif -%}
+      ]
+    </script>
+  </product-quiz>
+  {%- endunless -%}
+</div>
+
+{% stylesheet %}
+  product-quiz {
+    display: block;
+  }
+
+  .product-quiz__header {
+    margin-block-end: var(--space-6);
+    text-align: center;
+  }
+
+  .product-quiz__heading {
+    margin-block-end: var(--space-3);
+  }
+
+  .product-quiz__progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-block-end: var(--space-8);
+  }
+
+  .product-quiz__progress-text {
+    text-align: center;
+  }
+
+  .product-quiz__step {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .product-quiz__question {
+    text-align: center;
+    margin-block-end: var(--space-2);
+  }
+
+  .product-quiz__question:focus-visible {
+    outline: none;
+  }
+
+  .product-quiz__helper {
+    text-align: center;
+    margin-block-end: var(--space-6);
+  }
+
+  .product-quiz__options {
+    --grid-columns-mobile: 2;
+    margin-block-start: var(--space-6);
+  }
+
+  .product-quiz__option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    text-align: center;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    cursor: pointer;
+    transition: border-color var(--transition-base), box-shadow var(--transition-base);
+  }
+
+  .product-quiz__option:hover {
+    border-color: var(--color-accent);
+  }
+
+  .product-quiz__option-input:checked + .product-quiz__option-media,
+  .product-quiz__option-input:checked ~ .product-quiz__option-label {
+    color: var(--color-accent);
+  }
+
+  .product-quiz__option:has(.product-quiz__option-input:checked) {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.25);
+  }
+
+  .product-quiz__option:has(.product-quiz__option-input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .product-quiz__option-media {
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-media);
+  }
+
+  .product-quiz__option-label {
+    font-weight: var(--font-weight-medium);
+    font-size: var(--text-sm);
+  }
+
+  .product-quiz__nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-block-start: var(--space-8);
+  }
+
+  .product-quiz__nav .button--accent {
+    margin-inline-start: auto;
+  }
+
+  .product-quiz__email {
+    max-width: 420px;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .product-quiz__email-heading {
+    margin-block-end: var(--space-4);
+  }
+
+  .product-quiz__email-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    text-align: start;
+  }
+
+  .product-quiz__result {
+    text-align: center;
+  }
+
+  .product-quiz__result-heading {
+    margin-block-end: var(--space-6);
+  }
+
+  .product-quiz__match {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: 420px;
+    margin-inline: auto;
+  }
+
+  .product-quiz__match-image {
+    width: 100%;
+    max-width: 220px;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: var(--radius-media);
+    background-color: rgb(var(--color-text-rgb) / 0.04);
+  }
+
+  .product-quiz__match-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .product-quiz__match-title {
+    font-weight: var(--font-weight-bold);
+    font-size: var(--text-lg);
+  }
+
+  .product-quiz__fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .product-quiz__result [data-quiz-restart] {
+    margin-block-start: var(--space-6);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    'use strict';
+
+    class ProductQuiz extends HTMLElement {
+      connectedCallback() {
+        this.steps = Array.from(this.querySelectorAll('[data-quiz-step]'));
+        this.resultPanel = this.querySelector('[data-quiz-result]');
+        this.matchEl = this.querySelector('[data-quiz-match]');
+        this.fallbackEl = this.querySelector('[data-quiz-fallback]');
+        this.emailPanel = this.querySelector('[data-quiz-email]');
+        this.progressFill = this.querySelector('[data-quiz-progress-fill]');
+        this.progressText = this.querySelector('[data-quiz-progress-text]');
+        this.liveRegion = this.querySelector('[data-quiz-live]');
+        this.backBtn = this.querySelector('[data-quiz-back]');
+        this.nextBtn = this.querySelector('[data-quiz-next]');
+        this.restartBtn = this.querySelector('[data-quiz-restart]');
+        this.requireEmail = this.dataset.requireEmail === 'true';
+        this.emailCaptured = false;
+
+        const dataEl = this.querySelector('[data-quiz-products]');
+        try {
+          this.products = dataEl ? JSON.parse(dataEl.textContent) : [];
+        } catch (error) {
+          this.products = [];
+        }
+
+        this.answers = {};
+        this.current = 0;
+
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
+        this.steps.forEach((step, index) => {
+          step.querySelectorAll('input[type="radio"]').forEach((input) => {
+            input.addEventListener('change', () => this.onSelect(index, input.value), { signal });
+          });
+        });
+
+        if (this.backBtn) this.backBtn.addEventListener('click', () => this.go(this.current - 1, true), { signal });
+        if (this.nextBtn) this.nextBtn.addEventListener('click', () => this.advance(), { signal });
+        if (this.restartBtn) this.restartBtn.addEventListener('click', () => this.restart(), { signal });
+
+        const emailForm = this.querySelector('[data-quiz-email] form');
+        if (emailForm) emailForm.addEventListener('submit', (event) => this.onEmailSubmit(event), { signal });
+
+        this.render(false);
+      }
+
+      disconnectedCallback() {
+        if (this.listeners) this.listeners.abort();
+      }
+
+      onSelect(stepIndex, value) {
+        this.answers[stepIndex] = value;
+        if (this.nextBtn) this.nextBtn.disabled = false;
+      }
+
+      advance() {
+        if (this.current < this.steps.length - 1) {
+          this.go(this.current + 1, true);
+        } else {
+          this.finish();
+        }
+      }
+
+      go(index, focusStep) {
+        this.current = index;
+        this.render(focusStep);
+      }
+
+      render(focusStep) {
+        this.steps.forEach((step, i) => {
+          step.hidden = i !== this.current;
+        });
+        if (this.resultPanel) this.resultPanel.hidden = true;
+        if (this.emailPanel) this.emailPanel.hidden = true;
+
+        const total = this.steps.length;
+        const pct = total ? ((this.current + 1) / total) * 100 : 0;
+        if (this.progressFill) this.progressFill.style.setProperty('--progress', `${pct}%`);
+
+        const questionEl = this.steps[this.current] && this.steps[this.current].querySelector('[data-quiz-question]');
+        const questionText = questionEl ? questionEl.textContent.trim() : '';
+
+        if (this.progressText) {
+          this.progressText.textContent = `Step ${this.current + 1} of ${total}`;
+        }
+        if (this.liveRegion) {
+          this.liveRegion.textContent = `Step ${this.current + 1} of ${total}: ${questionText}`;
+        }
+
+        if (this.backBtn) this.backBtn.hidden = this.current === 0;
+        if (this.nextBtn) {
+          this.nextBtn.disabled = this.answers[this.current] === undefined;
+          const label = this.nextBtn.querySelector('.button__text') || this.nextBtn.querySelector('span');
+          const text = this.current === total - 1 ? this.dataset.ctaFinal : this.dataset.ctaNext;
+          if (label) label.textContent = text;
+        }
+
+        if (focusStep && questionEl) {
+          questionEl.focus();
+        }
+      }
+
+      finish() {
+        this.steps.forEach((step) => {
+          step.hidden = true;
+        });
+        if (this.requireEmail && !this.emailCaptured && this.emailPanel) {
+          this.emailPanel.hidden = false;
+          const input = this.emailPanel.querySelector('input[type="email"]');
+          if (input) input.focus();
+          if (this.liveRegion) this.liveRegion.textContent = this.dataset.emailHeading || '';
+        } else {
+          this.showResult();
+        }
+      }
+
+      async onEmailSubmit(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('[type="submit"]');
+        if (button) button.setAttribute('aria-busy', 'true');
+        try {
+          await fetch(form.action, { method: 'POST', body: new FormData(form) });
+        } catch (error) {
+          /* Non-fatal — still reveal the result even if the subscribe request fails. */
+        } finally {
+          if (button) button.removeAttribute('aria-busy');
+        }
+        this.emailCaptured = true;
+        if (this.emailPanel) this.emailPanel.hidden = true;
+        this.showResult();
+      }
+
+      matchProduct() {
+        const values = Object.values(this.answers).filter(Boolean);
+        if (!values.length || !this.products.length) return null;
+
+        let best = null;
+        let bestScore = 0;
+        this.products.forEach((product) => {
+          let score = 0;
+          values.forEach((value) => {
+            const needle = String(value).toLowerCase();
+            if (product.handle === needle) score += 2;
+            if ((product.tags || []).some((tag) => String(tag).toLowerCase() === needle)) score += 1;
+          });
+          if (score > bestScore) {
+            bestScore = score;
+            best = product;
+          }
+        });
+        return bestScore > 0 ? best : null;
+      }
+
+      showResult() {
+        const product = this.matchProduct();
+
+        if (product && this.matchEl) {
+          this.matchEl.hidden = false;
+          const image = this.matchEl.querySelector('[data-quiz-result-image]');
+          const title = this.matchEl.querySelector('[data-quiz-result-title]');
+          const price = this.matchEl.querySelector('[data-quiz-result-price]');
+          const link = this.matchEl.querySelector('[data-quiz-result-link]');
+          if (image) {
+            image.src = product.image || '';
+            image.alt = product.title || '';
+          }
+          if (title) title.textContent = product.title;
+          if (price && window.MasterTheme) price.textContent = window.MasterTheme.formatMoney(product.price);
+          if (link) link.href = product.url;
+          if (this.fallbackEl) this.fallbackEl.hidden = true;
+        } else {
+          if (this.matchEl) this.matchEl.hidden = true;
+          if (this.fallbackEl) this.fallbackEl.hidden = false;
+        }
+
+        if (this.resultPanel) this.resultPanel.hidden = false;
+        if (this.liveRegion) this.liveRegion.textContent = this.dataset.resultHeading || 'Your result';
+      }
+
+      restart() {
+        this.answers = {};
+        this.emailCaptured = false;
+        if (this.resultPanel) this.resultPanel.hidden = true;
+        if (this.emailPanel) this.emailPanel.hidden = true;
+        this.go(0, false);
+      }
+    }
+
+    if (!customElements.get('product-quiz')) {
+      customElements.define('product-quiz', ProductQuiz);
+    }
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Product quiz",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Find your match"
+    },
+    {
+      "type": "textarea",
+      "id": "intro_text",
+      "label": "Intro text",
+      "default": "Answer a few quick questions and we'll recommend the right product for you."
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use heading as the page's main heading (H1)",
+      "info": "Turn on only when no other section on this template already provides one, for example when this quiz is the first thing on the page. Leave off when a hero or other section above it already has the H1.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_progress_bar",
+      "label": "Show progress bar",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "require_email",
+      "label": "Require email before showing result",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "email_capture_heading",
+      "label": "Email capture heading",
+      "default": "Enter your email to see your result"
+    },
+    {
+      "type": "text",
+      "id": "result_heading",
+      "label": "Result heading",
+      "default": "Your recommendation"
+    },
+    {
+      "type": "collection",
+      "id": "fallback_collection",
+      "label": "Results / fallback collection",
+      "info": "Products in this collection are matched against quiz answers by tag. If nothing matches, shoppers see a link to this collection instead."
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Result CTA text",
+      "default": "Shop now"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "step",
+      "name": "Question step",
+      "settings": [
+        { "type": "text", "id": "question", "label": "Question", "default": "What matters most to you?" },
+        { "type": "text", "id": "helper_text", "label": "Helper text (optional)" },
+        { "type": "header", "content": "Option 1" },
+        { "type": "text", "id": "option_1_label", "label": "Label", "default": "Option 1" },
+        { "type": "image_picker", "id": "option_1_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_1_value", "label": "Tag or product handle", "info": "What this answer counts toward when matching a product." },
+        { "type": "header", "content": "Option 2" },
+        { "type": "text", "id": "option_2_label", "label": "Label", "default": "Option 2" },
+        { "type": "image_picker", "id": "option_2_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_2_value", "label": "Tag or product handle" },
+        { "type": "header", "content": "Option 3" },
+        { "type": "text", "id": "option_3_label", "label": "Label" },
+        { "type": "image_picker", "id": "option_3_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_3_value", "label": "Tag or product handle" },
+        { "type": "header", "content": "Option 4" },
+        { "type": "text", "id": "option_4_label", "label": "Label" },
+        { "type": "image_picker", "id": "option_4_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_4_value", "label": "Tag or product handle" },
+        { "type": "header", "content": "Option 5" },
+        { "type": "text", "id": "option_5_label", "label": "Label" },
+        { "type": "image_picker", "id": "option_5_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_5_value", "label": "Tag or product handle" },
+        { "type": "header", "content": "Option 6" },
+        { "type": "text", "id": "option_6_label", "label": "Label" },
+        { "type": "image_picker", "id": "option_6_image", "label": "Image or icon (optional)" },
+        { "type": "text", "id": "option_6_value", "label": "Tag or product handle" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Product quiz",
+      "blocks": [
+        {
+          "type": "step",
+          "settings": {
+            "question": "What's your main goal?",
+            "option_1_label": "Better sleep",
+            "option_1_value": "sleep",
+            "option_2_label": "More energy",
+            "option_2_value": "energy"
+          }
+        },
+        {
+          "type": "step",
+          "settings": {
+            "question": "How do you prefer to take it?",
+            "option_1_label": "Firm hold",
+            "option_1_value": "firm",
+            "option_2_label": "Gummy",
+            "option_2_value": "gummy"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

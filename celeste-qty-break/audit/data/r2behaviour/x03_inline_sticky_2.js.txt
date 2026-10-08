@@ -1,0 +1,45 @@
+
+(() => {
+  const sid = "template--19946604167219__shopdev_halara_legging_product_page_new_3GeCfY";
+  let chosen = false;
+  const sizeBtn = (el) => el && el.closest && el.closest('.pdp-size-btn[data-section-id="' + sid + '"]');
+  const err = () => document.getElementById('pdp-size-error-' + sid);
+  const hide = () => { const e = err(); if (e) e.hidden = true; };
+  let toastTimer;
+  const show = () => {
+    const e = err();
+    if (!e) { chosen = true; return false; }  // product without a size option
+    e.hidden = false;
+    const block = e.closest('.pdp-size-option-block');
+    if (block) {
+      block.classList.remove('is-size-missing'); void block.offsetWidth; block.classList.add('is-size-missing');
+      block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Halara leaves the shopper one tap from the fix; put the keyboard/screen-reader focus on the first size too.
+      const first = block.querySelector('.pdp-size-btn:not(.pdp-size-unavailable):not([disabled])');
+      if (first) setTimeout(() => { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }, 380);
+    }
+    let t = document.querySelector('.hl-size-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'hl-size-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = 'Please Select Size';
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 1800);
+    return true;
+  };
+  const isAdd = (el) => !!el && (el.id === 'pdp-add-to-bag-' + sid || el.id === 'pp-sticky-atc-btn-' + sid);
+  document.addEventListener('click', (e) => { if (sizeBtn(e.target)) { chosen = true; hide(); } }, true);
+  window.addEventListener('click', (e) => {
+    if (chosen) return;
+    const btn = e.target.closest && e.target.closest('button, input[type="submit"]');
+    if (!isAdd(btn)) return;
+    if (!show()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('submit', (e) => {
+    if (chosen || !e.target || e.target.id !== 'pdp-product-form-' + sid) return;
+    if (!show()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+})();

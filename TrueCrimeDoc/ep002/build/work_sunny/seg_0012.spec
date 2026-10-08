@@ -1,0 +1,1 @@
+{"in": 0, "kenburns": true, "mute": true, "out": 22.648, "src": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\cards\\sv_st_1600.png", "type": "clip", "vo": "C:\\Users\\keita\\OneDrive\\Desktop\\TrueCrimeDoc\\ep002\\build\\vo\\sv_c1g.mp3"}

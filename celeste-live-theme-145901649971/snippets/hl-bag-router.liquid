@@ -1,0 +1,163 @@
+{%- comment -%}
+  snippets/hl-bag-router.liquid: links the Halara-style pages to the Halara bag (/cart?view=halara).
+  Rendered by sections/shopdev-halara-legging-product-page-new.liquid and sections/halara-style-collection-grid.liquid.
+  - Links to /cart and the header bag toggle go to the Halara bag. Registered on window in the capture phase, so it
+    runs before gs-cart-drawer (document capture) and the theme header script, and stops them.
+  - Add-to-cart forms inside [data-hl-bag-scope] are posted with Ajax. Halara behaviour: the page stays put, the header
+    count goes up, and a "Check Your Cart →" bar appears above the sticky add bar.
+  - The collection quick add fires `hl:bag:added` and gets the same bar (auto-hides after 6 s).
+  Param: mode ('pdp' | 'collection')
+{%- endcomment -%}
+<div class="hl-check-cart" data-hl-check-cart hidden>
+  <a href="{{ routes.cart_url }}?view=halara" class="hl-check-cart__btn">
+    <span>Check Your Cart</span>
+    <svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><path d="M0 7h19M13 1l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+  </a>
+  <p class="hl-check-cart__msg" role="status" aria-live="polite" data-hl-check-cart-msg></p>
+</div>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;700&display=swap');
+  .hl-check-cart { position: fixed; left: 12px; right: 12px; z-index: 55; bottom: calc(16px + env(safe-area-inset-bottom)); transition: bottom .2s ease; }
+  .hl-check-cart[hidden] { display: none; }
+  .hl-check-cart__btn {
+    display: flex; align-items: center; justify-content: center; position: relative; height: 30px; border-radius: 5px;
+    background: #fff; border: 1px solid #244317; color: #244317 !important; text-decoration: none !important;
+    font: 700 16px/1 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; box-shadow: 0 2px 10px rgba(0,0,0,.08);
+  }
+  .hl-check-cart__btn svg { position: absolute; right: 14px; }
+  .hl-check-cart__msg { margin: 6px auto 0; width: fit-content; max-width: 100%; padding: 4px 8px; border-radius: 4px; background: #fff; text-align: center; font: 13px/1.3 'Mukta', sans-serif; color: #B40A0A; }
+  .hl-check-cart__msg:empty { display: none; }
+  @media (min-width: 990px) { .hl-check-cart { left: auto; right: 24px; width: 360px; } }
+  .hl-added-toast { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9999;
+    padding: 14px 26px; max-width: calc(100vw - 32px); border-radius: 8px; background: rgba(0,0,0,.78); color: #fff;
+    font: 700 15px/1.25 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; text-align: center;
+    pointer-events: none; opacity: 1; transition: opacity .25s ease; }
+  .hl-added-toast[hidden] { display: none; }
+  .hl-added-toast.is-fading { opacity: 0; }
+  .hl-bag-bump { animation: hl-bag-bump .5s ease; }
+  @keyframes hl-bag-bump { 30% { transform: scale(1.35); } 60% { transform: scale(.9); } }
+</style>
+<script>
+(() => {
+  if (window.__hlBagRouter) return;
+  window.__hlBagRouter = true;
+  const BAG_URL = {{ routes.cart_url | append: '?view=halara' | json }};
+  window.HL_BAG_URL = BAG_URL;
+  const bar = document.querySelector('[data-hl-check-cart]');
+  const msg = document.querySelector('[data-hl-check-cart-msg]');
+  let hideTimer;
+
+  const isCartLink = (a) => {
+    if (!a) return false;
+    if (a.closest('[data-hl-check-cart]')) return false;
+    if (a.matches('[data-cart-toggle]')) return true;
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('#')) return false;
+    try { const u = new URL(href, location.href); return u.origin === location.origin && /\/cart\/?$/.test(u.pathname) && !u.searchParams.get('view'); } catch (e) { return false; }
+  };
+  window.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const a = e.target.closest && e.target.closest('a[href], [data-cart-toggle]');
+    if (!isCartLink(a)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    location.href = BAG_URL;
+  }, true);
+
+  const positionBar = () => {
+    const sticky = document.querySelector('.pp-sticky-atc.visible');
+    const top = sticky ? sticky.getBoundingClientRect().top : 0;
+    bar.style.bottom = sticky && getComputedStyle(sticky).display !== 'none' ? `${Math.round(innerHeight - top) + 8}px` : '';
+  };
+  const bumpBadges = (count) => {
+    document.querySelectorAll('[data-hl-count], [data-cart-count], .cart-count-bubble, .cl-bag__count').forEach((el) => {
+      if (typeof count === 'number') { el.textContent = count; el.classList.toggle('is-empty', count === 0); el.classList.toggle('hidden', count === 0); }
+      el.classList.remove('hl-bag-bump'); void el.offsetWidth; el.classList.add('hl-bag-bump');
+    });
+  };
+  // While the bar is on screen it is fixed over the page, which was clipping the "More To Love" cards underneath -
+  // the very cross-sell it should be standing beside. Reserve its height instead of covering content with it.
+  const reserve = () => {
+    const h = bar.hidden ? 0 : Math.ceil(bar.getBoundingClientRect().height) + 16;
+    document.body.style.paddingBottom = h ? h + 'px' : '';
+  };
+  let toastTimer, fadeTimer;
+  const sayAdded = () => {
+    let t = document.querySelector('.hl-added-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'hl-added-toast';
+      t.setAttribute('role', 'status');
+      t.setAttribute('aria-live', 'polite');
+      document.body.appendChild(t);
+    }
+    t.textContent = {{ added_text | default: 'Added to Bag Successfully' | json }};
+    t.hidden = false;
+    t.classList.remove('is-fading');
+    clearTimeout(toastTimer); clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => t.classList.add('is-fading'), 1700);
+    toastTimer = setTimeout(() => { t.hidden = true; t.classList.remove('is-fading'); }, 2000);
+  };
+  const showBar = (autoHide) => {
+    msg.textContent = '';
+    bar.hidden = false;
+    positionBar();
+    reserve();
+    clearTimeout(hideTimer);
+    if (autoHide) hideTimer = setTimeout(() => { bar.hidden = true; reserve(); }, 6000);
+  };
+  const afterAdd = async (autoHide) => {
+    const cart = await fetch('/cart.js').then((r) => r.json()).catch(() => null);
+    if (cart) {
+      const protect = {{ protection_handle | default: 'kaching-cart-toggle' | json }};
+      bumpBadges(cart.items.filter((i) => i.handle !== protect).reduce((n, i) => n + i.quantity, 0));
+      document.dispatchEvent(new CustomEvent('cart:updated', { detail: { cart, source: 'hl-bag-router' } }));
+    }
+    showBar(autoHide);
+    sayAdded();
+    // Halara re-aims the cross-sell strip at the product's own offer the moment the add lands; the parity layer
+    // listens for this and activates that tab.
+    document.dispatchEvent(new CustomEvent('hl:pdp:added'));
+  };
+  window.addEventListener('scroll', () => { if (!bar.hidden) positionBar(); }, { passive: true });
+  window.addEventListener('resize', () => { if (!bar.hidden) { positionBar(); reserve(); } }, { passive: true });
+  document.addEventListener('hl:bag:added', () => afterAdd(true));
+
+  const inScope = (form) => form instanceof HTMLFormElement
+    && !!form.closest('.shopify-section.shopdev, [data-hl-bag-scope]')
+    && /\/cart\/add/.test(form.getAttribute('action') || '');
+  let adding = false;
+  const addForm = async (form, btn) => {
+    if (adding) return;
+    adding = true;
+    if (btn) btn.setAttribute('aria-busy', 'true');
+    try {
+      const res = await fetch('/cart/add.js', { method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(form) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.status) throw new Error(data.description || data.message || 'Could not add this item.');
+      document.dispatchEvent(new CustomEvent('product:added', { detail: { item: data } }));
+      await afterAdd(false);
+    } catch (err) {
+      bar.hidden = false; positionBar();
+      msg.textContent = err.message;
+    } finally {
+      adding = false;
+      if (btn) btn.removeAttribute('aria-busy');
+    }
+  };
+  // Click and submit are both caught here, so the theme's own add-to-cart handlers never run twice.
+  window.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('button[type="submit"], input[type="submit"]');
+    if (!btn || !inScope(btn.form)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!btn.disabled) addForm(btn.form, btn);
+  }, true);
+  window.addEventListener('submit', (e) => {
+    if (!inScope(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    addForm(e.target, e.submitter);
+  }, true);
+})();
+</script>

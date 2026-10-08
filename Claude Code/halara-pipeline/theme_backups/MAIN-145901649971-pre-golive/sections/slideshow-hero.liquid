@@ -1,0 +1,1460 @@
+{% comment %}
+  WHAT: Multi-slide hero carousel. Each slide block carries its own image,
+  heading, body text, two CTAs and content alignment, so a merchant can
+  rotate between several distinct offers/products above the fold instead of
+  committing to one. Built on the WAI-ARIA carousel pattern (region +
+  aria-roledescription="carousel", each slide a group with
+  aria-roledescription="slide"), arrow-key and swipe navigation, and an
+  always-visible pause control whenever autoplay is on.
+
+  USE WHEN: the homepage needs to rotate 2 or more hero-weight messages
+  (seasonal drops, multiple bestsellers, a promo plus a brand story) rather
+  than commit to a single static hero.
+  DO NOT USE WHEN: there is only one message to lead with, use hero.liquid,
+  a single always-static slide is simpler for every visitor and for SEO.
+  KEY SETTINGS: Autoplay is off by default, WCAG 2.2.2 territory, turning it
+  on always ships a visible pause button and always stays off entirely for
+  visitors with reduced motion set, regardless of this setting. Show arrows
+  and Show dots can each be turned off independently for a stripped-down
+  look, the section still degrades to swipe/keyboard-only navigation.
+  Full width runs the slideshow edge to edge (section-grid--bleed, the
+  shared base.css contract). Per slide, Copy position (desktop / phone) and
+  Copy colour default to Auto: the section samples the image that is
+  actually displayed on the current device, finds its calmest region, puts
+  the copy there and picks white or near-black copy from the brightness
+  under it, with a directional legibility scrim on that side only. Any of
+  the three can be pinned manually and the analysis skips that axis.
+  REQUIRES: at least one slide block to render anything, the preset ships
+  three with real copy and no images, so it is presentable before a
+  merchant uploads photography.
+{% endcomment %}
+
+{%- liquid
+  assign slide_blocks = section.blocks | where: 'type', 'slide'
+  assign slide_count = slide_blocks.size
+-%}
+
+{%- if slide_count > 0 -%}
+  <div
+    class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}{% if section.settings.full_width %} section-grid--bleed{% endif %}{% if section.settings.custom_side_padding %} section-grid--inline{% endif %}"
+    style="
+      --section-padding-block: {{ section.settings.padding_block }}px;
+      --slideshow-min-h-mobile: {{ section.settings.min_height_mobile }}px;
+      --slideshow-min-h-desktop: {{ section.settings.min_height_desktop }}px;
+      --slideshow-overlay: {{ section.settings.overlay_opacity | times: 1.0 | divided_by: 100 }};
+      {% if section.settings.custom_side_padding %} --section-inline-mobile: {{ section.settings.padding_inline_mobile }}px; --section-inline-desktop: {{ section.settings.padding_inline_desktop }}px;{% endif %}
+    "
+  >
+    <slide-show
+      class="slideshow{% if slide_count > 1 and section.settings.show_arrows %} slideshow--has-arrows{% endif %}"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="{{ section.settings.heading | default: 'Featured' | strip_html }}"
+      data-autoplay="{{ section.settings.autoplay }}"
+      data-autoplay-speed="{{ section.settings.autoplay_speed | times: 1000 }}"
+    >
+      <div class="slideshow__viewport" data-slideshow-viewport>
+        <div class="slideshow__track" data-slideshow-track style="--slide-count: {{ slide_count }};">
+          {%- for block in slide_blocks -%}
+            {%- liquid
+              assign text_position = block.settings.text_position | default: 'auto'
+              assign text_position_mobile = block.settings.text_position_mobile | default: 'auto'
+              assign text_tone = block.settings.text_tone | default: 'auto'
+              assign mobile_image = block.settings.image_mobile | default: block.settings.image
+              assign slide_classes = 'slideshow__slide color-' | append: block.settings.text_color_scheme | append: ' slideshow__slide--align-' | append: block.settings.content_alignment
+              if text_position != 'auto'
+                assign slide_classes = slide_classes | append: ' slideshow__slide--pos-' | append: text_position
+              endif
+              if text_position_mobile != 'auto'
+                assign slide_classes = slide_classes | append: ' slideshow__slide--mpos-' | append: text_position_mobile
+              endif
+              if text_tone != 'auto'
+                assign slide_classes = slide_classes | append: ' is-tone-' | append: text_tone
+              endif
+            -%}
+            <div
+              class="{{ slide_classes }}"
+              role="group"
+              aria-roledescription="slide"
+              aria-label="{{ forloop.index }} of {{ slide_count }}"
+              {% unless forloop.first %}aria-hidden="true"{% endunless %}
+              data-slideshow-slide
+              data-text-position="{{ text_position }}"
+              data-text-position-mobile="{{ text_position_mobile }}"
+              data-text-tone="{{ text_tone }}"
+              {{ block.shopify_attributes }}
+            >
+              <div class="slideshow__media" aria-hidden="true">
+                {% render 'image',
+                  image: block.settings.image,
+                  class: 'slideshow__image hide-mobile',
+                  ratio: 'adapt',
+                  width: 2000,
+                  sizes: '100vw',
+                  eager: forloop.first
+                %}
+                {% render 'image',
+                  image: mobile_image,
+                  class: 'slideshow__image hide-desktop',
+                  ratio: 'adapt',
+                  width: 1200,
+                  sizes: '100vw',
+                  eager: forloop.first
+                %}
+                <div class="slideshow__scrim"></div>
+              </div>
+
+              <div class="slideshow__content-wrap">
+                <div class="slideshow__content">
+                  {%- if block.settings.heading != blank -%}
+                    {%- comment -%}
+                      Only the first slide can be the page H1. Promoting every
+                      slide would put three H1s on the homepage, which is worse
+                      than the none this section shipped with.
+                    {%- endcomment -%}
+                    {%- if section.settings.is_page_heading and forloop.first -%}
+                      <h1 class="slideshow__heading">{{ block.settings.heading }}</h1>
+                    {%- else -%}
+                      <h2 class="slideshow__heading">{{ block.settings.heading }}</h2>
+                    {%- endif -%}
+                  {%- endif -%}
+                  {%- if block.settings.text != blank -%}
+                    <div class="slideshow__text rte">{{ block.settings.text }}</div>
+                  {%- endif -%}
+                  {%- if block.settings.primary_cta_text != blank or block.settings.secondary_cta_text != blank -%}
+                    <div class="slideshow__actions cluster">
+                      {%- if block.settings.primary_cta_text != blank -%}
+                        <a href="{{ block.settings.primary_cta_link | default: '#' }}" class="button button--large">
+                          {{ block.settings.primary_cta_text }}
+                        </a>
+                      {%- endif -%}
+                      {%- if block.settings.secondary_cta_text != blank -%}
+                        <a href="{{ block.settings.secondary_cta_link | default: '#' }}" class="button button--link">
+                          {{ block.settings.secondary_cta_text }}
+                        </a>
+                      {%- endif -%}
+                    </div>
+                  {%- endif -%}
+                </div>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+
+      {%- if slide_count > 1 -%}
+        {%- if section.settings.show_arrows -%}
+          <button type="button" class="slideshow__arrow slideshow__arrow--prev icon-button" data-slideshow-prev aria-label="Previous slide">
+            {% render 'icon', icon: 'chevron-left', size: 20 %}
+          </button>
+          <button type="button" class="slideshow__arrow slideshow__arrow--next icon-button" data-slideshow-next aria-label="Next slide">
+            {% render 'icon', icon: 'chevron-right', size: 20 %}
+          </button>
+        {%- endif -%}
+
+        <div class="slideshow__controls">
+          {%- if section.settings.show_dots -%}
+            <div class="slideshow__dots" data-slideshow-dots>
+              {%- for block in slide_blocks -%}
+                <button
+                  type="button"
+                  class="slideshow__dot{% if forloop.first %} is-active{% endif %}"
+                  data-slideshow-dot
+                  data-index="{{ forloop.index0 }}"
+                  aria-label="Go to slide {{ forloop.index }}"
+                  {% if forloop.first %}aria-current="true"{% endif %}
+                ></button>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          {%- if section.settings.autoplay -%}
+            <button type="button" class="slideshow__play-toggle icon-button" data-slideshow-play-toggle aria-pressed="false" aria-label="Pause slideshow">
+              {% render 'icon', icon: 'pause', size: 16, class: 'slideshow__play-icon slideshow__play-icon--pause' %}
+              {% render 'icon', icon: 'play', size: 16, class: 'slideshow__play-icon slideshow__play-icon--play' %}
+            </button>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </slide-show>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .slideshow {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    min-height: var(--slideshow-min-h-mobile, 480px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow {
+      min-height: var(--slideshow-min-h-desktop, 600px);
+    }
+  }
+
+  .slideshow__viewport {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .slideshow__track {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    /* Vertical page scroll stays native, only horizontal drags are treated
+       as a swipe gesture by the pointer handlers below. */
+    touch-action: pan-y;
+    transition: transform var(--transition-slow) var(--ease-out);
+  }
+
+  .slideshow__slide {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    min-height: var(--slideshow-min-h-mobile, 480px);
+    display: flex;
+    align-items: center;
+    /* Colour of the directional legibility scrim. Black under light copy,
+       flipped to white by .is-tone-dark so dark copy over a bright photo
+       gets a lightening veil instead of a darkening one. */
+    --slideshow-scrim-rgb: 0 0 0;
+    --slideshow-scrim-alpha: 0.45;
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow__slide {
+      min-height: var(--slideshow-min-h-desktop, 600px);
+    }
+  }
+
+  .slideshow__media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .slideshow__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .slideshow__image .media,
+  .slideshow__image.media {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+
+  /*
+   * The image snippet renders a .media--adapt box whose <img> keeps its own
+   * ratio. Measured on a 390px phone: the box was 620px tall (the slide), the
+   * <img> inside it 466px, so the bottom quarter of every slide was a dark
+   * band with the arrows floating in it. The photograph itself has to cover
+   * the slide, whatever ratio it was uploaded at.
+   */
+  .slideshow__image img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .slideshow__scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--color-shadow-rgb) / var(--slideshow-overlay, 0.35));
+  }
+
+  .slideshow__content-wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    padding-inline: var(--page-margin);
+    /* Every direct child of .slideshow is position: absolute (the viewport,
+       the arrows, the controls), so .section-padding's padding-block on
+       .slideshow itself has no normal-flow content left to push and would
+       otherwise be dead weight. Reading the same custom property here,
+       three levels down inside the slide, is what actually makes the
+       Vertical padding setting do something. */
+    padding-block: var(--section-padding-block, var(--section-spacing));
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow__content-wrap {
+      padding-inline: var(--page-margin-desktop);
+    }
+
+    /* Arrow lane = the arrow's own inline offset (--space-4) + the 2.75rem
+       control + a --space-3 gap. Insetting the copy by at least that much is
+       what stops the previous arrow from being painted over the first
+       characters of the headline; max() keeps a larger merchant page margin
+       winning where one is set. With Full width on, this is also what keeps
+       the copy inset from the screen edge. */
+    .slideshow--has-arrows .slideshow__content-wrap {
+      padding-inline: max(var(--page-margin-desktop), calc(var(--space-4) + 2.75rem + var(--space-3)));
+    }
+
+    /*
+     * Desktop copy placement, chosen per slide by the image analysis in the
+     * script below (or pinned by the Copy position setting). The column
+     * moves the block along the content column, the row lifts it to the top
+     * (offset below the transparent header band) or drops it to the bottom,
+     * above the dot row. The top row is a candidate because on these photos
+     * the calm background is above the model's outstretched legs.
+     */
+    .slideshow__slide.slideshow__slide--pos-left .slideshow__content {
+      margin-inline: 0 auto;
+    }
+
+    .slideshow__slide.slideshow__slide--pos-center .slideshow__content {
+      margin-inline: auto;
+    }
+
+    .slideshow__slide.slideshow__slide--pos-right .slideshow__content {
+      margin-inline: auto 0;
+    }
+
+    .slideshow__slide.slideshow__slide--row-bottom {
+      align-items: flex-end;
+    }
+
+    .slideshow__slide.slideshow__slide--row-top {
+      align-items: flex-start;
+    }
+
+    .slideshow__slide.slideshow__slide--row-top .slideshow__content-wrap {
+      /* clear the header that floats transparent over the hero on the home page */
+      padding-block-start: calc(var(--header-height, 88px) + var(--space-8));
+    }
+
+    .slideshow__slide.slideshow__slide--row-bottom .slideshow__content-wrap {
+      padding-block-end: calc(var(--section-padding-block, var(--section-spacing)) + var(--space-5) + 2.75rem + var(--space-5));
+    }
+
+    /*
+     * Directional legibility scrim: only the region the copy sits in gets
+     * darkened (or lightened, see --slideshow-scrim-rgb), layered with the
+     * merchant's flat overlay so lowering that setting later still leaves
+     * the copy readable. Fades out at 60% of the slide from the copy edge.
+     */
+    .slideshow__slide--pos-left:not(.slideshow__slide--row-bottom) .slideshow__scrim {
+      background-image: linear-gradient(
+        to right,
+        rgb(var(--slideshow-scrim-rgb) / var(--slideshow-scrim-alpha)) 0%,
+        rgb(var(--slideshow-scrim-rgb) / 0) 60%
+      );
+    }
+
+    .slideshow__slide--pos-right:not(.slideshow__slide--row-bottom) .slideshow__scrim {
+      background-image: linear-gradient(
+        to left,
+        rgb(var(--slideshow-scrim-rgb) / var(--slideshow-scrim-alpha)) 0%,
+        rgb(var(--slideshow-scrim-rgb) / 0) 60%
+      );
+    }
+
+    .slideshow__slide--pos-center:not(.slideshow__slide--row-bottom) .slideshow__scrim {
+      background-image: radial-gradient(
+        ellipse 55% 60% at 50% 50%,
+        rgb(var(--slideshow-scrim-rgb) / var(--slideshow-scrim-alpha)) 0%,
+        rgb(var(--slideshow-scrim-rgb) / 0) 100%
+      );
+    }
+
+    .slideshow__slide--row-bottom .slideshow__scrim {
+      background-image: linear-gradient(
+        to top,
+        rgb(var(--slideshow-scrim-rgb) / var(--slideshow-scrim-alpha)) 0%,
+        rgb(var(--slideshow-scrim-rgb) / 0) 60%
+      );
+    }
+
+    /* Three classes so this outranks the :not(row-bottom) column scrims above. */
+    .slideshow__slide.slideshow__slide--row-top .slideshow__scrim {
+      background-image: linear-gradient(
+        to bottom,
+        rgb(var(--slideshow-scrim-rgb) / var(--slideshow-scrim-alpha)) 0%,
+        rgb(var(--slideshow-scrim-rgb) / 0) 60%
+      );
+    }
+  }
+
+  /*
+   * Phones: the hero runs edge to edge (LV's does), the copy sits over the
+   * lower part of the photograph rather than across the model, and a bottom
+   * gradient carries the legibility instead of a flat 10% veil over the whole
+   * image. The arrows and dots keep their band at the very bottom.
+   *
+   * The negative margin is the pre-Full-width way of bleeding past the page
+   * margin; with section-grid--bleed on the root the content column already
+   * spans the viewport, so the margin would only push 40px of overflow.
+   */
+  @media screen and (max-width: 749px) {
+    .section-grid:not(.section-grid--bleed) .slideshow {
+      margin-inline: calc(var(--page-margin) * -1);
+    }
+    .slideshow__slide {
+      align-items: flex-end;
+    }
+    .slideshow__content-wrap {
+      padding-block-end: calc(var(--space-5) + 2.75rem + var(--space-3) + 2.75rem + var(--space-5));
+    }
+    .slideshow__scrim {
+      background-color: transparent;
+      background-image: linear-gradient(
+        to bottom,
+        rgb(var(--slideshow-scrim-rgb) / 0) 24%,
+        rgb(var(--slideshow-scrim-rgb) / 0.62) 46%,
+        rgb(var(--slideshow-scrim-rgb) / 0.84) 66%,
+        rgb(var(--slideshow-scrim-rgb) / 0.88) 100%
+      );
+    }
+
+    /* Copy at the top of the phone image (calmer top third, or pinned). The
+       marquee and header are in normal flow above the hero on phones, so no
+       header offset is needed, only breathing room. */
+    .slideshow__slide.slideshow__slide--mpos-top {
+      align-items: flex-start;
+    }
+    .slideshow__slide.slideshow__slide--mpos-top .slideshow__content-wrap {
+      padding-block-start: calc(var(--section-padding-block, 0px) + var(--space-6));
+      padding-block-end: var(--space-5);
+    }
+    .slideshow__slide--mpos-top .slideshow__scrim {
+      background-image: linear-gradient(
+        to top,
+        rgb(var(--slideshow-scrim-rgb) / 0) 24%,
+        rgb(var(--slideshow-scrim-rgb) / 0.62) 46%,
+        rgb(var(--slideshow-scrim-rgb) / 0.84) 66%,
+        rgb(var(--slideshow-scrim-rgb) / 0.88) 100%
+      );
+    }
+  }
+
+  .slideshow__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: min(560px, 100%);
+  }
+
+  .slideshow__slide--align-center .slideshow__content {
+    margin-inline: auto;
+    align-items: center;
+    text-align: center;
+  }
+
+  .slideshow__heading {
+    font-size: var(--text-4xl);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  @media screen and (min-width: 990px) {
+    .slideshow__heading {
+      font-size: var(--text-5xl);
+    }
+  }
+
+  .slideshow__text {
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  /* Phones: sized to the viewport so a two-clause headline wraps to two or
+     three lines instead of clipping, floor and ceiling in real pixels. */
+  @media screen and (max-width: 749px) {
+    .slideshow__heading {
+      font-size: clamp(28px, 8.5vw, 40px);
+      line-height: 1.05;
+    }
+    .slideshow__text {
+      font-size: clamp(15px, 4vw, 18px);
+    }
+  }
+
+  /*
+   * Copy colour, chosen from the brightness of the image under the copy (or
+   * pinned by the Copy colour setting). The primary button is left on the
+   * slide's colour scheme; the secondary link follows the copy through
+   * currentcolor.
+   */
+  .slideshow__slide.is-tone-light .slideshow__content,
+  .slideshow__slide.is-tone-light .slideshow__heading {
+    color: #fff;
+  }
+
+  .slideshow__slide.is-tone-light .slideshow__text {
+    color: rgb(255 255 255 / 0.82);
+  }
+
+  .slideshow__slide.is-tone-dark {
+    --slideshow-scrim-rgb: 255 255 255;
+  }
+
+  .slideshow__slide.is-tone-dark .slideshow__content,
+  .slideshow__slide.is-tone-dark .slideshow__heading {
+    color: #1a1a1a;
+  }
+
+  .slideshow__slide.is-tone-dark .slideshow__text {
+    color: rgb(26 26 26 / 0.78);
+  }
+
+  .slideshow__actions {
+    margin-block-start: var(--space-2);
+    gap: var(--space-5);
+  }
+
+  /* Inactive slides are also marked inert via JS (removes them from tab
+     order and interaction entirely in browsers that support it); this
+     covers the visual side and the aria-hidden attribute in markup covers
+     assistive tech in browsers that do not. */
+  .slideshow__slide[aria-hidden='true'] {
+    visibility: hidden;
+  }
+
+  .slideshow__arrow {
+    position: absolute;
+    z-index: 2;
+    /* On phones the copy uses the full width of the column, so a mid-height
+       arrow lands on top of the headline/body text. Park the arrows in their
+       own band directly above the dots instead (space-5 bottom offset +
+       2.75rem control + space-3 gap clears the dot row by 12px). From 750px
+       up there is room for an arrow lane beside the copy, so they go back to
+       the vertical centre and .slideshow__content-wrap insets past them. */
+    bottom: calc(var(--space-5) + 2.75rem + var(--space-3));
+    background-color: rgb(0 0 0 / 0.35);
+    color: #fff;
+  }
+
+  @media screen and (min-width: 750px) {
+    .slideshow__arrow {
+      top: 50%;
+      bottom: auto;
+      transform: translateY(-50%);
+    }
+  }
+
+  .slideshow__arrow:hover {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+
+  .slideshow__arrow--prev {
+    left: var(--space-4);
+  }
+
+  .slideshow__arrow--next {
+    right: var(--space-4);
+  }
+
+  .slideshow__controls {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: var(--space-5);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .slideshow__dots {
+    display: flex;
+    align-items: center;
+    /* Each dot now carries its own 2.75rem hit area, so the row only needs
+       enough gap to keep neighbouring targets from touching. */
+    gap: var(--space-1);
+  }
+
+  /* The button is the target (2.75rem square, same as .icon-button), the
+     ::before is the 8px dot the visitor sees, so the tap area grew without
+     the dot changing size or the row changing height. */
+  .slideshow__dot {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    /* Deliberately square: the button paints nothing itself, so a pill radius
+       here would only round off the corners of the hit area (hit testing
+       respects border-radius) and cost ~130px2 of target for no visual gain. */
+    border-radius: 0;
+  }
+
+  .slideshow__dot::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(255 255 255 / 0.5);
+    transition: background-color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  .slideshow__dot:hover::before {
+    background-color: rgb(255 255 255 / 0.75);
+  }
+
+  .slideshow__dot.is-active::before {
+    background-color: #fff;
+    transform: scale(1.3);
+  }
+
+  .slideshow__play-toggle {
+    background-color: rgb(0 0 0 / 0.35);
+    color: #fff;
+  }
+
+  .slideshow__play-toggle:hover {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+
+  .slideshow__play-icon--play {
+    display: none;
+  }
+
+  .slideshow__play-toggle[aria-pressed='true'] .slideshow__play-icon--pause {
+    display: none;
+  }
+
+  .slideshow__play-toggle[aria-pressed='true'] .slideshow__play-icon--play {
+    display: block;
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('slide-show')) {
+    /*
+     * WAI-ARIA carousel pattern: this element owns aria-live (off while
+     * autoplaying so screen readers are not interrupted every few seconds,
+     * polite once paused or autoplay is off), keeps exactly one slide
+     * aria-hidden="false" and inert-free at a time, and exposes Previous/
+     * Next/dot/pause controls that are all real, always-focusable buttons.
+     * Reduced motion turns autoplay off entirely rather than just slowing
+     * it down, base.css's global prefers-reduced-motion rule also collapses
+     * the CSS slide transition itself to near-zero duration for free.
+     *
+     * Copy placement: for each slide, the image actually displayed on this
+     * device (desktop image from 750px, phone image below) is sampled into a
+     * 48x48 canvas, cropped the way object-fit: cover crops it in the slide
+     * box, and read as a 3x3 grid of luminance mean / standard deviation.
+     * The calmest candidate cell gets the copy, its brightness (after the
+     * merchant's flat overlay) picks white or near-black copy. Only the
+     * axes left on Auto are touched; the result lives in classes on the
+     * slide, so nothing changes size and there is no layout shift.
+     */
+    class SlideShow extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.track = this.querySelector('[data-slideshow-track]');
+        this.viewport = this.querySelector('[data-slideshow-viewport]');
+        this.slides = Array.from(this.querySelectorAll('[data-slideshow-slide]'));
+        this.dots = Array.from(this.querySelectorAll('[data-slideshow-dot]'));
+        this.prevBtn = this.querySelector('[data-slideshow-prev]');
+        this.nextBtn = this.querySelector('[data-slideshow-next]');
+        this.playToggle = this.querySelector('[data-slideshow-play-toggle]');
+
+        if (!this.track || this.slides.length === 0) return;
+
+        this.index = 0;
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.autoplayRequested = this.dataset.autoplay === 'true' && !this.reducedMotion;
+        this.speed = Number(this.dataset.autoplaySpeed) || 5000;
+        this.playing = false;
+
+        this.setAttribute('aria-live', this.autoplayRequested ? 'off' : 'polite');
+
+        this.go(0, { immediate: true });
+
+        if (this.prevBtn) this.prevBtn.addEventListener('click', () => this.prev(), { signal });
+        if (this.nextBtn) this.nextBtn.addEventListener('click', () => this.next(), { signal });
+
+        this.dots.forEach((dot) => {
+          dot.addEventListener(
+            'click',
+            () => this.go(Number(dot.dataset.index)),
+            { signal }
+          );
+        });
+
+        if (this.playToggle) {
+          this.playToggle.addEventListener('click', () => this.toggleAutoplay(), { signal });
+        }
+
+        this.addEventListener(
+          'keydown',
+          (event) => {
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              this.prev();
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              this.next();
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              this.go(0);
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              this.go(this.slides.length - 1);
+            }
+          },
+          { signal }
+        );
+
+        // Any focus or hover inside the carousel pauses autoplay, matches
+        // the marquee pause-on-interaction convention used elsewhere in the
+        // theme, a moving carousel behind a focused link is exactly the
+        // kind of surprise WCAG 2.2.2 exists to prevent.
+        this.addEventListener('pointerenter', () => this.stopTimer(), { signal });
+        this.addEventListener('pointerleave', () => this.restartTimerIfPlaying(), { signal });
+        this.addEventListener('focusin', () => this.stopTimer(), { signal });
+        this.addEventListener(
+          'focusout',
+          (event) => {
+            if (this.contains(event.relatedTarget)) return;
+            this.restartTimerIfPlaying();
+          },
+          { signal }
+        );
+
+        this.setupSwipe(signal);
+        this.setupAutoLayout(signal);
+
+        if (this.autoplayRequested) this.startAutoplay();
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+        this.stopTimer();
+      }
+
+      setupSwipe(signal) {
+        if (!this.viewport) return;
+        let startX = null;
+        let startY = null;
+
+        this.viewport.addEventListener(
+          'pointerdown',
+          (event) => {
+            if (event.pointerType === 'mouse') return;
+            startX = event.clientX;
+            startY = event.clientY;
+          },
+          { signal }
+        );
+
+        this.viewport.addEventListener(
+          'pointerup',
+          (event) => {
+            if (startX === null) return;
+            const deltaX = event.clientX - startX;
+            const deltaY = event.clientY - startY;
+            startX = null;
+            startY = null;
+
+            // A mostly-vertical drag is a page scroll, not a swipe.
+            if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+
+            if (deltaX < 0) this.next();
+            else this.prev();
+          },
+          { signal }
+        );
+      }
+
+      /* ------------------------------------------------------------------
+         Image-driven copy placement and colour
+         ------------------------------------------------------------------ */
+
+      setupAutoLayout(signal) {
+        this.analysisImages = new Map();
+        this.taintedLogged = false;
+        // Same breakpoint as base.css's .hide-mobile / .hide-desktop, so the
+        // image being read is always the one being shown.
+        this.desktopQuery = window.matchMedia('(min-width: 750px)');
+        const rerun = () => this.analyzeAllSlides();
+
+        if (typeof this.desktopQuery.addEventListener === 'function') {
+          this.desktopQuery.addEventListener('change', rerun, { signal });
+        } else if (typeof this.desktopQuery.addListener === 'function') {
+          this.desktopQuery.addListener(rerun);
+        }
+
+        let resizeTimer;
+        window.addEventListener(
+          'resize',
+          () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(rerun, 160);
+          },
+          { signal }
+        );
+
+        this.analyzeAllSlides();
+      }
+
+      analyzeAllSlides() {
+        const desktop = this.desktopQuery.matches;
+        this.slides.forEach((slide) => this.analyzeSlide(slide, desktop));
+      }
+
+      analyzeSlide(slide, desktop) {
+        const manualPosition = slide.dataset.textPosition || 'auto';
+        const manualMobile = slide.dataset.textPositionMobile || 'auto';
+        const manualTone = slide.dataset.textTone || 'auto';
+        const needPosition = desktop ? manualPosition === 'auto' : manualMobile === 'auto';
+        const needTone = manualTone === 'auto';
+
+        if (!needPosition && !needTone) {
+          slide.dataset.autoState = 'manual';
+          return;
+        }
+
+        const img = slide.querySelector(
+          desktop ? '.slideshow__image.hide-mobile img' : '.slideshow__image.hide-desktop img'
+        );
+        if (!img) {
+          slide.dataset.autoState = 'no-image';
+          return;
+        }
+
+        // currentSrc is the candidate the browser picked; src (the property,
+        // so already absolute) is there before any candidate is chosen and
+        // for lazy images that have not started loading yet. Either one gives
+        // the same picture, the analysis only needs a small variant of it.
+        const source = img.currentSrc || img.src;
+        const run = () => this.applyAutoLayout(slide, img, desktop, needPosition, needTone);
+        if (source) {
+          run();
+        } else {
+          img.addEventListener('load', run, { once: true, signal: this.controller.signal });
+        }
+      }
+
+      /* Shopify's CDN renders any width on demand: the same picture at 96px
+         wide is a few KB and arrives long before the hero itself, so the
+         copy can be placed before the photograph finishes painting. */
+      analysisSource(url) {
+        if (!url) return '';
+        if (/([?&])width=\d+/.test(url)) return url.replace(/([?&])width=\d+/, '$1width=96');
+        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'width=96';
+      }
+
+      loadAnalysisImage(url) {
+        if (!this.analysisImages.has(url)) {
+          this.analysisImages.set(
+            url,
+            new Promise((resolve, reject) => {
+              const probe = new Image();
+              // Shopify's CDN answers with Access-Control-Allow-Origin: *,
+              // which is what lets getImageData read the pixels back.
+              probe.crossOrigin = 'anonymous';
+              probe.decoding = 'async';
+              probe.onload = () => resolve(probe);
+              probe.onerror = () => reject(new Error('analysis image failed to load'));
+              probe.src = url;
+            })
+          );
+        }
+        return this.analysisImages.get(url);
+      }
+
+      applyAutoLayout(slide, img, desktop, needPosition, needTone) {
+        const url = this.analysisSource(img.currentSrc || img.src);
+        if (!url) {
+          slide.dataset.autoState = 'no-image';
+          return;
+        }
+        slide.dataset.autoState = 'pending';
+        const runId = (slide.autoRunId || 0) + 1;
+        slide.autoRunId = runId;
+
+        this.loadAnalysisImage(url)
+          .then((probe) => {
+            // A later resize or breakpoint change superseded this run.
+            if (slide.autoRunId !== runId || this.desktopQuery.matches !== desktop) return;
+            let stats;
+            try {
+              stats = this.measureImage(probe, slide);
+            } catch (error) {
+              if (!this.taintedLogged) {
+                this.taintedLogged = true;
+                console.warn(
+                  '[slideshow-hero] image analysis unavailable, copy stays on its default placement:',
+                  error && error.message
+                );
+              }
+              slide.dataset.autoState = 'tainted';
+              return;
+            }
+            this.applyStats(slide, stats, desktop, needPosition, needTone, url);
+          })
+          .catch(() => {
+            if (slide.autoRunId === runId) slide.dataset.autoState = 'error';
+          });
+      }
+
+      measureImage(probe, slide) {
+        const size = 48;
+        const box = slide.getBoundingClientRect();
+        const boxWidth = Math.max(1, box.width);
+        const boxHeight = Math.max(1, box.height);
+        const imageWidth = probe.naturalWidth || 1;
+        const imageHeight = probe.naturalHeight || 1;
+
+        // object-fit: cover at the default 50% 50% position: the larger scale
+        // wins and the overflow on the other axis is cropped symmetrically.
+        // Sampling only the visible part is what makes the result match
+        // what the visitor sees, on every viewport.
+        const scale = Math.max(boxWidth / imageWidth, boxHeight / imageHeight);
+        const sourceWidth = Math.min(imageWidth, boxWidth / scale);
+        const sourceHeight = Math.min(imageHeight, boxHeight / scale);
+        const sourceX = (imageWidth - sourceWidth) / 2;
+        const sourceY = (imageHeight - sourceHeight) / 2;
+
+        const canvas = this.analysisCanvas || (this.analysisCanvas = document.createElement('canvas'));
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(probe, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, size, size);
+        // Throws a SecurityError on a tainted canvas; the caller handles it.
+        const data = context.getImageData(0, 0, size, size).data;
+
+        const luma = new Float32Array(size * size);
+        // Skin-tone mask (classic RGB rule). The copy should avoid the person,
+        // not just busy pixels: dark leggings on a light backdrop read as
+        // "busy" while a face reads as calm, so busyness alone kept landing
+        // the headline on the model's head. Red garments trip this rule too,
+        // which is harmless: they are also something the copy should avoid.
+        const skin = new Float32Array(size * size);
+        for (let i = 0; i < size * size; i++) {
+          const offset = i * 4;
+          const r = data[offset];
+          const g = data[offset + 1];
+          const b = data[offset + 2];
+          luma[i] = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          skin[i] = r > 95 && g > 40 && b > 20 && r > g && r > b && r - g > 15 && max - min > 15 ? 1 : 0;
+        }
+
+        const region = (x0, y0, width, height) => {
+          let sum = 0;
+          let squares = 0;
+          let skinCount = 0;
+          for (let y = y0; y < y0 + height; y++) {
+            for (let x = x0; x < x0 + width; x++) {
+              const value = luma[y * size + x];
+              sum += value;
+              squares += value * value;
+              skinCount += skin[y * size + x];
+            }
+          }
+          const count = Math.max(1, width * height);
+          const mean = sum / count;
+          const sd = Math.sqrt(Math.max(0, squares / count - mean * mean));
+          const skinShare = skinCount / count;
+          // Lower is better: busyness plus a strong penalty for skin.
+          return { mean, sd, skin: skinShare, score: sd + 1.5 * skinShare };
+        };
+
+        // Fractions of the visible slide, so a candidate can be scored over
+        // the exact box the copy would occupy rather than a third of the image.
+        const regionBox = (x0, y0, x1, y1) => {
+          const left = Math.round(x0 * size);
+          const top = Math.round(y0 * size);
+          const width = Math.max(1, Math.round(x1 * size) - left);
+          const height = Math.max(1, Math.round(y1 * size) - top);
+          return region(left, top, width, height);
+        };
+
+        const cell = size / 3;
+        const cells = [];
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 3; col++) cells.push(region(col * cell, row * cell, cell, cell));
+        }
+        const rows = [region(0, 0, size, cell), region(0, cell, size, cell), region(0, cell * 2, size, cell)];
+
+        return {
+          cells,
+          rows,
+          regionBox,
+          box: { w: Math.round(boxWidth), h: Math.round(boxHeight) },
+          image: { w: imageWidth, h: imageHeight },
+          crop: {
+            x: Math.round(sourceX),
+            y: Math.round(sourceY),
+            w: Math.round(sourceWidth),
+            h: Math.round(sourceHeight),
+          },
+        };
+      }
+
+      applyStats(slide, stats, desktop, needPosition, needTone, url) {
+        const round3 = (value) => Math.round(value * 1000) / 1000;
+        const summary = (item) => ({ mean: round3(item.mean), sd: round3(item.sd), skin: round3(item.skin || 0), score: round3(item.score || item.sd) });
+        // The box the copy actually occupies for each placement, as fractions
+        // of the slide: the content column is ~40% wide on desktop and the
+        // block is about half the slide tall.
+        const COLUMN_BOX = { left: [0.05, 0.45], center: [0.3, 0.7], right: [0.55, 0.95] };
+        const ROW_BOX = { top: [0.18, 0.68], middle: [0.25, 0.75], bottom: [0.32, 0.82] };
+        const PHONE_BOX = { top: [0.24, 0.64], bottom: [0.42, 0.86] };
+        const boxFor = (column, row) => stats.regionBox(COLUMN_BOX[column][0], ROW_BOX[row][0], COLUMN_BOX[column][1], ROW_BOX[row][1]);
+        const phoneBoxFor = (row) => stats.regionBox(0.05, PHONE_BOX[row][0], 0.95, PHONE_BOX[row][1]);
+        // A cell has to be meaningfully calmer to move the copy off the
+        // default (left / middle on desktop, bottom on phones).
+        const epsilon = 0.005;
+        const columns = ['left', 'center', 'right'];
+        const overlay = this.currentOverlay(slide);
+        const debug = {
+          device: desktop ? 'desktop' : 'phone',
+          overlay: round3(overlay),
+          source: url,
+          box: stats.box,
+          image: stats.image,
+          crop: stats.crop,
+          cells: stats.cells.map(summary),
+          rows: stats.rows.map(summary),
+        };
+        let chosen;
+
+        if (desktop) {
+          if (needPosition) {
+            // Score the box the copy would occupy for every placement; lowest
+            // busyness-plus-skin wins. Tie-break order: top before middle
+            // before bottom, left before center before right. The top-row
+            // copy is offset below the transparent header by CSS.
+            const rowNames = ['top', 'middle', 'bottom'];
+            let best = null;
+            const scored = [];
+            rowNames.forEach((row) => {
+              columns.forEach((column) => {
+                const candidate = boxFor(column, row);
+                scored.push({ column, row, score: round3(candidate.score) });
+                if (!best || candidate.score < best.score - epsilon) {
+                  best = { column, row, mean: candidate.mean, sd: candidate.sd, skin: candidate.skin, score: candidate.score };
+                }
+              });
+            });
+            debug.scored = scored;
+            this.setAxisClass(slide, 'slideshow__slide--pos-', best.column);
+            this.setAxisClass(slide, 'slideshow__slide--row-', best.row);
+            chosen = best;
+            debug.chosen = { column: best.column, row: best.row };
+          } else {
+            const column = slide.dataset.textPosition;
+            const columnIndex = Math.max(0, columns.indexOf(column));
+            const rowIndex = slide.classList.contains('slideshow__slide--row-bottom') ? 2 : slide.classList.contains('slideshow__slide--row-top') ? 0 : 1;
+            const rowName = ['top', 'middle', 'bottom'][rowIndex];
+            chosen = boxFor(columns[columnIndex], rowName);
+            debug.chosen = { column, row: rowName, manual: true };
+          }
+        } else if (needPosition) {
+          // Phones: bottom is the established layout (faces and the garment
+          // stay clear); the copy only moves to the top when the top box is
+          // decisively calmer and skin-free.
+          const top = phoneBoxFor('top');
+          const bottom = phoneBoxFor('bottom');
+          const position = top.score < bottom.score - 0.03 ? 'top' : 'bottom';
+          this.setAxisClass(slide, 'slideshow__slide--mpos-', position);
+          chosen = position === 'top' ? top : bottom;
+          debug.scored = { top: round3(top.score), bottom: round3(bottom.score) };
+          debug.chosen = { row: position };
+        } else {
+          const position = slide.dataset.textPositionMobile === 'top' ? 'top' : 'bottom';
+          chosen = phoneBoxFor(position);
+          debug.chosen = { row: position, manual: true };
+        }
+
+        debug.cell = summary(chosen);
+
+        if (needTone) {
+          const effective = chosen.mean * (1 - overlay);
+          // Dark copy only over a uniformly light area (a plain backdrop).
+          // Mixed content - leggings, a bike, a mirror - takes light copy over
+          // a dark fade, which stays readable whatever sits under each word.
+          const uniformLight = effective > 0.7 && chosen.sd < 0.2;
+          const tone = uniformLight ? 'dark' : 'light';
+          this.setAxisClass(slide, 'is-tone-', tone);
+          debug.tone = { effectiveLuminance: round3(effective), tone };
+        }
+
+        slide.dataset.autoDebug = JSON.stringify(debug);
+        slide.dataset.autoState = 'done';
+      }
+
+      /* The flat overlay as it is actually painted on this device: the
+         merchant's --slideshow-overlay from 750px up, nothing on phones
+         where the stylesheet swaps it for the gradient. Falls back to the
+         custom property when the computed colour cannot be parsed. */
+      currentOverlay(slide) {
+        const scrim = slide.querySelector('.slideshow__scrim');
+        if (scrim) {
+          const color = getComputedStyle(scrim).backgroundColor || '';
+          if (color === 'transparent') return 0;
+          const match = color.match(/rgba?\(([^)]+)\)/);
+          if (match) {
+            const parts = match[1].split(/[\s,\/]+/).filter(Boolean);
+            if (parts.length < 4) return 1;
+            const alpha = parts[3].indexOf('%') > -1 ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+            if (!Number.isNaN(alpha)) return Math.min(1, Math.max(0, alpha));
+          }
+        }
+        const root = this.closest('.section-grid') || this;
+        const fallback = parseFloat(getComputedStyle(root).getPropertyValue('--slideshow-overlay'));
+        return Number.isNaN(fallback) ? 0 : Math.min(1, Math.max(0, fallback));
+      }
+
+      setAxisClass(slide, prefix, value) {
+        Array.from(slide.classList).forEach((name) => {
+          if (name.indexOf(prefix) === 0) slide.classList.remove(name);
+        });
+        slide.classList.add(prefix + value);
+      }
+
+      go(index, options) {
+        const count = this.slides.length;
+        this.index = ((index % count) + count) % count;
+
+        if (options && options.immediate) {
+          this.track.style.transitionDuration = '0s';
+          requestAnimationFrame(() => this.track.style.removeProperty('transition-duration'));
+        }
+
+        this.track.style.transform = 'translateX(-' + this.index * 100 + '%)';
+
+        this.slides.forEach((slide, i) => {
+          const active = i === this.index;
+          slide.toggleAttribute('aria-hidden', !active);
+          if (active) slide.removeAttribute('aria-hidden');
+          else slide.setAttribute('aria-hidden', 'true');
+          // inert is the modern equivalent of manually marking every
+          // interactive descendant tabindex="-1", supported broadly enough
+          // (Chrome/Edge/Firefox/Safari 15.5+) to rely on as the primary
+          // mechanism; aria-hidden above is the fallback for anything else.
+          if ('inert' in slide) slide.inert = !active;
+        });
+
+        this.dots.forEach((dot, i) => {
+          const active = i === this.index;
+          dot.classList.toggle('is-active', active);
+          if (active) dot.setAttribute('aria-current', 'true');
+          else dot.removeAttribute('aria-current');
+        });
+      }
+
+      next() {
+        this.go(this.index + 1);
+      }
+
+      prev() {
+        this.go(this.index - 1);
+      }
+
+      startAutoplay() {
+        this.playing = true;
+        this.setAttribute('aria-live', 'off');
+        if (this.playToggle) {
+          this.playToggle.setAttribute('aria-pressed', 'false');
+          this.playToggle.setAttribute('aria-label', 'Pause slideshow');
+        }
+        this.restartTimerIfPlaying();
+      }
+
+      stopAutoplay() {
+        this.playing = false;
+        this.setAttribute('aria-live', 'polite');
+        this.stopTimer();
+        if (this.playToggle) {
+          this.playToggle.setAttribute('aria-pressed', 'true');
+          this.playToggle.setAttribute('aria-label', 'Play slideshow');
+        }
+      }
+
+      toggleAutoplay() {
+        if (this.playing) this.stopAutoplay();
+        else this.startAutoplay();
+      }
+
+      restartTimerIfPlaying() {
+        this.stopTimer();
+        if (!this.playing) return;
+        this.timer = setInterval(() => this.next(), this.speed);
+      }
+
+      stopTimer() {
+        clearInterval(this.timer);
+      }
+    }
+    customElements.define('slide-show', SlideShow);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Slideshow hero",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Accessible label",
+      "info": "Not shown on the page, read by screen readers to describe this carousel, for example \"Featured collections\".",
+      "default": "Featured"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use the first slide's heading as the page's main heading (H1)",
+      "info": "On by default since this is a hero-class section, normally the first thing on the page. Only the first slide is promoted. Turn off when another section already provides the page's H1.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Autoplay",
+      "info": "Off by default. Always ships a visible pause button when on, and always stays off for visitors with reduced motion enabled regardless of this setting.",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "autoplay_speed",
+      "label": "Seconds per slide",
+      "min": 3,
+      "max": 10,
+      "step": 1,
+      "unit": "s",
+      "default": 5,
+      "visible_if": "{{ section.settings.autoplay }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows",
+      "label": "Show previous/next arrows",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_dots",
+      "label": "Show dot navigation",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "label": "Background overlay opacity",
+      "min": 0,
+      "max": 80,
+      "step": 5,
+      "unit": "%",
+      "default": 35
+    },
+    {
+      "type": "range",
+      "id": "min_height_mobile",
+      "label": "Minimum height (mobile)",
+      "min": 320,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "default": 480
+    },
+    {
+      "type": "range",
+      "id": "min_height_desktop",
+      "label": "Minimum height (desktop)",
+      "min": 400,
+      "max": 960,
+      "step": 10,
+      "unit": "px",
+      "default": 600
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "info": "Run the slideshow edge to edge on every screen.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "custom_side_padding",
+      "label": "Custom side padding",
+      "default": false,
+      "info": "Override the theme page margins for this section. Ignored while Full width is on."
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_mobile",
+      "label": "Side padding (phone)",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 20,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    },
+    {
+      "type": "range",
+      "id": "padding_inline_desktop",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 200,
+      "step": 4,
+      "unit": "px",
+      "default": 48,
+      "visible_if": "{{ section.settings.custom_side_padding }}"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "slide",
+      "name": "Slide",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_mobile",
+          "label": "Mobile image",
+          "info": "Optional. Falls back to the image above."
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "New arrival"
+        },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text",
+          "default": "<p>A short line about this slide's offer or product.</p>"
+        },
+        {
+          "type": "text",
+          "id": "primary_cta_text",
+          "label": "Primary button label",
+          "default": "Shop Now"
+        },
+        {
+          "type": "url",
+          "id": "primary_cta_link",
+          "label": "Primary button link"
+        },
+        {
+          "type": "text",
+          "id": "secondary_cta_text",
+          "label": "Secondary link label"
+        },
+        {
+          "type": "url",
+          "id": "secondary_cta_link",
+          "label": "Secondary link"
+        },
+        {
+          "type": "select",
+          "id": "content_alignment",
+          "label": "Content alignment",
+          "options": [
+            { "value": "left", "label": "Left" },
+            { "value": "center", "label": "Center" }
+          ],
+          "default": "left"
+        },
+        {
+          "type": "select",
+          "id": "text_position",
+          "label": "Copy position (desktop)",
+          "info": "Auto reads the desktop image and puts the copy over its calmest area, never in the top band under the header.",
+          "options": [
+            { "value": "auto", "label": "Auto (from the image)" },
+            { "value": "left", "label": "Left" },
+            { "value": "center", "label": "Center" },
+            { "value": "right", "label": "Right" }
+          ],
+          "default": "auto"
+        },
+        {
+          "type": "select",
+          "id": "text_position_mobile",
+          "label": "Copy position (phone)",
+          "info": "Auto reads the phone image and puts the copy over the calmer of its top and bottom thirds.",
+          "options": [
+            { "value": "auto", "label": "Auto (from the image)" },
+            { "value": "top", "label": "Top" },
+            { "value": "bottom", "label": "Bottom" }
+          ],
+          "default": "auto"
+        },
+        {
+          "type": "select",
+          "id": "text_tone",
+          "label": "Copy colour",
+          "info": "Auto picks white or near-black copy from the brightness of the image under it. The primary button keeps this slide's colour scheme.",
+          "options": [
+            { "value": "auto", "label": "Auto (from the image)" },
+            { "value": "light", "label": "Light (white)" },
+            { "value": "dark", "label": "Dark" }
+          ],
+          "default": "auto"
+        },
+        {
+          "type": "color_scheme",
+          "id": "text_color_scheme",
+          "label": "Text color scheme",
+          "info": "Controls the color of the heading, text and buttons so they stay legible over this slide's image.",
+          "default": "scheme-1"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Slideshow hero",
+      "blocks": [
+        {
+          "type": "slide",
+          "settings": { "heading": "New season, new favorites", "primary_cta_text": "Shop the collection" }
+        },
+        {
+          "type": "slide",
+          "settings": { "heading": "Loved by thousands of customers", "primary_cta_text": "See why" }
+        },
+        {
+          "type": "slide",
+          "settings": { "heading": "Free shipping on every order", "primary_cta_text": "Start shopping" }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

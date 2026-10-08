@@ -1,0 +1,216 @@
+{%- comment -%}
+  amz-qv-rows - piece 9 of the mobile parity plan: the quick view's option rows and hero.
+
+  RE-SCOPED, like pieces 4, 5, 6 and 8. The plan puts all of this in amz-quick-view.liquid, which is shared
+  with the amazon-product-scraper branch and must not be edited from here.
+
+  WHAT WAS MEASURED ON THE LIVE MODAL, at 375x812, before any of this was written:
+
+  (f) THE HERO IS CROPPED BY 29 PERCENT. `.amz-qv__main` carries `aspect-ratio: 4/5` and
+      `max-height: 38dvh` - 308.56px at this viewport - with `object-fit: cover` on the image. The shot is
+      natural 2414x2800, a 0.862 ratio, and renders 343x309. Nearly a third of it is cut away. This is the
+      same cropping defect that was fixed on the PDP and then left standing in the modal.
+      The markup also hard-codes `width="600" height="750"` on the hero, a 0.8 ratio that does not match
+      any image on these products; piece 8 now writes the real height alongside the src, which is what
+      lets the forced box be removed here without the panel jumping as each image loads.
+
+  (a) COLOR IS RENDERED FIRST, SIZE SECOND. True Classic puts size first on both surfaces. The rows carry
+      no identifying attribute, but they are structurally distinct - the colour row is the one containing
+      `.amz-qv__swatch` - so `:has()` reorders them in CSS alone. That matters: the modal replaces
+      `.amz-qv__options` wholesale on every swatch tap, and a CSS rule survives that for free where a DOM
+      move would have to be redone on every rebuild.
+
+      The CTA is deliberately left alone. It already names whichever option is still missing, so it stays
+      truthful once the rows are reordered; rewriting its text from outside would mean second-guessing a
+      state machine in a file this branch cannot see change.
+
+  (b) THE EMPHASIS IS INVERTED. The head renders `Color: <em>Choose a color.</em>` - the NAME is plain and
+      the VALUE is italic. True Classic greys the name and bolds the value. Pure CSS.
+
+  (c) THE CHIPS ARE TOGGLES, NOT RADIOS. Verified: tapping S selects it and the CTA becomes "Add to Bag";
+      tapping S AGAIN clears it and the CTA falls back to "Select a size". A radio group cannot be emptied
+      by re-picking the same option, and nothing on this page offers another way back.
+
+  (d) THE SWATCH STRIP LOSES ITS PLACE. The strip is 1296px of content in a 343px window. Scroll it to 400
+      and tap a size: the strip node is REPLACED and scroll returns to 0, so a shopper who scrolled to the
+      twentieth colourway is thrown back to the first for choosing a size.
+
+  (g) The panel's own scrollTop already resets on open - measured, no fix needed. The abort guard for
+      overlapping fetches is inside their fetch and cannot be reached from here; it is recorded in the plan
+      rather than half-done.
+
+  (e) is NOT attempted. The count sits on the colour row, which is where it belongs; there is no size-guide
+      slot to clear. A real size-guide link for a RAIL product would have to render another product's chart
+      inside this modal, which is a piece of its own.
+{%- endcomment -%}
+
+{%- if section.settings.enabled -%}
+<style data-amz-qv-rows>
+  {%- if section.settings.size_first -%}
+  /* Size first, colour last. `order` needs a flex container; the modal ships this as display:block. */
+  .tc.amz-qv .amz-qv__options{ display: flex; flex-direction: column; }
+  .tc.amz-qv .amz-qv__opt:not(:has(.amz-qv__swatch)){ order: 1; }
+  .tc.amz-qv .amz-qv__opt:has(.amz-qv__swatch){ order: 2; }
+  {%- endif -%}
+
+  {%- if section.settings.invert_emphasis -%}
+  /* Grey the option NAME, bold the chosen VALUE - the reverse of what ships. */
+  .tc.amz-qv .amz-qv__opt-label{ color: var(--tc-muted, #5f5f68); font-weight: 400; }
+  .tc.amz-qv .amz-qv__opt-label em{
+    font-style: normal;
+    font-weight: 700;
+    color: var(--tc-fg, #0f0f12);
+  }
+  {%- endif -%}
+
+  {%- if section.settings.uncrop_hero -%}
+  /* Let the shot set its own height. `aspect-ratio: auto` on the image makes it use the INTRINSIC ratio
+     rather than the one its width/height attributes imply - piece 8 corrects those attributes anyway, so
+     the reserved box is right from the first paint and nothing jumps when the file lands. */
+  .tc.amz-qv .amz-qv__main{
+    aspect-ratio: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .tc.amz-qv .amz-qv__main img{
+    aspect-ratio: auto;
+    width: 100%;
+    height: auto;
+    max-height: {{ section.settings.hero_max_vh }}dvh;
+    object-fit: contain;
+  }
+  {%- endif -%}
+</style>
+
+<script data-amz-qv-rows>
+  (function () {
+    'use strict';
+
+    var QV = '[data-amz-qv]';
+    var OPT = '.amz-qv__opt';
+    var STRIP = '.amz-qv__swatches';
+    var RADIO = {{ section.settings.radio_chips | json }};
+    var KEEP_SCROLL = {{ section.settings.keep_swatch_scroll | json }};
+
+    /* (c) A pressed option cannot be un-pressed. Capture phase and stopImmediatePropagation, because the
+       modal's own handler is what would clear it, and it has to be stopped before it runs rather than
+       corrected afterwards - correcting afterwards would still flash the CTA back to "Select a size". */
+    if (RADIO) {
+      document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest) return;
+        var btn = e.target.closest(QV + ' ' + OPT + ' button');
+        if (!btn) return;
+        if (btn.getAttribute('aria-pressed') !== 'true') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    }
+
+    /* (d) The strip is rebuilt on every option tap, so its scroll position has to be carried across by
+       hand. Recorded on the way into a click that will cause a rebuild, restored once the new node is in
+       place. Keyed on nothing - there is only ever one open modal - and guarded on the node actually
+       having changed, so a click that rebuilds nothing leaves the strip alone. */
+    if (KEEP_SCROLL) {
+      var saved = -1;
+      var savedNode = null;
+
+      document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest) return;
+        if (!e.target.closest(QV)) return;
+        var root = document.querySelector(QV);
+        var strip = root && root.querySelector(STRIP);
+        if (!strip) return;
+        saved = strip.scrollLeft;
+        savedNode = strip;
+      }, true);
+
+      var restore = function () {
+        if (saved <= 0) return;
+        var root = document.querySelector(QV);
+        var strip = root && root.querySelector(STRIP);
+        if (!strip || strip === savedNode) return;
+        if (strip.scrollWidth <= strip.clientWidth) return;
+        var prev = strip.style.scrollBehavior;
+        strip.style.scrollBehavior = 'auto';
+        strip.scrollLeft = Math.min(saved, strip.scrollWidth - strip.clientWidth);
+        strip.style.scrollBehavior = prev;
+        savedNode = strip;
+        saved = -1;
+      };
+
+      if (window.MutationObserver) {
+        var root0 = document.querySelector(QV);
+        if (root0) {
+          var mo = new MutationObserver(function () {
+            try { restore(); } finally { if (mo) mo.takeRecords(); }
+          });
+          /* childList only. Adding `attributes` here would start recording the aria-pressed writes the
+             modal makes constantly, and the disabled/class writes pieces 4 and 6 rely on going unobserved. */
+          mo.observe(root0, { subtree: true, childList: true });
+        }
+      }
+    }
+  })();
+</script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "AMZ quick view rows",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Fixes measured on the live quick view: the hero is cropped by 29 percent at 375, Color renders before Size, the option name is emphasised instead of its value, a chosen size can be un-chosen by tapping it again, and the swatch strip loses its scroll position on every tap."
+    },
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Apply the quick view row fixes",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "size_first",
+      "label": "Show Size before Color",
+      "info": "CSS order, so it survives the modal rebuilding its rows on every tap.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "invert_emphasis",
+      "label": "Grey the option name, bold the chosen value",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "uncrop_hero",
+      "label": "Stop cropping the hero image",
+      "info": "Drops the forced 4:5 box and the 38dvh cap. Needs AMZ quick view colour, which writes the real image height.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "hero_max_vh",
+      "label": "Largest the hero may be",
+      "info": "Share of the viewport height. The forced box was 38, which cropped rather than fitted.",
+      "min": 30,
+      "max": 70,
+      "step": 5,
+      "default": 55,
+      "unit": "%"
+    },
+    {
+      "type": "checkbox",
+      "id": "radio_chips",
+      "label": "Stop a chosen option being un-chosen",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "keep_swatch_scroll",
+      "label": "Keep the swatch strip's scroll position",
+      "default": true
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,598 @@
+{%- comment -%}
+  sections/gs-cart-drawer.liquid
+  Purpose : Site-wide mini-bag drawer modelled on the reference mini-bag (reference/reports/05 "Mini-bag drawer",
+            12-gaps-2 cart states, plan doc 12 "Cart drawer"). Replaces the theme's cart-drawer section and the
+            Kaching Cart drawer in the build theme. Rendered once from sections/footer-group.json.
+  Layout  : mobile (< 1024 px) full-width panel below the site header sliding up; >= 1024 px 500 px right panel.
+            Header (title, bag/wishlist switch, close) is static; everything inside [data-cart-section] is re-rendered
+            through the Section Rendering API after every cart mutation (theme.js CartStore swaps it on its own adds).
+  Blocks  : none (static layout). Slots kept for backend features: loyalty points row, tier proximity, logged-in
+            wishlist list (see FINAL-BUILD-REPORT.md "Cart drawer").
+  JS/CSS  : assets/gs-cart-drawer.js (<gs-cart-drawer>), assets/gs-cart-drawer.css
+  Events  : listens cart-drawer:open, cart:updated, sections:rendered; emits cart:updated {cart, action} after its own
+            mutations (header count, Justuno sync) and gs:wishlist:change.
+{%- endcomment -%}
+
+{%- comment -%}
+  Scope (user, 2026-09-18): the site-wide bag. snippets/gs-cd-scope.liquid names the templates that keep another bag
+  (Halara bag router templates, True Classic); sections/cart-drawer.liquid reads the same snippet.
+  Gymshark pages (gs-pdp, gs-plp, gs-plp-shop) only recommend products tagged `recs_only_tag_gs_pdp`.
+{%- endcomment -%}
+{%- capture gs_cd_scope_word -%}{%- render 'gs-cd-scope' -%}{%- endcapture -%}
+{%- liquid
+  assign gs_cd_scope = false
+  if gs_cd_scope_word == 'gs'
+    assign gs_cd_scope = true
+  endif
+  assign gs_cd_only_tag = ''
+  if template.suffix == 'gs-pdp' or template.suffix == 'gs-plp' or template.suffix == 'gs-plp-shop'
+    assign gs_cd_only_tag = section.settings.recs_only_tag_gs_pdp | strip
+  endif
+-%}
+{%- if gs_cd_scope -%}
+{{ 'gs-cart-drawer.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'gs-cart-drawer.js' | asset_url }}" defer></script>
+
+{%- liquid
+  assign s = section.settings
+  assign threshold = s.free_shipping_threshold | times: 100
+  assign protection = s.protection_product
+  assign protection_variant = protection.selected_or_first_available_variant
+  assign protection_qty = 0
+  assign protection_key = ''
+  assign protection_price = 0
+  assign visible_count = 0
+  assign available_lines = 0
+  for item in cart.items
+    comment
+      Round 12 (C1-1 / C2-1 / C1-3): a line that needs no shipping is not merchandise on this surface either.
+      protection_price becomes the non-merchandise total, so the drawer's own free-shipping countdown stops
+      counting a line Shopify puts in no delivery group - the same false claim as in the Halara bag, on the
+      second surface. Written as a flag, NOT as "A and B or C": Liquid binds and/or RIGHT TO LEFT, so
+      "protection != blank and X or Y" would mean "protection != blank and (X or Y)" and would go dead the
+      moment decision 3 cleared the protection product.
+    endcomment
+    assign skip_line = false
+    if protection != blank and item.product_id == protection.id
+      assign skip_line = true
+    endif
+    if item.requires_shipping == false
+      assign skip_line = true
+    endif
+    if skip_line
+      assign protection_qty = protection_qty | plus: item.quantity
+      assign protection_key = item.key
+      assign protection_price = protection_price | plus: item.final_line_price
+    else
+      assign visible_count = visible_count | plus: item.quantity
+      if item.variant.available
+        assign available_lines = available_lines | plus: 1
+      endif
+    endif
+  endfor
+  assign subtotal = cart.items_subtotal_price | minus: protection_price
+  comment
+    Round 12: the $75 bar runs on the merchandise total, not on cart.total_price, which can include a line that
+    ships with nothing and therefore never reaches the rate condition.
+  endcomment
+  assign ship_base = cart.total_price | minus: protection_price
+  assign remaining = threshold | minus: ship_base
+  assign qualified = false
+  if remaining <= 0
+    assign qualified = true
+  endif
+  assign progress = ship_base | times: 100.0 | divided_by: threshold
+  if progress > 100
+    assign progress = 100
+  endif
+  assign shipping_estimate = s.estimated_shipping_cents | default: 0
+  if qualified
+    assign shipping_estimate = 0
+  endif
+  assign grand_total = cart.total_price | plus: shipping_estimate
+  assign remaining_money = remaining | money_without_trailing_zeros
+  assign threshold_money = threshold | money_without_trailing_zeros
+  assign away_text = s.away_text | replace: '[amount]', remaining_money
+  assign codes_json = ''
+  for app in cart.discount_applications
+    if app.type == 'discount_code'
+      assign codes_json = codes_json | append: ',' | append: app.title
+    endif
+  endfor
+  assign codes_json = codes_json | remove_first: ','
+  assign now_s = 'now' | date: '%s' | plus: 0
+-%}
+
+<gs-cart-drawer
+  id="GsCartDrawer"
+  class="gs-cd"
+  hidden
+  data-section-id="{{ section.id }}"
+  data-cart-url="{{ routes.cart_url }}"
+  data-root="{{ routes.root_url }}"
+  data-protection-variant="{% if protection_variant %}{{ protection_variant.id }}{% endif %}"
+  data-label-max="{{ s.max_quantity_text | escape }}"
+  data-label-stock="{{ s.stock_warning_text | escape }}"
+  data-label-error="{{ s.error_text | escape }}"
+  data-label-removed="{{ s.removed_text | escape }}"
+  data-label-undo="{{ s.undo_label | escape }}"
+  data-label-invalid="{{ s.code_invalid_text | escape }}"
+  data-label-add="{{ s.recs_add_label | escape }}"
+  data-label-adding="{{ s.recs_adding_label | escape }}"
+  data-label-select-size="{{ s.recs_select_size_label | escape }}"
+  data-label-wishlist-save="{{ s.wishlist_save_label | escape }}"
+  data-label-wishlist-remove="{{ s.wishlist_remove_label | escape }}"
+  data-label-quick-title="{{ s.quick_add_title | escape }}"
+  data-label-select-heading="{{ s.quick_add_select_heading | escape }}"
+  data-label-add-to-bag="{{ s.quick_add_row_label | escape }}"
+  data-label-adding-row="{{ s.quick_add_adding_label | escape }}"
+  data-label-added-row="{{ s.quick_add_added_label | escape }}"
+  data-label-oos="{{ s.quick_add_oos_label | escape }}"
+  data-label-close="{{ s.close_label | escape }}"
+  data-protection-declined="{% if cart.attributes._gs_protection_declined == '1' %}true{% else %}false{% endif %}"
+  data-protection-default="{{ s.protection_default_on }}"
+  data-recs-only-tag="{% if s.show_recommendations %}{{ gs_cd_only_tag | escape }}{% endif %}"
+>
+  <dialog class="gs-cd__dialog" data-gs-cd-dialog aria-labelledby="GsCartDrawerTitle">
+  <div class="gs-cd__overlay" data-gs-cd-close></div>
+  <div class="gs-cd__panel" tabindex="-1" autofocus data-gs-cd-panel>
+    <div class="gs-cd__header">
+      <h2 class="gs-cd__title" id="GsCartDrawerTitle" data-gs-cd-title data-title-bag="{{ s.title | escape }}" data-title-wishlist="{{ s.wishlist_title | escape }}">{{ s.title }}</h2>
+      <div class="gs-cd__switch" role="tablist" aria-label="{{ s.switch_label | escape }}">
+        <button type="button" class="gs-cd__switch-btn" role="tab" id="GsCartDrawerTabBag" aria-selected="true" aria-controls="GsCartDrawerBag" data-gs-cd-tab="bag">
+          <span class="gs-cd__sr">{{ s.title }}</span>
+          <svg class="gs-cd__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 7h12l1 13H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+        </button>
+        <button type="button" class="gs-cd__switch-btn" role="tab" id="GsCartDrawerTabWishlist" aria-selected="false" tabindex="-1" aria-controls="GsCartDrawerWishlist" data-gs-cd-tab="wishlist">
+          <span class="gs-cd__sr">{{ s.wishlist_title }}</span>
+          <svg class="gs-cd__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>
+        </button>
+      </div>
+      <button type="button" class="gs-cd__close" data-gs-cd-close aria-label="{{ s.close_label | escape }}">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+
+    <div class="gs-cd__body" data-cart-section="{{ section.id }}">
+      <script type="application/json" data-gs-cd-state>
+        {"itemCount": {{ visible_count }}, "rawCount": {{ cart.item_count }}, "total": {{ cart.total_price }}, "totalDiscount": {{ cart.total_discount }}, "codes": {{ codes_json | split: ',' | json }}, "protectionKey": {{ protection_key | json }}, "protectionQty": {{ protection_qty }}, "protectionDeclined": {% if cart.attributes._gs_protection_declined == '1' %}true{% else %}false{% endif %}, "firstProductId": {% assign first_id = 'null' %}{% for item in cart.items %}{% unless protection != blank and item.product_id == protection.id %}{% assign first_id = item.product_id %}{% break %}{% endunless %}{% endfor %}{{ first_id }}, "productIds": [{% assign pid_first = true %}{% for item in cart.items %}{% unless pid_first %},{% endunless %}{{ item.product_id }}{% assign pid_first = false %}{% endfor %}]}
+      </script>
+
+      {%- comment -%} ---------------- Bag panel ---------------- {%- endcomment -%}
+      <div class="gs-cd__scroll" id="GsCartDrawerBag" role="tabpanel" aria-labelledby="GsCartDrawerTabBag" data-gs-cd-view="bag" data-gs-cd-scroll>
+        {%- if visible_count == 0 -%}
+          <div class="gs-cd__empty">
+            <h3 class="gs-cd__heading">{{ s.empty_title }}</h3>
+            <p class="gs-cd__empty-text">{{ s.empty_text }}</p>
+            <div class="gs-cd__empty-actions">
+              {%- if s.empty_menu != blank and s.empty_menu.links.size > 0 -%}
+                {%- for link in s.empty_menu.links limit: 2 -%}
+                  <a class="gs-cd__btn gs-cd__btn--primary" href="{{ link.url }}">{{ link.title }}</a>
+                {%- endfor -%}
+              {%- else -%}
+                {%- liquid
+                  # Journey audit 2026-09-19: "Shop now" in an empty bag went to /collections/all, which renders every product
+                  # (Gymshark ones too) in the Halara layout. Gymshark pages go back to the Gymshark collection; other
+                  # pages to Bestsellers unless the Empty-bag link setting says otherwise.
+                  assign gs_cd_empty_href = s.empty_link | default: '/collections/bestsellers'
+                  if template.suffix contains 'gs-'
+                    assign gs_cd_empty_href = '/collections/gymshark-demo-leggings-womens'
+                  endif
+                -%}
+                <a class="gs-cd__btn gs-cd__btn--primary" href="{{ gs_cd_empty_href }}">{{ s.empty_button }}</a>
+              {%- endif -%}
+            </div>
+          </div>
+        {%- else -%}
+          {%- comment -%} free-shipping message + progress {%- endcomment -%}
+          {%- if s.show_shipping_bar and threshold > 0 -%}
+            <div class="gs-cd__shipping">
+              <p class="gs-cd__shipping-text">
+                {%- if qualified -%}{{ s.qualified_text }}{%- else -%}{{ away_text }}{%- endif -%}
+                {%- if s.delivery_options != blank -%}
+                  <button type="button" class="gs-cd__info-btn" aria-expanded="false" aria-controls="GsCartDrawerDelivery" aria-label="{{ s.delivery_options_label | escape }}" data-gs-cd-toggle="GsCartDrawerDelivery">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
+                  </button>
+                {%- endif -%}
+              </p>
+              {%- if s.delivery_options != blank -%}
+                <div class="gs-cd__delivery" id="GsCartDrawerDelivery" hidden>
+                  <p class="gs-cd__delivery-title">{{ s.delivery_options_label }}</p>
+                  <div class="gs-cd__delivery-body">{{ s.delivery_options }}</div>
+                </div>
+              {%- endif -%}
+              <div class="gs-cd__bar" aria-hidden="true"><span class="gs-cd__bar-fill" style="width: {{ progress }}%"></span></div>
+              {%- comment -%} reference keeps the label row's space once qualified, with the labels hidden {%- endcomment -%}
+              {%- if true -%}
+                <div class="gs-cd__bar-labels{% if qualified %} gs-cd__bar-labels--hidden{% endif %}"{% if qualified %} aria-hidden="true"{% endif %}>
+                  <span><span class="gs-cd__sr">{{ s.bar_start_a11y }}</span>{{ 0 | money_without_trailing_zeros }}</span>
+                  <span><span class="gs-cd__sr">{{ s.bar_end_a11y }}</span>{{ threshold_money }}</span>
+                </div>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+
+          {%- comment -%} urgency: only while at least one line can still be bought {%- endcomment -%}
+          {%- if s.show_urgency and available_lines > 0 -%}
+            <p class="gs-cd__urgency">
+              <svg class="gs-cd__urgency-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
+              <span><strong>{{ s.urgency_bold }}</strong>{{ s.urgency_text }}</span>
+            </p>
+          {%- endif -%}
+
+          {%- comment -%} line items {%- endcomment -%}
+          <div class="gs-cd__lines" data-gs-cd-lines>
+            {%- for item in cart.items -%}
+              {%- if protection != blank and item.product_id == protection.id -%}{%- continue -%}{%- endif -%}
+              {%- if item.requires_shipping == false -%}{%- continue -%}{%- endif -%}
+              {%- liquid
+                assign v = item.variant
+                assign line_available = v.available
+                assign tracked = false
+                if v.inventory_management == 'shopify' and v.inventory_policy == 'deny'
+                  assign tracked = true
+                endif
+                comment
+                  Round 12: keyed on PRICE, not on a gift setting - no new drawer setting, no second registry id on
+                  sections/footer-group.json, and it survives a rollback that clears gift_product. max_qty = the
+                  current quantity makes the existing test on the "+" button aria-disable it AND makes the click
+                  handler's own max test return, so the "step the gift to 10" path is closed twice over.
+                endcomment
+                assign max_qty = 10
+                if item.original_price == 0
+                  assign max_qty = item.quantity
+                endif
+                if tracked
+                  assign max_qty = v.inventory_quantity | at_most: 10 | at_least: 0
+                  if max_qty < item.quantity
+                    assign max_qty = item.quantity
+                  endif
+                endif
+                assign stock_prompt = ''
+                if tracked and line_available and v.inventory_quantity > 0 and v.inventory_quantity < 10
+                  if v.inventory_quantity == 1
+                    assign stock_prompt = s.last_item_text
+                  else
+                    assign stock_prompt = s.last_few_text
+                  endif
+                endif
+                assign fit = item.product.metafields.gymshark.fit.value | default: item.product.metafields.custom.fit.value
+                assign meta_parts = ''
+                for opt in item.options_with_values
+                  unless opt.value == 'Default Title'
+                    assign meta_parts = meta_parts | append: ' - ' | append: opt.value
+                  endunless
+                endfor
+                if fit != blank
+                  assign meta_parts = meta_parts | append: ' - ' | append: fit
+                endif
+                assign meta_parts = meta_parts | remove_first: ' - '
+                assign tag = ''
+                assign created_s = item.product.created_at | date: '%s' | plus: 0
+                assign age = now_s | minus: created_s
+                assign tags_down = item.product.tags | join: ',' | downcase | prepend: ',' | append: ','
+                if age < 5184000 or tags_down contains ',new,'
+                  assign tag = s.new_label
+                endif
+                if line_available == false
+                  assign tag = s.out_of_stock_label
+                endif
+                assign img = item.image | default: item.product.featured_image
+              -%}
+              <article class="gs-cd-line{% unless line_available %} gs-cd-line--oos{% endunless %}"
+                data-gs-cd-line="{{ forloop.index }}" data-key="{{ item.key }}" data-variant-id="{{ item.variant_id }}"
+                data-product-id="{{ item.product_id }}" data-qty="{{ item.quantity }}" data-max="{{ max_qty }}" data-free="{% if item.original_price == 0 %}1{% endif %}"
+                data-title="{{ item.product.title | escape }}" data-image="{% if img %}{{ img | image_url: width: 80 }}{% endif %}"
+                data-properties="{{ item.properties | json | escape }}">
+                <a class="gs-cd-line__media" href="{{ item.url }}" tabindex="-1" aria-hidden="true">
+                  {%- if img -%}
+                    {{ img | image_url: width: 140 | image_tag: width: 70, height: 87, alt: '', loading: 'lazy', class: 'gs-cd-line__img', widths: '70,140,210', sizes: '70px' }}
+                  {%- endif -%}
+                </a>
+                <div class="gs-cd-line__info">
+                  {%- if tag != blank -%}<span class="gs-cd-tag{% unless line_available %} gs-cd-tag--oos{% endunless %}">{{ tag }}</span>{%- endif -%}
+                  <a class="gs-cd-line__title" href="{{ item.url }}">{{ item.product.title }}</a>
+                  {%- if meta_parts != blank -%}<p class="gs-cd-line__meta">{{ meta_parts }}</p>{%- endif -%}
+                  {%- comment -%} Journey audit 2026-09-19: show line properties (e.g. a pack's "Item 1: Black — S(4/6)") like checkout does; keys starting with _ stay hidden. {%- endcomment -%}
+                  {%- for prop in item.properties -%}
+                    {%- assign gs_cd_prop_first = prop.first | slice: 0 -%}
+                    {%- unless gs_cd_prop_first == '_' or prop.last == blank -%}<p class="gs-cd-line__meta gs-cd-line__prop">{{ prop.first }}: {{ prop.last }}</p>{%- endunless -%}
+                  {%- endfor -%}
+                  {%- for alloc in item.line_level_discount_allocations -%}
+                    <p class="gs-cd-line__discount">{{ alloc.discount_application.title }} (-{{ alloc.amount | money_without_trailing_zeros }})</p>
+                  {%- endfor -%}
+                  <div class="gs-cd-line__row">
+                    <p class="gs-cd-line__price">
+                      {%- if item.original_line_price > item.final_line_price -%}
+                        <span class="gs-cd__sr">{{ s.sale_price_a11y }}</span>
+                        <span class="gs-cd-line__price-now">{{ item.final_line_price | money_without_trailing_zeros }}</span>
+                        <s class="gs-cd-line__price-was"><span class="gs-cd__sr">{{ s.regular_price_a11y }}</span>{{ item.original_line_price | money_without_trailing_zeros }}</s>
+                      {%- else -%}
+                        <span class="gs-cd__sr">{{ s.regular_price_a11y }}</span>{{ item.final_line_price | money_without_trailing_zeros }}
+                      {%- endif -%}
+                    </p>
+                    {%- if line_available -%}
+                      <div class="gs-cd-qty" role="group" aria-label="{{ s.quantity_a11y | escape }}">
+                        <button type="button" class="gs-cd-qty__btn" data-gs-cd-qty="-1" aria-label="{{ s.decrease_a11y | escape }}"{% if item.original_price == 0 %} aria-disabled="true"{% endif %}>
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg>
+                        </button>
+                        <span class="gs-cd-qty__value" aria-live="polite">{{ item.quantity }}</span>
+                        <button type="button" class="gs-cd-qty__btn" data-gs-cd-qty="1" aria-label="{{ s.increase_a11y | escape }}"{% if item.quantity >= max_qty %} aria-disabled="true" title="{{ s.max_reached_title | escape }}"{% endif %}>
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5v14"/></svg>
+                        </button>
+                      </div>
+                    {%- else -%}
+                      <button type="button" class="gs-cd-line__remove" data-gs-cd-remove>{{ s.remove_label }}</button>
+                    {%- endif -%}
+                  </div>
+                  {%- if stock_prompt != blank -%}
+                    <p class="gs-cd-line__stock"><span class="gs-cd-line__dot" aria-hidden="true"></span>{{ stock_prompt }}</p>
+                  {%- endif -%}
+                  <p class="gs-cd-line__error" role="alert" data-gs-cd-line-error></p>
+                </div>
+                <button type="button" class="gs-cd-line__wish" data-gs-cd-wish="{{ item.product_id }}" aria-pressed="false" aria-label="{{ s.wishlist_save_label | escape }}">
+                  <svg class="gs-cd-line__wish-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>
+                  <svg class="gs-cd-line__wish-on" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>
+                </button>
+              </article>
+            {%- endfor -%}
+            <div class="gs-cd__loading" aria-hidden="true"><span class="gs-cd__spinner"></span></div>
+          </div>
+
+          {%- comment -%} recommendations ("Add a little extra"), filled client-side from the Product Recommendations API {%- endcomment -%}
+          {%- if s.show_recommendations -%}
+            <section class="gs-cd__recs" data-gs-cd-recs data-limit="{{ s.recs_limit }}" data-intent="{{ s.recs_intent }}" data-only-tag="{{ gs_cd_only_tag | escape }}" hidden aria-labelledby="GsCartDrawerRecsTitle">
+              <h3 class="gs-cd__heading" id="GsCartDrawerRecsTitle">{{ s.recs_title }}</h3>
+              {%- if s.recs_subtitle != blank -%}<p class="gs-cd__recs-sub">{{ s.recs_subtitle }}</p>{%- endif -%}
+              <div class="gs-cd__recs-track" data-gs-cd-recs-track></div>
+            </section>
+          {%- endif -%}
+
+          {%- comment -%} discount code {%- endcomment -%}
+          {%- if s.show_discount -%}
+            <section class="gs-cd__discount" aria-labelledby="GsCartDrawerCodeTitle">
+              <h3 class="gs-cd__heading" id="GsCartDrawerCodeTitle">{{ s.discount_title }}</h3>
+              <form class="gs-cd__code-form" data-gs-cd-code-form novalidate>
+                <label class="gs-cd__sr" for="GsCartDrawerCode">{{ s.discount_placeholder }}</label>
+                <input class="gs-cd__code-input" id="GsCartDrawerCode" name="discount" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ s.discount_placeholder | escape }}" data-gs-cd-code aria-describedby="GsCartDrawerCodeError">
+                <button type="submit" class="gs-cd__btn gs-cd__btn--primary gs-cd__code-apply" data-gs-cd-code-apply>{{ s.discount_apply }}</button>
+              </form>
+              <p class="gs-cd__code-error" id="GsCartDrawerCodeError" data-gs-cd-code-error hidden><sup aria-hidden="true">*</sup>{{ s.code_invalid_text }}</p>
+              {%- if codes_json != blank -%}
+                <ul class="gs-cd__codes" role="list">
+                  {%- assign code_list = codes_json | split: ',' -%}
+                  {%- for code in code_list -%}
+                    {%- assign remove_a11y = s.code_remove_a11y | replace: '[code]', code -%}
+                    <li><button type="button" class="gs-cd__code-tag" data-gs-cd-code-remove="{{ code | escape }}" aria-label="{{ remove_a11y | escape }}">{{ code | upcase }}<span aria-hidden="true">&times;</span></button></li>
+                  {%- endfor -%}
+                </ul>
+              {%- endif -%}
+              {%- if s.gift_card_note != blank -%}
+                <p class="gs-cd__note">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
+                  <span>{{ s.gift_card_note }}</span>
+                </p>
+              {%- endif -%}
+            </section>
+          {%- endif -%}
+
+          {%- comment -%} order summary {%- endcomment -%}
+          <section class="gs-cd__summary" aria-labelledby="GsCartDrawerSummaryTitle">
+            <h3 class="gs-cd__heading" id="GsCartDrawerSummaryTitle">{{ s.summary_title }}</h3>
+            <dl class="gs-cd__rows">
+              <div class="gs-cd__row"><dt>{{ s.subtotal_label }}</dt><dd>{{ subtotal | money_without_trailing_zeros }}</dd></div>
+              {%- for app in cart.cart_level_discount_applications -%}
+                <div class="gs-cd__row gs-cd__row--discount"><dt>{{ app.title }}</dt><dd>-{{ app.total_allocated_amount | money_without_trailing_zeros }}</dd></div>
+              {%- endfor -%}
+              {%- if cart.total_discount > 0 and cart.cart_level_discount_applications.size == 0 -%}
+                <div class="gs-cd__row gs-cd__row--discount"><dt>{{ s.discounts_label }}</dt><dd>-{{ cart.total_discount | money_without_trailing_zeros }}</dd></div>
+              {%- endif -%}
+              {%- if protection != blank and protection_variant -%}
+                {%- assign protection_amount = protection_variant.price -%}
+                {%- if protection_qty > 0 -%}{%- assign protection_amount = protection_price -%}{%- endif -%}
+                <div class="gs-cd__row gs-cd__row--protect">
+                  <dt>
+                    <label class="gs-cd__protect">
+                      <input type="checkbox" class="gs-cd__protect-input" data-gs-cd-protection{% if protection_qty > 0 %} checked{% endif %}{% unless protection_variant.available %} disabled{% endunless %} aria-describedby="GsCartDrawerProtectText">
+                      <span class="gs-cd__protect-box" aria-hidden="true"></span>
+                      <span class="gs-cd__protect-title">{{ s.protection_title }}</span>
+                    </label>
+                    {%- if s.protection_text != blank -%}<span class="gs-cd__protect-desc" id="GsCartDrawerProtectText">{{ s.protection_text }}</span>{%- endif -%}
+                  </dt>
+                  <dd>{{ protection_amount | money_without_trailing_zeros }}</dd>
+                </div>
+              {%- endif -%}
+              {%- if s.show_estimated_shipping -%}
+                <div class="gs-cd__row">
+                  {%- if qualified -%}
+                    <dt>{{ s.free_shipping_label }}</dt><dd>{{ s.free_label }}</dd>
+                  {%- else -%}
+                    <dt>{{ s.estimated_shipping_label }}</dt><dd>{{ shipping_estimate | money_without_trailing_zeros }}</dd>
+                  {%- endif -%}
+                </div>
+              {%- endif -%}
+              {%- comment -%} slot: loyalty points row ("Loyalty Points +304XP") — needs the loyalty backend {%- endcomment -%}
+              <div class="gs-cd__row gs-cd__row--total"><dt>{{ s.total_label }}</dt><dd>{{ grand_total | money_without_trailing_zeros }}</dd></div>
+            </dl>
+            {%- comment -%} slot: tier proximity ("You're N XP away from …") — needs the loyalty backend {%- endcomment -%}
+          </section>
+        {%- endif -%}
+      </div>
+
+      {%- comment -%} ---------------- Wishlist panel (guest prompt; the logged-in list needs the wishlist backend) ---------------- {%- endcomment -%}
+      <div class="gs-cd__scroll gs-cd__wishlist" id="GsCartDrawerWishlist" role="tabpanel" aria-labelledby="GsCartDrawerTabWishlist" data-gs-cd-view="wishlist" hidden>
+        {%- if customer -%}
+          <div class="gs-cd__empty">
+            <h3 class="gs-cd__heading">{{ s.wishlist_title }}</h3>
+            <p class="gs-cd__empty-text">{{ s.wishlist_customer_text }}</p>
+            {%- comment -%} slot: saved products for logged-in customers (wishlist backend not built) {%- endcomment -%}
+          </div>
+        {%- else -%}
+          <div class="gs-cd__empty">
+            <h3 class="gs-cd__heading">{{ s.wishlist_prompt_title }}</h3>
+            <p class="gs-cd__empty-text">{{ s.wishlist_prompt_text }}</p>
+            <div class="gs-cd__empty-actions gs-cd__empty-actions--stack">
+              <a class="gs-cd__btn gs-cd__btn--primary" href="{{ routes.account_register_url }}">{{ s.create_account_label }}</a>
+              <a class="gs-cd__btn gs-cd__btn--secondary" href="{{ routes.account_login_url }}">{{ s.login_label }}</a>
+            </div>
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- comment -%} ---------------- Fixed footer ---------------- {%- endcomment -%}
+      {%- if visible_count > 0 -%}
+        <div class="gs-cd__footer" data-gs-cd-footer>
+          {%- comment -%} Round 7: the Halara bag parks a discount code in the cart attribute _hl_code; this route re-attaches it on the way to checkout. {%- endcomment -%}
+          {%- assign hl_code = cart.attributes._hl_code | split: ',' | first | strip -%}
+          {%- if hl_code != blank and available_lines > 0 -%}
+            <a class="gs-cd__btn gs-cd__btn--primary gs-cd__checkout" data-hl-code-checkout href="{{ routes.root_url }}discount/{{ hl_code | url_encode }}?redirect=%2Fcheckout">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 7h12l1 13H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.75"/></svg>
+              <span>{{ s.checkout_label }}</span>
+            </a>
+          {%- else -%}
+          <form action="{{ routes.cart_url }}" method="post" class="gs-cd__checkout-form">
+            <button type="submit" name="checkout" class="gs-cd__btn gs-cd__btn--primary gs-cd__checkout"{% if available_lines == 0 %} disabled{% endif %}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 7h12l1 13H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.75"/></svg>
+              <span>{{ s.checkout_label }}</span>
+            </button>
+          </form>
+          {%- endif -%}
+          {%- if s.show_payment_icons and shop.enabled_payment_types.size > 0 -%}
+            {%- liquid
+              assign pay_enabled = shop.enabled_payment_types | join: ','
+              assign pay_enabled = ',' | append: pay_enabled | append: ','
+              assign pay_wanted = s.payment_types | remove: ' ' | split: ','
+              assign pay_shown = 0
+            -%}
+            <ul class="gs-cd__pay" role="list" aria-label="{{ s.payment_a11y | escape }}">
+              {%- for type in pay_wanted -%}
+                {%- assign pay_key = ',' | append: type | append: ',' -%}
+                {%- if pay_enabled contains pay_key and pay_shown < s.payment_limit -%}
+                  {%- assign pay_shown = pay_shown | plus: 1 -%}
+                  <li>{{ type | payment_type_svg_tag: class: 'gs-cd__pay-icon' }}</li>
+                {%- endif -%}
+              {%- endfor -%}
+            </ul>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+  <div class="gs-cd__snack" data-gs-cd-snack role="status" aria-live="polite" hidden></div>
+  <div class="gs-cd-qa" data-gs-cd-qa hidden>
+    <div class="gs-cd-qa__overlay" data-gs-cd-qa-close></div>
+    <div class="gs-cd-qa__sheet" role="dialog" aria-modal="true" aria-labelledby="GsCartDrawerQaTitle" tabindex="-1" data-gs-cd-qa-sheet>
+      <div class="gs-cd-qa__head">
+        <h2 class="gs-cd-qa__title" id="GsCartDrawerQaTitle">{{ s.quick_add_title }}</h2>
+        <button type="button" class="gs-cd__close gs-cd-qa__close" data-gs-cd-qa-close aria-label="{{ s.close_label | escape }}">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <div class="gs-cd-qa__body" data-gs-cd-qa-body></div>
+    </div>
+  </div>
+  </dialog>
+</gs-cart-drawer>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS cart drawer",
+  "tag": "div",
+  "class": "gs-cd-section",
+  "enabled_on": { "groups": ["footer"] },
+  "settings": [
+    { "type": "header", "content": "Free shipping" },
+    { "type": "checkbox", "id": "show_shipping_bar", "label": "Show free-shipping progress", "default": true },
+    { "type": "number", "id": "free_shipping_threshold", "label": "Free shipping threshold (store currency)", "default": 75, "info": "Must match the shipping rate that becomes free (Settings > Shipping)." },
+    { "type": "text", "id": "away_text", "label": "Below threshold", "default": "You're [amount] away from Free Standard Shipping" },
+    { "type": "text", "id": "qualified_text", "label": "Threshold reached", "default": "You've qualified for Free Standard Shipping" },
+    { "type": "text", "id": "delivery_options_label", "label": "Delivery options title", "default": "Delivery Options" },
+    { "type": "richtext", "id": "delivery_options", "label": "Delivery options", "default": "<p><strong>Economy Shipping $4.99</strong> · 5-8 business days · Free over $75</p><p><strong>Standard Shipping $7.99</strong> · 3-5 business days · Free over $75</p><p><strong>Express Shipping $25</strong> · 2 business days</p><p><strong>Expedited Shipping $35</strong> · 1 business day</p>" },
+    { "type": "text", "id": "bar_start_a11y", "label": "Bar start (screen readers)", "default": "Starting point towards Free Standard Shipping" },
+    { "type": "text", "id": "bar_end_a11y", "label": "Bar end (screen readers)", "default": "Amount required for Free Standard Shipping" },
+    { "type": "header", "content": "Bag" },
+    { "type": "text", "id": "title", "label": "Title", "default": "Your bag" },
+    { "type": "text", "id": "switch_label", "label": "Bag/wishlist switch (screen readers)", "default": "Bag or wishlist" },
+    { "type": "text", "id": "close_label", "label": "Close (screen readers)", "default": "Close" },
+    { "type": "checkbox", "id": "show_urgency", "label": "Show urgency message", "default": true },
+    { "type": "text", "id": "urgency_bold", "label": "Urgency message (bold part)", "default": "Your items aren't reserved" },
+    { "type": "text", "id": "urgency_text", "label": "Urgency message (rest)", "default": ", checkout quickly to make sure you don't miss out." },
+    { "type": "text", "id": "new_label", "label": "New tag", "default": "New" },
+    { "type": "text", "id": "out_of_stock_label", "label": "Out of stock tag", "default": "Out of stock" },
+    { "type": "text", "id": "remove_label", "label": "Remove", "default": "Remove" },
+    { "type": "text", "id": "last_item_text", "label": "Last item prompt", "default": "Last item, order soon" },
+    { "type": "text", "id": "last_few_text", "label": "Low stock prompt", "default": "Last few remaining" },
+    { "type": "text", "id": "max_quantity_text", "label": "Maximum quantity message", "default": "You can only add a maximum of [amount] of this item due to stock availability.", "info": "[amount] is replaced with the limit." },
+    { "type": "text", "id": "max_reached_title", "label": "Maximum reached tooltip", "default": "Maximum quantity reached" },
+    { "type": "text", "id": "stock_warning_text", "label": "Stock warning", "default": "You've added the maximum available quantity of this item to your bag." },
+    { "type": "text", "id": "error_text", "label": "Generic error", "default": "Oops, there was an issue with one or more items" },
+    { "type": "text", "id": "removed_text", "label": "Removed message", "default": "You removed an item from your bag." },
+    { "type": "text", "id": "undo_label", "label": "Undo", "default": "Undo" },
+    { "type": "text", "id": "quantity_a11y", "label": "Quantity (screen readers)", "default": "Quantity" },
+    { "type": "text", "id": "decrease_a11y", "label": "Decrease (screen readers)", "default": "Decrease quantity" },
+    { "type": "text", "id": "increase_a11y", "label": "Increase (screen readers)", "default": "Increase quantity" },
+    { "type": "text", "id": "regular_price_a11y", "label": "Regular price (screen readers)", "default": "Regular price" },
+    { "type": "text", "id": "sale_price_a11y", "label": "Sale price (screen readers)", "default": "Sale price" },
+    { "type": "text", "id": "wishlist_save_label", "label": "Save to wishlist (screen readers)", "default": "Save to wishlist" },
+    { "type": "text", "id": "wishlist_remove_label", "label": "Remove from wishlist (screen readers)", "default": "Remove from wishlist" },
+    { "type": "header", "content": "Recommendations" },
+    { "type": "checkbox", "id": "show_recommendations", "label": "Show recommendations", "default": true },
+    { "type": "text", "id": "recs_title", "label": "Title", "default": "Add a little extra" },
+    { "type": "text", "id": "recs_subtitle", "label": "Subtitle", "default": "Add one or more of these items to get free delivery" },
+    { "type": "select", "id": "recs_intent", "label": "Recommendation type", "default": "complementary", "options": [ { "value": "complementary", "label": "Complementary (falls back to related)" }, { "value": "related", "label": "Related" } ] },
+    { "type": "text", "id": "recs_only_tag_gs_pdp", "label": "Only recommend products with this tag (Gymshark templates)", "default": "gymshark-demo", "info": "Keeps the Gymshark template's recommendations to Gymshark demo products. Leave blank to allow all products." },
+    { "type": "range", "id": "recs_limit", "label": "Products", "min": 2, "max": 10, "step": 1, "default": 10 },
+    { "type": "text", "id": "recs_add_label", "label": "Add", "default": "Add" },
+    { "type": "text", "id": "recs_adding_label", "label": "Adding", "default": "Adding" },
+    { "type": "text", "id": "recs_select_size_label", "label": "Select size", "default": "Select size" },
+    { "type": "text", "id": "quick_add_title", "label": "Quick add title", "default": "Add to bag" },
+    { "type": "text", "id": "quick_add_select_heading", "label": "Quick add size heading", "default": "Select size" },
+    { "type": "text", "id": "quick_add_row_label", "label": "Quick add row action", "default": "Add to bag" },
+    { "type": "text", "id": "quick_add_adding_label", "label": "Quick add adding", "default": "Adding" },
+    { "type": "text", "id": "quick_add_added_label", "label": "Quick add added", "default": "Added" },
+    { "type": "text", "id": "quick_add_oos_label", "label": "Quick add out of stock", "default": "Out of stock" },
+    { "type": "header", "content": "Discount code" },
+    { "type": "checkbox", "id": "show_discount", "label": "Show discount code box", "default": true },
+    { "type": "text", "id": "discount_title", "label": "Title", "default": "Discount code" },
+    { "type": "text", "id": "discount_placeholder", "label": "Placeholder", "default": "Enter code" },
+    { "type": "text", "id": "discount_apply", "label": "Apply", "default": "Apply" },
+    { "type": "text", "id": "code_invalid_text", "label": "Invalid code", "default": "The code entered is invalid." },
+    { "type": "text", "id": "code_remove_a11y", "label": "Remove code (screen readers)", "default": "Remove discount code [code]" },
+    { "type": "text", "id": "gift_card_note", "label": "Gift card note", "default": "Gift Card codes can be applied at checkout." },
+    { "type": "header", "content": "Order summary" },
+    { "type": "text", "id": "summary_title", "label": "Title", "default": "Order summary" },
+    { "type": "text", "id": "subtotal_label", "label": "Subtotal", "default": "Sub Total" },
+    { "type": "text", "id": "discounts_label", "label": "Discounts", "default": "Discounts" },
+    { "type": "checkbox", "id": "show_estimated_shipping", "label": "Show estimated shipping", "default": true },
+    { "type": "number", "id": "estimated_shipping_cents", "label": "Estimated shipping below the threshold (cents)", "default": 499, "info": "Cheapest domestic rate below the free-shipping threshold, in cents (499 = $4.99)." },
+    { "type": "text", "id": "estimated_shipping_label", "label": "Estimated shipping", "default": "Estimated Shipping" },
+    { "type": "text", "id": "free_shipping_label", "label": "Free shipping row", "default": "Standard Shipping" },
+    { "type": "text", "id": "free_label", "label": "Free", "default": "Free" },
+    { "type": "text", "id": "total_label", "label": "Total", "default": "Total" },
+    { "type": "header", "content": "Checkout" },
+    { "type": "text", "id": "checkout_label", "label": "Checkout button", "default": "Checkout securely" },
+    { "type": "checkbox", "id": "show_payment_icons", "label": "Show payment icons", "default": true },
+    { "type": "text", "id": "payment_a11y", "label": "Payment icons (screen readers)", "default": "Payment methods" },
+    { "type": "text", "id": "payment_types", "label": "Payment icons (order)", "default": "visa,master,paypal,apple_pay,american_express,shopify_pay,google_pay,discover", "info": "Comma-separated payment type handles; only types enabled in your store are shown." },
+    { "type": "range", "id": "payment_limit", "label": "Maximum payment icons", "min": 4, "max": 12, "step": 1, "default": 8 },
+    { "type": "product", "id": "protection_product", "label": "Shipping protection product", "info": "Optional add-on toggle above the checkout button. Leave empty to hide it." },
+    { "type": "text", "id": "protection_title", "label": "Shipping protection title", "default": "Shipping protection" },
+    { "type": "text", "id": "protection_text", "label": "Shipping protection text", "default": "Protect your order from being lost or damaged." },
+    { "type": "checkbox", "id": "protection_default_on", "label": "Add shipping protection automatically", "default": true, "info": "Added with the first item; stays off once the shopper switches it off." },
+    { "type": "header", "content": "Empty bag" },
+    { "type": "text", "id": "empty_title", "label": "Title", "default": "Your bag is empty" },
+    { "type": "text", "id": "empty_text", "label": "Text", "default": "There are no products in your bag" },
+    { "type": "link_list", "id": "empty_menu", "label": "Buttons menu", "info": "First two links become buttons. Empty: one button below." },
+    { "type": "text", "id": "empty_button", "label": "Button label", "default": "Shop now" },
+    { "type": "url", "id": "empty_link", "label": "Button link" },
+    { "type": "header", "content": "Wishlist tab" },
+    { "type": "text", "id": "wishlist_title", "label": "Title", "default": "Wishlist" },
+    { "type": "text", "id": "wishlist_prompt_title", "label": "Guest prompt title", "default": "Save to wishlist" },
+    { "type": "text", "id": "wishlist_prompt_text", "label": "Guest prompt text", "default": "Create an account or log in to save your favourite products and find them on any device." },
+    { "type": "text", "id": "create_account_label", "label": "Create account", "default": "Create account" },
+    { "type": "text", "id": "login_label", "label": "Log in", "default": "Log In" },
+    { "type": "text", "id": "wishlist_customer_text", "label": "Logged-in text", "default": "Your saved products will appear here." }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,679 @@
+{% comment %}
+  WHAT: Fit confidence block built around a real size chart (in inches,
+  server rendered so it is complete with JavaScript disabled), an optional
+  inches or centimetres toggle, a set of labelled 1-to-5 fit scales
+  (compression, rise, stretch, or whatever the merchant defines), a portrait
+  model photo with a height and size reference, short fit notes with icons,
+  and a how-to-measure callout.
+
+  USE WHEN: fit anxiety is a real purchase blocker, on a product page right
+  after the fabric story, or as the whole content of a standalone
+  /pages/size-guide page.
+  DO NOT USE WHEN: the product has no real size run or the merchant has no
+  actual measurements to publish, an empty chart is worse than none, add the
+  size_row blocks before this section goes live.
+  KEY SETTINGS: Layout side_by_side runs the model photo beside the chart on
+  desktop, stacked keeps everything in one column, better for a narrow PDP
+  slot. Unit toggle only affects size_row blocks, values that are a single
+  number or an "a to b" range convert to centimetres client side, anything
+  else is left as written in inches rather than breaking.
+  REQUIRES: at least one size_row block for the chart to render. Fit scale
+  and fit note blocks are optional but the preset ships a complete, real,
+  publishable set of both plus five size rows, XS through XL.
+{% endcomment %}
+
+{%- liquid
+  assign size_rows = section.blocks | where: 'type', 'size_row'
+  assign fit_scales = section.blocks | where: 'type', 'fit_scale'
+  assign fit_notes = section.blocks | where: 'type', 'fit_note'
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="fit-guide fit-guide--{{ section.settings.layout }}" data-reveal-group>
+    {%- if section.settings.eyebrow != blank or section.settings.heading != blank or section.settings.subheading != blank -%}
+      <div class="fit-guide__header" data-reveal>
+        {%- if section.settings.eyebrow != blank -%}
+          <p class="fit-guide__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 class="fit-guide__heading h2">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.subheading != blank -%}
+          <p class="fit-guide__subheading muted">{{ section.settings.subheading }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="fit-guide__layout">
+      {%- if section.settings.model_image != blank or section.settings.model_note != blank -%}
+        <div class="fit-guide__media" data-reveal>
+          {%- if section.settings.model_image != blank -%}
+            {% render 'image', image: section.settings.model_image, ratio: 'portrait', width: 900, sizes: '(min-width: 750px) 34vw, 100vw', class: 'fit-guide__media-image' %}
+          {%- endif -%}
+          {%- if section.settings.model_note != blank -%}
+            <p class="fit-guide__media-note label muted">{{ section.settings.model_note }}</p>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div class="fit-guide__content" data-reveal>
+        {%- if size_rows.size > 0 -%}
+          <fit-guide-units class="fit-guide__chart">
+            {%- if section.settings.unit_toggle -%}
+              <div class="fit-guide__chart-head">
+                <div class="fit-guide__toggle" role="group" aria-label="Measurement units">
+                  <button type="button" class="fit-guide__toggle-btn is-active" data-unit-btn="in" aria-pressed="true">In</button>
+                  <button type="button" class="fit-guide__toggle-btn" data-unit-btn="cm" aria-pressed="false">Cm</button>
+                </div>
+                <p class="visually-hidden" role="status" aria-live="polite" data-fit-guide-status></p>
+              </div>
+            {%- endif -%}
+
+            <div class="fit-guide__scroll">
+              <table class="fit-guide__table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="fit-guide__size-head">Size</th>
+                    <th scope="col">US</th>
+                    <th scope="col">Bust <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>
+                    <th scope="col">Waist <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>
+                    <th scope="col">Hip <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>
+                    <th scope="col">Inseam <span class="fit-guide__unit" data-fit-guide-unit-label>(in)</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {%- for block in size_rows -%}
+                    <tr {{ block.shopify_attributes }}>
+                      <th scope="row" class="fit-guide__size-cell">{{ block.settings.size_label }}</th>
+                      <td>{{ block.settings.us_size }}</td>
+                      <td data-fit-guide-measurement data-inches="{{ block.settings.bust_in | escape }}">{{ block.settings.bust_in }}</td>
+                      <td data-fit-guide-measurement data-inches="{{ block.settings.waist_in | escape }}">{{ block.settings.waist_in }}</td>
+                      <td data-fit-guide-measurement data-inches="{{ block.settings.hip_in | escape }}">{{ block.settings.hip_in }}</td>
+                      <td data-fit-guide-measurement data-inches="{{ block.settings.inseam_in | escape }}">{{ block.settings.inseam_in }}</td>
+                    </tr>
+                  {%- endfor -%}
+                </tbody>
+              </table>
+            </div>
+          </fit-guide-units>
+        {%- endif -%}
+
+        {%- if fit_scales.size > 0 -%}
+          <div class="fit-guide__scales">
+            {%- for block in fit_scales -%}
+              {%- liquid
+                assign scale_position = block.settings.position | minus: 1 | times: 25
+              -%}
+              <div class="fit-guide__scale" {{ block.shopify_attributes }}>
+                {%- if block.settings.label != blank -%}
+                  <p class="fit-guide__scale-label label">{{ block.settings.label }}</p>
+                {%- endif -%}
+                <div class="fit-guide__scale-track" style="--scale-position: {{ scale_position }}%;">
+                  <div class="fit-guide__scale-fill"></div>
+                  <div class="fit-guide__scale-marker"></div>
+                </div>
+                <div class="fit-guide__scale-ends text-xs muted">
+                  <span>{{ block.settings.low_label }}</span>
+                  <span>{{ block.settings.high_label }}</span>
+                </div>
+              </div>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if fit_notes.size > 0 -%}
+          <div class="fit-guide__notes">
+            {%- for block in fit_notes -%}
+              <div class="fit-guide__note" {{ block.shopify_attributes }}>
+                <span class="fit-guide__note-icon">
+                  {% render 'icon', icon: block.settings.icon, size: 18 %}
+                </span>
+                <p class="fit-guide__note-text muted">{{ block.settings.text }}</p>
+              </div>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if section.settings.measure_guide_heading != blank or section.settings.measure_guide_body != blank -%}
+          <div class="fit-guide__measure">
+            {%- if section.settings.measure_guide_heading != blank -%}
+              <h3 class="fit-guide__measure-heading h5">{{ section.settings.measure_guide_heading }}</h3>
+            {%- endif -%}
+            {%- if section.settings.measure_guide_body != blank -%}
+              <div class="fit-guide__measure-body rte muted">{{ section.settings.measure_guide_body }}</div>
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+
+        {%- if section.settings.cta_text != blank -%}
+          <div class="fit-guide__cta">
+            <a href="{{ section.settings.cta_link | default: '#' }}" class="button button--secondary">
+              {{ section.settings.cta_text }}
+            </a>
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .fit-guide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+  }
+
+  .fit-guide__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-width: var(--narrow-width);
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .fit-guide__layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  @media screen and (min-width: 750px) {
+    .fit-guide--side_by_side .fit-guide__layout {
+      display: grid;
+      grid-template-columns: 34% minmax(0, 1fr);
+      align-items: start;
+      gap: var(--space-10);
+    }
+  }
+
+  .fit-guide__media {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .fit-guide__media-image {
+    border-radius: var(--radius-media);
+  }
+
+  .fit-guide__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .fit-guide__chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-block-end: var(--space-4);
+  }
+
+  .fit-guide__toggle {
+    display: inline-flex;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+    overflow: hidden;
+  }
+
+  .fit-guide__toggle-btn {
+    padding: var(--space-2) var(--space-4);
+    font-family: var(--font-accent);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    background-color: transparent;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .fit-guide__toggle-btn + .fit-guide__toggle-btn {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  .fit-guide__toggle-btn.is-active {
+    color: var(--color-accent-label);
+    background-color: var(--color-accent);
+  }
+
+  .fit-guide__scroll {
+    overflow-x: auto;
+    border-radius: var(--radius-button);
+    border: 1px solid var(--color-border);
+  }
+
+  .fit-guide__table {
+    min-width: 560px;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .fit-guide__table th,
+  .fit-guide__table td {
+    padding: var(--space-5);
+    text-align: center;
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+  }
+
+  .fit-guide__table thead th {
+    font-family: var(--font-accent);
+    font-size: var(--label-size);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
+    color: var(--color-text-muted);
+  }
+
+  .fit-guide__unit {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--color-text-muted);
+  }
+
+  .fit-guide__size-head,
+  .fit-guide__size-cell {
+    text-align: left;
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+  }
+
+  .fit-guide__table tbody tr:last-child th,
+  .fit-guide__table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .fit-guide__scales {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .fit-guide__scale {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .fit-guide__scale-track {
+    position: relative;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background-color: rgb(var(--color-text-rgb) / 0.12);
+  }
+
+  .fit-guide__scale-fill {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: var(--scale-position, 0%);
+    border-radius: inherit;
+    background-color: rgb(var(--color-accent-rgb) / 0.35);
+  }
+
+  .fit-guide__scale-marker {
+    position: absolute;
+    top: 50%;
+    left: var(--scale-position, 0%);
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+    border: 2px solid var(--color-background);
+    transform: translate(-50%, -50%);
+  }
+
+  .fit-guide__scale-ends {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .fit-guide__notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .fit-guide__note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .fit-guide__note-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-pill);
+    color: var(--color-accent);
+    background-color: rgb(var(--color-accent-rgb) / 0.1);
+  }
+
+  .fit-guide__note-text {
+    min-width: 0;
+  }
+
+  .fit-guide__measure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+  }
+
+  .fit-guide__cta {
+    margin-block-start: var(--space-2);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('fit-guide-units')) {
+    /*
+     * Progressive enhancement only. The inch values are already the
+     * server-rendered content of every [data-fit-guide-measurement] cell,
+     * so the chart is complete and correct with this script never running.
+     * All queries are scoped to `this`, the custom element instance, so two
+     * size-fit-guide sections on one page (a PDP and its size guide link
+     * target, for example) never read or write each other's cells.
+     */
+    class FitGuideUnits extends HTMLElement {
+      connectedCallback() {
+        this.controller = new AbortController();
+        const { signal } = this.controller;
+
+        this.buttons = Array.from(this.querySelectorAll('[data-unit-btn]'));
+        this.cells = Array.from(this.querySelectorAll('[data-fit-guide-measurement]'));
+        this.unitLabels = Array.from(this.querySelectorAll('[data-fit-guide-unit-label]'));
+        this.status = this.querySelector('[data-fit-guide-status]');
+
+        this.buttons.forEach((button) => {
+          button.addEventListener('click', () => this.setUnit(button.dataset.unitBtn), { signal });
+        });
+      }
+
+      disconnectedCallback() {
+        if (this.controller) this.controller.abort();
+      }
+
+      setUnit(unit) {
+        this.buttons.forEach((button) => {
+          const active = button.dataset.unitBtn === unit;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        this.cells.forEach((cell) => {
+          const raw = cell.dataset.inches || '';
+          cell.textContent = unit === 'cm' ? this.toCentimetres(raw) : raw;
+        });
+
+        this.unitLabels.forEach((label) => {
+          label.textContent = unit === 'cm' ? '(cm)' : '(in)';
+        });
+
+        if (this.status) {
+          this.status.textContent =
+            unit === 'cm' ? 'Showing measurements in centimetres.' : 'Showing measurements in inches.';
+        }
+      }
+
+      // Converts a plain number ("27.5") or an "a to b" range ("26 to 28").
+      // Anything else, including blank values, non numeric text, or a
+      // format nobody anticipated, is returned unchanged rather than
+      // breaking the chart.
+      toCentimetres(raw) {
+        const rangeMatch = raw.match(/^(\d+(?:\.\d+)?)\s*(?:to|-)\s*(\d+(?:\.\d+)?)$/i);
+        if (rangeMatch) {
+          const low = this.round(parseFloat(rangeMatch[1]) * 2.54);
+          const high = this.round(parseFloat(rangeMatch[2]) * 2.54);
+          return low + ' to ' + high;
+        }
+
+        const singleMatch = raw.match(/^(\d+(?:\.\d+)?)$/);
+        if (singleMatch) {
+          return String(this.round(parseFloat(singleMatch[1]) * 2.54));
+        }
+
+        return raw;
+      }
+
+      round(value) {
+        return Math.round(value * 2) / 2;
+      }
+    }
+
+    customElements.define('fit-guide-units', FitGuideUnits);
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Size and fit guide",
+  "tag": "section",
+  "max_blocks": 16,
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Fit guide"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Find your fit"
+    },
+    {
+      "type": "textarea",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Every body moves differently. Use the chart below, then check the scales for compression, rise and stretch before you buy."
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "options": [
+        { "value": "side_by_side", "label": "Side by side" },
+        { "value": "stacked", "label": "Stacked" }
+      ],
+      "default": "side_by_side"
+    },
+    {
+      "type": "image_picker",
+      "id": "model_image",
+      "label": "Model image"
+    },
+    {
+      "type": "text",
+      "id": "model_note",
+      "label": "Model note",
+      "info": "Name a height and the size worn, for example: Elena is 5 feet 9 inches and wears a size S.",
+      "default": "Elena is 5 feet 9 inches and wears a size S."
+    },
+    {
+      "type": "checkbox",
+      "id": "unit_toggle",
+      "label": "Show inches / centimetres toggle",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "measure_guide_heading",
+      "label": "Measuring guide heading",
+      "default": "How to measure"
+    },
+    {
+      "type": "richtext",
+      "id": "measure_guide_body",
+      "label": "Measuring guide body",
+      "default": "<p>Measure bust at the fullest point, waist at the narrowest point above the navel, and hip at the widest point. Keep the tape snug but not tight, and measure over light clothing for the most accurate read.</p>"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "Button label",
+      "default": "Still unsure? Contact us"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "Button link"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "size_row",
+      "name": "Size row",
+      "settings": [
+        {
+          "type": "text",
+          "id": "size_label",
+          "label": "Size label",
+          "default": "M"
+        },
+        {
+          "type": "text",
+          "id": "us_size",
+          "label": "US size",
+          "default": "8 to 10"
+        },
+        {
+          "type": "text",
+          "id": "bust_in",
+          "label": "Bust, inches",
+          "info": "A plain number or an \"a to b\" range, for example 36 to 37.",
+          "default": "36 to 37"
+        },
+        {
+          "type": "text",
+          "id": "waist_in",
+          "label": "Waist, inches",
+          "default": "28 to 29"
+        },
+        {
+          "type": "text",
+          "id": "hip_in",
+          "label": "Hip, inches",
+          "default": "38 to 39"
+        },
+        {
+          "type": "text",
+          "id": "inseam_in",
+          "label": "Inseam, inches",
+          "default": "28"
+        }
+      ]
+    },
+    {
+      "type": "fit_scale",
+      "name": "Fit scale",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Compression"
+        },
+        {
+          "type": "text",
+          "id": "low_label",
+          "label": "Low end label",
+          "default": "Light"
+        },
+        {
+          "type": "text",
+          "id": "high_label",
+          "label": "High end label",
+          "default": "Firm"
+        },
+        {
+          "type": "range",
+          "id": "position",
+          "label": "Position",
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "default": 3
+        }
+      ]
+    },
+    {
+      "type": "fit_note",
+      "name": "Fit note",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "info", "label": "Info" },
+            { "value": "check-circle", "label": "Check circle" },
+            { "value": "alert", "label": "Alert" },
+            { "value": "users", "label": "Users" },
+            { "value": "heart", "label": "Heart" },
+            { "value": "leaf", "label": "Leaf" },
+            { "value": "award", "label": "Award" },
+            { "value": "clock", "label": "Clock" }
+          ],
+          "default": "info"
+        },
+        {
+          "type": "textarea",
+          "id": "text",
+          "label": "Text",
+          "default": "Between sizes, size down for a closer fit or size up for more room through the hip."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Size and fit guide",
+      "blocks": [
+        { "type": "size_row", "settings": { "size_label": "XS", "us_size": "0 to 2", "bust_in": "31 to 32", "waist_in": "23 to 24", "hip_in": "33 to 34", "inseam_in": "27" } },
+        { "type": "size_row", "settings": { "size_label": "S", "us_size": "4 to 6", "bust_in": "34 to 35", "waist_in": "26 to 27", "hip_in": "36 to 37", "inseam_in": "27.5" } },
+        { "type": "size_row", "settings": { "size_label": "M", "us_size": "8 to 10", "bust_in": "36 to 37", "waist_in": "28 to 29", "hip_in": "38 to 39", "inseam_in": "28" } },
+        { "type": "size_row", "settings": { "size_label": "L", "us_size": "12 to 14", "bust_in": "39 to 40", "waist_in": "31 to 32", "hip_in": "41 to 42", "inseam_in": "28.5" } },
+        { "type": "size_row", "settings": { "size_label": "XL", "us_size": "16 to 18", "bust_in": "42 to 43", "waist_in": "34 to 35", "hip_in": "44 to 45", "inseam_in": "29" } },
+        { "type": "fit_scale", "settings": { "label": "Compression", "low_label": "Light", "high_label": "Firm", "position": 3 } },
+        { "type": "fit_scale", "settings": { "label": "Rise", "low_label": "Mid", "high_label": "High", "position": 4 } },
+        { "type": "fit_scale", "settings": { "label": "Stretch", "low_label": "Structured", "high_label": "Second-skin", "position": 4 } },
+        { "type": "fit_note", "settings": { "icon": "users", "text": "Our fit model is 5 feet 9 inches and wears a size S throughout this page." } },
+        { "type": "fit_note", "settings": { "icon": "info", "text": "Between sizes, size down for a firmer, more compression fit through the waistband, or size up for a softer, more relaxed hold." } },
+        { "type": "fit_note", "settings": { "icon": "check-circle", "text": "Fabric holds its four-way stretch and recovery through 200-plus wears, so the chart above stays accurate wash after wash." } }
+      ]
+    }
+  ]
+}
+{% endschema %}

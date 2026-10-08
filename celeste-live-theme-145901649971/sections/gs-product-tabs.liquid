@@ -1,0 +1,935 @@
+{%- comment -%}
+  sections/gs-product-tabs.liquid
+  Purpose : Below-the-fold product information tabs for the GS-style PDP template:
+            Designed For (chips + statement + feature rows + optional media), Description
+            (product.description + care list + SKU line + Size Guide prompt) and Features
+            (feature cards carousel). Designed For is hidden and Description becomes the
+            default tab when the product has no Designed For content.
+  Owner   : BELOWFOLD
+  Root id : #gs-product-tabs (scroll target of the buy box "Learn more" link)
+  Emits   : gs:sheet:open {id:'gs-size-guide'} (Size Guide prompt in the Description tab)
+  Consumes: gs:tabs:select {id:'designed-for'|'description'|'features'} (selects a tab),
+            gs:variant:change (updates the "SKU:" line)
+  Data    : product.metafields.custom.pdp_designed_for_title, pdp_designed_for_items,
+            designed_for_list, designed_for_blurb, pdp_fabric_description, pdp_features
+            (pdp_fabric_features metaobjects: icon + text), fit_features, care_instruction,
+            pdp_feature_cards (product_highlights metaobjects), pdp_community_points,
+            pdp_size_chart_data (Size Guide prompt gate)
+  JS/CSS  : assets/gs-belowfold.js (<gs-product-tabs>, <gs-autoplay-video>), assets/gs-belowfold.css
+  Shared  : <gs-tabs> / <gs-carousel> custom elements + .gs-tabs__* / .gs-carousel__* classes from
+            assets/gs-ui.js + gs-ui.css (UI owner). gs-belowfold.js wires a minimal fallback when the
+            elements are not defined. Tab hooks: [role=tab][data-gs-tab=name], [data-gs-tab-panel=name].
+            Carousel hooks: [data-gs-carousel-track], [data-gs-carousel-slide], [data-gs-carousel-prev/next].
+{%- endcomment -%}
+
+{%- liquid
+  assign mf = product.metafields.custom
+  assign s = section.settings
+  assign sid = section.id
+
+  # ---------- gymshark.* import data (GS-DATA-ADAPTER.md) ----------
+  assign gs = product.metafields.gymshark
+  assign gs_df = nil
+  assign gs_feat = nil
+  assign gs_feat_alt = nil
+  for cb in gs.content_blocks.value
+    if cb.type == 'designedFor' and gs_df == nil
+      assign gs_df = cb
+    elsif cb.type == 'pdp.features' and gs_feat == nil
+      assign gs_feat = cb
+    elsif cb.type == 'productFeatures' and gs_feat_alt == nil
+      assign gs_feat_alt = cb
+    endif
+  endfor
+  if gs_feat == nil
+    assign gs_feat = gs_feat_alt
+  endif
+  assign gs_df_cards = gs_df.cards
+  assign gs_df_card_count = gs_df_cards.size | default: 0
+  assign gs_df_video = ''
+  for m in gs_df.media
+    if m.slot == 'video' and m.url != blank
+      assign gs_df_video = m.url
+      break
+    endif
+  endfor
+  assign gs_fabric = gs.fabric_attributes.value.attributes
+  assign gs_desc = gs.description_sections.value
+  assign gs_feat_cards = gs_feat.cards
+  assign gs_feat_card_count = gs_feat_cards.size | default: 0
+
+  # ---------- Designed For ----------
+  assign df_heading = mf.pdp_designed_for_title.value | default: s.designed_for_label
+
+  assign chips_source = gs.activities.value
+  if chips_source == blank
+    assign chips_source = mf.pdp_designed_for_items.value
+  endif
+  if chips_source == blank
+    assign chips_source = mf.designed_for_list.value
+  endif
+  assign chips_joined = chips_source | join: ','
+  assign chips = chips_joined | split: ','
+  assign chip_count = 0
+  for chip in chips
+    assign chip_text = chip | strip
+    if chip_text != blank
+      assign chip_count = chip_count | plus: 1
+    endif
+  endfor
+
+  assign feature_objects = mf.pdp_features.value
+  assign feature_object_count = feature_objects.size | default: 0
+  assign feature_texts = '' | split: ','
+  if feature_object_count == 0
+    assign feature_texts_joined = mf.fit_features.value | join: ', '
+    assign feature_texts = feature_texts_joined | split: ', '
+  endif
+  assign feature_text_count = 0
+  for feature_text in feature_texts
+    assign feature_text_clean = feature_text | strip
+    if feature_text_clean != blank
+      assign feature_text_count = feature_text_count | plus: 1
+    endif
+  endfor
+
+  assign df_copy = gs_df.copy
+  if df_copy == blank
+    assign df_copy = mf.designed_for_blurb.value
+  endif
+  if df_copy == blank
+    assign df_copy = mf.pdp_fabric_description.value
+  endif
+
+  assign df_video = s.designed_for_video
+  assign df_image = s.designed_for_image
+  assign has_media = false
+  if df_video != blank or df_image != blank or gs_df_video != blank
+    assign has_media = true
+  endif
+
+  # Only content the panel actually renders counts (chips are hidden unless show_activity_chips is on, and the
+  # material scales only render with show_material_scales): otherwise the tab opens on a blank panel.
+  assign has_designed_for = false
+  if feature_object_count > 0 or feature_text_count > 0 or df_copy != blank or gs_df_card_count > 0
+    assign has_designed_for = true
+  endif
+  if chip_count > 0 and s.show_activity_chips
+    assign has_designed_for = true
+  endif
+  if gs_fabric != blank and s.show_material_scales
+    assign has_designed_for = true
+  endif
+
+  # ---------- Description ----------
+  assign description_text = product.description | strip_html | strip
+  assign care = mf.care_instruction.value
+  assign has_description = false
+  if description_text != blank or care != blank or gs_desc.intro_text != blank
+    assign has_description = true
+  endif
+  assign current_variant = product.selected_or_first_available_variant
+  assign sku_map_count = 0
+  for variant in product.variants
+    if variant.sku != blank
+      assign sku_map_count = sku_map_count | plus: 1
+    endif
+  endfor
+  assign show_size_guide = false
+  if s.show_size_guide_prompt and mf.pdp_size_chart_data.value != blank
+    assign show_size_guide = true
+  endif
+  if s.show_size_guide_prompt and gs.size_guide.value != blank
+    assign show_size_guide = true
+  endif
+
+  # ---------- Features ----------
+  assign cards = mf.pdp_feature_cards.value
+  assign card_count = cards.size | default: 0
+  assign points = '' | split: ','
+  if card_count == 0
+    assign points = mf.pdp_community_points.value
+  endif
+  assign point_count = 0
+  for point in points
+    if point != blank
+      assign point_count = point_count | plus: 1
+    endif
+  endfor
+  assign has_features = false
+  if card_count > 0 or point_count > 0 or gs_feat_card_count > 0
+    assign has_features = true
+  endif
+
+  # ---------- Tab list (fixed order) ----------
+  assign tab_names = ''
+  if has_designed_for
+    assign tab_names = tab_names | append: 'designed-for,'
+  endif
+  if has_description
+    assign tab_names = tab_names | append: 'description,'
+  endif
+  if has_features
+    assign tab_names = tab_names | append: 'features,'
+  endif
+  assign tab_names = tab_names | split: ','
+  assign tab_count = tab_names.size
+  # Designed For opens first when it has content; without it, Features is the default (then Description)
+  assign selected = tab_names.first
+  if has_designed_for == false and has_features
+    assign selected = 'features'
+  endif
+  assign sel_designed_for = false
+  assign sel_description = false
+  assign sel_features = false
+  if selected == 'designed-for'
+    assign sel_designed_for = true
+  elsif selected == 'description'
+    assign sel_description = true
+  elsif selected == 'features'
+    assign sel_features = true
+  endif
+  assign panel_role = 'tabpanel'
+  if tab_count == 1
+    assign panel_role = 'region'
+  endif
+-%}
+
+{%- if tab_count > 0 -%}
+  {{ 'gs-belowfold.css' | asset_url | stylesheet_tag }}
+  <script type="module" src="{{ 'gs-belowfold.js' | asset_url }}" defer></script>
+
+  <div
+    id="gs-product-tabs"
+    class="gs-bf-section gs-bf-tabs-section full-width"
+    style="--gs-bf-gap: {{ s.padding_block | default: 48 }}px;"
+    data-gs-section="{{ sid }}"
+    data-gs-section-type="gs-product-tabs"
+  >
+    <div class="gs-container">
+      <gs-product-tabs data-gs-product-tabs data-gs-product-id="{{ product.id }}">
+        <gs-tabs class="gs-bf-tabs" data-gs-tabs data-gs-default="{{ selected }}">
+          {%- if tab_count == 1 -%}
+            <h2 class="gs-heading gs-bf-tabs__single" id="gs-tab-{{ sid }}-{{ selected }}">
+              {%- case selected -%}
+                {%- when 'designed-for' -%}
+                  {{ s.designed_for_label }}
+                {%- when 'description' -%}
+                  {{ s.description_label }}
+                {%- when 'features' -%}
+                  {{ s.features_label }}
+              {%- endcase -%}
+            </h2>
+          {%- else -%}
+            <div class="gs-tabs__list" role="tablist" aria-label="{{ s.tablist_label | escape }}" data-gs-tablist>
+              {%- if has_designed_for -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-designed-for"
+                  aria-controls="gs-panel-{{ sid }}-designed-for"
+                  aria-selected="{% if sel_designed_for %}true{% else %}false{% endif %}"
+                  tabindex="{% if sel_designed_for %}0{% else %}-1{% endif %}"
+                  data-gs-tab="designed-for"
+                >
+                  <span>{{ s.designed_for_label }}</span>
+                </button>
+              {%- endif -%}
+              {%- if has_description -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-description"
+                  aria-controls="gs-panel-{{ sid }}-description"
+                  aria-selected="{% if sel_description %}true{% else %}false{% endif %}"
+                  tabindex="{% if sel_description %}0{% else %}-1{% endif %}"
+                  data-gs-tab="description"
+                >
+                  <span>{{ s.description_label }}</span>
+                </button>
+              {%- endif -%}
+              {%- if has_features -%}
+                <button
+                  type="button"
+                  role="tab"
+                  class="gs-tabs__tab"
+                  id="gs-tab-{{ sid }}-features"
+                  aria-controls="gs-panel-{{ sid }}-features"
+                  aria-selected="{% if sel_features %}true{% else %}false{% endif %}"
+                  tabindex="{% if sel_features %}0{% else %}-1{% endif %}"
+                  data-gs-tab="features"
+                >
+                  <span>{{ s.features_label }}</span>
+                </button>
+              {%- endif -%}
+              <span class="gs-tabs__indicator" aria-hidden="true" data-gs-tabs-indicator></span>
+            </div>
+          {%- endif -%}
+
+          {%- comment -%} ---------------- Designed For panel ---------------- {%- endcomment -%}
+          {%- if has_designed_for -%}
+            <div
+              id="gs-panel-{{ sid }}-designed-for"
+              class="gs-tabs__panel gs-bf-panel gs-bf-panel--designed-for"
+              role="{{ panel_role }}"
+              aria-labelledby="gs-tab-{{ sid }}-designed-for"
+              tabindex="0"
+              data-gs-tab-panel="designed-for"
+              {% unless sel_designed_for %}hidden{% endunless %}
+            >
+              <div class="gs-bf-designed{% unless has_media %} gs-bf-designed--no-media{% endunless %}">
+                <div class="gs-bf-designed__content">
+                  {%- comment -%}
+                    Reference goes straight from the tab row to the statement: no panel heading. Activity chips are
+                    optional (section setting, off by default to match the reference).
+                  {%- endcomment -%}
+                  {%- if chip_count > 0 and s.show_activity_chips -%}
+                    <ul class="gs-bf-chips" role="list" aria-label="{{ s.activities_label | escape }}">
+                      {%- for chip in chips -%}
+                        {%- assign chip_text = chip | strip -%}
+                        {%- if chip_text != blank -%}
+                          <li class="gs-bf-chip">{{ chip_text | capitalize }}</li>
+                        {%- endif -%}
+                      {%- endfor -%}
+                    </ul>
+                  {%- endif -%}
+
+                  {%- if df_copy != blank -%}
+                    <p class="gs-bf-designed__copy">{{ df_copy | escape | newline_to_br }}</p>
+                  {%- endif -%}
+
+                  {%- if gs_df_card_count > 0 -%}
+                    <ul class="gs-bf-features gs-bf-features--cards" role="list">
+                      {%- for card in gs_df_cards -%}
+                        {%- assign card_icon = '' -%}
+                        {%- for m in card.media -%}
+                          {%- if m.url != blank and card_icon == '' -%}{%- assign card_icon = m.url -%}{%- endif -%}
+                        {%- endfor -%}
+                        <li class="gs-bf-feature gs-bf-feature--card">
+                          <span class="gs-bf-feature__icon" aria-hidden="true">
+                            {%- if card_icon != blank -%}
+                              {%- # theme-check-disable RemoteAsset -%}
+                              <img src="{{ card_icon }}" width="32" height="32" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                              {%- # theme-check-enable RemoteAsset -%}
+                            {%- else -%}
+                              {% render 'gs-icon', icon: 'check' %}
+                            {%- endif -%}
+                          </span>
+                          <div class="gs-bf-feature__body">
+                            <h3 class="gs-bf-feature__text gs-bf-feature__title">{{ card.title }}</h3>
+                            {%- if card.description != blank -%}
+                              <p class="gs-bf-feature__desc">{{ card.description }}</p>
+                            {%- endif -%}
+                          </div>
+                        </li>
+                      {%- endfor -%}
+                    </ul>
+                  {%- elsif feature_object_count > 0 -%}
+                    <ul class="gs-bf-features" role="list">
+                      {%- for feature in feature_objects -%}
+                        {%- assign feature_icon = feature.icon.value -%}
+                        {%- assign feature_label = feature.text.value | strip -%}
+                        {%- if feature_label != blank -%}
+                          <li class="gs-bf-feature">
+                            <span class="gs-bf-feature__icon" aria-hidden="true">
+                              {%- if feature_icon != blank and feature_icon.media_type == 'image' -%}
+                                {{ feature_icon | image_url: width: 64 | image_tag: width: 32, height: 32, alt: '', loading: 'lazy' }}
+                              {%- elsif feature_icon != blank and feature_icon.url != blank -%}
+                                <img src="{{ feature_icon.url }}" width="32" height="32" alt="" loading="lazy" decoding="async">
+                              {%- else -%}
+                                {% render 'gs-icon', icon: 'check' %}
+                              {%- endif -%}
+                            </span>
+                            <span class="gs-bf-feature__text">{{ feature_label }}</span>
+                          </li>
+                        {%- endif -%}
+                      {%- endfor -%}
+                    </ul>
+                  {%- elsif feature_text_count > 0 -%}
+                    <ul class="gs-bf-features" role="list">
+                      {%- for feature_text in feature_texts -%}
+                        {%- assign feature_text_clean = feature_text | strip -%}
+                        {%- if feature_text_clean != blank -%}
+                          <li class="gs-bf-feature">
+                            <span class="gs-bf-feature__icon" aria-hidden="true">{% render 'gs-icon', icon: 'check' %}</span>
+                            <span class="gs-bf-feature__text">{{ feature_text_clean }}</span>
+                          </li>
+                        {%- endif -%}
+                      {%- endfor -%}
+                    </ul>
+                  {%- endif -%}
+                  {%- if gs_fabric != blank and s.show_material_scales -%}
+                    <dl class="gs-bf-scales" aria-label="{{ s.material_label | default: 'Fabric' | escape }}">
+                      {%- assign scale_keys = 'coverage,compression,softness,stretch' | split: ',' -%}
+                      {%- for k in scale_keys -%}
+                        {%- assign val = gs_fabric[k] -%}
+                        {%- if val != blank -%}
+                          {%- assign val_d = val | downcase -%}
+                          {%- assign level = 2 -%}
+                          {%- if val_d == 'low' -%}{%- assign level = 1 -%}{%- elsif val_d == 'high' -%}{%- assign level = 3 -%}{%- endif -%}
+                          <div class="gs-bf-scale">
+                            <dt class="gs-bf-scale__label">{{ k | capitalize }}</dt>
+                            <dd class="gs-bf-scale__value">
+                              <span class="gs-bf-scale__bar" data-gs-level="{{ level }}" aria-hidden="true"><i></i><i></i><i></i></span>
+                              <span class="gs-bf-scale__text">{{ val }}</span>
+                            </dd>
+                          </div>
+                        {%- endif -%}
+                      {%- endfor -%}
+                    </dl>
+                  {%- endif -%}
+                </div>
+
+                {%- if has_media -%}
+                  <div class="gs-bf-designed__media" style="--gs-bf-media-ratio: {{ s.designed_for_ratio }};">
+                    {%- if df_video == blank and gs_df_video != blank -%}
+                      <gs-autoplay-video class="gs-bf-video" data-gs-autoplay="{{ s.designed_for_autoplay }}">
+                        {%- # theme-check-disable RemoteAsset -%}
+                        <video
+                          class="gs-bf-video__el"
+                          data-gs-video
+                          muted
+                          playsinline
+                          loop
+                          preload="none"
+                          src="{{ gs_df_video }}"
+                          {% if df_image != blank %}poster="{{ df_image | image_url: width: 1200 }}"{% endif %}
+                          aria-label="{{ df_heading | escape }}"
+                        ></video>
+                        {%- # theme-check-enable RemoteAsset -%}
+                        <button
+                          type="button"
+                          class="gs-bf-video__toggle"
+                          data-gs-video-toggle
+                          aria-label="{{ s.play_label | escape }}"
+                          data-gs-label-play="{{ s.play_label | escape }}"
+                          data-gs-label-pause="{{ s.pause_label | escape }}"
+                        >
+                          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+                          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+                        </button>
+                      </gs-autoplay-video>
+                    {%- elsif df_video != blank -%}
+                      <gs-autoplay-video class="gs-bf-video" data-gs-autoplay="{{ s.designed_for_autoplay }}">
+                        <video
+                          class="gs-bf-video__el"
+                          data-gs-video
+                          muted
+                          playsinline
+                          loop
+                          preload="none"
+                          {% if df_image != blank -%}
+                            poster="{{ df_image | image_url: width: 1200 }}"
+                          {%- elsif df_video.preview_image != blank -%}
+                            poster="{{ df_video.preview_image | image_url: width: 1200 }}"
+                          {%- endif %}
+                          aria-label="{{ df_video.alt | default: df_heading | escape }}"
+                        >
+                          {%- for source in df_video.sources -%}
+                            {%- if source.format == 'mp4' -%}
+                              <source src="{{ source.url }}" type="{{ source.mime_type }}">
+                            {%- endif -%}
+                          {%- endfor -%}
+                        </video>
+                        <button
+                          type="button"
+                          class="gs-bf-video__toggle"
+                          data-gs-video-toggle
+                          aria-label="{{ s.play_label | escape }}"
+                          data-gs-label-play="{{ s.play_label | escape }}"
+                          data-gs-label-pause="{{ s.pause_label | escape }}"
+                        >
+                          <span data-gs-icon-play>{% render 'gs-icon', icon: 'play', size: 20 %}</span>
+                          <span data-gs-icon-pause hidden>{% render 'gs-icon', icon: 'pause', size: 20 %}</span>
+                        </button>
+                      </gs-autoplay-video>
+                    {%- else -%}
+                      {{
+                        df_image
+                        | image_url: width: 1600
+                        | image_tag:
+                          widths: '480, 720, 1080, 1440, 1600',
+                          sizes: '(min-width: 750px) 50vw, 100vw',
+                          loading: 'lazy',
+                          class: 'gs-bf-designed__image'
+                      }}
+                    {%- endif -%}
+                  </div>
+                {%- endif -%}
+              </div>
+            </div>
+          {%- endif -%}
+
+          {%- comment -%} ---------------- Description panel ---------------- {%- endcomment -%}
+          {%- if has_description -%}
+            <div
+              id="gs-panel-{{ sid }}-description"
+              class="gs-tabs__panel gs-bf-panel gs-bf-panel--description"
+              role="{{ panel_role }}"
+              aria-labelledby="gs-tab-{{ sid }}-description"
+              tabindex="0"
+              data-gs-tab-panel="description"
+              {% unless sel_description %}hidden{% endunless %}
+            >
+              <div class="gs-bf-desc">
+                {%- if gs_desc.intro_text != blank or gs_desc.intro_bullets.size > 0 -%}
+                  <div class="gs-bf-desc__body gs-bf-rte">
+                    {%- if gs_desc.intro_heading != blank -%}<h3 class="gs-bf-desc__subheading">{{ gs_desc.intro_heading }}</h3>{%- endif -%}
+                    {%- if gs_desc.intro_text != blank -%}<p>{{ gs_desc.intro_text }}</p>{%- endif -%}
+                    {%- if gs_desc.intro_bullets.size > 0 -%}
+                      <ul>{%- for b in gs_desc.intro_bullets -%}<li>{{ b }}</li>{%- endfor -%}</ul>
+                    {%- endif -%}
+                    {%- if gs_desc.size_fit.size > 0 -%}
+                      <h3 class="gs-bf-desc__subheading">{{ s.size_fit_label | default: 'Size & Fit' }}</h3>
+                      <ul>{%- for b in gs_desc.size_fit -%}<li>{{ b }}</li>{%- endfor -%}</ul>
+                    {%- endif -%}
+                    {%- if gs_desc.materials_care.size > 0 -%}
+                      <h3 class="gs-bf-desc__subheading">{{ s.materials_label | default: 'Materials & Care' }}</h3>
+                      <ul>{%- for b in gs_desc.materials_care -%}<li>{{ b }}</li>{%- endfor -%}</ul>
+                    {%- endif -%}
+                  </div>
+                {%- elsif description_text != blank -%}
+                  <div class="gs-bf-desc__body gs-bf-rte">{{ product.description }}</div>
+                {%- endif -%}
+
+                {%- if care != blank -%}
+                  <h3 class="gs-bf-desc__subheading">{{ s.care_label }}</h3>
+                  <ul class="gs-bf-desc__care gs-bf-rte" role="list">
+                    {%- for care_item in care -%}
+                      {%- if care_item != blank -%}
+                        <li>{{ care_item }}</li>
+                      {%- endif -%}
+                    {%- endfor -%}
+                  </ul>
+                {%- endif -%}
+
+                {%- if s.show_sku -%}
+                  <p
+                    class="gs-bf-desc__sku"
+                    data-gs-sku-line
+                    {% if current_variant.sku == blank and gs_desc.sku_line == blank %}hidden{% endif %}
+                  >
+                    {%- if gs_desc.sku_line != blank -%}<span>{{ gs_desc.sku_line }}</span>{%- else -%}{{- s.sku_label }} <span data-gs-sku>{{ current_variant.sku }}</span>{%- endif -%}
+                  </p>
+                  {%- if sku_map_count > 0 -%}
+                    <script type="application/json" data-gs-sku-map>
+                      {
+                        {%- for variant in product.variants -%}
+                          "{{ variant.id }}": {{ variant.sku | json }}{% unless forloop.last %},{% endunless %}
+                        {%- endfor -%}
+                      }
+                    </script>
+                  {%- endif -%}
+                {%- endif -%}
+
+                {%- if show_size_guide -%}
+                  <p class="gs-bf-desc__prompt">
+                    {{- s.size_guide_prompt }}
+                    <button
+                      type="button"
+                      class="gs-link gs-bf-link-btn"
+                      data-gs-bf-size-guide="gs-size-guide"
+                      aria-haspopup="dialog"
+                      aria-controls="gs-size-guide"
+                    >
+                      {{- s.size_guide_label -}}
+                    </button>
+                  </p>
+                {%- endif -%}
+              </div>
+            </div>
+          {%- endif -%}
+
+          {%- comment -%} ---------------- Features panel ---------------- {%- endcomment -%}
+          {%- if has_features -%}
+            <div
+              id="gs-panel-{{ sid }}-features"
+              class="gs-tabs__panel gs-bf-panel gs-bf-panel--features"
+              role="{{ panel_role }}"
+              aria-labelledby="gs-tab-{{ sid }}-features"
+              tabindex="0"
+              data-gs-tab-panel="features"
+              {% unless sel_features %}hidden{% endunless %}
+            >
+              {%- assign slide_total = card_count -%}
+              {%- if card_count == 0 -%}
+                {%- assign slide_total = point_count -%}
+              {%- endif -%}
+              {%- if gs_feat_card_count > 0 -%}
+                {%- assign slide_total = gs_feat_card_count -%}
+              {%- endif -%}
+              <gs-carousel
+                class="gs-bf-cards"
+                data-gs-carousel
+                data-gs-arrows="overlay"
+                data-gs-bleed
+                data-gs-slide-label="{{ s.slide_label | escape }}"
+                aria-roledescription="carousel"
+                aria-label="{{ s.features_label | escape }}"
+                style="--gs-per-view: {{ s.cards_per_view }}; --gs-per-view-tablet: 2.2; --gs-per-view-mobile: 1.13;"
+              >
+                <p class="gs-sr-only">{{ s.carousel_instructions }}</p>
+                <div class="gs-carousel__track" data-gs-carousel-track id="gs-track-{{ sid }}-features">
+                  {%- if gs_feat_card_count > 0 -%}
+                    {%- for card in gs_feat_cards -%}
+                      {%- assign card_bg = '' -%}
+                      {%- for m in card.media -%}
+                        {%- if m.url != blank and card_bg == '' -%}{%- assign card_bg = m.url -%}{%- endif -%}
+                      {%- endfor -%}
+                      {%- assign slide_label = s.slide_label | replace: '{n}', forloop.index | replace: '{m}', slide_total -%}
+                      <div
+                        class="gs-carousel__slide gs-bf-card"
+                        role="group"
+                        aria-roledescription="slide"
+                        aria-label="{{ slide_label | escape }}"
+                        data-gs-carousel-slide
+                      >
+                        <div class="gs-bf-card__media" style="--gs-bf-media-ratio: {{ s.card_ratio }};">
+                          {%- if card_bg != blank -%}
+                            {%- # theme-check-disable RemoteAsset -%}
+                            <img class="gs-bf-card__image" src="{{ card_bg }}" width="1200" height="1200" alt="{{ card.title | escape }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                            {%- # theme-check-enable RemoteAsset -%}
+                          {%- endif -%}
+                        </div>
+                        <div class="gs-bf-card__content">
+                          {%- if card.title != blank -%}
+                            <h3 class="gs-bf-card__title">{{ card.title }}</h3>
+                          {%- endif -%}
+                          {%- if card.description != blank -%}
+                            <p class="gs-bf-card__copy">{{ card.description }}</p>
+                          {%- endif -%}
+                        </div>
+                      </div>
+                    {%- endfor -%}
+                  {%- elsif card_count > 0 -%}
+                    {%- for card in cards -%}
+                      {%- assign card_image = card.image.value -%}
+                      {%- assign card_alt = card.alt_text.value | default: card.title.value -%}
+                      {%- assign slide_label = s.slide_label | replace: '{n}', forloop.index | replace: '{m}', slide_total -%}
+                      <div
+                        class="gs-carousel__slide gs-bf-card"
+                        role="group"
+                        aria-roledescription="slide"
+                        aria-label="{{ slide_label | escape }}"
+                        data-gs-carousel-slide
+                      >
+                        <div class="gs-bf-card__media" style="--gs-bf-media-ratio: {{ s.card_ratio }};">
+                          {%- if card_image != blank and card_image.media_type == 'image' -%}
+                            {{
+                              card_image
+                              | image_url: width: 1200
+                              | image_tag:
+                                widths: '320, 480, 640, 860, 1200',
+                                sizes: '(min-width: 990px) 33vw, (min-width: 750px) 45vw, 85vw',
+                                loading: 'lazy',
+                                alt: card_alt,
+                                class: 'gs-bf-card__image'
+                            }}
+                          {%- elsif card_image != blank and card_image.url != blank -%}
+                            <img class="gs-bf-card__image" src="{{ card_image.url }}" width="1200" height="1200" alt="{{ card_alt | escape }}" loading="lazy" decoding="async">
+                          {%- endif -%}
+                          {%- if card.badge.value != blank -%}
+                            <span class="gs-bf-badge">{{ card.badge.value }}</span>
+                          {%- endif -%}
+                        </div>
+                        <div class="gs-bf-card__content">
+                          {%- if card.title.value != blank -%}
+                            <h3 class="gs-bf-card__title">{{ card.title.value }}</h3>
+                          {%- endif -%}
+                          {%- if card.description.value != blank -%}
+                            <p class="gs-bf-card__copy">{{ card.description.value }}</p>
+                          {%- endif -%}
+                        </div>
+                      </div>
+                    {%- endfor -%}
+                  {%- else -%}
+                    {%- assign point_index = 0 -%}
+                    {%- for point in points -%}
+                      {%- if point != blank -%}
+                        {%- assign point_index = point_index | plus: 1 -%}
+                        {%- assign point_text = point -%}
+                        {%- assign point_meta = '' -%}
+                        {%- assign point_parts = point | split: ' (' -%}
+                        {%- if point_parts.size > 1 -%}
+                          {%- assign point_last = point_parts.last -%}
+                          {%- if point_last contains ')' -%}
+                            {%- assign point_meta = point_last | remove: ')' | strip -%}
+                            {%- assign point_tail = ' (' | append: point_last -%}
+                            {%- assign point_text = point | remove: point_tail | strip -%}
+                          {%- endif -%}
+                        {%- endif -%}
+                        {%- assign slide_label = s.slide_label | replace: '{n}', point_index | replace: '{m}', slide_total -%}
+                        <div
+                          class="gs-carousel__slide gs-bf-card gs-bf-card--text"
+                          role="group"
+                          aria-roledescription="slide"
+                          aria-label="{{ slide_label | escape }}"
+                          data-gs-carousel-slide
+                        >
+                          <div class="gs-bf-card__content gs-bf-card__content--text">
+                            <span class="gs-bf-card__mark" aria-hidden="true">{% render 'gs-icon', icon: 'check' %}</span>
+                            <p class="gs-bf-card__title gs-bf-card__title--text">{{ point_text }}</p>
+                            {%- if point_meta != blank -%}
+                              <p class="gs-bf-card__copy">{{ point_meta }}</p>
+                            {%- endif -%}
+                          </div>
+                        </div>
+                      {%- endif -%}
+                    {%- endfor -%}
+                  {%- endif -%}
+                </div>
+                <div class="gs-carousel__nav" data-gs-carousel-nav>
+                  <button
+                    type="button"
+                    class="gs-carousel__btn"
+                    data-gs-carousel-prev
+                    aria-controls="gs-track-{{ sid }}-features"
+                    aria-label="{{ s.prev_label | escape }}"
+                    aria-disabled="true"
+                  >
+                    {% render 'gs-icon', icon: 'chevron-left', size: 20 %}
+                  </button>
+                  <button
+                    type="button"
+                    class="gs-carousel__btn"
+                    data-gs-carousel-next
+                    aria-controls="gs-track-{{ sid }}-features"
+                    aria-label="{{ s.next_label | escape }}"
+                    aria-disabled="false"
+                  >
+                    {% render 'gs-icon', icon: 'chevron-right', size: 20 %}
+                  </button>
+                </div>
+              </gs-carousel>
+            </div>
+          {%- endif -%}
+        </gs-tabs>
+      </gs-product-tabs>
+    </div>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "GS Product tabs",
+  "tag": "div",
+  "class": "gs-bf-shopify-section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Space above (mobile; doubled on desktop)",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    },
+    {
+      "type": "header",
+      "content": "Tab labels"
+    },
+    {
+      "type": "text",
+      "id": "tablist_label",
+      "label": "Tab list accessible name",
+      "default": "Product information"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_activity_chips",
+      "label": "Show activity chips in Designed For",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_material_scales",
+      "label": "Show fabric scales (coverage, compression, softness, stretch)",
+      "info": "Off in the reference page.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "designed_for_label",
+      "label": "Designed For tab label",
+      "default": "Designed For"
+    },
+    {
+      "type": "text",
+      "id": "description_label",
+      "label": "Description tab label",
+      "default": "Description"
+    },
+    {
+      "type": "text",
+      "id": "features_label",
+      "label": "Features tab label",
+      "default": "Features"
+    },
+    {
+      "type": "header",
+      "content": "Designed For"
+    },
+    {
+      "type": "paragraph",
+      "content": "Heading from custom.pdp_designed_for_title, activity chips from custom.pdp_designed_for_items, statement from custom.designed_for_blurb, feature rows from custom.pdp_features (else custom.fit_features). The tab is hidden when none of these exist."
+    },
+    {
+      "type": "text",
+      "id": "activities_label",
+      "label": "Activities list accessible name",
+      "default": "Activities"
+    },
+    {
+      "type": "image_picker",
+      "id": "designed_for_image",
+      "label": "Image (or video poster)"
+    },
+    {
+      "type": "video",
+      "id": "designed_for_video",
+      "label": "Video"
+    },
+    {
+      "type": "checkbox",
+      "id": "designed_for_autoplay",
+      "label": "Autoplay video (muted) when in view",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "designed_for_ratio",
+      "label": "Media aspect ratio",
+      "default": "4 / 5",
+      "options": [
+        { "value": "4 / 5", "label": "4:5" },
+        { "value": "1 / 1", "label": "1:1" },
+        { "value": "16 / 9", "label": "16:9" }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "play_label",
+      "label": "Play button label",
+      "default": "Play"
+    },
+    {
+      "type": "text",
+      "id": "pause_label",
+      "label": "Pause button label",
+      "default": "Pause"
+    },
+    {
+      "type": "header",
+      "content": "Description"
+    },
+    {
+      "type": "text",
+      "id": "care_label",
+      "label": "Care list heading",
+      "default": "Care"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sku",
+      "label": "Show SKU line",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "sku_label",
+      "label": "SKU label",
+      "default": "SKU:"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_size_guide_prompt",
+      "label": "Show Size Guide prompt",
+      "info": "Shown when the product has size chart data (custom.pdp_size_chart_data).",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "size_guide_prompt",
+      "label": "Size Guide prompt text",
+      "default": "Not sure what size to choose? Check out our"
+    },
+    {
+      "type": "text",
+      "id": "size_guide_label",
+      "label": "Size Guide button text",
+      "default": "Size Guide"
+    },
+    {
+      "type": "header",
+      "content": "Features"
+    },
+    {
+      "type": "paragraph",
+      "content": "Cards from custom.pdp_feature_cards (product highlights), else text cards from custom.pdp_community_points."
+    },
+    {
+      "type": "range",
+      "id": "cards_per_view",
+      "label": "Cards per view (desktop)",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "select",
+      "id": "card_ratio",
+      "label": "Card media aspect ratio",
+      "default": "1 / 1",
+      "options": [
+        { "value": "1 / 1", "label": "1:1" },
+        { "value": "4 / 5", "label": "4:5" }
+      ]
+    },
+    {
+      "type": "header",
+      "content": "Carousel labels"
+    },
+    {
+      "type": "text",
+      "id": "prev_label",
+      "label": "Previous button label",
+      "default": "Show previous"
+    },
+    {
+      "type": "text",
+      "id": "next_label",
+      "label": "Next button label",
+      "default": "Show next"
+    },
+    {
+      "type": "text",
+      "id": "slide_label",
+      "label": "Slide label pattern",
+      "info": "{n} = slide number, {m} = total",
+      "default": "Slide {n} of {m}"
+    },
+    {
+      "type": "text",
+      "id": "carousel_instructions",
+      "label": "Screen reader instructions",
+      "default": "This is a carousel. Use the previous and next buttons or scroll to move between slides."
+    }
+  ],
+  "presets": [
+    {
+      "name": "GS Product tabs"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,375 @@
+{%- comment -%}
+  clx-pack-gallery: the product gallery follows the pack, as on True Classic's pack pages. Pack page only:
+  snippets/clx-pack.liquid renders this when its render call carries pk_features containing 'gallery'
+  (templates/product.tc-pack.json). It listens for the widget's `clx-pack:change` event and never touches anything
+  while Singles is selected.
+
+  True Classic's pack galleries (audit/data/gallery/tc_media.json -> template), by how many colours the pack holds:
+    1 colour    pack photo, front, DETAILS, back, profile, close crop, full body, fabric card
+    2 colours   pack photo, c1 front, DETAILS, c1 full body, c1 back, c2 front, c2 full body, c2 crop, fabric card
+    3 colours   pack photo, c1 front, DETAILS, c1 full body, c2 front, c2 full body, c3 front, c3 crop, fabric card
+    4 or more   pack photo, c1 front, DETAILS, one front per other colour, fabric card
+  Customize / Custom Pack: one front per colour in the bundle, in slot order; a single colour shows that colour's own
+  photos; an empty bundle shows the Custom Pack photo. Picking a size never changes the gallery.
+
+  How: the theme renders every product photo once and shows a colour by toggling .is-visible on those nodes, in DOM
+  order (updateProductMedia in the PDP section). This module only reorders the same nodes and toggles the same class -
+  it never rebuilds the grid - and adds the pack photos (theme assets, not product media, so the product's own photos
+  and every other page stay exactly as they are) as extra nodes that exist only while a pack is shown. The theme
+  re-filters on every option click; a MutationObserver puts the pack set back before the next paint. Back on
+  Singles, the extra nodes leave the DOM, the original order returns and the theme's own colour set is restored.
+
+  "roles" names each colour's photos by what they show (audit/gallery/role_map.json, from the 2026-10-06 media
+  inventory of product 7999863226419): a product media id, or a theme file's URL for a photo the product doesn't carry
+  (Black's straight front, owner 2026-10-06 - the product's own Black photos stay as they are). A colour with no entry,
+  or a photo id that is gone, falls back to that colour's own photos in product order, skipping the 80 x 80 chips.
+  "details" / "fabric": TC's DETAILS callout (slot 3) and fabric card (last), built by celeste-pack-hero-kit/tools/
+  callout_overlay.py from the phase-3 bases with words from the product's own copy. Each takes an asset URL or a media
+  id, either one for every pack or keyed by the pack's first colour with a "default":
+    "fabric": {"default": "<url>", "Hot Fudge": "<url>"}
+{%- endcomment -%}
+<script type="application/json" data-pk-gallery="{{ pg_sid }}">
+  {
+    "roles": {
+      {%- if pg_product.id == 7999863226419 %}
+        "Black": {"front":{{ 'clx-pack-us-black-front.jpg' | asset_url | json }},"front2":29114799718451,"full":29086795694131,"back":29114799685683,"profile":{{ 'clx-pack-us-black-side.jpg' | asset_url | json }},"crop":29114799652915},
+        "Dawn Brown": {"front":{{ 'clx-pack-us-dawn-brown-front.jpg' | asset_url | json }},"front2":29086794940467,"full":{{ 'clx-pack-us-dawn-brown-full.jpg' | asset_url | json }},"back":29086794907699,"profile":{{ 'clx-pack-us-dawn-brown-side.jpg' | asset_url | json }},"crop":29086794874931},
+        "Tibetan Red": {"front":29086795038771,"front2":29086794973235,"full":29086795169843,"back":29086795006003,"profile":29086795071539,"crop":29086795137075},
+        "Almond Milk": {"front":29086795300915,"front2":29086795235379,"full":29086795431987,"back":29086795268147,"profile":29086795333683,"crop":29086795399219},
+        "Hot Fudge": {"front":29086795825203,"front2":29086795857971,"full":29086795956275,"back":29086795792435,"profile":29086795759667,"crop":29086795923507},
+        "Volcanic Ash": {"front":29086796054579,"front2":29086796120115,"full":29086796218419,"back":29086796087347,"profile":29086796021811,"crop":29086796185651},
+        "Carbon": {"front":29086796316723,"front2":29086796382259,"full":29086796480563,"back":29086796349491,"profile":29086796283955,"crop":29086796447795},
+        "Deep Woodland Green": {"front":29086796578867,"front2":29086796644403,"full":29086796742707,"back":29086796611635,"profile":29086796546099,"crop":29086796709939},
+        "Mood Indigo": {"front":29086796841011,"front2":29086796906547,"full":29086797004851,"back":29086796873779,"profile":29086796808243,"crop":29086796972083},
+        "Chocolate Torte": {"front":29086797103155,"front2":29086797168691,"full":29086797266995,"back":29086797135923,"profile":29086797070387,"crop":29086797234227},
+        "Night's Purple": {"front":29086797365299,"front2":29086797430835,"full":29086797529139,"back":29086797398067,"profile":29086797332531,"crop":29086797496371},
+        "Majolica Blue": {"front":29086797627443,"front2":29086797692979,"full":29086797791283,"back":29086797660211,"profile":29086797594675,"crop":29086797758515},
+        "Aura Orange": {"front":29086797889587,"front2":29086797955123,"full":29086798053427,"back":29086797922355,"profile":29086797856819,"crop":29086798020659},
+        "Thick Earthy Brown": {"front":29086798151731,"front2":29086798217267,"full":29086798315571,"back":29086798184499,"profile":29086798118963,"crop":29086798282803},
+        "Evening Red": {"front":29086798413875,"front2":29086798479411,"full":29086798577715,"back":29086798446643,"profile":29086798381107,"crop":29086798544947},
+        "June Bug": {"front":29086798676019,"front2":29086798741555,"full":29086798839859,"back":29086798708787,"profile":29086798643251,"crop":29086798807091},
+        "Grass Grey Green": {"front":29086798938163,"front2":29086799003699,"full":29086799102003,"back":29086798970931,"profile":29086798905395,"crop":29086799069235},
+        "Silent Blue": {"front":29086799200307,"front2":29086799265843,"full":29086799364147,"back":29086799233075,"profile":29086799167539,"crop":29086799331379},
+        "Fusion Coral": {"front":29086799495219,"full":29086799626291,"back":29086799462451,"profile":29086799429683,"crop":29086799560755},
+        "Blue Flower Gray": {"front":29086799724595,"front2":29086799790131,"full":29086799888435,"back":29086799757363,"profile":29086799691827,"crop":29086799855667},
+        "Vallarta Blue": {"front":29086799986739,"front2":29086800052275,"full":29086800150579,"back":29086800019507,"profile":29086799953971,"crop":29086800117811},
+        "Whale Blue": {"front":29086800248883,"front2":29086800314419,"full":29086800412723,"back":29086800281651,"profile":29086800216115,"crop":29086800379955},
+        "Falling Gray Purple": {"front":29086800511027,"front2":29086800576563,"full":29086800674867,"back":29086800543795,"profile":29086800478259,"crop":29086800642099},
+        "Red Plum": {"front":29086800773171,"front2":29086800838707,"full":29086800937011,"back":29086800805939,"profile":29086800740403,"crop":29086800904243},
+        "Pink Power": {"front":29086801035315,"front2":29086801100851,"full":29086801199155,"back":29086801068083,"profile":29086801002547,"crop":29086801166387},
+        "Kashmir": {"front":29086801297459,"front2":29086801362995,"full":29086801461299,"back":29086801330227,"profile":29086801264691,"crop":29086801428531},
+        "Iceberg Green": {"front":29086801559603,"front2":29086801625139,"full":29086801723443,"back":29086801592371,"profile":29086801526835,"crop":29086801690675},
+        "Woodsmoke": {"front":29086801821747,"front2":29086801887283,"full":29086801985587,"back":29086801854515,"profile":29086801788979,"crop":29086801952819},
+        "Buckskin": {"front":29086802083891,"front2":29086802149427,"full":29086802247731,"back":29086802116659,"profile":29086802051123,"crop":29086802214963}
+      {%- endif %}
+    },
+    "details": {{ 'clx-pack-us-details.jpg' | asset_url | json }},
+    "fabric": {
+      "default": {{ 'clx-pack-us-fabric-card-black.jpg' | asset_url | json }},
+      "Hot Fudge": {{ 'clx-pack-us-fabric-card-hot-fudge.jpg' | asset_url | json }},
+      "Chocolate Torte": {{ 'clx-pack-us-fabric-card-hot-fudge.jpg' | asset_url | json }}
+    }
+  }
+</script>
+<style>
+  /* the pack set can run to 9-10 thumbnails: one scrolling row, as the theme's own rail does at 6 */
+  #pdp-mobile-media-thumbs-{{ pg_sid }}[data-pk-gal]{flex-wrap:nowrap!important;overflow-x:auto!important}
+  /* a pack photo shows its tile (already loaded for the tile) until the full-size photo arrives */
+  #pdp-media-grid-{{ pg_sid }} .pdp-media-item[data-pk-synth] img{background:#DBDBDB center/cover no-repeat}
+  /* the model-fit note belongs to the model photos, not to the pack photos or their zoom */
+  html[data-pk-zoom-plain] .pdp-zoom-overlay .bsc-model-note{display:none!important}
+</style>
+<script>
+(function () {
+  var SID = {{ pg_sid | json }};
+  var DEF_TIER = {{ pg_default_tier | default: 1 | json }};
+  var CFG = {};
+  try { CFG = JSON.parse(document.querySelector('script[data-pk-gallery="' + SID + '"]').textContent); } catch (e) { CFG = {}; }
+  var ROLES = CFG.roles || {};
+  var HTML = document.documentElement;
+  var DESK = window.matchMedia ? matchMedia('(min-width: 1024px)') : { matches: true };
+  /* which role stands in when a colour has no photo of that kind */
+  var CHAIN = { front: ['front', 'front2', 'full'], full: ['full', 'profile', 'front2', 'back'], back: ['back', 'profile'],
+                profile: ['profile', 'front2'], crop: ['crop', 'front2', 'back'] };
+  var PAD = ['full', 'back', 'profile', 'crop', 'front2'];
+  var grid = null, rail = null, mo = null, want = null, lastKey = null, last = null, cache = Object.create(null);
+  var moved = false;   /* the shopper has moved the phone strip since the last pack change */
+
+  var norm = function (v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };   /* the theme's normalizeMediaValue */
+  var idOf = function (el) { return String(el.getAttribute('data-media-id') || ''); };
+  var uniq = function (l) { var o = []; l.forEach(function (x) { if (x && o.indexOf(x) === -1) o.push(x); }); return o; };
+  var kids = function (box, cls) { return box ? Array.prototype.filter.call(box.children, function (el) { return el.classList.contains(cls); }) : []; };
+  var items = function () { return kids(grid, 'pdp-media-item'); };
+  var thumbs = function () { return kids(rail, 'pdp-mobile-media-thumb'); };
+  var byOrd = function (a, b) { return (+a.getAttribute('data-pk-ord')) - (+b.getAttribute('data-pk-ord')); };
+  var real = function () { return items().filter(function (el) { return !el.hasAttribute('data-pk-synth'); }).sort(byOrd); };
+  var realNode = function (id) {
+    var l = items();
+    for (var i = 0; i < l.length; i++) if (idOf(l[i]) === String(id) && !l[i].hasAttribute('data-pk-synth')) return l[i];
+    return null;
+  };
+  var visibleSig = function () { return items().filter(function (el) { return el.classList.contains('is-visible'); }).map(idOf).join(','); };
+  var heroAlt = function (tier, cols) {
+    var n = {}, o = [];
+    cols.forEach(function (c) { if (!n[c]) { n[c] = 0; o.push(c); } n[c]++; });
+    return tier + '-Pack: ' + o.map(function (c) { return (n[c] > 1 ? n[c] + 'x ' : '') + c; }).join(', ');
+  };
+
+  /* theme files resize on the CDN like product photos: 920 wide in the gallery (the theme's own size, which its zoom
+     swaps for 1600), 110 for a thumbnail */
+  var sized = function (u, w) {
+    u = String(u).replace(/([?&])width=\d+&?/, '$1').replace(/[?&]$/, '');
+    return u + (u.indexOf('?') > -1 ? '&' : '?') + 'width=' + w;
+  };
+  /* a gallery node + thumbnail for a theme file, built once and kept out of the DOM while not shown. kind 'pack' = a
+     pack or bag photo (no model, so no model-fit note); 'photo' = a model photo, which carries the note like the rest */
+  var synth = function (key, src, ph, alt, kind) {
+    if (cache[key]) return cache[key].item;
+    kind = kind || 'pack';
+    var it = document.createElement('div');
+    it.className = 'pdp-bg-product pdp-media-item';
+    it.setAttribute('data-section-id', SID); it.setAttribute('data-media-id', key);
+    it.setAttribute('data-media-alt', ''); it.setAttribute('data-variant-ids', ''); it.setAttribute('data-pk-synth', kind);
+    var im = document.createElement('img');
+    im.className = 'w-full h-auto object-cover'; im.alt = alt || ''; im.decoding = 'async'; im.width = 1024; im.height = 1188;
+    if (ph) im.style.backgroundImage = 'url("' + String(ph).replace(/"/g, '%22') + '")';
+    im.src = sized(src, 920);
+    it.appendChild(im);
+    if (kind === 'photo' && grid) {
+      var note = grid.querySelector('.pdp-media-item:not([data-pk-synth]) .bsc-model-note');
+      if (note) {
+        it.appendChild(note.cloneNode(true));
+        var sr = note.parentNode.querySelector('.bsc-model-note__sr');
+        if (sr) it.appendChild(sr.cloneNode(true));
+      }
+    }
+    var th = document.createElement('button');
+    th.type = 'button'; th.className = 'pdp-mobile-media-thumb';
+    th.setAttribute('data-section-id', SID); th.setAttribute('data-media-id', key); th.setAttribute('data-pk-synth', kind);
+    th.setAttribute('aria-label', alt || 'View image');
+    var ti = document.createElement('img'); ti.alt = ''; ti.loading = 'lazy'; ti.src = sized(ph || src, 110);
+    th.appendChild(ti);
+    cache[key] = { item: it, thumb: th };
+    return it;
+  };
+  /* one role's photo: a product media id, or a theme file shown as a model photo */
+  var slug = function (v) { return norm(v).replace(/ /g, '-'); };
+  var nodeFor = function (c, role, v) {
+    if (v == null || v === '') return null;
+    if (/^\d+$/.test(String(v))) return realNode(v);
+    return synth('pk-ph-' + slug(c) + '-' + role, String(v), '', c + ' leggings', 'photo');
+  };
+  var thumbFor = function (el) {
+    var k = idOf(el);
+    if (cache[k]) return cache[k].thumb;
+    var l = thumbs();
+    for (var i = 0; i < l.length; i++) if (idOf(l[i]) === k) return l[i];
+    return null;
+  };
+
+  /* a colour's own photos in product order, without the 80 x 80 colour chips (the theme's substring match) */
+  var colourPhotos = function (c) {
+    var n = norm(c);
+    return real().filter(function (el) {
+      var a = norm(el.getAttribute('data-media-alt'));
+      if (!n || !a || a.indexOf(n) === -1) return false;
+      var im = el.querySelector('img'), w = im && parseInt(im.getAttribute('width'), 10);
+      return !(w && w < 200);
+    });
+  };
+  var pick = function (c, role, used) {
+    var r = ROLES[c], chain = CHAIN[role] || [role];
+    if (r) for (var i = 0; i < chain.length; i++) {
+      var el = nodeFor(c, chain[i], r[chain[i]]);
+      if (el && !used[idOf(el)]) return el;
+    }
+    if (!r || role === 'front') {
+      var ph = colourPhotos(c);
+      for (var j = 0; j < ph.length; j++) if (!used[idOf(ph[j])]) return ph[j];
+    }
+    return null;
+  };
+  var extra = function (spec, c1, key, alt) {
+    if (!spec) return null;
+    var v = typeof spec === 'object' ? (spec[c1] || spec['default']) : spec;
+    if (!v) return null;
+    if (/^\d+$/.test(String(v))) return realNode(v);
+    return synth(key + '-' + slug(spec[c1] ? c1 : 'default'), v, '', alt, 'pack');
+  };
+  /* desktop is a two-column grid: an odd count leaves half a row empty, so the first colour lends one more photo */
+  var padOne = function (L, U, used) {
+    for (var i = 0; i < U.length; i++) {
+      var r = ROLES[U[i]] || {};
+      for (var j = 0; j < PAD.length; j++) {
+        var el = nodeFor(U[i], PAD[j], r[PAD[j]]);
+        if (el && !used[idOf(el)]) { used[idOf(el)] = 1; L.push(el); return true; }
+      }
+    }
+    return false;
+  };
+  var pad = function (L, U, used) { if (DESK.matches && L.length % 2) padOne(L, U, used); return L; };
+
+  var packList = function (d) {
+    var p = d.preset, U = uniq(p.colours || []), c1 = U[0], used = Object.create(null), L = [];
+    var add = function (el) { if (el && !used[idOf(el)]) { used[idOf(el)] = 1; L.push(el); } };
+    var R = function (c, role) { add(pick(c, role, used)); };
+    if (!c1) return null;
+    if (p.hero || p.img) add(synth('pk-hero-' + d.tier + '-' + p.id, p.hero || p.img, p.img, heroAlt(d.tier, p.colours), 'pack'));
+    R(c1, 'front');
+    add(extra(CFG.details, c1, 'pk-details', 'Details'));
+    if (U.length === 1) { R(c1, 'back'); R(c1, 'profile'); R(c1, 'crop'); R(c1, 'full'); }
+    else if (U.length === 2) { R(c1, 'full'); R(c1, 'back'); R(U[1], 'front'); R(U[1], 'full'); R(U[1], 'crop'); }
+    else if (U.length === 3) { R(c1, 'full'); R(U[1], 'front'); R(U[1], 'full'); R(U[2], 'front'); R(U[2], 'crop'); }
+    else U.slice(1).forEach(function (c) { R(c, 'front'); });
+    var fab = extra(CFG.fabric, c1, 'pk-fabric', 'Fabric');
+    if (fab && used[idOf(fab)]) fab = null;
+    /* desktop's two-column grid: an odd count borrows one more photo, placed BEFORE the fabric card so it stays last (TC) */
+    if (DESK.matches && (L.length + (fab ? 1 : 0)) % 2) padOne(L, U, used);
+    if (fab) { used[idOf(fab)] = 1; L.push(fab); }
+    return L;
+  };
+  /* the theme's own set for one colour: alt substring match in product order, padded with every photo, first N */
+  var singlesSet = function (c) {
+    var all = real(), n = norm(c), max = parseInt(grid.getAttribute('data-max-visible-media'), 10) || 6;
+    var m = n ? all.filter(function (el) { var a = norm(el.getAttribute('data-media-alt')); return a && a.indexOf(n) !== -1; }) : [];
+    var seen = Object.create(null), out = [];
+    (m.length ? m : all).concat(all).forEach(function (el) { var k = idOf(el); if (!seen[k] && out.length < max) { seen[k] = 1; out.push(el); } });
+    return out;
+  };
+  var bundleList = function (d) {
+    var U = uniq(d.colours || []), bag = d.customHero || d.customImg;
+    if (!U.length) return bag ? [synth('pk-custom-' + d.tier, bag, d.customImg, 'Custom ' + d.tier + '-Pack', 'pack')] : null;
+    if (U.length === 1) return singlesSet(U[0]);
+    var used = Object.create(null), L = [];
+    U.forEach(function (c) { var el = pick(c, 'front', used); if (el) { used[idOf(el)] = 1; L.push(el); } });
+    return pad(L, U, used);
+  };
+
+  var detachSynth = function (keep) {
+    Object.keys(cache).forEach(function (k) {
+      if (keep && keep[k]) return;
+      var c = cache[k];
+      if (c.item.parentNode) c.item.parentNode.removeChild(c.item);
+      if (c.thumb.parentNode) c.thumb.parentNode.removeChild(c.thumb);
+    });
+  };
+  var paint = function (L, keepScroll) {
+    var sig = L.map(idOf).join(',');
+    if (want && want.sig === sig && visibleSig() === sig) { HTML.classList.remove('clx-pk-pending'); return; }
+    want = { list: L, sig: sig };
+    grid.setAttribute('data-pk-gal', '');
+    if (rail) rail.setAttribute('data-pk-gal', '');
+    var on = Object.create(null);
+    L.forEach(function (el) { on[idOf(el)] = 1; });
+    detachSynth(on);
+    /* DOM order is the visual order, in the mobile strip and in the desktop grid */
+    L.forEach(function (el, i) { var at = grid.children[i]; if (at !== el) grid.insertBefore(el, at || null); });
+    items().forEach(function (el) { el.classList.toggle('is-visible', !!on[idOf(el)]); });
+    if (rail) {
+      var n = 0;
+      L.forEach(function (el) { var th = thumbFor(el); if (!th) return; var at = rail.children[n]; if (at !== th) rail.insertBefore(th, at || null); n++; });
+      var act = keepScroll && rail.querySelector('.pdp-mobile-media-thumb.active');
+      if (act && !on[idOf(act)]) act = null;
+      thumbs().forEach(function (t) { var v = !!on[idOf(t)]; t.classList.toggle('is-visible', v); if (!act) t.classList.remove('active'); });
+      if (!act) { var f = thumbFor(L[0]); if (f) f.classList.add('active'); }
+    }
+    var lead = L[0] && L[0].hasAttribute('data-pk-synth') && L[0].querySelector('img');
+    if (lead) { lead.loading = 'eager'; try { lead.fetchPriority = 'high'; } catch (e) {} }
+    if (!keepScroll) moved = false;
+    if (!moved) grid.scrollLeft = 0;
+    if (!DESK.matches && !grid.classList.contains('clx-gallery-fallback')) grid.classList.add('clx-gallery-fallback');
+    HTML.classList.remove('clx-pk-pending');
+    if (mo) mo.takeRecords();
+  };
+  var release = function (colour) {
+    HTML.classList.remove('clx-pk-pending');
+    lastKey = null;
+    if (!grid.hasAttribute('data-pk-gal')) return;
+    want = null;
+    grid.removeAttribute('data-pk-gal');
+    if (rail) rail.removeAttribute('data-pk-gal');
+    detachSynth(null);
+    items().sort(byOrd).forEach(function (el) { grid.appendChild(el); });
+    if (rail) thumbs().sort(byOrd).forEach(function (el) { rail.appendChild(el); });
+    var on = Object.create(null);
+    singlesSet(colour).forEach(function (el) { on[idOf(el)] = 1; });
+    items().forEach(function (el) { el.classList.toggle('is-visible', !!on[idOf(el)]); });
+    var first = true;
+    thumbs().forEach(function (t) { var v = !!on[idOf(t)]; t.classList.toggle('is-visible', v); t.classList.toggle('active', v && first); if (v) first = false; });
+    grid.scrollLeft = 0;
+    if (mo) mo.takeRecords();
+  };
+
+  var init = function () {
+    grid = document.getElementById('pdp-media-grid-' + SID);
+    rail = document.getElementById('pdp-mobile-media-thumbs-' + SID);
+    if (!grid) return false;
+    items().forEach(function (el, i) { el.setAttribute('data-pk-ord', i); });
+    thumbs().forEach(function (el, i) { el.setAttribute('data-pk-ord', i); });
+    /* the theme re-filters the gallery on every option click and once at boot: put the pack set back */
+    mo = new MutationObserver(function () {
+      if (want && visibleSig() !== want.sig) paint(want.list, true);
+    });
+    mo.observe(grid, { attributes: true, attributeFilter: ['class'], subtree: true });
+    /* The theme's own re-filter can make the phone strip's scroll-snap jump a slide (it hides the slide the strip is
+       snapped to, then this module shows it again). Until the shopper moves the strip, it stays on the first photo. */
+    ['touchstart', 'pointerdown', 'wheel', 'keydown', 'focusin'].forEach(function (t) {
+      grid.addEventListener(t, function () { moved = true; }, { passive: true });
+    });
+    if (rail) rail.addEventListener('click', function () { moved = true; }, true);
+    grid.addEventListener('scroll', function () {
+      if (want && !moved && !DESK.matches && grid.scrollLeft > 2) grid.scrollLeft = 0;
+    }, { passive: true });
+    /* zooming a pack photo: no model-fit note in the overlay */
+    grid.addEventListener('click', function (e) {
+      var it = e.target.closest && e.target.closest('.pdp-media-item');
+      if (it && it.getAttribute('data-pk-synth') === 'pack') HTML.setAttribute('data-pk-zoom-plain', ''); else HTML.removeAttribute('data-pk-zoom-plain');
+    }, true);
+    /* the theme binds its thumbnail clicks once at boot; the pack photos' thumbnails mark themselves active
+       (scrolling to them is the swatch expander's delegated handler) */
+    if (rail) rail.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest('.pdp-mobile-media-thumb[data-pk-synth]');
+      if (!t) return;
+      thumbs().forEach(function (x) { x.classList.toggle('active', x === t); });
+    });
+    var rt = null;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (last) update(last, true); }, 150); });
+    return true;
+  };
+
+  var update = function (d, fromResize) {
+    last = d;
+    if ((!grid || !document.body.contains(grid)) && !init()) return;
+    var L = null;
+    if (d.tier > 1 && d.mode === 'preset' && d.preset) L = packList(d);
+    else if (d.tier > 1 && d.mode === 'bundle') L = bundleList(d);
+    if (!L || !L.length) { release(d.mainColour); return; }
+    var key = [d.tier, d.mode, d.preset ? d.preset.id : '', d.mode === 'bundle' ? uniq(d.colours || []).join('|') : ''].join('/');
+    paint(L, !!fromResize || key === lastKey);
+    lastKey = key;
+  };
+
+  document.addEventListener('clx-pack:change', function (e) { if (e.detail && e.detail.sid === SID) update(e.detail); });
+
+  /* A ?pack=3|6 link: paint that tier's first pack NOW, while the page is still parsing. The widget only boots at
+     DOMContentLoaded (seconds later on a phone), and sections/clx-pack-boot.liquid keeps the gallery hidden until a
+     pack is painted, so waiting for the widget would leave a blank gallery or, after its safety timer, flash the
+     single-colour photos. Same pack and same ids as the widget's own first render, which then finds nothing to do. */
+  (function early () {
+    var m = /[?&]pack=(1|3|6)(?:&|$)/.exec(location.search);
+    var t = m ? +m[1] : DEF_TIER, W = {};
+    if (t !== 3 && t !== 6) return;
+    try { W = JSON.parse(document.querySelector('#clx-pk-' + SID + ' [data-pk-config]').textContent); } catch (e) { return; }
+    var raw = t === 6 ? W.presets6 : W.presets;
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
+    if (!Array.isArray(raw) || !raw.length) raw = (W.defaults || {})[t === 6 ? 'presets6' : 'presets'];
+    var p = Array.isArray(raw) && raw[0], cols = p && (p.colours || p.colors);
+    if (!cols || !cols.length) return;
+    update({ sid: SID, tier: t, mode: 'preset', colours: uniq(cols), items: [], mainColour: cols[0],
+             preset: { id: (t === 6 ? 'b' : 'a') + '0', colours: cols.slice(), hero: p.hero || '', img: p.image || '' } });
+  }());
+
+  window.ClxPackGallery = window.ClxPackGallery || {};
+  window.ClxPackGallery[SID] = { update: function (d) { update(d); }, state: function () { return want ? want.sig : null; } };
+}());
+</script>

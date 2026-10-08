@@ -1,0 +1,181 @@
+{%- comment -%}
+  HL REC CARD - one product card in the bag's "COMPLETE YOUR LOOK" rail.
+
+  Lifted out of sections/hl-bag.liquid so the two ways the rail can be filled render through exactly
+  one implementation:
+    - an ORDERED list of ten product settings (rec_1 .. rec_10), which is how the rail mirrors a
+      competitor rail slot for slot, and
+    - a collection, the original behaviour, kept as the fallback.
+  They used to be one loop over a collection; duplicating ~85 lines of markup to add the ordered path
+  is how the two would drift.
+
+  {% render %} is an isolated scope, so everything the card needs is passed in:
+    product       the product to render
+    s             section.settings (recs_limit, recs_label, recs_quick_add, recs_sale_badge, ...)
+    offer_handle  handle of the collection the headline offer is scoped to, for the fallback label
+{%- endcomment -%}
+<div class="hl-rec-wrap">
+<a class="hl-rec" href="{{ product.url }}">
+  <span class="hl-rec__media">
+    {%- if product.featured_image -%}
+      {%- comment -%}
+                  ALT TEXT IS NOT TRUSTED. 8 of the 10 products in this rail carry image alt text that
+                  begins with the competitor's brand name - measured 2026-09-29, e.g.
+                    "Halara Flex(TM) High Waisted Pockets Washed Casual Wide Leg Jeans"
+                  on flex-wide-leg-jean. Rendering that verbatim puts a competitor's brand into this
+                  store's accessibility tree and into anything that scrapes alt text. Any alt naming
+                  another brand is dropped in favour of the product's own title.
+                {%- endcomment -%}
+                {%- comment -%}
+                  Mory, 2026-09-30: the rail shows the SECOND image, not the first. product.images[1]
+                  is image 2; `default` catches the nil a single-image product returns and falls back
+                  to the featured image, so such a product still shows a tile instead of a blank.
+                  The alt rule below is unchanged - it simply reads the alt of whichever image is
+                  actually being rendered.
+                {%- endcomment -%}
+                {%- comment -%}
+                  WHICH IMAGE THIS RAIL SHOWS.
+
+                  Default is image 2 (index 1) for every product. A handle listed below overrides
+                  that with the index given - Mory picked the third image for the bootcut legging on
+                  2026-09-30, because its second is a flat detail crop rather than a worn shot.
+                  Add another override by adding another `when` line; the default stays right here
+                  so the two are never read apart.
+
+                  The chained defaults matter: a product with fewer images than the index asks for
+                  falls back to image 2, then to the featured image, so a card can never render
+                  empty no matter how few images a product has.
+                {%- endcomment -%}
+                {%- assign rec_img_index = 1 -%}
+                {%- case product.handle -%}
+                  {%- when 'celeste-socinched-high-waisted-butt-lifting-tummy-control-side-pocket-shaping-yoga-ultrasculpt-bootcut-leggings-10-771' -%}
+                    {%- assign rec_img_index = 2 -%}
+                {%- endcase -%}
+                {%- assign rec_img = product.images[rec_img_index] | default: product.images[1] | default: product.featured_image -%}
+                {%- assign alt_raw = rec_img.alt | default: '' -%}
+                {%- assign alt_probe = alt_raw | downcase -%}
+                {%- assign rec_alt = alt_raw -%}
+                {%- if alt_raw == blank or alt_probe contains 'halara' or alt_probe contains 'gymshark' -%}
+                  {%- assign rec_alt = product.metafields.custom.pdp_title_override.value | default: product.title -%}
+                {%- endif -%}
+                {{ rec_img | image_url: width: 640 | image_tag: loading: 'lazy', widths: '274,420,640', sizes: '(min-width: 990px) 320px, 137px', alt: rec_alt, class: 'hl-rec__img' }}
+    {%- endif -%}
+    {%- if product.compare_at_price > product.price and s.recs_sale_badge -%}<span class="hl-rec__sale">{{ s.recs_sale_text | default: 'SALE' }}</span>{%- endif -%}
+  </span>
+  <span class="hl-rec__info">
+    <span class="hl-rec__price">
+      <b>{{ product.price | money_without_trailing_zeros }}</b>
+      {%- if product.compare_at_price > product.price -%}<s>{{ product.compare_at_price | money_without_trailing_zeros }}</s>{%- endif -%}
+    </span>
+    {%- assign rec_in_offer = false -%}
+    {%- if offer_handle != blank -%}{%- for c in product.collections -%}{%- if c.handle == offer_handle -%}{%- assign rec_in_offer = true -%}{%- break -%}{%- endif -%}{%- endfor -%}{%- endif -%}
+    {%- liquid
+      comment
+        ONE RULE, SHARED WITH THE QUICK VIEW (sections/hl-quick-data.liquid).
+
+        Mory, 2026-09-29: "THE OFFER FOR EACH IS NOW OFF ... MAKE IT CONSISTENT ACROSS THE BOARD."
+        Two bugs caused that. The card showed ONE shared string (s.recs_label) and only for products
+        in a single collection, so five of ten cards showed nothing; and the quick view printed the
+        product's `promo:` tag, which said "Buy 3 Get 4th Free" - an offer that DOES NOT EXIST on
+        this store. Card and sheet therefore disagreed about the same product.
+
+        Audited against automaticDiscountNodes 2026-09-29. Seven ACTIVE automatic discounts:
+          Buy 2, Get 1 Free    BXGY       -> collection `buy-2-get-1-free`    (87 products)
+          Buy 2, Save 10%      10%, min 2 -> collection `offer-volume-break` (100 products)
+          Buy 3, Save 20%      20%, min 3 -> collection `offer-volume-break`
+          2/3/4/6-Pack price   fixed amounts off, for the pack products
+        Every one of the ten rail products is in exactly ONE of those two collections - five and
+        five, none in both, none in neither. So membership IS the offer: every card carries a TRUE
+        badge, and the sheet resolves it identically, so the two cannot drift.
+
+        promo_text / `promo:` tags are NOT consulted. They are unbacked copy - besides the
+        non-existent "Buy 3 Get 4th Free" they carry "Buy 2 For $69 ,4 For $138", which the cart
+        does not honour either (see PACK-PRICING-SCOPE.md).
+      endcomment
+      assign coll_b2g1 = s.offer_b2g1_collection | default: 'buy-2-get-1-free'
+      assign coll_vol = s.offer_volume_collection | default: 'offer-volume-break'
+      assign rec_promo = ''
+      for c in product.collections
+        if c.handle == coll_b2g1
+          assign rec_promo = s.label_b2g1 | default: 'Buy 2, Get 1 Free'
+          break
+        endif
+      endfor
+      if rec_promo == blank
+        for c in product.collections
+          if c.handle == coll_vol
+            assign rec_promo = s.label_volume | default: 'Buy 2, 10% Off | Buy 3, 20% Off'
+            break
+          endif
+        endfor
+      endif
+    -%}
+            {%- if rec_promo != blank -%}<span class="hl-rec__label">{{ rec_promo }}</span>{%- endif -%}
+    <span class="hl-rec__title">{{ product.title }}</span>
+    {%- assign color_opt = nil -%}
+    {%- for opt in product.options_with_values -%}
+      {%- assign on = opt.name | downcase -%}
+      {%- if on == 'color' or on == 'colour' -%}{%- assign color_opt = opt -%}{%- endif -%}
+    {%- endfor -%}
+    {%- if color_opt -%}
+      {%- comment -%}
+        Round 13 (C37 / BUILD-PLAN 1.9): nine swatches, ONE "+N" chip. Halara renders 9 into a fixed
+        width strip with overflow: hidden plus a fade, and the chip is +(total - 9) regardless of how
+        many are visually complete (README 8, verified on all 8 visible cards: 35 -> +26, 22 -> +13,
+        24 -> +15, 14 -> +5, 10 -> +1, 32 -> +23, 29 -> +20). No measurement is needed because
+        overflow is the mechanism, not a failure. The old --m / --d responsive chip pair existed only
+        to paper over four-visible-on-mobile vs five-on-desktop and goes with it (paired CSS change
+        C38 deletes the .hl-rec__sw:nth-child(5) hides and folds --m's styling into the base class).
+      {%- endcomment -%}
+      <span class="hl-rec__swatches">
+        {%- for v in color_opt.values limit: 9 -%}
+          {%- capture sw_hex -%}{%- render 'hl-swatch-hex', product: product, value: v.name, native: v.swatch.color -%}{%- endcapture -%}
+          <span class="hl-rec__sw{% if forloop.first %} is-on{% endif %}" title="{{ v.name | escape }}">
+            <span class="hl-rec__dot" style="{% if v.swatch.image %}background-image:url({{ v.swatch.image | image_url: width: 40 }}){% else %}background-color:{{ sw_hex | strip }}{% endif %}"></span>
+          </span>
+        {%- endfor -%}
+        {%- if color_opt.values.size > 9 -%}
+          <span class="hl-rec__more">+{{ color_opt.values.size | minus: 9 }}</span>
+        {%- endif -%}
+        <span class="hl-rec__fade" aria-hidden="true"></span>
+      </span>
+    {%- endif -%}
+  </span>
+  {%- comment -%}
+    THE "+" THAT ADDS WITHOUT LEAVING THE BAG.
+    Every card here was a bare link to the product page, so the only way to add a
+    suggested item was to leave the cart - and on this store leaving the cart means
+    losing the offer state the shopper is looking at. Modelled on the True Classic bag
+    already built on theme 145885134899, where a suggestion's "+" opens a quick-shop
+    sheet over the bag.
+    It is a <button> nested in the card's <a>, which is invalid HTML, so it is NOT
+    nested: the anchor is closed first and the button is a sibling positioned over the
+    card. assets/hl-quick.js claims the click before the anchor sees it.
+  {%- endcomment -%}
+</a>
+{%- if s.recs_quick_add -%}
+  {%- liquid
+    comment
+      Air Reviews is what this store actually runs: air_reviews_product.review_avg is a
+      single-line text field ("4.8") and review_count a number_integer (37118). The
+      reviews.* and amz.* namespaces are kept as fallbacks for products mirrored from
+      the other builds.
+    endcomment
+    assign rec_rating = product.metafields.air_reviews_product.review_avg | default: product.metafields.reviews.rating.value.rating | default: product.metafields.amz.rating.value
+    assign rec_count = product.metafields.air_reviews_product.review_count | default: product.metafields.reviews.rating_count | default: product.metafields.amz.review_count.value
+    assign rec_reviews = ''
+    if rec_count != blank
+      if rec_count == 1
+        assign rec_reviews = '1 Review'
+      else
+        assign rec_reviews = rec_count | append: ' Reviews'
+      endif
+    endif
+  -%}
+  <button type="button" class="hl-rec__add" data-hl-quick="{{ product.handle }}"
+          {% if rec_rating != blank %}data-hl-rating="{{ rec_rating }}" data-hl-reviews="{{ rec_reviews }}"{% endif %}
+          {%- comment -%} Only 211 of 408 products have a chart; the link is hidden on the rest. {%- endcomment -%}
+          {% if product.metafields.custom.pdp_size_chart_data != blank %}data-hl-sizechart="1"{% endif %}
+          aria-label="{{ s.recs_quick_label | default: 'Quick add [title]' | replace: '[title]', product.title | escape }}">+</button>
+{%- endif -%}
+</div>

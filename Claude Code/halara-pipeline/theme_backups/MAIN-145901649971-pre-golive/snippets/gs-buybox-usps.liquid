@@ -1,0 +1,77 @@
+{%- comment -%}
+  gs-buybox-usps.liquid
+  Purpose: bordered list of up to 4 USP rows from block settings (icon name or custom image + text + optional
+           link). "{threshold}" in a row's text is replaced with the section's free_shipping_threshold formatted
+           as money; "**bold**" runs become <b>. Rows with blank text are skipped; the box is omitted when empty.
+  Owner:   BUYBOX
+  Events:  none (gs-buybox.js re-applies the {threshold} replacement client-side as a safety net)
+  Params:  block, product, section
+{%- endcomment -%}
+
+{%- liquid
+  assign threshold_cents = section.settings.free_shipping_threshold | default: 0 | times: 100
+  assign threshold_money = threshold_cents | money_without_trailing_zeros
+  assign row_count = 0
+  for i in (1..4)
+    assign text_key = 'text_' | append: i
+    assign row_text = block.settings[text_key] | strip
+    if row_text != blank
+      assign row_count = row_count | plus: 1
+    endif
+  endfor
+-%}
+
+{%- if row_count > 0 -%}
+  <section
+    class="gs-block gs-block--usps gs-usps"
+    aria-label="{{ block.settings.aria_label | default: 'Why shop with us' | escape }}"
+    data-gs-usps
+    data-gs-threshold="{{ threshold_cents }}"
+    {{ block.shopify_attributes }}
+  >
+    <ul class="gs-usps__list" role="list">
+      {%- for i in (1..4) -%}
+        {%- liquid
+          assign text_key = 'text_' | append: i
+          assign icon_key = 'icon_' | append: i
+          assign image_key = 'image_' | append: i
+          assign link_key = 'link_' | append: i
+          assign row_text = block.settings[text_key] | strip
+          assign row_icon = block.settings[icon_key] | default: 'tick'
+          assign row_image = block.settings[image_key]
+          assign row_link = block.settings[link_key]
+        -%}
+        {%- if row_text != blank -%}
+          {%- liquid
+            assign row_text = row_text | escape | replace: '{threshold}', threshold_money
+            assign parts = row_text | split: '**'
+            capture row_html
+              for part in parts
+                assign is_bold = forloop.index0 | modulo: 2
+                if is_bold == 1
+                  echo '<b>' | append: part | append: '</b>'
+                else
+                  echo part
+                endif
+              endfor
+            endcapture
+          -%}
+          <li class="gs-usps__row">
+            <span class="gs-usps__icon" aria-hidden="true">
+              {%- if row_image != blank -%}
+                {{ row_image | image_url: width: 32 | image_tag: width: 16, height: 16, loading: 'lazy', alt: '' }}
+              {%- else -%}
+                {% render 'gs-icon', icon: row_icon, size: 16 %}
+              {%- endif -%}
+            </span>
+            {%- if row_link != blank -%}
+              <a class="gs-usps__text gs-usps__link" href="{{ row_link }}" data-gs-usp-text>{{ row_html }}</a>
+            {%- else -%}
+              <span class="gs-usps__text" data-gs-usp-text>{{ row_html }}</span>
+            {%- endif -%}
+          </li>
+        {%- endif -%}
+      {%- endfor -%}
+    </ul>
+  </section>
+{%- endif -%}

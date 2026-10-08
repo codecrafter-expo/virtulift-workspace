@@ -1,0 +1,116 @@
+{%- comment -%}
+  amz-pack-picker
+  Mirrors the Amazon colour-swatch grid: one tile per colourway pack, using the
+  4-quadrant swatch icon that was imported as each variant's image, with that
+  colourway's live price underneath. Renders nothing unless the product carries
+  the amz_media.swatch_by_color metafield.
+{%- endcomment -%}
+
+{%- liquid
+  assign swatches = product.metafields.amz_media.swatch_by_color.value
+  assign color_pos = 0
+  for opt in product.options_with_values
+    if opt.name == section.settings.color_option_name
+      assign color_pos = forloop.index
+    endif
+  endfor
+-%}
+
+{%- if swatches and color_pos > 0 -%}
+  <section class="amz-picker" aria-labelledby="amz-picker-h-{{ section.id }}">
+    <div class="amz-picker__inner">
+      {%- if section.settings.heading != blank -%}
+        <h2 class="amz-picker__h" id="amz-picker-h-{{ section.id }}">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+
+      {%- assign seen = '' -%}
+      <ul class="amz-picker__grid" role="list">
+        {%- for variant in product.variants -%}
+          {%- liquid
+            case color_pos
+              when 1
+                assign cname = variant.option1
+              when 2
+                assign cname = variant.option2
+              else
+                assign cname = variant.option3
+            endcase
+            assign token = '||' | append: cname | append: '||'
+          -%}
+          {%- unless seen contains token -%}
+            {%- assign seen = seen | append: token -%}
+            <li class="amz-picker__cell">
+              <a class="amz-picker__link" href="{{ variant.url }}" title="{{ cname | escape }}">
+                {%- if variant.image -%}
+                  <img
+                    class="amz-picker__img"
+                    src="{{ variant.image | image_url: width: 220 }}"
+                    alt="{{ cname | escape }}"
+                    width="110" height="110" loading="lazy">
+                {%- else -%}
+                  <span class="amz-picker__img amz-picker__img--empty" aria-hidden="true"></span>
+                {%- endif -%}
+                <span class="amz-picker__name">{{ cname }}</span>
+                <span class="amz-picker__price">
+                  {{ variant.price | money }}
+                  {%- if section.settings.show_unit_price and product.metafields.amz.unit_price -%}
+                    <small>({{ product.metafields.amz.unit_price.value }} / count)</small>
+                  {%- endif -%}
+                </span>
+              </a>
+            </li>
+          {%- endunless -%}
+        {%- endfor -%}
+      </ul>
+
+      {%- if section.settings.show_note and product.metafields.amz.variant_count -%}
+        <p class="amz-picker__note">
+          {{ product.metafields.amz.variant_count.value }} buyable combinations across
+          {{ product.options_with_values.size }} options.
+        </p>
+      {%- endif -%}
+    </div>
+  </section>
+
+  <style>
+    .amz-picker { padding: 1.75rem 0; }
+    .amz-picker__inner { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .amz-picker__h { font-size: 1.05rem; font-weight: 600; margin: 0 0 .85rem; letter-spacing: .01em; }
+    .amz-picker__grid {
+      list-style: none; margin: 0; padding: 0;
+      display: grid; gap: .65rem;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    }
+    .amz-picker__link {
+      display: flex; flex-direction: column; gap: .3rem;
+      padding: .45rem; border: 1px solid rgba(0,0,0,.14); border-radius: 10px;
+      text-decoration: none; color: inherit; background: #fff;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .amz-picker__link:hover { border-color: rgba(0,0,0,.55); box-shadow: 0 1px 6px rgba(0,0,0,.08); }
+    .amz-picker__img { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: 6px; display: block; }
+    .amz-picker__img--empty { background: #f1f1f1; }
+    .amz-picker__name { font-size: .7rem; line-height: 1.25; opacity: .78; word-break: break-word; }
+    .amz-picker__price { font-size: .82rem; font-weight: 600; }
+    .amz-picker__price small { font-weight: 400; opacity: .6; display: block; font-size: .68rem; }
+    .amz-picker__note { margin: .9rem 0 0; font-size: .78rem; opacity: .6; }
+    @media (prefers-color-scheme: dark) {
+      .amz-picker__link { background: transparent; border-color: rgba(255,255,255,.18); }
+      .amz-picker__link:hover { border-color: rgba(255,255,255,.5); }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Amazon pack picker",
+  "tag": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Choose your 4-pack" },
+    { "type": "text", "id": "color_option_name", "label": "Colour option name", "default": "Color" },
+    { "type": "checkbox", "id": "show_unit_price", "label": "Show per-count price", "default": true },
+    { "type": "checkbox", "id": "show_note", "label": "Show variant-count note", "default": true }
+  ],
+  "presets": [{ "name": "Amazon pack picker" }]
+}
+{% endschema %}

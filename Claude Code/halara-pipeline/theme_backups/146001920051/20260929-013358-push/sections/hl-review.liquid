@@ -1,0 +1,561 @@
+{%- comment -%}
+  sections/hl-review.liquid — the Order Confirmation step, modelled on halara.com's page of the same
+  name (screenshots 2026-09-26, journey-halara.md stage 7).
+
+  WHY THIS PAGE EXISTS. Halara's shopper does not see the coupon in the bag; the bag shows the
+  undiscounted subtotal and a "Your $50 is expiring soon!" nudge, and the coupon is applied one page
+  later with the toast "We've automatically applied the best coupon for you!". Measured on their own
+  numbers: bag subtotal $249.75, Order Confirmation $249.75 − $50 = $199.75.
+
+  WHAT IS REAL HERE AND WHAT IS NOT — read this before changing anything:
+
+    REAL   the coupon. It is attached to the CART through /cart/update.js, exactly as the bag does it,
+           so the figure on this page is Shopify's own cart total and checkout charges the same.
+    REAL   the shipping rates. Fetched from /cart/shipping_rates.json for the entered postcode. These
+           are the store's configured rates, not copied from Halara — inventing a rate card would be
+           quoting a price the carrier never agreed to.
+    REAL   the product recap and every total, all read from the `cart` object.
+    NOT BOUND  the shipping-method radio. Shopify recomputes and re-asks at checkout; the selection
+           here is a preference recorded on the cart, and the shopper confirms it at checkout.
+    NOT BOUND  the payment-method radio, except the express buttons, which are Shopify's own dynamic
+           checkout buttons and do go straight to Apple Pay / PayPal.
+
+  THE GOVERNING RULE STILL HOLDS. Money renders only from Shopify cart data. Nothing on this page
+  computes a discount; the shipping figure is labelled as an estimate until checkout confirms it.
+
+  ADDRESS HAND-OFF. Measured 2026-09-26 on a fresh checkout session, back to back:
+      POST body to /cart with checkout[shipping_address][...]   -> every field arrives EMPTY
+      GET /checkout?checkout[shipping_address][...]             -> every field prefills
+  Only the query string works, so that is what assets/hl-review.js uses — via location.replace(), so
+  it never enters browser history, and ONLY for guests. A logged-in shopper's address already prefills
+  from their Shopify account, so nothing is put in a URL for them at all.
+{%- endcomment -%}
+
+{%- liquid
+  assign s = section.settings
+  assign free_ship = s.free_shipping_threshold | default: 75 | times: 100
+  assign c1 = s.coupon_tier1_code | default: 'CELESTE30' | strip | upcase
+  assign c2 = s.coupon_tier2_code | default: 'CELESTE50' | strip | upcase
+  assign t1 = s.coupon_tier1_threshold | default: 159 | times: 100
+  assign t2 = s.coupon_tier2_threshold | default: 199 | times: 100
+  assign r1 = s.coupon_tier1_reward | default: '$30'
+  assign r2 = s.coupon_tier2_reward | default: '$50'
+  assign end_raw = s.coupon_campaign_end | default: '2026-10-02T07:00:00Z' | strip
+  assign end_label = end_raw | date: '%Y-%m-%d %H:%M:%S'
+  comment
+    The window was PRINTED on the cards and never compared to anything. Nothing reached the client,
+    so after the campaign closed this step would still headline "$50 OFF ... For order over $199"
+    and would still try to auto-attach a code Shopify now rejects. Evaluate it here, against the
+    shop clock, and let both the cards and the auto-apply read the answer.
+  endcomment
+  comment
+    EVERY COUPON THIS CART COULD USE, NOT JUST OURS.
+    The store also runs a fixed-amount ladder (FRE100/FRE139/FRE159/FRE179). A shopper who reaches
+    $159 or $199 should be given the campaign coupon when it is worth more - but between $179 and
+    $198 the ladder's FRE179 ($20) is DECLARED the winner over CELESTE30 ($30) - a stated
+    merchandising choice that costs the shopper $10 in that band, not a measurement.
+    Both sets are therefore priced together, the best is applied, and every one the basket
+    qualifies for is rendered as a card the shopper can pick instead.
+    Format: CODE:minimum-in-dollars:reward-label, separated by |.
+  endcomment
+  assign cp_rows = c2 | append: '~' | append: t2 | append: '~' | append: r2 | append: '~best'
+  assign cp_rows = cp_rows | append: '|' | append: c1 | append: '~' | append: t1 | append: '~' | append: r1 | append: '~new'
+  assign alt_raw = s.coupon_alt_codes | default: '' | strip
+  if alt_raw != ''
+    assign alt_list = alt_raw | split: '|'
+    for alt_one in alt_list
+      assign alt_p = alt_one | strip | split: ':'
+      if alt_p.size >= 3
+        assign alt_min = alt_p[1] | times: 100
+        assign cp_rows = cp_rows | append: '|' | append: alt_p[0] | append: '~' | append: alt_min | append: '~' | append: alt_p[2] | append: '~alt'
+      endif
+    endfor
+  endif
+  assign cp_cards = cp_rows | split: '|'
+
+  assign coupon_window_open = true
+  if end_raw != ''
+    assign end_stamp = end_raw | date: '%s' | times: 1
+    assign now_stamp = 'now' | date: '%s' | times: 1
+    if now_stamp >= end_stamp
+      assign coupon_window_open = false
+    endif
+  endif
+  assign paid_count = 0
+  for item in cart.items
+    if item.original_price > 0
+      assign paid_count = paid_count | plus: item.quantity
+    endif
+  endfor
+-%}
+
+{%- comment -%}
+  CONFIG GOES IN A SCRIPT BLOCK, NOT AN ATTRIBUTE. It first shipped as data-strings='{...}' and the
+  default copy "We've automatically applied..." closed the single-quoted attribute on its own
+  apostrophe. The parser then read the rest of the sentence as attributes (ve="" automatically="")
+  and JSON.parse got the string "{ "applied": "We". The toast silently never fired. `| json` escapes
+  for JSON, which is not the same thing as escaping for an HTML attribute; a script block needs
+  neither and cannot be broken by punctuation in merchant copy.
+{%- endcomment -%}
+<script type="application/json" data-hl-review-config>
+{
+  "freeShip": {{ free_ship }},
+  "loggedIn": {% if customer %}true{% else %}false{% endif %},
+  "tiers": [
+    { "code": {{ c1 | json }}, "min": {{ t1 }}, "reward": {{ r1 | json }} },
+    { "code": {{ c2 | json }}, "min": {{ t2 }}, "reward": {{ r2 | json }} }
+  ],
+  "freeWas": {{ s.shipping_free_was | default: "" | json }},
+  "windowOpen": {{ coupon_window_open | json }},
+  "giftTiers": {{ s.gift_tiers | default: "" | json }},
+  "altTiers": {{ s.coupon_alt_codes | default: "" | json }},
+  "priceLimit": {{ s.coupon_price_limit | default: 3 | json }},
+  "altAuto": {{ s.coupon_alt_autoapply | default: "earned" | json }},
+  "bandLadder": {{ s.coupon_band_ladder | default: "199:CELESTE50|179:FRE179|159:CELESTE30" | json }},
+  "strings": {
+    "applied": {{ s.toast_applied | default: "We have automatically applied the best coupon for you!" | json }},
+    "estimate": {{ s.shipping_estimate_note | default: "Confirmed at the next step" | json }},
+    "swap": {{ s.coupon_swap_text | default: "[code] is on your order, so our coupon cannot also apply." | json }},
+    "badgeBest": {{ s.coupon_badge_best | default: "Best Deal" | json }},
+    "badgeNew": {{ s.coupon_badge_new | default: "New" | json }},
+    "badgeAlt": {{ s.coupon_badge_alt | default: "Also available" | json }},
+    "off": {{ s.coupon_card_off | default: "OFF" | json }},
+    "untried": {{ s.coupon_card_untried | default: "Tap to apply" | json }},
+    "noSaving": {{ s.coupon_card_nosaving | default: "No saving on this order" | json }}
+  }
+}
+</script>
+<hl-review class="hl-rv" data-hl-review>
+
+  {%- if cart.item_count == 0 -%}
+    <div class="hl-rv__empty">
+      <p>{{ s.empty_text | default: 'Your bag is empty.' }}</p>
+      <a class="hl-rv__btn" href="{{ routes.all_products_collection_url }}">{{ s.empty_cta | default: 'Continue shopping' }}</a>
+    </div>
+  {%- else -%}
+
+  <header class="hl-rv__head">
+    <a class="hl-rv__back" href="{{ routes.cart_url }}" aria-label="Back to bag">&#8249;</a>
+    <h1 class="hl-rv__title">{{ s.title | default: 'Order Confirmation' }}</h1>
+  </header>
+
+  {%- comment -%}
+    The reference carries its service promises across from the bag onto this step, so the shopper
+    does not lose them at the moment they are deciding to pay. Same three rows, same order, same
+    links - they are blocks on the bag section, and duplicated here as settings so this page can be
+    rendered on its own template without inheriting the bag's block list.
+  {%- endcomment -%}
+  {%- if s.trust_1 != blank or s.trust_2 != blank -%}
+    <ul class="hl-rv__trust" role="list">
+      {%- for n in (1..3) -%}
+        {%- liquid
+          case n
+            when 1
+              assign tt = s.trust_1
+              assign tu = s.trust_1_url
+            when 2
+              assign tt = s.trust_2
+              assign tu = s.trust_2_url
+            else
+              assign tt = s.trust_3
+              assign tu = s.trust_3_url
+          endcase
+        -%}
+        {%- if tt != blank -%}
+          <li><a href="{{ tu | default: '/pages/contact' }}"><span>{{ tt }}</span><i aria-hidden="true">&#8250;</i></a></li>
+        {%- endif -%}
+      {%- endfor -%}
+    </ul>
+  {%- endif -%}
+
+  {%- comment -%} ---------- 1. ADDRESS ---------- {%- endcomment -%}
+  <section class="hl-rv__card hl-rv__addr" aria-labelledby="hl-rv-addr">
+    <h2 class="hl-rv__h2" id="hl-rv-addr">{{ s.address_title | default: 'Shipping Address' }}</h2>
+    {%- if customer and customer.default_address -%}
+      {%- assign a = customer.default_address -%}
+      <div class="hl-rv__addr-view" data-hl-addr-view>
+        <p class="hl-rv__addr-name">{{ a.first_name }} {{ a.last_name }}{% if a.phone != blank %} <span>{{ a.phone }}</span>{% endif %}</p>
+        <p class="hl-rv__addr-lines">{{ a.address1 }}{% if a.address2 != blank %}, {{ a.address2 }}{% endif %}<br>{{ a.city }}, {{ a.province }} {{ a.zip }}, {{ a.country }}</p>
+        <a class="hl-rv__chev" href="{{ routes.account_addresses_url }}" aria-label="Edit address">&#8250;</a>
+      </div>
+      {%- comment -%}
+        A signed-in shopper's address is already on their Shopify account, so checkout prefills it
+        with nothing passed from here. This is the one path with no address in any URL.
+      {%- endcomment -%}
+      <input type="hidden" data-hl-addr-zip value="{{ a.zip }}">
+      <input type="hidden" data-hl-addr-country value="{{ a.country }}">
+      <input type="hidden" data-hl-addr-province value="{{ a.province }}">
+    {%- else -%}
+      {%- comment -%}
+        The address is COLLECTED on its own step now (templates/cart.address.json), which is how the
+        reference does it. This page only reads it back and offers a way to change it. The inline
+        form that used to live here is gone: two places to edit one address is two places for them
+        to disagree, and the gated email capture only exists on the dedicated step.
+      {%- endcomment -%}
+      <div class="hl-rv__addr-view" data-hl-addr-view hidden>
+        <p class="hl-rv__addr-name" data-hl-addr-summary-name></p>
+        <p class="hl-rv__addr-lines" data-hl-addr-summary-lines></p>
+        <p class="hl-rv__addr-email" data-hl-addr-summary-email></p>
+        {%- comment -%}
+          BSC: in the journey the chevron reopens the inline form instead of navigating back to
+          the address step, so the shopper never leaves Order Confirmation.
+        {%- endcomment -%}
+        <a class="hl-rv__chev bsc-hide" href="{{ routes.cart_url }}?view=address" aria-label="Edit address">&#8250;</a>
+        <button type="button" class="hl-rv__chev bsc-only" data-bsc-rv-edit aria-label="Edit address">&#8250;</button>
+      </div>
+      <a class="hl-rv__btn hl-rv__btn--ghost bsc-hide" data-hl-addr-add href="{{ routes.cart_url }}?view=address">
+        {{ s.address_add | default: '+ Add a shipping address' }}
+      </a>
+      {%- comment -%} BSC 2026-09-29: collect it here instead of on a separate page. {%- endcomment -%}
+      {%- render 'bsc-review-address', section: section, country: s.country,
+           email_lead: s.bsc_email_lead, save_label: s.bsc_save_label -%}
+    {%- endif -%}
+  </section>
+
+  {%- comment -%} ---------- 2. SHIPPING METHOD ---------- {%- endcomment -%}
+  <section class="hl-rv__card" aria-labelledby="hl-rv-ship">
+    <h2 class="hl-rv__h2" id="hl-rv-ship">{{ s.shipping_title | default: 'Shipping Method' }}</h2>
+    <div data-hl-ship-list>
+      <p class="hl-rv__muted" data-hl-ship-empty>{{ s.shipping_prompt | default: 'Enter your address to see delivery options.' }}</p>
+    </div>
+  </section>
+
+  {%- comment -%} ---------- 3. PAYMENT METHOD ---------- {%- endcomment -%}
+  <section class="hl-rv__card" aria-labelledby="hl-rv-pay">
+    <h2 class="hl-rv__h2" id="hl-rv-pay">{{ s.payment_title | default: 'Payment Method' }}</h2>
+    <label class="hl-rv__opt">
+      <input type="radio" name="hl-pay" value="card" checked data-hl-pay>
+      <span class="hl-rv__opt-main">
+        <span class="hl-rv__opt-name">{{ s.payment_card | default: 'Credit/Debit Card' }}</span>
+        <span class="hl-rv__cards">
+          {%- for t in shop.enabled_payment_types limit: 8 -%}
+            {{ t | payment_type_svg_tag: class: 'hl-rv__card-ico' }}
+          {%- endfor -%}
+        </span>
+      </span>
+    </label>
+    {%- comment -%}
+      The only payment controls on this page that genuinely transact. {{ form | payment_button }} is
+      Shopify's own dynamic checkout button, so Apple Pay / PayPal / Shop Pay open their real sheets.
+      Card details are never collected here and never could be — that page is Shopify's.
+    {%- endcomment -%}
+    <div class="hl-rv__express" data-hl-express>
+      {%- form 'cart', cart -%}
+        {{ form | payment_button }}
+      {%- endform -%}
+    </div>
+    <p class="hl-rv__note">{{ s.payment_note | default: 'Card details are entered securely on the next step.' }}</p>
+  </section>
+
+  {%- comment -%} ---------- 4. COUPON ---------- {%- endcomment -%}
+  <section class="hl-rv__card hl-rv__coupon" aria-labelledby="hl-rv-cp">
+    <div class="hl-rv__cp-head">
+      <h2 class="hl-rv__h2" id="hl-rv-cp">{{ s.coupon_title | default: 'Coupon' }}</h2>
+      <span class="hl-rv__cp-amt" data-hl-cp-amount hidden></span>
+    </div>
+    <div class="hl-rv__cp-input">
+      <input type="text" data-hl-cp-field placeholder="{{ s.coupon_placeholder | default: 'Enter code' }}" autocomplete="off" spellcheck="false">
+      <button type="button" class="hl-rv__btn hl-rv__btn--apply" data-hl-cp-apply>{{ s.coupon_apply | default: 'APPLY' }}</button>
+      <button type="button" class="hl-rv__btn hl-rv__btn--remove" data-hl-cp-remove hidden>{{ s.coupon_remove | default: 'REMOVE' }}</button>
+    </div>
+    <p class="hl-rv__cp-err" data-hl-cp-error hidden></p>
+
+    {%- comment -%}
+      A CODE THE SHOPPER BROUGHT IS NOT SILENTLY OVERRIDDEN - BUT IT IS NOT SILENT EITHER.
+      The rule that we never touch a code we did not attach is right, and it stays. What was wrong
+      is what the shopper saw: nothing. The bag had just shown them a $50 coupon band, this page
+      quietly skipped the auto-apply because a code like LABORDAY20 was sitting on the cart, and
+      they paid up to $50 more with no coupon row, no toast, and no mention of the code responsible.
+      Measured: control $169.80, treatment $219.80, identical basket.
+      So the code is named, the choice is offered, and the swap only happens on their own click.
+    {%- endcomment -%}
+    <div class="hl-rv__cp-swap" data-hl-cp-swap hidden>
+      <p data-hl-cp-swapmsg></p>
+      <button type="button" class="hl-rv__btn hl-rv__btn--swap" data-hl-cp-swapbtn>
+        {{ s.coupon_swap_cta | default: 'USE OURS INSTEAD' }}
+      </button>
+    </div>
+    {%- if coupon_window_open -%}
+    <div class="hl-rv__cp-cards" data-hl-cp-cards>
+      {%- for row in cp_cards -%}
+        {%- assign f = row | split: '~' -%}
+        {%- assign tc = f[0] -%}
+        {%- assign tm = f[1] | times: 1 -%}
+        {%- assign tr = f[2] -%}
+        {%- assign tk = f[3] -%}
+        {%- case tk -%}
+          {%- when 'best' -%}{%- assign tb = s.coupon_badge_best | default: 'Best Deal' -%}{%- assign tbc = 'best' -%}
+          {%- when 'new' -%}{%- assign tb = s.coupon_badge_new | default: 'New' -%}{%- assign tbc = 'new' -%}
+          {%- else -%}{%- assign tb = s.coupon_badge_alt | default: 'Also available' -%}{%- assign tbc = 'alt' -%}
+        {%- endcase -%}
+        <article class="hl-rv__cp-card" data-hl-cp-card data-code="{{ tc }}" data-min="{{ tm }}" data-kind="{{ tbc }}">
+          <span class="hl-rv__cp-badge hl-rv__cp-badge--{{ tbc }}" data-hl-cp-badge>{{ tb }}</span>
+          <span class="hl-rv__cp-tick" data-hl-cp-tick hidden>&#10003;</span>
+          {%- comment -%}
+            An alternative code starts with NO figure. Its configured amount is a hint for ordering
+            only. A fixed amount is capped by what is left to discount and cannot coexist with the
+            Buy-2-Get-1-Free allocation, so JS replaces this with the saving actually returned by
+            the cart once that code has been priced.
+          {%- endcomment -%}
+          {%- if tbc == 'alt' -%}
+            <p class="hl-rv__cp-off" data-untried="1">{{ s.coupon_card_untried | default: 'Tap to apply' }}</p>
+          {%- else -%}
+            <p class="hl-rv__cp-off">{{ tr }} OFF</p>
+          {%- endif -%}
+          {%- assign tm_label = tm | money_without_trailing_zeros -%}
+          {%- if tm > 0 -%}
+            <p class="hl-rv__cp-for">{{ s.coupon_card_for | default: 'For order over [min]' | replace: '[min]', tm_label }}</p>
+          {%- else -%}
+            <p class="hl-rv__cp-for">{{ s.coupon_card_any | default: 'For any order' }}</p>
+          {%- endif -%}
+          {%- if tbc == 'alt' -%}
+            <p class="hl-rv__cp-win">{{ s.coupon_card_alt_note | default: 'While stocks last' }}</p>
+          {%- else -%}
+            <p class="hl-rv__cp-win">{{ s.coupon_campaign_start | default: '2026-09-25 15:00:00' }} - {{ end_label }}</p>
+          {%- endif -%}
+          <p class="hl-rv__cp-code"><span>Code:</span> <b>{{ tc }}</b> <i data-hl-cp-scope>{{ s.coupon_card_scope | default: 'For all items' }}</i></p>
+        </article>
+      {%- endfor -%}
+    </div>
+    {%- else -%}
+      <p class="hl-rv__cp-over">{{ s.coupon_over_text | default: 'This promotion has ended.' }}</p>
+    {%- endif -%}
+  </section>
+
+  {%- comment -%} ---------- 5. GIFT CARD ---------- {%- endcomment -%}
+  <section class="hl-rv__card" aria-labelledby="hl-rv-gc">
+    <h2 class="hl-rv__h2" id="hl-rv-gc">{{ s.giftcard_title | default: 'Gift Card' }}</h2>
+    <p class="hl-rv__note">{{ s.giftcard_note | default: 'Gift card codes are redeemed on the next step.' }}</p>
+  </section>
+
+  {%- comment -%} ---------- 6. PRODUCTS ---------- {%- endcomment -%}
+  <section class="hl-rv__card" aria-labelledby="hl-rv-pr">
+    <div class="hl-rv__cp-head">
+      <h2 class="hl-rv__h2" id="hl-rv-pr">{{ s.products_title | default: 'Products' }}</h2>
+      <span class="hl-rv__muted">{{ cart.item_count }} {% if cart.item_count == 1 %}item{% else %}items{% endif %}</span>
+    </div>
+    <ul class="hl-rv__thumbs">
+      {%- for item in cart.items -%}
+        <li class="hl-rv__thumb">
+          {%- if item.image -%}
+            <img src="{{ item.image | image_url: width: 160 }}" alt="{{ item.product.title | escape }}" width="80" height="80" loading="lazy">
+          {%- else -%}<span class="hl-rv__thumb-ph"></span>{%- endif -%}
+          <span class="hl-rv__thumb-q">x{{ item.quantity }}</span>
+        </li>
+      {%- endfor -%}
+    </ul>
+  </section>
+
+  {%- comment -%} ---------- 7. TOTALS ---------- {%- endcomment -%}
+  <section class="hl-rv__card hl-rv__totals">
+    <dl>
+      <div><dt>{{ s.row_subtotal | default: 'Subtotal' }}</dt><dd data-hl-rv-sub>{{ cart.items_subtotal_price | money_without_trailing_zeros }}</dd></div>
+      <div data-hl-rv-couponrow hidden><dt>{{ s.row_coupon | default: 'Coupon' }}<span data-hl-rv-couponcode></span></dt><dd class="hl-rv__red" data-hl-rv-coupon></dd></div>
+      <div><dt>{{ s.row_shipping | default: 'Shipping fee' }}</dt><dd data-hl-rv-ship>{{ s.shipping_tbd | default: '—' }}</dd></div>
+    </dl>
+  </section>
+
+  {%- comment -%} ---------- 8. STICKY BAR ---------- {%- endcomment -%}
+  <div class="hl-rv__bar">
+    <div class="hl-rv__bar-total">
+      <span>{{ s.total_label | default: 'Total:' }}</span>
+      <b data-hl-rv-total>{{ cart.total_price | money_without_trailing_zeros }}</b>
+    </div>
+    <button type="button" class="hl-rv__place" data-hl-rv-place>{{ s.place_label | default: 'PLACE ORDER' }}</button>
+  </div>
+
+  {%- endif -%}
+</hl-review>
+
+{{ 'hl-review.css' | asset_url | stylesheet_tag }}
+{%- comment -%}
+  BSC 2026-09-29: Order Confirmation collects the address itself in the journey.
+  Loaded BEFORE hl-review.js (which is deferred) so the keys are already written when its
+  boot() runs storedAddress() -> renderAddressSummary().
+{%- endcomment -%}
+<style>
+  .bsc-only{display:none}
+  .bsc-on .bsc-only{display:inline-flex}
+  .bsc-on .bsc-hide{display:none !important}
+  .bsc-rv-form{display:none}
+  .bsc-on .bsc-rv-form{display:block}
+  .bsc-on .bsc-rv-form.is-done{display:none}
+  .bsc-rv-form__lead{margin:0 0 14px;font-size:13px;line-height:1.4;color:#6B6B6B}
+  .bsc-rv-form__two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  @media (max-width:479px){.bsc-rv-form__two{grid-template-columns:1fr}}
+  .bsc-rv-form__save{width:100%;margin-top:8px}
+  .bsc-rv-form__err{margin:10px 0 0;font-size:13px;color:#B40A0A}
+  .bsc-rv-form__err[hidden]{display:none}
+</style>
+<script>
+(function () {
+  var root = document.querySelector('[data-bsc-rv-form]');
+  if (!root || !document.documentElement.classList.contains('bsc-on')) return;
+
+  var ADDR_KEY = 'hl-review-address';   /* assets/hl-review.js:18  */
+  var EMAIL_KEY = 'hl-review-email';    /* assets/hl-review.js:490 */
+  var REQUIRED = ['email', 'first_name', 'last_name', 'address1', 'city', 'province', 'zip'];
+
+  var view = document.querySelector('[data-hl-addr-view]');
+  var errEl = root.querySelector('[data-bsc-rv-err]');
+  var countryEl = root.querySelector('[data-bsc-rv-country]');
+
+  function field(k) { return root.querySelector('[data-hl-input="' + k + '"]'); }
+  function collect() {
+    var a = {};
+    REQUIRED.concat(['address2', 'phone']).forEach(function (k) {
+      var el = field(k); a[k] = el ? el.value.trim() : '';
+    });
+    a.country = countryEl ? countryEl.value : 'United States';
+    return a;
+  }
+  function stored() {
+    try { return JSON.parse(localStorage.getItem(ADDR_KEY) || 'null'); } catch (e) { return null; }
+  }
+
+  function showForm(on) {
+    root.classList.toggle('is-done', !on);
+    if (view) view.hidden = on;
+  }
+
+  // Prefill from anything a previous visit stored, so editing is never retyping.
+  (function prefill() {
+    var a = stored(); if (!a) return;
+    Object.keys(a).forEach(function (k) { var el = field(k); if (el && a[k]) el.value = a[k]; });
+    try { var e = localStorage.getItem(EMAIL_KEY); if (e && field('email')) field('email').value = e; } catch (x) {}
+    if (a.address1) showForm(false);
+  })();
+
+  function save() {
+    var a = collect();
+    var missing = REQUIRED.filter(function (k) { return !a[k]; });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)) missing.push('email');
+    if (missing.length) {
+      errEl.textContent = 'Please complete: ' + missing.join(', ').replace(/_/g, ' ') + '.';
+      errEl.hidden = false;
+      var f = field(missing[0]); if (f) { f.focus(); }
+      return;
+    }
+    errEl.hidden = true;
+
+    try {
+      localStorage.setItem(ADDR_KEY, JSON.stringify(a));
+      localStorage.setItem(EMAIL_KEY, a.email);
+    } catch (e) { /* storage denied - the cart-attribute mirror below is the fallback */ }
+
+    // Mirror onto the cart exactly as assets/hl-address.js:279-287 and :151-154 do, so a
+    // storage-denied browser and the checkout prefill both still see it.
+    fetch('/cart/update.js', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ attributes: {
+        'Shipping name': (a.first_name + ' ' + a.last_name).trim(),
+        'Shipping address': [a.address1, a.address2, a.city, a.province, a.zip, a.country]
+          .filter(Boolean).join(', '),
+        '_hl_addr': JSON.stringify(a),
+        'Email': a.email
+      } })
+    }).catch(function () {}).then(function () {
+      showForm(false);
+      // hl-review.js owns the summary, the shipping estimate and the totals - let it refresh.
+      document.dispatchEvent(new CustomEvent('hl:address-saved', { detail: { address: a } }));
+      if (window.HLReview && typeof window.HLReview.refresh === 'function') window.HLReview.refresh();
+      else location.reload();
+    });
+  }
+
+  root.querySelector('[data-bsc-rv-save]').addEventListener('click', save);
+  root.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); save(); }
+  });
+  var edit = document.querySelector('[data-bsc-rv-edit]');
+  if (edit) edit.addEventListener('click', function () { showForm(true); });
+})();
+</script>
+<script src="{{ 'hl-review.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Order Confirmation",
+  "tag": "section",
+  "settings": [
+    { "type": "header", "content": "Page" },
+    { "type": "text", "id": "title", "label": "Page title", "default": "Order Confirmation" },
+    { "type": "text", "id": "empty_text", "label": "Empty bag text", "default": "Your bag is empty." },
+    { "type": "text", "id": "empty_cta", "label": "Empty bag button", "default": "Continue shopping" },
+
+    { "type": "header", "content": "Address" },
+    { "type": "text", "id": "address_title", "label": "Address heading", "default": "Shipping Address" },
+    { "type": "text", "id": "address_add", "label": "Add-address link", "default": "+ Add a shipping address" },
+    { "type": "text", "id": "address_note", "label": "Address note", "default": "Your email is collected at the next step, where the order confirmation is sent." },
+
+    { "type": "header", "content": "Trust rows" },
+    { "type": "text", "id": "trust_1", "label": "Trust row 1", "default": "24/7 Customer Service" },
+    { "type": "text", "id": "trust_1_url", "label": "Trust row 1 link", "default": "/pages/contact" },
+    { "type": "text", "id": "trust_2", "label": "Trust row 2", "default": "30-day Return Policy" },
+    { "type": "text", "id": "trust_2_url", "label": "Trust row 2 link", "default": "/policies/refund-policy" },
+    { "type": "text", "id": "trust_3", "label": "Trust row 3", "default": "Compensation for Lost Packages" },
+    { "type": "text", "id": "trust_3_url", "label": "Trust row 3 link", "default": "/policies/shipping-policy" },
+
+    { "type": "header", "content": "Shipping" },
+    { "type": "text", "id": "shipping_title", "label": "Shipping heading", "default": "Shipping Method" },
+    { "type": "text", "id": "shipping_prompt", "label": "Shipping prompt", "default": "Enter your address to see delivery options." },
+    { "type": "text", "id": "shipping_tbd", "label": "Shipping placeholder", "default": "Calculated at checkout" },
+    { "type": "text", "id": "shipping_estimate_note", "label": "Shipping estimate note", "default": "Confirmed at the next step" },
+    { "type": "text", "id": "shipping_free_was", "label": "Standard shipping price when NOT free", "default": "7.99", "info": "Struck through beside a $0 standard rate, the way the reference does it. This must be the price the shopper would ACTUALLY pay below the free-shipping bar - measured on this store 2026-09-26: Standard is $7.99 under the bar and $0.00 (Complimentary) over it. Striking a number the carrier never charges would be a fabricated saving. Clear this field to show no strike at all." },
+    { "type": "range", "id": "free_shipping_threshold", "label": "Free shipping threshold", "min": 0, "max": 300, "step": 5, "unit": "$", "default": 75 },
+
+    { "type": "header", "content": "Payment" },
+    { "type": "text", "id": "payment_title", "label": "Payment heading", "default": "Payment Method" },
+    { "type": "text", "id": "payment_card", "label": "Card option label", "default": "Credit/Debit Card" },
+    { "type": "text", "id": "payment_note", "label": "Payment note", "default": "Card details are entered securely on the next step." },
+
+    { "type": "header", "content": "Coupon" },
+    { "type": "text", "id": "coupon_title", "label": "Coupon heading", "default": "Coupon" },
+    { "type": "text", "id": "coupon_placeholder", "label": "Coupon field placeholder", "default": "Enter code" },
+    { "type": "text", "id": "coupon_apply", "label": "Apply label", "default": "APPLY" },
+    { "type": "text", "id": "coupon_remove", "label": "Remove label", "default": "REMOVE" },
+    { "type": "text", "id": "coupon_badge_best", "label": "Badge - best", "default": "Best Deal" },
+    { "type": "text", "id": "coupon_badge_new", "label": "Badge - other", "default": "New" },
+    { "type": "text", "id": "coupon_card_for", "label": "Coupon card condition", "default": "For order over [min]" },
+    { "type": "text", "id": "coupon_card_scope", "label": "Coupon card scope", "default": "For all items" },
+    { "type": "text", "id": "coupon_campaign_start", "label": "Campaign start (display)", "default": "2026-09-25 15:00:00" },
+    { "type": "text", "id": "coupon_campaign_end", "label": "Campaign end (ISO)", "default": "2026-10-02T07:00:00Z" },
+    { "type": "text", "id": "toast_applied", "label": "Auto-apply toast", "default": "We have automatically applied the best coupon for you!" },
+    { "type": "text", "id": "coupon_tier1_code", "label": "Tier 1 code", "default": "CELESTE30" },
+    { "type": "number", "id": "coupon_tier1_threshold", "label": "Tier 1 minimum ($)", "default": 159 },
+    { "type": "text", "id": "coupon_tier1_reward", "label": "Tier 1 reward", "default": "$30" },
+    { "type": "text", "id": "coupon_tier2_code", "label": "Tier 2 code", "default": "CELESTE50" },
+    { "type": "number", "id": "coupon_tier2_threshold", "label": "Tier 2 minimum ($)", "default": 199 },
+    { "type": "text", "id": "coupon_tier2_reward", "label": "Tier 2 reward", "default": "$50" },
+
+    { "type": "text", "id": "gift_tiers", "label": "Gift ladder (must match the bag)", "default": "149:44925205282867:a free Belt Bag|249:44925205315635:a free Tote Bag", "info": "The same string the bag uses. This step reconciles the gift too: the bag was the only place that ran the ladder, so a cart changed anywhere else could carry an unearned or duplicated gift straight into checkout. Keep the two in step." },
+    { "type": "text", "id": "coupon_swap_text", "label": "Blocking-code notice", "default": "[code] is on your order, so our coupon cannot also apply.", "info": "[code] is replaced with the code the shopper brought. Shown instead of silently skipping the auto-apply and charging more than the bag implied." },
+    { "type": "text", "id": "coupon_swap_cta", "label": "Blocking-code button", "default": "USE OURS INSTEAD" },
+    { "type": "text", "id": "coupon_over_text", "label": "Campaign closed note", "default": "This promotion has ended.", "info": "Replaces the coupon cards once Campaign end has passed, so this step stops advertising a code Shopify will reject." },
+
+    { "type": "text", "id": "coupon_band_ladder", "label": "Best Deal by basket size", "default": "199:CELESTE50|179:FRE179|159:CELESTE30", "info": "minimum-in-dollars:CODE, separated by |. Read highest first, this states which coupon headlines a basket - $199+ CELESTE50, $179+ FRE179, $159+ CELESTE30. Declared, not worked out from the amounts: note that FRE179 is a $20 code while CELESTE30 is $30, so the $179 band hands the shopper $10 less than the cheapest code available. Change the ladder here if that is not wanted. The campaign codes still require a claim before they are applied automatically." },
+    { "type": "text", "id": "coupon_alt_codes", "label": "Other codes the shopper may pick", "default": "FRE179:179:$20|FRE159:159:$15|FRE139:139:$12|FRE100:0:$8", "info": "CODE:minimum-in-dollars:reward-label, separated by |. These are priced alongside the campaign coupons and the best result is applied automatically; every one the basket qualifies for is also shown as a card the shopper can choose instead. Leave empty to offer only the campaign coupons." },
+    { "type": "select", "id": "coupon_alt_autoapply", "label": "When to auto-apply those codes", "options": [ { "value": "earned", "label": "Only once a campaign coupon is earned" }, { "value": "always", "label": "Always, on any basket" } ], "default": "earned", "info": "'earned' matches the brief: reach $159 or $199 and the shopper gets whichever ladder is worth more. 'always' also discounts baskets that qualify for nothing - measured on this catalogue that is $8 off a $99.90 cart and $12 off a $149.85 one, because FRE100 has no minimum. Either way the cards stay visible and tappable, and a code the shopper already holds is always honoured." },
+    { "type": "text", "id": "coupon_card_untried", "label": "Card headline before pricing", "default": "Tap to apply", "info": "Shown on an alternative code until the cart has actually been asked what it is worth. A fixed amount is capped by what is left to discount and cannot coexist with the Buy-2-Get-1-Free allocation, so a card must never print its configured amount as a promise." },
+    { "type": "text", "id": "coupon_card_nosaving", "label": "Card headline, no saving", "default": "No saving on this order" },
+    { "type": "text", "id": "coupon_card_off", "label": "Card suffix", "default": "OFF" },
+    { "type": "text", "id": "coupon_badge_alt", "label": "Badge for those codes", "default": "Also available" },
+    { "type": "text", "id": "coupon_card_any", "label": "Card line, no minimum", "default": "For any order" },
+    { "type": "text", "id": "coupon_card_alt_note", "label": "Card note for those codes", "default": "While stocks last" },
+    { "type": "range", "id": "coupon_price_limit", "label": "How many codes to price", "min": 1, "max": 8, "step": 1, "default": 3, "info": "Each code priced costs one cart write, and Shopify throttles rapid cart mutation with a challenge page. Codes are tried richest-first, so 3 covers every realistic winner on this catalogue. Raise it only if a cheaper code could plausibly beat the richer ones." },
+
+    { "type": "header", "content": "Gift card" },
+    { "type": "text", "id": "giftcard_title", "label": "Gift card heading", "default": "Gift Card" },
+    { "type": "text", "id": "giftcard_note", "label": "Gift card note", "default": "Gift card codes are redeemed on the next step." },
+
+    { "type": "header", "content": "Summary" },
+    { "type": "text", "id": "products_title", "label": "Products heading", "default": "Products" },
+    { "type": "text", "id": "row_subtotal", "label": "Subtotal row", "default": "Subtotal" },
+    { "type": "text", "id": "row_coupon", "label": "Coupon row", "default": "Coupon" },
+    { "type": "text", "id": "row_shipping", "label": "Shipping row", "default": "Shipping fee" },
+    { "type": "text", "id": "total_label", "label": "Total label", "default": "Total:" },
+    { "type": "text", "id": "place_label", "label": "Place order button", "default": "PLACE ORDER" }
+  ],
+  "presets": [{ "name": "Order Confirmation" }]
+}
+{% endschema %}

@@ -1,0 +1,105 @@
+{%- comment -%}
+  snippets/pdp-buy-actions.liquid — Vuori PDP buy actions (build spec 3.9).
+
+  WHAT: the product form (hidden variant id + quantity 1, a <noscript> variant
+  <select> so the form still submits without JS), the 44px Add to Bag button
+  whose LABEL flips "Select Size" -> "Add to Bag" (never disabled), the 26px
+  instalment line (Shop Pay Installments via payment_terms when the shop has
+  it, otherwise a static "4 interest-free payments of ..." with no APR or fee
+  copy), and the 44px strip that carries custom.pdp_promo_text linked to
+  custom.pdp_promo_collection, falling back to the shipping sentence.
+
+  With JS on, assets/pdp-vuori.js (Phase 7) intercepts submit and calls the
+  theme's window.MasterTheme.cart.add - no second cart fetch lives here.
+
+  PARAMS:
+    product, section_id        (required)
+    form_variant               the variant the form should post (nil when no size is chosen yet)
+    price_variant              the variant whose price seeds the instalment maths
+    has_size                   boolean - a size is selected
+    show_dynamic_checkout      Shopify dynamic checkout button BELOW the ATC (spec 3.9: never above)
+    show_instalments, show_promo_line
+    shipping_text, shipping_link_text, shipping_link
+  USE WHEN: sections/pdp-vuori.liquid only.
+{%- endcomment -%}
+
+{%- liquid
+  assign form_id = 'PdpVuoriForm-' | append: section_id
+  assign instalment_cents = price_variant.price | plus: 3 | divided_by: 4
+  assign instalment = instalment_cents | money
+  assign promo_text = product.metafields.custom.pdp_promo_text.value
+  assign promo_collection = product.metafields.custom.pdp_promo_collection.value
+  assign show_promo = false
+  if show_promo_line and promo_text != blank
+    assign show_promo = true
+  endif
+-%}
+
+{%- form 'product', product, id: form_id, class: 'pdp-form', novalidate: 'novalidate', data-pdp-form: '' -%}
+  <input type="hidden" name="id" value="{% if form_variant %}{{ form_variant.id }}{% endif %}" data-pdp-variant-id>
+  <input type="hidden" name="quantity" value="1">
+  <noscript>
+    <select name="id" class="pdp-noscript-select" aria-label="Choose a variant">
+      {%- for v in product.variants -%}
+        <option value="{{ v.id }}"{% unless v.available %} disabled{% endunless %}{% if v.id == price_variant.id %} selected{% endif %}>
+          {{ v.title }} — {{ v.price | money }}{% unless v.available %} (Sold out){% endunless %}
+        </option>
+      {%- endfor -%}
+    </select>
+  </noscript>
+
+  <button
+    type="submit"
+    class="pdp-btn pdp-atc"
+    data-pdp-atc
+    data-pdp-block="atc"
+    data-label-select="Select Size"
+    data-label-add="Add to Bag"
+    data-label-soldout="Sold out"
+    data-label-adding="Adding…"
+  >
+    <span data-pdp-atc-label>{% if has_size %}Add to Bag{% else %}Select Size{% endif %}</span>
+  </button>
+
+  {%- if show_dynamic_checkout -%}
+    <div class="pdp-v__dynamic" data-pdp-block="dynamic-checkout">
+      {{ form | payment_button }}
+    </div>
+  {%- endif -%}
+
+  {%- if show_instalments -%}
+    <div class="pdp-v__instalments" data-pdp-block="instalments">
+      {{ form | payment_terms }}
+      <p class="pdp-instalments" data-pdp-instalments>
+        4 interest-free payments of <span data-pdp-instalment-amount>{{ instalment }}</span>
+      </p>
+    </div>
+  {%- endif -%}
+{%- endform -%}
+
+<div class="pdp-v__shipping pdp-strip" data-pdp-block="shipping">
+  {%- if show_promo -%}
+    <svg class="pdp-strip__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width=".75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" focusable="false">
+      <path d="M2.75 10.5V3.25h7.25l7.25 7.25-7.25 7.25L2.75 10.5z"/>
+      <circle cx="6.25" cy="6.75" r="1"/>
+    </svg>
+    <p class="pdp-strip__text" data-pdp-promo>
+      {%- if promo_collection -%}
+        <a class="pdp-strip__link" href="{{ promo_collection.url }}">{{ promo_text }}</a>
+      {%- else -%}
+        {{ promo_text }}
+      {%- endif -%}
+    </p>
+  {%- else -%}
+    <svg class="pdp-strip__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width=".75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" focusable="false">
+      <path d="M2.5 6.5 10 2.75l7.5 3.75v7L10 17.25 2.5 13.5z"/>
+      <path d="M2.5 6.5 10 10.25l7.5-3.75M10 10.25v7"/>
+    </svg>
+    <p class="pdp-strip__text" data-pdp-shipping>
+      {{ shipping_text }}
+      {%- if shipping_link != blank and shipping_link_text != blank %}
+        <a class="pdp-strip__link" href="{{ shipping_link }}">{{ shipping_link_text }}</a>
+      {%- endif -%}
+    </p>
+  {%- endif -%}
+</div>

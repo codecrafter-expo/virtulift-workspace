@@ -1,0 +1,631 @@
+{% comment %}
+  WHAT: Order-tracking hero. Headline, the tracking-number lookup, and the
+  result card that deep-links to the carrier.
+
+  USE WHEN: templates/page.tracking.json only, as the first section.
+  DO NOT USE WHEN: anywhere else. It owns the .cl-tk design tokens that the
+  other cl-track-* sections inherit, and it claims the page h1.
+
+  KEY SETTINGS: Heading and Subheading, the input label and placeholder, and
+  Show recent lookups (stores the last four numbers in this browser only).
+
+  REQUIRES: snippets/cl-track-icon.liquid.
+
+  WHY IT DOES NOT USE A THEME COLOR SCHEME: every scheme-1..scheme-10 in
+  config/settings_data.json is purple (accent #6a4c93, button #5b3e86,
+  lavender backgrounds). The store owner has a standing instruction that no
+  purple may appear. So this section declares its own neutral palette under
+  .cl-tk and never renders a color-scheme-N class.
+
+  HONESTY NOTE: the storefront cannot read live carrier scans (no backend,
+  and carrier APIs block browser CORS). So the result card never invents a
+  status. It identifies the carrier, gives a one-tap deep link, and says
+  plainly where the live scans live.
+{% endcomment %}
+
+{%- liquid
+  assign sid = section.id
+  assign heading = section.settings.heading | default: 'Track your order'
+-%}
+
+{{ 'cl-track.css' | asset_url | stylesheet_tag }}
+
+<div class="cl-tk cl-tk-hero" id="cl-tk-{{ sid }}" style="--cl-tk-pad: {{ section.settings.padding_block }}px;">
+  <div class="cl-tk__wrap">
+
+    <div class="cl-tk-hero__head">
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="cl-tk-eyebrow"><span class="cl-tk-eyebrow__rule" aria-hidden="true"></span>{{ section.settings.eyebrow | escape }}</p>
+      {%- endif -%}
+      <h1 class="cl-tk-hero__title">{{ heading | escape }}</h1>
+      {%- if section.settings.subheading != blank -%}
+        <p class="cl-tk-hero__sub">{{ section.settings.subheading | escape }}</p>
+      {%- endif -%}
+    </div>
+
+    <form class="cl-tk-lookup" id="cl-tk-form-{{ sid }}" novalidate
+      data-cl-track-form
+      data-recent="{% if section.settings.show_recent %}1{% else %}0{% endif %}">
+      <div class="cl-tk-lookup__card">
+        <label class="cl-tk-lookup__label" for="cl-tk-input-{{ sid }}">{{ section.settings.input_label | escape }}</label>
+
+        <div class="cl-tk-field">
+          <span class="cl-tk-field__icon" aria-hidden="true">{% render 'cl-track-icon', icon: 'search', size: 20 %}</span>
+          <input
+            class="cl-tk-field__input"
+            id="cl-tk-input-{{ sid }}"
+            name="number"
+            type="text"
+            inputmode="latin"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            enterkeyhint="search"
+            placeholder="{{ section.settings.input_placeholder | escape }}"
+            aria-describedby="cl-tk-hint-{{ sid }}"
+          >
+          <button class="cl-tk-btn cl-tk-btn--primary cl-tk-field__go" type="submit">
+            <span>{{ section.settings.button_label | escape }}</span>
+            {% render 'cl-track-icon', icon: 'arrow-right', size: 18 %}
+          </button>
+        </div>
+
+        <p class="cl-tk-hint" id="cl-tk-hint-{{ sid }}">{{ section.settings.input_hint | escape }}</p>
+        <p class="cl-tk-error" data-cl-track-error hidden role="alert"></p>
+
+        {%- if section.settings.show_recent -%}
+          <div class="cl-tk-recent" data-cl-track-recent hidden>
+            <span class="cl-tk-recent__label">Recent</span>
+            <div class="cl-tk-recent__chips" data-cl-track-recent-list></div>
+          </div>
+        {%- endif -%}
+      </div>
+    </form>
+
+    <div class="cl-tk-result" data-cl-track-result role="status" aria-live="polite" aria-atomic="false"></div>
+
+    {%- if section.settings.helper_title != blank -%}
+      <details class="cl-tk-helper">
+        <summary class="cl-tk-helper__summary">
+          <span>{{ section.settings.helper_title | escape }}</span>
+          <span class="cl-tk-helper__chev" aria-hidden="true"></span>
+        </summary>
+        <div class="cl-tk-helper__body rte">{{ section.settings.helper_body }}</div>
+      </details>
+    {%- endif -%}
+
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById('cl-tk-{{ sid }}');
+  if (!root || root.dataset.clTkInit === '1') return;
+  root.dataset.clTkInit = '1';
+
+  var form    = root.querySelector('[data-cl-track-form]');
+  var input   = form && form.querySelector('.cl-tk-field__input');
+  var errEl   = root.querySelector('[data-cl-track-error]');
+  var resEl   = root.querySelector('[data-cl-track-result]');
+  var recWrap = root.querySelector('[data-cl-track-recent]');
+  var recList = root.querySelector('[data-cl-track-recent-list]');
+  var useRecent = form && form.dataset.recent === '1';
+  var STORE_KEY = 'cl_track_recent_v1';
+
+  // ---- carrier detection ---------------------------------------------------
+  // The table below is ordered by what this store ACTUALLY ships, measured
+  // across all 204 fulfilment records:
+  //   * 33 of 35 tracking numbers route to global.cainiao.com, carrying the
+  //     prefixes ALS0, GFUS, SPXE and 36YPE. Their tracking_company is the
+  //     placeholder string "Standard", not a carrier name.
+  //   * exactly one FedEx shipment has ever existed.
+  //   * no USPS, UPS or DHL shipment has ever existed, so this page never
+  //     names them unprompted. The patterns stay in the table so a pasted
+  //     number from a future carrier still resolves, but they are matched
+  //     last and they never appear as marketing copy.
+  // Cainiao frequently fails to resolve ALS* numbers, so every Cainiao match
+  // ALSO surfaces the universal tracker as a second, equal option rather than
+  // leaving the customer on a blank portal page.
+  var CARRIERS = [
+    { id: 'cainiao', name: 'Cainiao', flaky: true,
+      test: /^(?:ALS0|GFUS|SPXE|36YPE)[0-9A-Z]+$/,
+      url: function (n) { return 'https://global.cainiao.com/newDetail.htm?mailNoList=' + n; } },
+    { id: 'fedex', name: 'FedEx',
+      test: /^(?:\d{12}|\d{15}|\d{20}|\d{22})$/,
+      url: function (n) { return 'https://www.fedex.com/fedextrack/?trknbr=' + n; } },
+    { id: 'ups', name: 'UPS',
+      test: /^1Z[0-9A-Z]{16}$/,
+      url: function (n) { return 'https://www.ups.com/track?loc=en_US&tracknum=' + n; } },
+    { id: 'usps', name: 'USPS',
+      test: /^(?:(?:94|93|92|95|82)\d{18,24}|[A-Z]{2}\d{9}US)$/,
+      url: function (n) { return 'https://tools.usps.com/go/TrackConfirmAction?tLabels=' + n; } },
+    { id: 'dhl', name: 'DHL',
+      test: /^(?:JJD|JVGL|GM)[0-9A-Z]{8,}$/,
+      url: function (n) { return 'https://www.dhl.com/en/express/tracking.html?AWB=' + n; } }
+  ];
+  var UNIVERSAL = function (n) { return 'https://t.17track.net/en#nums=' + encodeURIComponent(n); };
+
+  function normalise(v) {
+    return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  }
+  function detect(n) {
+    for (var i = 0; i < CARRIERS.length; i++) {
+      if (CARRIERS[i].test.test(n)) return CARRIERS[i];
+    }
+    return null;
+  }
+
+  // ---- recent lookups (this browser only) ----------------------------------
+  function readRecent() {
+    try {
+      var raw = window.localStorage.getItem(STORE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Object.prototype.toString.call(arr) === '[object Array]' ? arr.slice(0, 4) : [];
+    } catch (e) { return []; }
+  }
+  function writeRecent(n) {
+    try {
+      var arr = readRecent().filter(function (x) { return x !== n; });
+      arr.unshift(n);
+      window.localStorage.setItem(STORE_KEY, JSON.stringify(arr.slice(0, 4)));
+    } catch (e) { /* private mode or blocked storage: the recent list is a nicety */ }
+  }
+  function paintRecent() {
+    if (!useRecent || !recWrap || !recList) return;
+    var arr = readRecent();
+    recList.textContent = '';
+    if (!arr.length) { recWrap.hidden = true; return; }
+    recWrap.hidden = false;
+    arr.forEach(function (n) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cl-tk-chip';
+      b.textContent = n;
+      b.setAttribute('aria-label', 'Track ' + n.split('').join(' '));
+      b.addEventListener('click', function () { input.value = n; run(n, true); });
+      recList.appendChild(b);
+    });
+  }
+
+  function showError(msg) {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.hidden = false;
+    if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
+  }
+  function clearError() {
+    if (!errEl) return;
+    errEl.hidden = true;
+    errEl.textContent = '';
+    if (input) input.removeAttribute('aria-invalid');
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  var SVG_TRUCK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5A1.5 1.5 0 0 1 3.5 6h9A1.5 1.5 0 0 1 14 7.5V16H2Z"/><path d="M14 10h3.6a2 2 0 0 1 1.7.95L21.6 15a2 2 0 0 1 .4 1.2V16h-8Z"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>';
+  var SVG_COPY  = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>';
+  var SVG_EXT   = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14.5v4A1.5 1.5 0 0 1 17.5 20h-12A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5h4"/></svg>';
+
+  function render(n, carrier) {
+    resEl.textContent = '';
+
+    var card = el('div', 'cl-tk-card cl-tk-card--result');
+
+    var head = el('div', 'cl-tk-card__head');
+    var badge = el('span', 'cl-tk-card__badge');
+    badge.innerHTML = SVG_TRUCK;
+    head.appendChild(badge);
+
+    var headText = el('div', 'cl-tk-card__headtext');
+    var title, meta;
+    if (carrier && carrier.flaky) {
+      title = 'Recognised: ' + carrier.name;
+      meta = 'This is the network most of our parcels travel on. Its portal can be slow to show a new number, '
+           + 'so we have given you the universal tracker as a second option. A blank result there does not mean '
+           + 'your parcel is lost.';
+    } else if (carrier) {
+      title = 'Looks like a ' + carrier.name + ' shipment';
+      meta = 'We matched this number to ' + carrier.name + '. Open it below for live scans.';
+    } else {
+      title = 'Ready to track';
+      meta = 'We could not match this to one specific carrier, so we will hand it to the universal tracker, '
+           + 'which covers 2,000+ postal and consolidator networks.';
+    }
+    headText.appendChild(el('h2', 'cl-tk-card__title', title));
+    headText.appendChild(el('p', 'cl-tk-card__meta', meta));
+    head.appendChild(headText);
+    card.appendChild(head);
+
+    var numRow = el('div', 'cl-tk-numrow');
+    var numWrap = el('div', 'cl-tk-numrow__left');
+    numWrap.appendChild(el('span', 'cl-tk-numrow__label', 'Tracking number'));
+    numWrap.appendChild(el('span', 'cl-tk-numrow__value', n));
+    numRow.appendChild(numWrap);
+
+    var copyBtn = el('button', 'cl-tk-copy');
+    copyBtn.type = 'button';
+    copyBtn.innerHTML = SVG_COPY + '<span>Copy</span>';
+    copyBtn.addEventListener('click', function () {
+      var done = function () {
+        var s = copyBtn.querySelector('span');
+        if (!s) return;
+        s.textContent = 'Copied';
+        copyBtn.classList.add('is-done');
+        window.setTimeout(function () { s.textContent = 'Copy'; copyBtn.classList.remove('is-done'); }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(n).then(done, function () {});
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = n;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'absolute';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+    numRow.appendChild(copyBtn);
+    card.appendChild(numRow);
+
+    // 17TRACK's deep link is unreliable: loading t.17track.net with a number
+    // in the hash was observed rendering its own demo record instead of the
+    // requested number. Rather than drop the option, we copy the number to
+    // the clipboard on the way out so the customer can paste it if the
+    // tracker greets them with an empty box. The click still opens the tab
+    // even when the clipboard write is refused.
+    function copyOnOpen(link) {
+      link.addEventListener('click', function () {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(n).then(function () {}, function () {});
+          }
+        } catch (e) {}
+      });
+    }
+
+    var actions = el('div', 'cl-tk-actions');
+    var primaryIsUniversal = !carrier;
+    var primaryHref = carrier ? carrier.url(encodeURIComponent(n)) : UNIVERSAL(n);
+    var primaryText = carrier ? ('Track with ' + carrier.name) : 'Open universal tracker';
+
+    var a = el('a', 'cl-tk-btn cl-tk-btn--primary');
+    a.href = primaryHref;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.innerHTML = '<span></span>' + SVG_EXT;
+    a.querySelector('span').textContent = primaryText;
+    a.appendChild(el('span', 'visually-hidden', '(opens in a new tab)'));
+    if (primaryIsUniversal) copyOnOpen(a);
+    actions.appendChild(a);
+
+    if (carrier) {
+      var b = el('a', 'cl-tk-btn cl-tk-btn--ghost');
+      b.href = UNIVERSAL(n);
+      b.target = '_blank';
+      b.rel = 'noopener noreferrer';
+      b.appendChild(el('span', null, 'Try universal tracker'));
+      b.appendChild(el('span', 'visually-hidden', '(opens in a new tab)'));
+      copyOnOpen(b);
+      actions.appendChild(b);
+    }
+    card.appendChild(actions);
+
+    card.appendChild(el('p', 'cl-tk-card__foot',
+      'Opening the universal tracker also copies your number, so you can paste it if it asks. '
+      + 'Live scans are held by the carrier, not by us, and a brand-new number can take up to '
+      + '48 hours to show its first scan. An empty result is not the same as a lost parcel.'));
+
+    resEl.appendChild(card);
+    card.setAttribute('tabindex', '-1');
+    try { card.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function run(raw, skipStore) {
+    var n = normalise(raw);
+    if (!n) { showError('Enter the tracking number from your shipping confirmation email.'); return; }
+    if (n.length < 6) { showError('That looks too short. Tracking numbers are usually 10 to 24 characters.'); return; }
+    if (n.length > 40) { showError('That looks too long. Check for an extra character pasted by mistake.'); return; }
+    clearError();
+    if (!skipStore) writeRecent(n);
+    paintRecent();
+    render(n, detect(n));
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set('number', n);
+      window.history.replaceState({}, '', u.toString());
+    } catch (e) {}
+  }
+
+  if (form) {
+    form.addEventListener('submit', function (e) { e.preventDefault(); run(input ? input.value : ''); });
+  }
+  if (input) {
+    input.addEventListener('input', clearError);
+  }
+
+  paintRecent();
+
+  // Deep link: /pages/track-order?number=ABC123 prefills and resolves on load,
+  // so support replies and shipping emails can link straight to a result.
+  try {
+    var qp = new URL(window.location.href).searchParams.get('number');
+    if (qp && input) { input.value = normalise(qp); run(qp, true); }
+  } catch (e) {}
+})();
+</script>
+
+{% stylesheet %}
+  /* Shared tokens, buttons and cards live in assets/cl-track.css. */
+
+  .cl-tk.cl-tk-hero { background: var(--tk-canvas); }
+
+  .cl-tk-hero__head { text-align: center; max-width: 640px; margin-inline: auto; }
+  .cl-tk-hero__head .cl-tk-eyebrow { justify-content: center; }
+
+  /* Matches the PDP h1 treatment: DM Sans 600, no tracking, #333333. */
+  .cl-tk-hero__title {
+    margin: 0;
+    font-family: var(--tk-font-head);
+    font-size: clamp(30px, 5vw, 44px);
+    font-weight: 600;
+    line-height: 1.18;
+    color: var(--tk-ink);
+    text-wrap: balance;
+  }
+  .cl-tk-hero__sub {
+    margin: 14px auto 0;
+    max-width: 52ch;
+    font-family: var(--tk-font-body);
+    font-size: 16px; line-height: 1.6;
+    color: var(--tk-muted);
+    text-wrap: pretty;
+  }
+
+  /* ---- lookup card --------------------------------------------------------- */
+  .cl-tk-lookup { margin-top: 32px; }
+  .cl-tk-lookup__card {
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+    padding: 22px;
+    max-width: 660px;
+    margin-inline: auto;
+  }
+  .cl-tk-lookup__label {
+    display: block;
+    margin-bottom: 10px;
+    font-family: var(--tk-font-ui);
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--tk-ink);
+  }
+
+  .cl-tk-field {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px;
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line-2);
+    border-radius: var(--tk-r-sm);
+    padding: 5px 5px 5px 14px;
+    transition: border-color 180ms var(--tk-ease), box-shadow 180ms var(--tk-ease);
+  }
+  .cl-tk-field:focus-within {
+    border-color: var(--tk-green);
+    box-shadow: 0 0 0 3px rgb(36 67 23 / 0.12);
+  }
+  .cl-tk-field__icon { display: inline-flex; color: var(--tk-muted); flex: none; }
+
+  /* Scoped two-deep on purpose. base.css styles input[type='text'] (0,1,1),
+     which beats a single class and repaints this field with the theme's
+     lavender --color-background and violet --color-text. (0,2,0) wins.
+     Monospace is kept for the number itself: it is a code to read back and
+     compare character by character, so legibility beats brand consistency
+     here. Every other control on the page uses the theme's own fonts. */
+  .cl-tk .cl-tk-field__input {
+    width: 100%;
+    min-height: 46px;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 16px; /* 16px floor: anything smaller zooms the page on iOS focus */
+    letter-spacing: 0.04em;
+    color: var(--tk-ink);
+  }
+  .cl-tk .cl-tk-field__input::placeholder { color: var(--tk-muted-2); letter-spacing: 0.02em; }
+  .cl-tk .cl-tk-field__input[aria-invalid="true"] { color: var(--tk-alert); }
+  .cl-tk .cl-tk-field__input:focus,
+  .cl-tk .cl-tk-field__input:focus-visible { outline: none; box-shadow: none; border: 0; }
+
+  .cl-tk-field__go { grid-column: 1 / -1; width: 100%; }
+
+  /* Phone: the composite pill reads badly once the button wraps to its own
+     row, because the button ends up sitting inside the field's border. So
+     below 640px the wrapper goes transparent and the input carries its own. */
+  @media (max-width: 639px) {
+    .cl-tk-field {
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 0;
+      background: transparent;
+      border: 0;
+    }
+    .cl-tk-field:focus-within { box-shadow: none; }
+    .cl-tk-field__icon { display: none; }
+    .cl-tk .cl-tk-field__input {
+      min-height: 52px;
+      padding-inline: 14px;
+      background-color: var(--tk-paper);
+      border: 1px solid var(--tk-line-2);
+      border-radius: var(--tk-r-sm);
+    }
+    .cl-tk .cl-tk-field__input:focus,
+    .cl-tk .cl-tk-field__input:focus-visible {
+      border: 1px solid var(--tk-green);
+      box-shadow: 0 0 0 3px rgb(36 67 23 / 0.12);
+    }
+  }
+
+  @media (min-width: 640px) {
+    .cl-tk-lookup__card { padding: 26px; }
+    .cl-tk-field { grid-template-columns: auto 1fr auto; }
+    .cl-tk-field__go { grid-column: auto; width: auto; min-height: 46px; padding-inline: 20px; }
+  }
+
+  .cl-tk-hint {
+    margin: 10px 2px 0;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.5; color: var(--tk-muted);
+  }
+  .cl-tk-error {
+    display: flex; gap: 8px;
+    margin: 10px 2px 0;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.5; font-weight: 500;
+    color: var(--tk-alert);
+  }
+  .cl-tk-error[hidden] { display: none; }
+
+  /* ---- recent chips, copied from the collection filter pill ---------------- */
+  .cl-tk-recent { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .cl-tk-recent[hidden] { display: none; }
+  .cl-tk-recent__label {
+    font-family: var(--tk-font-ui);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--tk-muted);
+  }
+  .cl-tk-recent__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cl-tk-chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; letter-spacing: 0.03em;
+    padding: 8px 14px;
+    background: var(--tk-paper);
+    border: 0.8px solid var(--tk-line-strong);
+    border-radius: 24px;
+    color: var(--tk-ink-strong);
+    cursor: pointer;
+    transition: background-color 160ms var(--tk-ease);
+  }
+  @media (hover: hover) { .cl-tk-chip:hover { background: var(--tk-canvas); } }
+
+  /* ---- result card --------------------------------------------------------- */
+  .cl-tk-result:empty { display: none; }
+  .cl-tk-card--result {
+    max-width: 660px;
+    margin: 18px auto 0;
+    animation: cl-tk-rise 360ms var(--tk-ease) both;
+  }
+  @keyframes cl-tk-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .cl-tk-numrow {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-top: 18px; padding: 13px 15px;
+    background: var(--tk-canvas);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-md);
+  }
+  .cl-tk-numrow__left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .cl-tk-numrow__label {
+    font-family: var(--tk-font-ui);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--tk-muted);
+  }
+  .cl-tk-numrow__value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px; letter-spacing: 0.03em; color: var(--tk-ink-strong);
+    overflow-wrap: anywhere;
+  }
+  .cl-tk-copy {
+    flex: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 13px;
+    font-family: var(--tk-font-ui);
+    font-size: 13px; font-weight: 500;
+    background: var(--tk-paper);
+    border: 0.8px solid var(--tk-line-strong);
+    border-radius: var(--tk-r-sm);
+    color: var(--tk-ink-strong);
+    cursor: pointer;
+    transition: color 160ms var(--tk-ease), border-color 160ms var(--tk-ease);
+  }
+  .cl-tk-copy.is-done { color: var(--tk-green); border-color: var(--tk-green); }
+
+  .cl-tk-card__foot {
+    margin: 16px 0 0;
+    padding-top: 15px;
+    border-top: 1px solid var(--tk-line);
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.6; color: var(--tk-muted);
+  }
+
+  /* ---- helper disclosure --------------------------------------------------- */
+  .cl-tk-helper {
+    max-width: 660px;
+    margin: 16px auto 0;
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+    background: var(--tk-paper);
+    overflow: hidden;
+  }
+  .cl-tk-helper__summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 18px;
+    font-family: var(--tk-font-ui);
+    font-size: 16px; font-weight: 500;
+    color: var(--tk-ink);
+    cursor: pointer;
+    list-style: none;
+  }
+  .cl-tk-helper__summary::-webkit-details-marker { display: none; }
+  .cl-tk-helper__chev {
+    flex: none; width: 9px; height: 9px;
+    border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+    transform: rotate(45deg) translate(-2px, -2px);
+    transition: transform 240ms var(--tk-ease);
+    opacity: 0.6;
+  }
+  .cl-tk-helper[open] .cl-tk-helper__chev { transform: rotate(-135deg) translate(-2px, -2px); }
+  .cl-tk-helper__body {
+    padding: 0 18px 18px;
+    font-family: var(--tk-font-body);
+    font-size: 15px; line-height: 1.7; color: var(--tk-muted);
+  }
+  .cl-tk-helper__body :where(p):first-child { margin-top: 0; }
+  .cl-tk-helper__body :where(p):last-child { margin-bottom: 0; }
+  .cl-tk-helper__body :where(strong) { color: var(--tk-ink); font-weight: 700; }
+  .cl-tk-helper__body :where(a) { color: var(--tk-green); text-underline-offset: 3px; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Track: hero",
+  "tag": "section",
+  "class": "cl-tk-section",
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Order tracking" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Where is my order?" },
+    { "type": "textarea", "id": "subheading", "label": "Subheading", "default": "Paste the tracking number from your shipping email and we will take you straight to the carrier. No number yet? Every other way to find your order is right below." },
+    { "type": "text", "id": "input_label", "label": "Input label", "default": "Tracking number" },
+    { "type": "text", "id": "input_placeholder", "label": "Input placeholder", "default": "e.g. QTTGJ6940048617KL" },
+    { "type": "text", "id": "input_hint", "label": "Input hint", "default": "Letters and numbers only. Spaces and dashes are ignored." },
+    { "type": "text", "id": "button_label", "label": "Button label", "default": "Track" },
+    { "type": "checkbox", "id": "show_recent", "label": "Show recent lookups", "info": "Remembers the last four numbers in this browser only. Never sent anywhere.", "default": true },
+    { "type": "text", "id": "helper_title", "label": "Helper title", "default": "Where do I find my tracking number?" },
+    { "type": "richtext", "id": "helper_body", "label": "Helper body", "default": "<p>It is in the <strong>shipping confirmation</strong> email, which is a different email from your order confirmation. Search your inbox for <strong>Celeste</strong> and check your promotions and spam folders too.</p><p>If your order has not shipped yet there is no tracking number yet, and that is normal.</p>" },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 24, "max": 140, "step": 4, "unit": "px", "default": 72 }
+  ],
+  "presets": [{ "name": "Track: hero" }]
+}
+{% endschema %}

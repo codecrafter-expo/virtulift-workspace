@@ -1,0 +1,519 @@
+{% comment %}
+  WHAT: The signed-in order list. Renders every order on the account with its
+  real shipments, carrier and tracking link, straight from Liquid. When nobody
+  is signed in it renders a designed passwordless sign-in card instead.
+
+  USE WHEN: templates/page.tracking.json, directly under the hero.
+  DO NOT USE WHEN: anywhere a visitor would not expect to see order data.
+
+  KEY SETTINGS: Heading, Orders per page, and the signed-out card copy.
+
+  REQUIRES: snippets/cl-track-icon.liquid, and the .cl-tk tokens declared by
+  sections/cl-track-hero.liquid.
+
+  LIQUID FACTS THIS SECTION DEPENDS ON, ALL DOC-VERIFIED. Get these wrong and
+  the section renders blank with no error:
+    - order.fulfillments DOES NOT EXIST. The only route to tracking data is
+      order.line_items -> line_item.fulfillment. An unknown property resolves
+      to nil and a for loop over it iterates zero times, silently.
+    - Every line item in one shipment returns the SAME fulfillment object, so
+      a naive loop prints the same tracking number once per item. Liquid has
+      no object identity comparison, so we dedupe on a captured string key.
+    - fulfillment has exactly 7 properties: created_at, fulfillment_line_items,
+      item_count, tracking_company, tracking_number, tracking_numbers,
+      tracking_url. There is NO estimated_delivery_at, so this page never
+      promises an arrival date.
+    - tracking_url and tracking_number are nil when there is no tracking, so
+      both are guarded. tracking_company is documented as the fulfillment
+      SERVICE, not the carrier, so it is blank-checked with a fallback.
+    - order.fulfillment_status is BLANK for an unfulfilled order, it is not
+      the string 'unfulfilled'. We branch on blank. fulfillment_status_label
+      is localized, so we display it but never compare against it.
+    - customer.orders is capped at 20 by the object itself, and a bare
+      {% for %} caps at 50 iterations, so the list is paginated.
+    - customer is nil inside the theme editor, which would make this look
+      broken to a merchant. request.design_mode renders a sample instead.
+    - order.order_status_url embeds a bearer token granting pre-authenticated
+      access to the order, so it is only ever emitted inside the signed-in
+      branch and never into a query string, dataLayer or log.
+{% endcomment %}
+
+{%- liquid
+  assign sid = section.id
+  assign per_page = section.settings.per_page | default: 5
+-%}
+
+{{ 'cl-track.css' | asset_url | stylesheet_tag }}
+
+<div class="cl-tk cl-tk-orders" id="cl-tk-orders-{{ sid }}" style="--cl-tk-pad: {{ section.settings.padding_block }}px;">
+  <div class="cl-tk__wrap">
+
+    {%- if customer -%}
+
+      <div class="cl-tk-sechead">
+        <p class="cl-tk-eyebrow"><span class="cl-tk-eyebrow__rule" aria-hidden="true"></span>{{ section.settings.signed_in_eyebrow | escape }}</p>
+        <h2 class="cl-tk-sechead__title">
+          {%- if customer.first_name != blank -%}
+            {{ section.settings.heading | escape }}, {{ customer.first_name | escape }}
+          {%- else -%}
+            {{ section.settings.heading | escape }}
+          {%- endif -%}
+        </h2>
+        <p class="cl-tk-sechead__sub">{{ section.settings.signed_in_sub | escape }}</p>
+      </div>
+
+      {%- if customer.orders.size == 0 -%}
+
+        <div class="cl-tk-card cl-tk-empty">
+          <span class="cl-tk-card__badge">{% render 'cl-track-icon', icon: 'box', size: 22 %}</span>
+          <h3 class="cl-tk-card__title">No orders on this account yet</h3>
+          <p class="cl-tk-card__meta">
+            If you checked out as a guest, the order sits under the email you used at checkout rather than on this
+            account. Sign in with that email, or use the tracking number lookup above.
+          </p>
+          <div class="cl-tk-actions">
+            <a class="cl-tk-btn cl-tk-btn--primary" href="{{ routes.all_products_collection_url }}">Start shopping</a>
+          </div>
+        </div>
+
+      {%- else -%}
+
+        {%- paginate customer.orders by per_page -%}
+          <ol class="cl-tk-orderlist" role="list">
+            {%- for order in customer.orders -%}
+
+              {%- liquid
+                # Status is derived from the RAW fulfillment_status, never the localized label.
+                assign tone = 'wait'
+                assign status_text = 'Preparing your order'
+                assign status_icon = 'clock'
+
+                if order.cancelled
+                  assign tone = 'dead'
+                  assign status_text = 'Cancelled'
+                  assign status_icon = 'alert'
+                elsif order.fulfillment_status == blank
+                  assign tone = 'wait'
+                  assign status_text = 'Preparing your order'
+                  assign status_icon = 'clock'
+                elsif order.fulfillment_status == 'partial'
+                  assign tone = 'wait'
+                  assign status_text = 'Partly on its way'
+                  assign status_icon = 'truck'
+                else
+                  assign tone = 'go'
+                  assign status_text = 'On its way'
+                  assign status_icon = 'truck'
+                endif
+
+                assign order_link = order.customer_order_url | default: order.order_status_url | default: order.customer_url
+              -%}
+
+              <li class="cl-tk-order{% if forloop.first and paginate.current_page == 1 %} cl-tk-order--feature{% endif %}">
+
+                <div class="cl-tk-order__top">
+                  <div class="cl-tk-order__ident">
+                    <span class="cl-tk-order__name">{{ order.name }}</span>
+                    <span class="cl-tk-order__date">Placed {{ order.created_at | date: '%-d %B %Y' }}</span>
+                  </div>
+                  <span class="cl-tk-chipstat cl-tk-chipstat--{{ tone }}">
+                    {% render 'cl-track-icon', icon: status_icon, size: 14 %}
+                    <span>{{ status_text }}</span>
+                  </span>
+                </div>
+
+                {%- comment -%} Item thumbnails: a visual anchor so the customer recognises the order at a glance. {%- endcomment -%}
+                {%- if order.line_items.size > 0 -%}
+                  <div class="cl-tk-order__items">
+                    <div class="cl-tk-thumbs" aria-hidden="true">
+                      {%- for li in order.line_items limit: 4 -%}
+                        <span class="cl-tk-thumb">
+                          {%- if li.image -%}
+                            {{ li.image | image_url: width: 120 | image_tag: loading: 'lazy', widths: '60,120', alt: '' }}
+                          {%- else -%}
+                            <span class="cl-tk-thumb__ph">{% render 'cl-track-icon', icon: 'box', size: 16 %}</span>
+                          {%- endif -%}
+                        </span>
+                      {%- endfor -%}
+                      {%- if order.line_items.size > 4 -%}
+                        <span class="cl-tk-thumb cl-tk-thumb--more">+{{ order.line_items.size | minus: 4 }}</span>
+                      {%- endif -%}
+                    </div>
+                    <span class="cl-tk-order__count">
+                      {{ order.item_count }} item{% if order.item_count != 1 %}s{% endif %}
+                      <span class="cl-tk-order__dot" aria-hidden="true">&middot;</span>
+                      {{ order.total_price | money }}
+                    </span>
+                  </div>
+                {%- endif -%}
+
+                {%- comment -%}
+                  Shipments. One fulfillment is shared by every line item it covers, so we
+                  walk line_items and keep a string key of the ones already rendered.
+                {%- endcomment -%}
+                {%- assign seen_keys = '' -%}
+                {%- assign shipment_count = 0 -%}
+                <div class="cl-tk-ships">
+                  {%- for li in order.line_items -%}
+                    {%- if li.fulfillment -%}
+                      {%- assign fkey = li.fulfillment.tracking_number | default: li.fulfillment.created_at | default: 'f' -%}
+                      {%- assign fkey = fkey | append: '|' -%}
+                      {%- unless seen_keys contains fkey -%}
+                        {%- assign seen_keys = seen_keys | append: fkey -%}
+                        {%- assign shipment_count = shipment_count | plus: 1 -%}
+                        {%- assign f = li.fulfillment -%}
+
+                        <div class="cl-tk-ship">
+                          <span class="cl-tk-ship__icon">{% render 'cl-track-icon', icon: 'truck', size: 18 %}</span>
+                          <div class="cl-tk-ship__body">
+                            <p class="cl-tk-ship__head">
+                              Shipment {{ shipment_count }}
+                              {%- if f.item_count > 0 %} &middot; {{ f.item_count }} item{% if f.item_count != 1 %}s{% endif %}{% endif -%}
+                              {%- if f.created_at %} &middot; sent {{ f.created_at | date: '%-d %b' }}{% endif -%}
+                            </p>
+
+                            {%- if f.tracking_number != blank -%}
+                              <p class="cl-tk-ship__num">
+                                {%- if f.tracking_company != blank -%}
+                                  <span class="cl-tk-ship__carrier">{{ f.tracking_company }}</span>
+                                {%- else -%}
+                                  <span class="cl-tk-ship__carrier">Carrier</span>
+                                {%- endif -%}
+                                <span class="cl-tk-ship__code">{{ f.tracking_number }}</span>
+                              </p>
+
+                              {%- if f.tracking_numbers.size > 1 -%}
+                                <p class="cl-tk-ship__extra">
+                                  Also on this shipment:
+                                  {%- for tn in f.tracking_numbers offset: 1 -%}
+                                    <span class="cl-tk-ship__code">{{ tn }}</span>{%- unless forloop.last -%}, {% endunless -%}
+                                  {%- endfor -%}
+                                </p>
+                              {%- endif -%}
+
+                              <div class="cl-tk-ship__actions">
+                                {%- if f.tracking_url != blank -%}
+                                  <a class="cl-tk-btn cl-tk-btn--sm cl-tk-btn--primary" href="{{ f.tracking_url }}" target="_blank" rel="noopener noreferrer">
+                                    <span>Track this shipment</span>
+                                    {% render 'cl-track-icon', icon: 'external', size: 15 %}
+                                    <span class="visually-hidden">(opens in a new tab)</span>
+                                  </a>
+                                {%- else -%}
+                                  <a class="cl-tk-btn cl-tk-btn--sm cl-tk-btn--ghost" href="{{ routes.root_url }}pages/track-order?number={{ f.tracking_number | url_encode }}">
+                                    <span>Look up this number</span>
+                                  </a>
+                                {%- endif -%}
+                              </div>
+                            {%- else -%}
+                              {%- comment -%}
+                                A fulfillment with no tracking number is real and common on this store:
+                                the supplier marks it shipped before the carrier code comes back. Blank
+                                tracking is NOT proof the item has not shipped, so the copy says so.
+                              {%- endcomment -%}
+                              <p class="cl-tk-ship__num cl-tk-ship__num--pending">
+                                Packed and handed to the carrier. The tracking number lands within about 48 hours
+                                and we email it to you the moment it does.
+                              </p>
+                            {%- endif -%}
+                          </div>
+                        </div>
+                      {%- endunless -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+
+                  {%- if shipment_count == 0 and order.cancelled == false -%}
+                    <div class="cl-tk-ship cl-tk-ship--none">
+                      <span class="cl-tk-ship__icon">{% render 'cl-track-icon', icon: 'clock', size: 18 %}</span>
+                      <div class="cl-tk-ship__body">
+                        <p class="cl-tk-ship__head">Not shipped yet</p>
+                        <p class="cl-tk-ship__num cl-tk-ship__num--pending">
+                          {{ section.settings.unfulfilled_copy | escape }}
+                        </p>
+                      </div>
+                    </div>
+                  {%- endif -%}
+                </div>
+
+                {%- if order_link != blank -%}
+                  <div class="cl-tk-order__foot">
+                    <a class="cl-tk-textlink" href="{{ order_link }}">
+                      <span>View full order details</span>
+                      {% render 'cl-track-icon', icon: 'arrow-right', size: 15 %}
+                    </a>
+                  </div>
+                {%- endif -%}
+
+              </li>
+            {%- endfor -%}
+          </ol>
+
+          {%- if paginate.pages > 1 -%}
+            <nav class="cl-tk-pager" aria-label="Order history pages">
+              {%- if paginate.previous -%}
+                <a class="cl-tk-pager__step" href="{{ paginate.previous.url }}" rel="prev">Newer</a>
+              {%- else -%}
+                <span class="cl-tk-pager__step is-off" aria-hidden="true">Newer</span>
+              {%- endif -%}
+              <span class="cl-tk-pager__count">Page {{ paginate.current_page }} of {{ paginate.pages }}</span>
+              {%- if paginate.next -%}
+                <a class="cl-tk-pager__step" href="{{ paginate.next.url }}" rel="next">Older</a>
+              {%- else -%}
+                <span class="cl-tk-pager__step is-off" aria-hidden="true">Older</span>
+              {%- endif -%}
+            </nav>
+          {%- endif -%}
+        {%- endpaginate -%}
+
+      {%- endif -%}
+
+    {%- else -%}
+
+      {%- comment -%}
+        SIGNED-OUT. This is the default render path for almost every visitor,
+        so it is designed, not an afterthought. <shopify-account> gives
+        passwordless sign-in in place, with no password and no page bounce.
+        routes.* is used rather than a hardcoded /account/login because no
+        Liquid property reports the customer-accounts version.
+      {%- endcomment -%}
+
+      <div class="cl-tk-signin">
+        <div class="cl-tk-signin__badge">{% render 'cl-track-icon', icon: 'key', size: 24 %}</div>
+        <h2 class="cl-tk-signin__title">{{ section.settings.signed_out_heading | escape }}</h2>
+        <p class="cl-tk-signin__sub">{{ section.settings.signed_out_sub | escape }}</p>
+
+        {%- if shop.customer_accounts_enabled -%}
+          {%- comment -%}
+            storefront_login_url, NOT account_login_url. account_login_url
+            signs the customer in and then dumps them on the account order
+            index, abandoning this page. storefront_login_url returns them
+            here, signed in, so the order list above actually renders. The
+            default filter covers a theme that does not expose the route.
+          {%- endcomment -%}
+          {%- assign login_url = routes.storefront_login_url | default: routes.account_login_url -%}
+          <div class="cl-tk-signin__cta">
+            <a class="cl-tk-btn cl-tk-btn--primary" href="{{ login_url }}">
+              <span>{{ section.settings.signed_out_button | escape }}</span>
+              {% render 'cl-track-icon', icon: 'arrow-right', size: 18 %}
+            </a>
+          </div>
+
+          <ul class="cl-tk-signin__points" role="list">
+            <li>{% render 'cl-track-icon', icon: 'check', size: 15 %}<span>No password to remember, we email you a one-time code</span></li>
+            <li>{% render 'cl-track-icon', icon: 'check', size: 15 %}<span>Every order, every shipment, every tracking link in one list</span></li>
+            <li>{% render 'cl-track-icon', icon: 'check', size: 15 %}<span>Works even if you checked out as a guest, as long as you use the same email</span></li>
+          </ul>
+
+          {%- comment -%}
+            DELIBERATELY NOT USING <shopify-account> HERE. It was tried and
+            removed: on this storefront it renders as a bare unlabelled avatar
+            glyph, not an inline sign-in form, so it landed under the CTA as an
+            orphan icon with no affordance. The labelled button above runs the
+            same passwordless flow and is the better control.
+          {%- endcomment -%}
+        {%- else -%}
+          <p class="cl-tk-signin__sub">
+            Accounts are turned off on this store. Use the tracking number lookup above, or the link in your
+            shipping confirmation email.
+          </p>
+        {%- endif -%}
+      </div>
+
+      {%- if request.design_mode -%}
+        <p class="cl-tk-editor-note">
+          <strong>Theme editor preview.</strong> There is no signed-in customer inside the editor, so the order
+          list cannot render here. It is not broken. To see it, open the storefront and sign in with an email
+          that has placed an order.
+        </p>
+      {%- endif -%}
+
+    {%- endif -%}
+
+  </div>
+</div>
+
+{% stylesheet %}
+  /* Tokens, buttons, cards, headings and the status chip live in
+     assets/cl-track.css. Only order-list rules belong here. */
+  .cl-tk.cl-tk-orders { background: var(--tk-paper); }
+
+  .cl-tk-orderlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+
+  .cl-tk-order {
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+    padding: 20px;
+    transition: border-color 200ms var(--tk-ease);
+  }
+  @media (min-width: 640px) { .cl-tk-order { padding: 22px; } }
+  .cl-tk-order--feature { border-color: var(--tk-line-strong); }
+  @media (hover: hover) { .cl-tk-order:hover { border-color: var(--tk-line-2); } }
+
+  .cl-tk-order__top {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .cl-tk-order__ident { display: flex; flex-direction: column; gap: 3px; }
+  .cl-tk-order__name {
+    font-family: var(--tk-font-head);
+    font-size: 18px; font-weight: 600; color: var(--tk-ink);
+  }
+  .cl-tk-order__date { font-family: var(--tk-font-body); font-size: 14px; color: var(--tk-muted); }
+
+  .cl-tk-order__items { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  .cl-tk-thumbs { display: flex; }
+  .cl-tk-thumb {
+    width: 44px; height: 44px; flex: none;
+    border-radius: var(--tk-r-sm);
+    overflow: hidden;
+    background: var(--tk-canvas-2);
+    border: 1px solid var(--tk-paper);
+    box-shadow: 0 0 0 1px var(--tk-line);
+    margin-inline-start: -8px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .cl-tk-thumb:first-child { margin-inline-start: 0; }
+  .cl-tk-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cl-tk-thumb__ph { color: var(--tk-muted); display: inline-flex; }
+  .cl-tk-thumb--more {
+    font-family: var(--tk-font-ui);
+    font-size: 13px; font-weight: 500; color: var(--tk-muted);
+    background: var(--tk-canvas);
+  }
+  .cl-tk-order__count { font-family: var(--tk-font-body); font-size: 14px; color: var(--tk-muted); }
+  .cl-tk-order__dot { margin-inline: 6px; opacity: 0.6; }
+
+  /* ---- shipments ----------------------------------------------------------- */
+  .cl-tk-ships { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .cl-tk-ship {
+    display: flex; gap: 12px;
+    padding: 14px 16px;
+    background: var(--tk-canvas);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-md);
+  }
+  .cl-tk-ship__icon { flex: none; color: var(--tk-green); display: inline-flex; padding-top: 1px; }
+  .cl-tk-ship__body { min-width: 0; flex: 1; }
+  .cl-tk-ship__head {
+    margin: 0;
+    font-family: var(--tk-font-ui);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--tk-muted);
+  }
+  .cl-tk-ship__num { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .cl-tk-ship__num--pending {
+    display: block;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.6; color: var(--tk-muted);
+  }
+  .cl-tk-ship__carrier { font-family: var(--tk-font-ui); font-size: 14px; font-weight: 700; color: var(--tk-ink); }
+  .cl-tk-ship__code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; letter-spacing: 0.03em; color: var(--tk-ink-strong);
+    overflow-wrap: anywhere;
+  }
+  .cl-tk-ship__extra { margin: 6px 0 0; font-family: var(--tk-font-body); font-size: 13px; color: var(--tk-muted); }
+  .cl-tk-ship__actions { margin-top: 12px; }
+
+  /* Not-shipped-yet is neutral, not warned. The live theme's only warm colour
+     is #B40A0A, which means sale or error, so a normal waiting order must not
+     borrow it. */
+  .cl-tk-ship--none { background: var(--tk-canvas-2); border-color: var(--tk-line-2); }
+  .cl-tk-ship--none .cl-tk-ship__icon { color: var(--tk-ink); }
+
+  .cl-tk-order__foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--tk-line); }
+
+  /* ---- pager --------------------------------------------------------------- */
+  .cl-tk-pager {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--tk-line);
+  }
+  .cl-tk-pager__step {
+    font-family: var(--tk-font-ui);
+    font-size: 14px; font-weight: 500; color: var(--tk-ink-strong); text-decoration: none;
+    padding: 10px 18px; border: 0.8px solid var(--tk-line-strong); border-radius: 24px;
+  }
+  .cl-tk-pager__step.is-off { opacity: 0.35; border-style: dashed; }
+  .cl-tk-pager__count { font-family: var(--tk-font-body); font-size: 14px; color: var(--tk-muted); }
+
+  /* ---- empty + signed out -------------------------------------------------- */
+  .cl-tk-empty { text-align: left; }
+  .cl-tk-empty .cl-tk-card__badge { margin-bottom: 14px; }
+  .cl-tk-empty .cl-tk-card__title { margin-top: 0; }
+
+  .cl-tk-signin {
+    text-align: center;
+    max-width: 600px; margin-inline: auto;
+    background: var(--tk-canvas);
+    border: 1px solid var(--tk-line);
+    border-radius: var(--tk-r-lg);
+    padding: 30px 22px;
+  }
+  @media (min-width: 640px) { .cl-tk-signin { padding: 38px 34px; } }
+  .cl-tk-signin__badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 52px; height: 52px; margin-bottom: 16px;
+    border-radius: 50%;
+    background: var(--tk-paper);
+    border: 1px solid var(--tk-line);
+    color: var(--tk-green);
+  }
+  .cl-tk-signin__title {
+    margin: 0;
+    font-family: var(--tk-font-head);
+    font-size: clamp(22px, 3.2vw, 28px); font-weight: 600; line-height: 1.25;
+    color: var(--tk-ink);
+    text-wrap: balance;
+  }
+  .cl-tk-signin__sub {
+    margin: 12px auto 0; max-width: 46ch;
+    font-family: var(--tk-font-body);
+    font-size: 16px; line-height: 1.6; color: var(--tk-muted);
+  }
+  .cl-tk-signin__cta { margin-top: 20px; }
+  .cl-tk-signin__cta .cl-tk-btn { width: 100%; }
+  @media (min-width: 480px) { .cl-tk-signin__cta .cl-tk-btn { width: auto; min-width: 280px; } }
+
+  .cl-tk-signin__points {
+    list-style: none; margin: 22px 0 0; padding: 0;
+    display: flex; flex-direction: column; gap: 10px;
+    text-align: left; max-width: 430px; margin-inline: auto;
+  }
+  .cl-tk-signin__points li {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-family: var(--tk-font-body);
+    font-size: 15px; line-height: 1.55; color: var(--tk-ink);
+  }
+  .cl-tk-signin__points svg { flex: none; margin-top: 3px; color: var(--tk-green); }
+
+  .cl-tk-editor-note {
+    max-width: 600px; margin: 16px auto 0;
+    padding: 12px 16px;
+    font-family: var(--tk-font-body);
+    font-size: 14px; line-height: 1.6; color: var(--tk-ink);
+    background: var(--tk-canvas-2);
+    border: 1px dashed var(--tk-line-2);
+    border-radius: var(--tk-r-sm);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Track: your orders",
+  "tag": "section",
+  "class": "cl-tk-section",
+  "settings": [
+    { "type": "text", "id": "signed_in_eyebrow", "label": "Signed-in eyebrow", "default": "Your account" },
+    { "type": "text", "id": "heading", "label": "Signed-in heading", "default": "Your orders" },
+    { "type": "textarea", "id": "signed_in_sub", "label": "Signed-in subheading", "default": "Live from your account. Every shipment and every tracking link, newest first." },
+    { "type": "textarea", "id": "unfulfilled_copy", "label": "Not-shipped-yet copy", "default": "We are picking and packing this one. You will get a shipping email with tracking the moment it leaves the warehouse." },
+    { "type": "range", "id": "per_page", "label": "Orders per page", "min": 3, "max": 20, "step": 1, "default": 5, "info": "Shopify caps customer orders at 20 per page." },
+    { "type": "header", "content": "Signed-out card" },
+    { "type": "text", "id": "signed_out_heading", "label": "Heading", "default": "See every order in one place" },
+    { "type": "textarea", "id": "signed_out_sub", "label": "Subheading", "default": "Sign in with the email you ordered with and we will send a one-time code. No password, no account to create." },
+    { "type": "text", "id": "signed_out_button", "label": "Button label", "default": "Sign in with email" },
+    { "type": "range", "id": "padding_block", "label": "Vertical padding", "min": 24, "max": 140, "step": 4, "unit": "px", "default": 72 }
+  ],
+  "presets": [{ "name": "Track: your orders" }]
+}
+{% endschema %}

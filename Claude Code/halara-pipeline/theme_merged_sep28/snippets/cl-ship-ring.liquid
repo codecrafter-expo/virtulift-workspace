@@ -1,0 +1,66 @@
+{%- comment -%}
+  snippets/cl-ship-ring.liquid — floating free-shipping progress ring.
+
+  WHAT IT IS, AND WHAT IT IS NOT.
+  The reference site's floating widget looks like a mini-cart but is not one: its aria-label is
+  "To Bag" and clicking it NAVIGATES. Nothing expands. The circle is a free-shipping progress
+  indicator and the label under it reports the state. This is the same idea, drawn as a single
+  conic-gradient masked into a 5px annulus rather than their two clipped half-circles, seated on a
+  white disc so it reads as an object floating above the grid rather than a sticker painted on it.
+
+  This store already owns a real cart drawer (sections/hl-drawer.liquid) which opens on add. The
+  ring is deliberately NOT a second drawer — two cart surfaces fighting over one cart is the exact
+  failure assets/hl-chrome.css exists to prevent. It is a progress meter plus a shortcut.
+
+  STATES. Below the threshold the sweep is brand red and the label counts down the remaining
+  spend. On crossing it, the ring, its halo and the label all flip to green and the disc takes one
+  celebratory beat — the single moment in the whole widget that earns an animation, because it is
+  the only moment that is news. Both are suppressed under prefers-reduced-motion.
+
+  SCOPE. Rendered from layout/theme.liquid for collection pages only, matching the reference,
+  which shows it on collections and not on the home page or a PDP. It also hides itself on /cart
+  via CSS, because the bag page IS the bag.
+
+  Params (all optional):
+    threshold  — free-shipping threshold in dollars. Defaults to the bag's own setting so the ring
+                 and the bag can never disagree about the number.
+    bag_url    — where the ring navigates. Default /cart?view=halara
+{%- endcomment -%}
+
+{%- liquid
+  assign ring_threshold = threshold | default: settings.free_shipping_threshold | default: 75
+  assign ring_bag_url = bag_url | default: '/cart?view=halara'
+-%}
+
+{{ 'cl-offers.css' | asset_url | stylesheet_tag }}
+
+<script>
+  window.CL_OFFERS = window.CL_OFFERS || {};
+  window.CL_OFFERS.shipThreshold = {{ ring_threshold | json }};
+  window.CL_OFFERS.bagUrl = window.CL_OFFERS.bagUrl || {{ ring_bag_url | json }};
+  window.CL_OFFERS.copy = Object.assign({
+    ringEarned: 'Free Shipping',
+    ringAway: '[a] to go',
+    ringToBag: 'To Bag'
+  }, window.CL_OFFERS.copy || {});
+</script>
+
+{%- comment -%}
+  hidden until the controller has read /cart.js once. Rendering a stale or zero value and then
+  correcting it a moment later is worse than a short delay — a shopper who sees "$75 to go" flash
+  on a cart that already qualifies stops trusting the number.
+{%- endcomment -%}
+<button type="button" id="cl-ship-ring" data-earned="0" aria-label="To Bag" hidden>
+  <span class="cl-ring-wrap">
+    <span class="cl-ring" aria-hidden="true"></span>
+    <svg class="cl-ring__bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M6.2 7.5h11.6l-.9 12.1a1.6 1.6 0 0 1-1.6 1.4H8.7a1.6 1.6 0 0 1-1.6-1.4L6.2 7.5Z"/>
+      <path d="M9.2 7.5V6a2.8 2.8 0 0 1 5.6 0v1.5"/>
+    </svg>
+    <span class="cl-ring__count" data-cl-ring-count hidden></span>
+  </span>
+  <span class="cl-ring__label" data-cl-ring-label></span>
+</button>
+
+<script src="{{ 'cl-offers.js' | asset_url }}" defer></script>

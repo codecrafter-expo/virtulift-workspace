@@ -1,0 +1,373 @@
+{% comment %}
+  WHAT: Fixed 50/50 hero, media on one side and hero-weight content (eyebrow,
+  heading, subheading, benefit checklist, two CTAs) on the other. Stacks
+  media above content on mobile regardless of the desktop side chosen.
+
+  USE WHEN: opening a homepage or landing page with a strong product/lifestyle
+  shot that deserves equal visual weight against the pitch, rather than
+  sitting full-bleed behind it. Also fits mid-page as a second, lower-key
+  hero-style break between other sections.
+  DO NOT USE WHEN: the media should fill the whole section behind the copy
+  with a scrim, use hero.liquid's background_image/background_video layout,
+  or the media/copy split should be adjustable away from 50/50, use
+  image-with-text.liquid, which offers 40/50/60% media width but has no
+  rating strip, benefit checklist or heading-level control.
+  KEY SETTINGS: Media position (left/right) only changes desktop order,
+  mobile always shows media first. "Use heading as the page's main heading"
+  works the same way hero.liquid's does.
+  REQUIRES: an image or a video for the media side, neither has a
+  placeholder fallback, so with both left blank that column renders empty,
+  matching image-with-text.liquid's own documented behaviour.
+{% endcomment %}
+
+{%- liquid
+  assign benefit_blocks = section.blocks | where: 'type', 'benefit'
+  assign ratio_class = section.settings.media_ratio | prepend: 'media--'
+  assign video_class = 'split-hero__video ' | append: ratio_class
+
+  assign heading_tag = 'h2'
+  if section.settings.is_page_heading
+    assign heading_tag = 'h1'
+  endif
+
+  assign show_rating = false
+  if section.settings.rating_value != blank and section.settings.rating_value > 0
+    assign show_rating = true
+  endif
+-%}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div class="split-hero split-hero--{{ section.settings.media_position }} split-hero--v-{{ section.settings.vertical_alignment }}" data-reveal-group>
+    <div class="split-hero__media">
+      {%- if section.settings.video != blank -%}
+        {{ section.settings.video | video_tag: controls: true, class: video_class, image_size: '1400x' }}
+      {%- else -%}
+        {% render 'image', image: section.settings.image, class: 'split-hero__image hide-mobile', ratio: section.settings.media_ratio, width: 1400, sizes: '(min-width: 750px) 50vw, 100vw', eager: true %}
+        {% render 'image', image: section.settings.image_mobile | default: section.settings.image, class: 'split-hero__image hide-desktop', ratio: section.settings.media_ratio, width: 1000, sizes: '100vw', eager: true %}
+      {%- endif -%}
+    </div>
+
+    <div class="split-hero__content">
+      {%- if show_rating or section.settings.trust_line != blank -%}
+        <div class="split-hero__trust cluster">
+          {%- if show_rating -%}
+            {% render 'rating', rating: section.settings.rating_value, count: section.settings.review_count, show_count: true %}
+          {%- endif -%}
+          {%- if section.settings.trust_line != blank -%}
+            <span class="split-hero__trust-line text-sm">{{ section.settings.trust_line }}</span>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if section.settings.eyebrow != blank -%}
+        <p class="split-hero__eyebrow eyebrow">{{ section.settings.eyebrow }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <{{ heading_tag }} class="split-hero__heading">{{ section.settings.heading }}</{{ heading_tag }}>
+      {%- endif -%}
+
+      {%- if section.settings.subheading != blank -%}
+        <p class="split-hero__subheading">{{ section.settings.subheading }}</p>
+      {%- endif -%}
+
+      {%- if benefit_blocks.size > 0 -%}
+        <ul class="split-hero__benefits stack">
+          {%- for block in benefit_blocks -%}
+            <li class="split-hero__benefit" {{ block.shopify_attributes }}>
+              {% render 'icon', icon: 'check', class: 'split-hero__benefit-icon' %}
+              <span>{{ block.settings.text }}</span>
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+
+      {%- if section.settings.primary_cta_text != blank or section.settings.secondary_cta_text != blank -%}
+        <div class="split-hero__actions cluster">
+          {%- if section.settings.primary_cta_text != blank -%}
+            <a href="{{ section.settings.primary_cta_link | default: '#' }}" class="button button--large">
+              {{ section.settings.primary_cta_text }}
+            </a>
+          {%- endif -%}
+          {%- if section.settings.secondary_cta_text != blank -%}
+            <a href="{{ section.settings.secondary_cta_link | default: '#' }}" class="button button--link">
+              {{ section.settings.secondary_cta_text }}
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .split-hero {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  /* Mobile: media first regardless of the desktop side setting, source
+     order already puts it first in markup so no CSS order is needed here. */
+
+  @media screen and (min-width: 750px) {
+    .split-hero {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-12);
+      align-items: center;
+    }
+
+    .split-hero--v-top {
+      align-items: start;
+    }
+
+    .split-hero--v-bottom {
+      align-items: end;
+    }
+
+    .split-hero--right .split-hero__media {
+      order: 2;
+    }
+
+    .split-hero--right .split-hero__content {
+      order: 1;
+    }
+  }
+
+  .split-hero__media {
+    width: 100%;
+  }
+
+  .split-hero__video {
+    width: 100%;
+    border-radius: var(--radius-media);
+    object-fit: cover;
+  }
+
+  .split-hero__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .split-hero__trust {
+    gap: var(--space-3);
+  }
+
+  .split-hero__trust-line {
+    color: var(--color-text-muted);
+  }
+
+  .split-hero__heading {
+    font-size: var(--text-4xl);
+    text-wrap: balance;
+  }
+
+  @media screen and (min-width: 990px) {
+    .split-hero__heading {
+      font-size: var(--text-5xl);
+    }
+  }
+
+  .split-hero__subheading {
+    font-size: var(--text-lg);
+    color: var(--color-text-muted);
+  }
+
+  .split-hero__benefits {
+    --stack-gap: var(--space-2);
+  }
+
+  .split-hero__benefit {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .split-hero__benefit-icon {
+    flex-shrink: 0;
+    margin-block-start: 0.15em;
+    color: var(--color-success);
+  }
+
+  .split-hero__actions {
+    margin-block-start: var(--space-2);
+    gap: var(--space-5);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Split hero",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "media_position",
+      "label": "Media position (desktop)",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "right",
+      "info": "Mobile always shows the media first, above the content."
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Image"
+    },
+    {
+      "type": "image_picker",
+      "id": "image_mobile",
+      "label": "Mobile image",
+      "info": "Optional. Falls back to the image above."
+    },
+    {
+      "type": "video",
+      "id": "video",
+      "label": "Video",
+      "info": "Optional. Replaces the image with a playable video."
+    },
+    {
+      "type": "select",
+      "id": "media_ratio",
+      "label": "Media ratio",
+      "options": [
+        { "value": "square", "label": "Square" },
+        { "value": "portrait", "label": "Portrait" },
+        { "value": "tall", "label": "Tall" },
+        { "value": "landscape", "label": "Landscape" },
+        { "value": "wide", "label": "Wide" },
+        { "value": "adapt", "label": "Adapt to image" }
+      ],
+      "default": "portrait"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "New arrival"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "info": "Keep this to one line.",
+      "default": "Built for the way you actually live"
+    },
+    {
+      "type": "checkbox",
+      "id": "is_page_heading",
+      "label": "Use heading as the page's main heading (H1)",
+      "info": "On by default since this is a hero-class section, normally the first thing on the page. Turn off when another section already provides the page's H1.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "subheading",
+      "label": "Subheading",
+      "default": "Every detail is tested by real customers before it ships, from the materials we choose to the way each piece is finished."
+    },
+    {
+      "type": "text",
+      "id": "primary_cta_text",
+      "label": "Primary button label",
+      "default": "Shop Now"
+    },
+    {
+      "type": "url",
+      "id": "primary_cta_link",
+      "label": "Primary button link"
+    },
+    {
+      "type": "text",
+      "id": "secondary_cta_text",
+      "label": "Secondary link label",
+      "default": "Learn more"
+    },
+    {
+      "type": "url",
+      "id": "secondary_cta_link",
+      "label": "Secondary link"
+    },
+    {
+      "type": "range",
+      "id": "rating_value",
+      "label": "Rating value",
+      "info": "Leave at 0 to hide the star rating. Only enter a value you can back up with real reviews.",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "default": 0
+    },
+    {
+      "type": "number",
+      "id": "review_count",
+      "label": "Review count",
+      "info": "Shown next to the star rating, e.g. \"(128)\"."
+    },
+    {
+      "type": "text",
+      "id": "trust_line",
+      "label": "Trust line",
+      "info": "A short credibility claim next to the rating. Only use a number you can back up."
+    },
+    {
+      "type": "select",
+      "id": "vertical_alignment",
+      "label": "Vertical alignment (desktop)",
+      "options": [
+        { "value": "top", "label": "Top" },
+        { "value": "center", "label": "Center" },
+        { "value": "bottom", "label": "Bottom" }
+      ],
+      "default": "center"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "benefit",
+      "name": "Benefit",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Benefit text",
+          "default": "Free shipping on every order"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Split hero",
+      "blocks": [
+        { "type": "benefit", "settings": { "text": "Free shipping on all orders" } },
+        { "type": "benefit", "settings": { "text": "30-day money-back guarantee" } },
+        { "type": "benefit", "settings": { "text": "Loved by customers everywhere" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

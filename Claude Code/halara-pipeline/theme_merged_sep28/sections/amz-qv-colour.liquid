@@ -1,0 +1,295 @@
+{%- comment -%}
+  amz-qv-colour - piece 8 of the mobile parity plan: the quick view's gallery must show ONE colourway.
+
+  RE-SCOPED, LIKE PIECES 4, 5 AND 6. The plan puts this in amz-quick-view.liquid. That file is shared with
+  the amazon-product-scraper branch, which renders the Iseasoo socks and Nikuja sports bra from it and
+  redeploys it to this same preview theme, so an edit there is silently overwritten and can break their two
+  products. Everything needed here can be done from outside that file, so it is.
+
+  THE DEFECT, MEASURED ON THE LIVE MODAL rather than read off the source. Opening the Breeze Ruched Tank
+  and tapping the Black swatch:
+    - the HERO does swap (3024838651 -> 5726261914, Black's featured image). Their code handles that.
+    - the THUMB STRIP does not move at all. It stays on the first eight images of the product, which for
+      this product is five White shots followed by three Black ones - a mixture, before anyone has touched
+      a swatch, and still a mixture afterwards.
+  So this piece only has to own the strip, and keep the hero consistent with it.
+
+  ONE CORRECTION TO THE PLAN. It says to filter media on `alt == colour`. That is not this store's shape:
+  alt reads "Round Neck Ruched Cool Touch Yoga Tank Top-UPF50+ - White", so the colour is the SUFFIX after
+  the last " - ". Verified across all 125 media on that product: 25 colourways, exactly 5 images each, and
+  every variant carries a featured_image. Matching on equality would have found nothing and silently left
+  the strip mixed.
+
+  WHY THE FILENAME IS THE JOIN KEY. The modal renders "<id>_120x.png" for thumbs and "<id>_600x.png" for
+  the hero, while /products/<handle>.js returns "<id>.png". Stripping the "_NNNx" suffix and the extension
+  gives a key that is stable across every rendition, which is what lets the current hero be traced back to
+  a colourway before any swatch has been pressed.
+{%- endcomment -%}
+
+{%- if section.settings.enabled -%}
+<script data-amz-qv-colour>
+  (function () {
+    'use strict';
+
+    var MAX = {{ section.settings.max_thumbs }};
+    var QV = '[data-amz-qv]';
+    var THUMBS = '[data-amz-qv-thumbs]';
+    var MAIN = '[data-amz-qv-main]';
+    var SWATCH = '.amz-qv__swatch';
+
+    var cache = {};
+    var painting = false;
+    var mo = null;
+
+    /* "<title> - <Colour>" -> "<Colour>". Returns '' when the separator is absent, and a media with no
+       resolvable colour is simply left out of the map rather than guessed into one. */
+    function colourOf(alt) {
+      var s = String(alt == null ? '' : alt);
+      var i = s.lastIndexOf(' - ');
+      return i > -1 ? s.slice(i + 3).replace(/^\s+|\s+$/g, '') : '';
+    }
+
+    /* Rendition-independent identity for an image. */
+    function keyOf(src) {
+      var f = String(src || '').split('/').pop().split('?')[0];
+      f = f.replace(/\.[a-z0-9]+$/i, '');
+      return f.replace(/_\d+x$/, '');
+    }
+
+    function sized(src, w) {
+      var s = String(src || '').replace(/_\d+x(\.[a-z0-9]+)/i, '$1');
+      return s.replace(/(\.[a-z0-9]+)(\?|$)/i, '_' + w + 'x$1$2');
+    }
+
+    function handleOf(root) {
+      var a = root.querySelector('a[href*="/products/"]');
+      if (!a) return null;
+      var m = String(a.getAttribute('href') || '').match(/\/products\/([^/?#]+)/);
+      return m ? m[1] : null;
+    }
+
+    function load(handle) {
+      if (cache[handle]) return Promise.resolve(cache[handle]);
+      return fetch('/products/' + handle + '.js', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j) return null;
+          var byColour = {}, byKey = {};
+          var media = j.media || j.images || [];
+          for (var i = 0; i < media.length; i++) {
+            var m = media[i];
+            var src = m && (m.src || m);
+            var c = colourOf(m && m.alt);
+            if (!src || !c) continue;
+            byKey[keyOf(src)] = c;
+            if (!byColour[c]) byColour[c] = [];
+            /* The real intrinsic size travels with the url. The modal hard-codes width="600" height="750"
+               on its hero, which is simply wrong here - these media are 2414x2800, a 0.862 ratio, not 0.8 -
+               and that false ratio is what piece 9's un-cropping would otherwise reserve space from. */
+            byColour[c].push({ src: src, w: m.width || 0, h: m.height || 0 });
+          }
+          var dims = {};
+          for (var c2 in byColour) {
+            if (!byColour.hasOwnProperty(c2)) continue;
+            for (var d2 = 0; d2 < byColour[c2].length; d2++) {
+              var e2 = byColour[c2][d2];
+              dims[keyOf(e2.src)] = { w: e2.w, h: e2.h };
+            }
+          }
+          var data = { byColour: byColour, byKey: byKey, dims: dims };
+          cache[handle] = data;
+          return data;
+        })
+        .catch(function () { return null; });
+    }
+
+    /* The pressed swatch when there is one. Before any tap there is none, so the colourway is recovered
+       from whatever the hero is currently showing - which is how the strip gets filtered on OPEN and not
+       only after an interaction. */
+    function currentColour(root, data) {
+      var pressed = root.querySelector(SWATCH + '[aria-pressed="true"]');
+      if (pressed) {
+        var lbl = pressed.getAttribute('aria-label');
+        if (lbl && data.byColour[lbl]) return lbl;
+      }
+      var hero = root.querySelector(MAIN);
+      if (hero) {
+        var c = data.byKey[keyOf(hero.getAttribute('src') || hero.src)];
+        if (c) return c;
+      }
+      var first = root.querySelector(SWATCH);
+      var fl = first && first.getAttribute('aria-label');
+      return (fl && data.byColour[fl]) ? fl : null;
+    }
+
+    /* Hero width is fixed at the 600px rendition the modal already requests; only the HEIGHT is corrected,
+       from the media's real dimensions. Piece 9 drops the forced 4:5 box, and without a truthful ratio
+       here that would reserve the wrong space and jump on load. */
+    var HERO_W = 600;
+
+    function setHero(hero, item) {
+      hero.setAttribute('src', sized(item.src, HERO_W));
+      if (item.w > 0 && item.h > 0) {
+        hero.setAttribute('width', String(HERO_W));
+        hero.setAttribute('height', String(Math.round(HERO_W * item.h / item.w)));
+      }
+    }
+
+    function stampHero(hero, data) {
+      var d = data.dims[keyOf(hero.getAttribute('src') || hero.src)];
+      if (!d || !d.w || !d.h) return;
+      var h = String(Math.round(HERO_W * d.h / d.w));
+      if (hero.getAttribute('width') !== String(HERO_W) || hero.getAttribute('height') !== h) {
+        hero.setAttribute('width', String(HERO_W));
+        hero.setAttribute('height', h);
+      }
+    }
+
+    function paint(root, data) {
+      var colour = currentColour(root, data);
+      var list = colour ? data.byColour[colour] : null;
+      if (!list || !list.length) return;
+      if (MAX > 0 && list.length > MAX) list = list.slice(0, MAX);
+
+      var ul = root.querySelector(THUMBS);
+      if (!ul) return;
+
+      /* Idempotence, and the reason this cannot fight the modal's own rebuilds: if the strip already
+         shows exactly this colourway, nothing is written and no mutation is queued. */
+      var have = [];
+      var imgs = ul.querySelectorAll('img');
+      for (var i = 0; i < imgs.length; i++) have.push(keyOf(imgs[i].getAttribute('src')));
+      var want = [];
+      for (var j = 0; j < list.length; j++) want.push(keyOf(list[j].src));
+      if (have.join('\u0000') === want.join('\u0000')) return;
+
+      var html = '';
+      for (var k = 0; k < list.length; k++) {
+        var it = list[k];
+        var tw = 120;
+        var th = (it.w && it.h) ? Math.round(tw * it.h / it.w) : 150;
+        html += '<li><button type="button" aria-label="Image ' + (k + 1) + '"' +
+                (k === 0 ? ' aria-current="true"' : '') + '>' +
+                '<img src="' + sized(it.src, 120) + '" alt="" loading="lazy" width="' + tw + '" height="' + th + '">' +
+                '</button></li>';
+      }
+      ul.innerHTML = html;
+
+      /* Keep the hero inside the same colourway. It is only moved when it is currently showing a shot
+         from a DIFFERENT colour - tapping a thumb must not be undone on the next repaint. */
+      var hero = root.querySelector(MAIN);
+      if (hero) {
+        var cur = keyOf(hero.getAttribute('src') || hero.src);
+        if (data.byKey[cur] !== colour) setHero(hero, list[0]);
+        else stampHero(hero, data);
+      }
+    }
+
+    function run() {
+      if (painting) return;
+      var root = document.querySelector(QV);
+      if (!root || !root.querySelector(THUMBS)) return;
+      var handle = handleOf(root);
+      if (!handle) return;
+      load(handle).then(function (data) {
+        if (!data) return;
+        painting = true;
+        try {
+          paint(root, data);
+        } finally {
+          /* Drain our own writes while still synchronous, so the observer below cannot re-enter. */
+          if (mo) mo.takeRecords();
+          painting = false;
+        }
+      });
+    }
+
+    /* childList only, deliberately. The modal replaces its option rows wholesale on every swatch tap and
+       repopulates the panel on open, so those are the signals worth having; adding `attributes` would make
+       this observer see its own hero rewrite, and would also start recording the disabled/class writes
+       that pieces 4 and 6 depend on going unobserved. */
+    function watch() {
+      var root = document.querySelector(QV);
+      if (!root) return;
+      if (window.MutationObserver) {
+        mo = new MutationObserver(function () {
+          try { run(); } finally { if (mo) mo.takeRecords(); }
+        });
+        mo.observe(root, { subtree: true, childList: true });
+      }
+      /* The hero swap on a swatch tap is an attribute write the observer is not watching, and their
+         handler may finish after this listener, so the repaint is scheduled rather than immediate. */
+      document.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest(SWATCH) : null;
+        if (!t) return;
+        window.setTimeout(run, 0);
+        window.setTimeout(run, 180);
+      }, true);
+
+      /* THE THUMBNAILS HAVE TO BE TAKEN OVER, NOT JUST REWRITTEN. Measured: the modal's own thumb clicks
+         work, and their handler is bound PER BUTTON - after this section replaces the strip's innerHTML a
+         click did nothing at all. Rewriting the strip without this would trade a mixed-colour gallery for
+         eight dead thumbnails, which is the worse bug.
+
+         Bubble phase, so where the original nodes survive their handler still runs first and this only
+         confirms the same result: both set the hero to the thumbnail's own image. */
+      document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest(THUMBS + ' button') : null;
+        if (!btn) return;
+        var img = btn.querySelector('img');
+        var root = btn.closest(QV);
+        var hero = root && root.querySelector(MAIN);
+        if (!img || !hero) return;
+        hero.setAttribute('src', sized(img.getAttribute('src'), HERO_W));
+        /* Carry the thumbnail's own ratio across, so the hero box is right for the shot being shown. */
+        var tw = Number(img.getAttribute('width')), th = Number(img.getAttribute('height'));
+        if (tw > 0 && th > 0) {
+          hero.setAttribute('width', String(HERO_W));
+          hero.setAttribute('height', String(Math.round(HERO_W * th / tw)));
+        }
+        var sibs = btn.closest(THUMBS).querySelectorAll('button');
+        for (var i = 0; i < sibs.length; i++) {
+          if (sibs[i] === btn) sibs[i].setAttribute('aria-current', 'true');
+          else sibs[i].removeAttribute('aria-current');
+        }
+      }, false);
+
+      run();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', watch, { once: true });
+    } else {
+      watch();
+    }
+  })();
+</script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "AMZ quick view colour",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Filters the quick view's thumbnail strip to the selected colourway. Without it the strip shows the product's first images regardless of colour - on the Breeze Ruched Tank that is five White shots then three Black ones, before and after tapping a swatch."
+    },
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Filter the quick view gallery by colour",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "max_thumbs",
+      "label": "Most thumbnails to show",
+      "info": "Each colourway on the rail products has five images. A colourway with more is trimmed to this.",
+      "min": 3,
+      "max": 12,
+      "step": 1,
+      "default": 8
+    }
+  ]
+}
+{% endschema %}

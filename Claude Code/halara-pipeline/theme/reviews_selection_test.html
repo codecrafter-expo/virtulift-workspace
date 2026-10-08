@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celeste reviews — per-product selection test</title>
+<style>
+  :root { --bd:#dedede; --mut:#666; --ok:#137333; --warn:#b00020; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.5 -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 24px; color: #111; background:#fafafa; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: var(--mut); margin: 0 0 20px; }
+  .panel { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:16px; margin-bottom:18px; }
+  .row { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; gap:4px; font-weight:600; font-size:12px; }
+  input, select, button { font:inherit; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; }
+  input[type=number]{ width:110px; }
+  button { background:#111; color:#fff; border-color:#111; cursor:pointer; font-weight:700; }
+  button:hover{ opacity:.9; }
+  .stats { display:flex; flex-wrap:wrap; gap:24px; margin:14px 0; font-weight:700; }
+  .stats .k { color:var(--mut); font-weight:600; font-size:12px; display:block; }
+  .ok{ color:var(--ok); } .warn{ color:var(--warn); }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .col h3 { margin:0 0 8px; font-size:14px; }
+  .list { border:1px solid var(--bd); border-radius:10px; max-height:60vh; overflow:auto; }
+  .item { padding:8px 12px; border-top:1px solid #eee; display:grid; grid-template-columns:90px 36px 1fr; gap:10px; align-items:center; }
+  .item:first-child{ border-top:0; }
+  .item.dupe { background:#fff3f3; }
+  .item.shared { background:#fffbe6; }
+  .rid { font-family:ui-monospace, Menlo, monospace; font-size:11px; color:var(--mut); }
+  .star { font-weight:800; }
+  .ttl { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .legend { font-size:12px; color:var(--mut); margin-top:8px; }
+  .sw { display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:middle; margin:0 4px 0 12px; }
+  code { background:#f1f1f1; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+  <h1>Per-product review selection test</h1>
+  <p class="sub">Loads a category review pool and runs the exact <code>selectReviewsForProduct</code> logic from the section edits for two product seeds, side by side. Verifies: counts match the cap, no repeats within a page, and the two products get different sets.</p>
+
+  <div class="panel">
+    <div class="row">
+      <label>Category pool (fetch from CDN)
+        <select id="cat">
+          <option value="">— pick —</option>
+          <option value="leggings">leggings</option>
+          <option value="denim">denim</option>
+          <option value="joggers">joggers</option>
+          <option value="dresses_skirts">dresses_skirts</option>
+          <option value="tops">tops</option>
+        </select>
+      </label>
+      <span style="align-self:center;color:#999;">or</span>
+      <label>Load local CSV file(s)
+        <input id="file" type="file" accept=".csv,text/csv" multiple>
+      </label>
+      <label>Product A seed
+        <input id="seedA" type="text" value="7844806492211">
+      </label>
+      <label>Product B seed
+        <input id="seedB" type="text" value="7844806524979">
+      </label>
+      <label>Cap
+        <input id="cap" type="number" value="300" min="1">
+      </label>
+      <button id="run">Run</button>
+    </div>
+    <div class="legend">
+      <span class="sw" style="background:#fffbe6;border:1px solid #e8d98a;"></span>shared between A &amp; B (cross-product repeat)
+      <span class="sw" style="background:#fff3f3;border:1px solid #e8a;"></span>duplicate within the same page (should never happen)
+    </div>
+  </div>
+
+  <div id="status" class="panel" style="display:none;"></div>
+  <div id="out"></div>
+
+<script>
+/* ---- parseCsv: identical algorithm to the section ---- */
+function parseCsvRaw(text) {
+  const rows = []; let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i], n = text[i + 1];
+    if (c === '"' && inQuotes && n === '"') { field += '"'; i += 1; }
+    else if (c === '"') { inQuotes = !inQuotes; }
+    else if (c === ',' && !inQuotes) { row.push(field); field = ''; }
+    else if ((c === '\n' || c === '\r') && !inQuotes) {
+      if (c === '\r' && n === '\n') i += 1;
+      row.push(field);
+      if (row.some(x => String(x).trim() !== '')) rows.push(row);
+      row = []; field = '';
+    } else { field += c; }
+  }
+  row.push(field);
+  if (row.some(x => String(x).trim() !== '')) rows.push(row);
+  if (!rows.length) return [];
+  const headers = rows.shift().map(h => String(h || '').trim().replace(/^﻿/, ''));
+  const idx = {};
+  headers.forEach((h, i) => { idx[h.toLowerCase()] = i; });
+  const col = (r, name) => { const i = idx[name]; return i == null ? '' : (r[i] || ''); };
+  return rows.map(r => ({
+    review_id: String(col(r, 'review_id') || '').trim(),
+    review_title: String(col(r, 'review_title') || '').trim(),
+    review_body: String(col(r, 'review_body') || '').trim(),
+    rating: Number(String(col(r, 'rating') || '').trim()) || 0,
+    reviewer_name: String(col(r, 'reviewer_name') || '').trim()
+  })).filter(x => x.review_id);
+}
+
+/* ---- selection logic: copied verbatim from the section edits ---- */
+function crHashSeed(value) {
+  let h = 2166136261 >>> 0;
+  const s = String(value || '');
+  for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+function crMulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function selectReviewsForProduct(reviews, seedValue, cap) {
+  const pool = reviews.slice();
+  pool.sort((a, b) => (a.review_id < b.review_id ? -1 : a.review_id > b.review_id ? 1 : 0));
+  const rng = crMulberry32(crHashSeed(seedValue) || 1);
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+  }
+  return cap > 0 ? pool.slice(0, cap) : pool;
+}
+function dedupe(reviews) {
+  const seen = new Set(), out = [];
+  for (const r of reviews) { if (!r.review_id || seen.has(r.review_id)) continue; seen.add(r.review_id); out.push(r); }
+  return out;
+}
+
+/* ---- CDN URLs (both batches per category, same as the live section) ---- */
+const CDN = {
+  leggings: ['https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_leggings.csv?v=1780329702','https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_batch2_leggings.csv?v=1780331271'],
+  denim: ['https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_denim.csv?v=1780330618','https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_batch2_denim.csv?v=1780331271'],
+  joggers: ['https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_joggers.csv?v=1780330617','https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_batch2_joggers.csv?v=1780331271'],
+  dresses_skirts: ['https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_dresses_skirts.csv?v=1780330617','https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_batch2_dresses_skirts.csv?v=1780331271'],
+  tops: ['https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_tops.csv?v=1780330617','https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste_reviews_batch2_tops.csv?v=1780331272']
+};
+
+const statusEl = document.getElementById('status');
+const outEl = document.getElementById('out');
+function setStatus(msg, cls) { statusEl.style.display = 'block'; statusEl.className = 'panel ' + (cls || ''); statusEl.textContent = msg; }
+
+async function loadPool() {
+  const files = document.getElementById('file').files;
+  if (files && files.length) {
+    let rows = [];
+    for (const f of files) rows = rows.concat(parseCsvRaw(await f.text()));
+    return rows;
+  }
+  const cat = document.getElementById('cat').value;
+  if (!cat) throw new Error('Pick a category or choose local CSV file(s).');
+  let rows = [];
+  for (const url of CDN[cat]) {
+    const res = await fetch(url, { headers: { Accept: 'text/csv,*/*' } });
+    if (!res.ok) throw new Error('Fetch failed ' + res.status + ' for ' + url + ' — try the local file picker instead.');
+    rows = rows.concat(parseCsvRaw(await res.text()));
+  }
+  return rows;
+}
+
+function renderColumn(title, list, otherIdSet) {
+  const seen = new Set();
+  const items = list.map(r => {
+    const dupe = seen.has(r.review_id); seen.add(r.review_id);
+    const shared = otherIdSet.has(r.review_id);
+    const cls = dupe ? 'item dupe' : (shared ? 'item shared' : 'item');
+    const ttl = (r.review_title || r.review_body || '').slice(0, 90);
+    return `<div class="${cls}"><span class="rid">${r.review_id}</span><span class="star">${'★'.repeat(Math.max(0,Math.min(5,Math.round(r.rating))))||'-'}</span><span class="ttl" title="${(ttl).replace(/"/g,'&quot;')}">${ttl||'(no title)'}</span></div>`;
+  }).join('');
+  return `<div class="col"><h3>${title} — <span class="ok">${list.length}</span> shown</h3><div class="list">${items}</div></div>`;
+}
+
+document.getElementById('run').addEventListener('click', async () => {
+  try {
+    setStatus('Loading pool…');
+    const raw = await loadPool();
+    const pool = dedupe(raw);
+    const cap = Math.max(1, parseInt(document.getElementById('cap').value || '300', 10));
+    const seedA = document.getElementById('seedA').value;
+    const seedB = document.getElementById('seedB').value;
+
+    const A = selectReviewsForProduct(pool, seedA, cap);
+    const B = selectReviewsForProduct(pool, seedB, cap);
+
+    const idsA = new Set(A.map(r => r.review_id));
+    const idsB = new Set(B.map(r => r.review_id));
+    const shared = [...idsA].filter(id => idsB.has(id)).length;
+    const dupA = A.length - new Set(A.map(r => r.review_id)).size;
+    const dupB = B.length - new Set(B.map(r => r.review_id)).size;
+    const union = new Set([...idsA, ...idsB]).size;
+    const jaccard = union ? Math.round((shared / union) * 1000) / 10 : 0;
+    const maxDisjoint = Math.floor(pool.length / cap);
+
+    setStatus(`Pool loaded: ${raw.length} rows → ${pool.length} unique after dedupe.`, 'ok');
+
+    outEl.innerHTML = `
+      <div class="panel">
+        <div class="stats">
+          <div><span class="k">Pool (unique)</span>${pool.length}</div>
+          <div><span class="k">Cap / product</span>${cap}</div>
+          <div><span class="k">A shown</span>${A.length} ${A.length===Math.min(cap,pool.length)?'<span class="ok">✓ matches</span>':'<span class="warn">✗</span>'}</div>
+          <div><span class="k">B shown</span>${B.length} ${B.length===Math.min(cap,pool.length)?'<span class="ok">✓ matches</span>':'<span class="warn">✗</span>'}</div>
+          <div><span class="k">Dupes within A / B</span><span class="${(dupA||dupB)?'warn':'ok'}">${dupA} / ${dupB} ${(dupA||dupB)?'✗':'✓'}</span></div>
+          <div><span class="k">Shared A∩B (cross-product)</span><span class="${shared?'':'ok'}">${shared}</span> (${jaccard}% overlap)</div>
+          <div><span class="k">Max fully-disjoint products</span>${maxDisjoint}</div>
+        </div>
+        <div class="cols">
+          ${renderColumn('Product A', A, idsB)}
+          ${renderColumn('Product B', B, idsA)}
+        </div>
+      </div>`;
+  } catch (e) {
+    setStatus(String(e.message || e), 'warn');
+  }
+});
+</script>
+</body>
+</html>

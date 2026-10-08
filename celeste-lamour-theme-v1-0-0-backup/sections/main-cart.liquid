@@ -1,0 +1,480 @@
+{% comment %}
+  WHAT: Cart page, the fallback to sections/cart-drawer.liquid for shoppers
+  who land on the cart URL directly, arrive from email, or have JavaScript
+  disabled. Carries the same free shipping bar, upsell rail and trust row as
+  the drawer so the two never contradict each other. Wrapped in
+  [data-cart-section] so it re-renders in place.
+
+  USE WHEN: always present on templates/cart.json, this is required
+  infrastructure, not an optional content section.
+  DO NOT USE WHEN: never placed anywhere but the cart template.
+  KEY SETTINGS: Upsell_collection and upsell_count mirror cart-drawer.liquid,
+  keep them matched so the drawer and page agree, products already in the
+  cart are skipped automatically either way.
+  REQUIRES: nothing to publish safely.
+{% endcomment %}
+
+<div
+  class="full-width section-grid section-padding color-{{ section.settings.color_scheme }}"
+  style="--section-padding-block: {{ section.settings.padding_block }}px;"
+>
+  <div data-cart-section="{{ section.id }}">
+    <div class="cart-page">
+      <div class="cart-page__header">
+        <h1 class="h2">{{ 'sections.cart.title' | t }}</h1>
+        {%- if cart.item_count > 0 -%}
+          <a class="button--link text-sm" href="{{ routes.all_products_collection_url }}">
+            {{ 'general.continue_shopping' | t }}
+          </a>
+        {%- endif -%}
+      </div>
+
+      {%- if cart.item_count == 0 -%}
+        <div class="cart-page__empty">
+          {% render 'icon', icon: 'bag', size: 48 %}
+          <p class="h4">{{ 'sections.cart.empty' | t }}</p>
+          <p class="muted">{{ 'sections.cart.empty_subtext' | t }}</p>
+          <a class="button" href="{{ routes.all_products_collection_url }}">
+            {{ 'general.continue_shopping' | t }}
+          </a>
+        </div>
+      {%- else -%}
+        <form action="{{ routes.cart_url }}" method="post" novalidate class="cart-page__layout">
+          {%- comment -%}
+            Implicit form submission (pressing Enter in a quantity field)
+            triggers the first submit button in DOM order. Without this, the
+            checkout button below is the only one in the DOM (the other
+            update button lives inside <noscript>), so Enter would jump
+            straight to checkout instead of updating quantities.
+          {%- endcomment -%}
+          <button type="submit" name="update" class="visually-hidden" tabindex="-1">
+            {{ 'sections.cart.update' | t }}
+          </button>
+
+          <div class="cart-page__items">
+            {%- comment -%}
+              Merchant-configurable meter, off by default (see settings under
+              Cart & AOV > Cart progress meter). Independent of the shipping
+              bar below, which is a separate, older feature.
+            {%- endcomment -%}
+            {% render 'cart-progress-meter' %}
+
+            {%- if settings.shipping_bar_enabled and settings.shipping_bar_threshold > 0 -%}
+              {%- liquid
+                assign threshold = settings.shipping_bar_threshold | times: 100
+                assign remaining = threshold | minus: cart.total_price
+                assign remaining_money = remaining | money
+                assign percent = cart.total_price | times: 100.0 | divided_by: threshold
+                if percent > 100
+                  assign percent = 100
+                endif
+              -%}
+              <shipping-bar
+                class="cart-page__shipping{% if remaining <= 0 %} progress--complete{% endif %}"
+                data-threshold="{{ threshold }}"
+              >
+                <p class="cart-page__shipping-message" data-shipping-message>
+                  {%- if remaining <= 0 -%}
+                    {% render 'icon', icon: 'check-circle', size: 16 %}
+                    {{ settings.shipping_bar_success_text }}
+                  {%- else -%}
+                    {{ settings.shipping_bar_progress_text | replace: '[amount]', remaining_money }}
+                  {%- endif -%}
+                </p>
+                <div class="progress">
+                  <div class="progress__fill" style="--progress: {{ percent }}%;"></div>
+                </div>
+              </shipping-bar>
+            {%- endif -%}
+
+            <ul class="cart-page__list">
+              {%- comment -%}
+                Grouping logic for lines sharing a `_celeste_bundle` property lives
+                entirely in cart-bundle-group.liquid (CONTRACTS.md #1, Bo). It
+                renders every line — grouped and standalone alike — as the same
+                <cart-item> markup this page always rendered, so nothing else
+                here needs to know which lines belong to a bundle.
+              {%- endcomment -%}
+              {% render 'cart-bundle-group', cart: cart, context: 'page' %}
+            </ul>
+
+            {%- comment -%} No-JS fallback so quantity edits still work. {%- endcomment -%}
+            <noscript>
+              <button type="submit" name="update" class="button button--secondary">
+                {{ 'sections.cart.update' | t }}
+              </button>
+            </noscript>
+          </div>
+
+          <aside class="cart-page__summary">
+            <div class="cart-page__summary-inner">
+              {%- if settings.cart_show_note -%}
+                <details class="accordion">
+                  <summary class="accordion__summary text-sm">
+                    {{ 'sections.cart.note' | t }}
+                    <span class="accordion__icon"></span>
+                  </summary>
+                  <div class="accordion__content">
+                    <label class="visually-hidden" for="CartNote">{{ 'sections.cart.note' | t }}</label>
+                    <textarea
+                      id="CartNote"
+                      name="note"
+                      placeholder="{{ 'sections.cart.note_placeholder' | t }}"
+                    >{{ cart.note }}</textarea>
+                  </div>
+                </details>
+              {%- endif -%}
+
+              {%- if cart.cart_level_discount_applications.size > 0 -%}
+                <ul class="cart-page__discounts">
+                  {%- for discount in cart.cart_level_discount_applications -%}
+                    <li>
+                      <span>
+                        {% render 'icon', icon: 'sparkle', size: 14 %}
+                        {{ discount.title }}
+                      </span>
+                      <span>&minus;{{ discount.total_allocated_amount | money }}</span>
+                    </li>
+                  {%- endfor -%}
+                </ul>
+              {%- endif -%}
+
+              <div class="cart-page__totals">
+                <span class="h5">{{ 'sections.cart.subtotal' | t }}</span>
+                <span class="h5 tabular" data-cart-subtotal>{{ cart.total_price | money_with_currency }}</span>
+              </div>
+
+              <p class="text-sm muted">{{ 'sections.cart.taxes_note' | t }}</p>
+
+              <button
+                type="submit"
+                name="checkout"
+                class="button button--full button--large button--hover-{{ settings.button_hover }}"
+              >
+                {{ 'sections.cart.checkout' | t }}
+              </button>
+
+              {%- if settings.trust_row_enabled -%}
+                <ul class="cart-page__trust">
+                  {%- assign trust_items = settings.trust_item_1 | append: '|' | append: settings.trust_item_2 | append: '|' | append: settings.trust_item_3 | split: '|' -%}
+                  {%- for item in trust_items -%}
+                    {%- assign trimmed = item | strip -%}
+                    {%- if trimmed != blank -%}
+                      <li>{% render 'icon', icon: 'check-circle', size: 14 %}{{ trimmed }}</li>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </ul>
+              {%- endif -%}
+
+              {%- if settings.show_payment_icons -%}
+                <div class="cart-page__payments">
+                  {%- for type in shop.enabled_payment_types limit: 8 -%}
+                    {{ type | payment_type_svg_tag: class: 'cart-page__payment-icon' }}
+                  {%- endfor -%}
+                </div>
+              {%- endif -%}
+            </div>
+          </aside>
+        </form>
+
+        {%- if section.settings.upsell_collection != blank -%}
+          {%- liquid
+            # Both sides are wrapped in delimiters so `contains` can only
+            # match a whole id, never a substring of a longer one.
+            assign cart_product_ids = cart.items | map: 'product_id' | join: ',' | prepend: ',' | append: ','
+            assign shown = 0
+          -%}
+          {%- capture upsell_markup -%}
+            {%- for product in section.settings.upsell_collection.products limit: 12 -%}
+              {%- if shown >= section.settings.upsell_count -%}{%- break -%}{%- endif -%}
+              {%- assign id_token = product.id | prepend: ',' | append: ',' -%}
+              {%- unless cart_product_ids contains id_token -%}
+                {%- if product.available -%}
+                  {%- assign shown = shown | plus: 1 -%}
+                  {% render 'product-card', product: product, sizes: '(min-width: 750px) 25vw, 45vw' %}
+                {%- endif -%}
+              {%- endunless -%}
+            {%- endfor -%}
+          {%- endcapture -%}
+
+          {%- if upsell_markup != blank -%}
+            <section class="cart-page__upsell">
+              <h2 class="h4">{{ section.settings.upsell_heading }}</h2>
+              <div class="grid grid--4" data-reveal-group>{{ upsell_markup }}</div>
+            </section>
+          {%- endif -%}
+        {%- endif -%}
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{% stylesheet %}
+  .cart-page {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  .cart-page__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .cart-page__header a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .cart-page__empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-24);
+    text-align: center;
+    color: var(--color-text-muted);
+  }
+
+  .cart-page__layout {
+    display: grid;
+    gap: var(--space-10);
+    align-items: start;
+  }
+
+  .cart-page__shipping {
+    display: block;
+    padding: var(--space-4);
+    margin-block-end: var(--space-6);
+    background-color: rgb(var(--color-accent-rgb) / 0.06);
+    border-radius: var(--radius-card);
+  }
+
+  .cart-page__shipping.progress--complete {
+    background-color: rgb(var(--color-success-rgb) / 0.09);
+  }
+
+  .cart-page__shipping-message {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cart-page__list {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .cart-page__item {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    align-items: start;
+    padding-block-end: var(--space-6);
+    border-block-end: 1px solid var(--color-border);
+    transition: opacity var(--transition-base);
+  }
+
+  .cart-page__item.is-loading {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .cart-page__item-info {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .cart-page__item-title {
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+
+  .cart-page__item-plan {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-accent);
+    /* Flex items floor at their longest word unless this is set. */
+    min-width: 0;
+  }
+
+  .cart-page__item-discount {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-sale);
+  }
+
+  .cart-page__item-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-block-start: var(--space-3);
+  }
+
+  .cart-page__remove {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    text-decoration: underline;
+  }
+
+  .cart-page__remove:hover {
+    color: var(--color-text);
+  }
+
+  .cart-page__item-price {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cart-page__summary-inner {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    background-color: rgb(var(--color-text-rgb) / 0.035);
+    border-radius: var(--radius-card);
+  }
+
+  .cart-page__discounts {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-sale);
+  }
+
+  .cart-page__discounts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cart-page__discounts li span:first-child {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    /* Sits opposite the amount in a space-between row; without this a long
+       discount title floats at its longest-word width. */
+    min-width: 0;
+  }
+
+  .cart-page__totals {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .cart-page__trust {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .cart-page__trust li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .cart-page__trust svg {
+    color: var(--color-success);
+  }
+
+  .cart-page__payments {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    opacity: 0.55;
+  }
+
+  .cart-page__payment-icon {
+    width: 34px;
+    height: auto;
+  }
+
+  .cart-page__upsell {
+    display: grid;
+    gap: var(--space-6);
+    padding-block-start: var(--space-10);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  @media screen and (max-width: 749px) {
+    .cart-page__item {
+      grid-template-columns: 76px minmax(0, 1fr);
+    }
+    .cart-page__item-price {
+      grid-column: 2;
+      justify-items: start;
+    }
+  }
+
+  @media screen and (min-width: 990px) {
+    .cart-page__layout {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr);
+      gap: var(--space-16);
+    }
+
+    .cart-page__summary {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-6));
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Cart",
+  "tag": "section",
+  "class": "main-cart-section",
+  "settings": [
+    {
+      "type": "collection",
+      "id": "upsell_collection",
+      "label": "Upsell collection",
+      "info": "Products already in the cart are skipped automatically."
+    },
+    {
+      "type": "text",
+      "id": "upsell_heading",
+      "label": "Upsell heading",
+      "default": "You might also like"
+    },
+    {
+      "type": "range",
+      "id": "upsell_count",
+      "label": "Products to show",
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_block",
+      "label": "Vertical padding",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ]
+}
+{% endschema %}

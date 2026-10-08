@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var _s=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
+<script>(function(){try{var _st=JSON.parse(localStorage.getItem("flipiz_settings")||"{}");if(_st.paywall===false)return;var u=JSON.parse(localStorage.getItem("flipiz_user")||"null");var ok=u&&u.active&&(!u.trialEnds||Date.now()<u.trialEnds);if(!ok)location.replace((u?"checkout.html?next=":"signin.html?next=")+encodeURIComponent(location.pathname.split("/").pop()||"analyzer.html"));}catch(e){}})();</script>
+<title>Deal Analyzer — Flipiz</title>
+<meta name="description" content="Drop a screenshot of any listing or type the item. Flipiz identifies it, dates it, and shows real sold comps, fees, and net profit.">
+<meta name="theme-color" content="#07080B">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flipiz">
+<meta property="og:title" content="Deal Analyzer — Flipiz">
+<meta property="og:description" content="Drop a screenshot of any listing or type the item. Flipiz identifies it, dates it, and shows real sold comps, fees, and net profit.">
+<meta property="og:url" content="https://flipiz.app/analyzer.html">
+<meta property="og:image" content="https://flipiz.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%237C6BFF%27/><text x=%2750%27 y=%2770%27 font-size=%2754%27 text-anchor=%27middle%27 fill=%27white%27>&#9670;</text></svg>">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="wrap-narrow">
+  <nav class="nav">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">◆</span> Flipiz</a>
+    <div class="nav-links">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="#" class="btn btn-ghost">Account</a>
+    </div>
+  </nav>
+
+  <div class="tool-header">
+    <h1>Deal Analyzer</h1>
+    <p>Drop a screenshot of any listing, or just type what it is. We'll tell you what it's worth and whether it's worth buying.</p>
+  </div>
+
+  <div class="panel">
+    <div class="tabs" role="tablist" aria-label="Input method">
+      <button class="tab active" data-tab="pane-shot" role="tab" id="tab-shot" aria-selected="true" aria-controls="pane-shot">Screenshot</button>
+      <button class="tab" data-tab="pane-name" role="tab" id="tab-name" aria-selected="false" aria-controls="pane-name">Type the item</button>
+    </div>
+
+    <!-- SCREENSHOT -->
+    <div class="pane active" id="pane-shot" role="tabpanel" aria-labelledby="tab-shot">
+      <div class="drop" id="dropzone">
+        <input type="file" accept="image/*" hidden aria-label="Upload a screenshot of the listing">
+        <div class="drop-body">
+          <div class="drop-icon" aria-hidden="true">📸</div>
+          <h2 style="margin:0 0 5px;font-size:16px">Drop a screenshot here</h2>
+          <p>Any listing — eBay, Facebook Marketplace, Poshmark, Depop, OfferUp, or a price tag</p>
+        </div>
+      </div>
+
+      <div class="field-row" style="margin-top:18px">
+        <div class="field">
+          <label for="shot-price">Asking price <span style="font-weight:400;color:var(--text-faint)">(optional)</span></label>
+          <input id="shot-price" type="number" placeholder="Leave blank — we'll tell you what to offer">
+        </div>
+        <div class="field">
+          <label for="shot-cond">Condition</label>
+          <select id="shot-cond">
+            <option value="new">New with tags</option>
+            <option value="likenew">Like new</option>
+            <option value="good" selected>Used — good</option>
+            <option value="fair">Used — fair</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="shot-hint">Anything visible on the tag? <span style="font-weight:400;color:var(--text-faint)">(optional, but it sharpens the answer a lot)</span></label>
+        <input id="shot-hint" placeholder="e.g. Carhartt, union label, single stitch, RN 14806">
+      </div>
+
+      <button class="btn btn-primary btn-block btn-lg" onclick="runShot()">Analyze this deal</button>
+    </div>
+
+    <!-- TYPED -->
+    <div class="pane" id="pane-name" role="tabpanel" aria-labelledby="tab-name">
+      <div class="field">
+        <label for="name-q">What is it?</label>
+        <input id="name-q" placeholder="e.g. AirPods Pro 2, base set Charizard, PS5 disc, Carhartt Detroit jacket">
+        <div class="field-hint">Brand, item type, and anything you can read off the tag.</div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="name-price">Asking price <span style="font-weight:400;color:var(--text-faint)">(optional)</span></label>
+          <input id="name-price" type="number" placeholder="Leave blank — we'll tell you what to offer">
+        </div>
+        <div class="field">
+          <label for="name-cond">Condition</label>
+          <select id="name-cond">
+            <option value="new">New with tags</option>
+            <option value="likenew">Like new</option>
+            <option value="good" selected>Used — good</option>
+            <option value="fair">Used — fair</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-block btn-lg" onclick="runName()">Analyze this deal</button>
+    </div>
+  </div>
+
+  <div class="result" id="result" aria-live="polite"></div>
+
+  <div id="history"></div>
+
+  <footer class="footer">
+    <div>© 2026 Flipiz. Estimates only — not an appraisal.</div>
+    <div><a href="pricing.html">Pricing</a><a href="#">Terms</a><a href="#">Privacy</a></div>
+  </footer>
+</div>
+
+<script src="assets/catalog.js"></script>
+<script src="assets/app.js"></script>
+<script>
+  renderRail("analyzer"); renderAccountMenu();
+  wireDropzone("dropzone");
+  renderHistory("history");
+
+  // ?q= prefill (Daily Finds "Scan" links land here)
+  const preQ = new URLSearchParams(location.search).get("q");
+  if (preQ) {
+    document.querySelector('[data-tab="pane-name"]').click();
+    document.getElementById("name-q").value = preQ;
+    runName();
+  }
+
+  function run(query, price, cond) {
+    showLoading("result");
+    setTimeout(() => {
+      renderResult(analyze({ query, askingPrice: price, condition: cond }), "result");
+    }, 850);
+  }
+
+  function runShot() {
+    run(
+      document.getElementById("shot-hint").value || "vintage jacket",
+      document.getElementById("shot-price").value,
+      document.getElementById("shot-cond").value
+    );
+  }
+
+  function runName() {
+    const q = document.getElementById("name-q").value.trim();
+    if (!q) { document.getElementById("name-q").focus(); return; }
+    run(q, document.getElementById("name-price").value, document.getElementById("name-cond").value);
+  }
+
+  document.getElementById("name-q").addEventListener("keydown", e => {
+    if (e.key === "Enter") runName();
+  });
+</script>
+</body>
+</html>
