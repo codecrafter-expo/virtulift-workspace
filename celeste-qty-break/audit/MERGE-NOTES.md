@@ -191,3 +191,32 @@ Deployed as v3.1 to dev theme 146164154419 (previous dev build kept as `theme/sn
   !important rules need 2-ID selectors; the gallery's scroll guard resets programmatic scrolls (tests must touch first).
   dev: tcgallery 16/16, gallery 62/62, guide 32/32 -> live: 16/16, 62/62, 32/32; price_guard 16/16.
   Backups: backup/live-before-v9-*, backup/live-before-v10-*.
+
+## 2026-10-08 (owner: "fix the desktop version ... the price doesn't change when customer select lengths or sizes ... remove the Buy 2, Get 1 Free promo text and replace with Bundle & Save ... ensure size and length section looks like true classic")
+
+- v11 **the pack price now survives a size / length click** (`snippets/clx-pack.liquid`, patch_v11_price_hold.py).
+  `topPrice()` de-duplicated against the attribute it wrote LAST time (`data-pk-mine`), not against the element's
+  current contents. The theme replaces those children on every variant update but leaves attributes alone, so the
+  second identical pack render looked like a no-op and the theme's single-legging $49.95 was left on screen.
+  Reproduced on live first (audit/data/fix3_probe.json: size click -> mobile summary $49.95, length click -> desktop
+  $49.95). Fix: `if (el.innerHTML !== html)`. No render loop - the observer's records are drained by takeRecords().
+- v11 **`snippets/clx-pack-options.liquid`** (feature `options`), pack page only:
+  - Size / Length in True Classic's shape, measured on tc1 + tc6 at 1440 (audit/data/tc_opts2.json): heading row
+    flex with the label left and the link right; label `Length:` / `Size:` 16/400 and the CHOSEN VALUE in 700 (TC
+    bolds the value, Celeste bolded the label and greyed the value); link 14/400 underlined; chips ONE row of equal
+    columns, 8 px gap, 40 px tall, radius 5, 1 px #DBDBDB, active = filled #0B0B0B / white / 700.
+    Celeste had 5 sizes in a 3-column grid (a ragged 3 + 2, then 3 + 1 for the plus family) = four rows of buttons.
+  - Desktop layout: `.m-product-info--wrapper` is capped by the theme at 449 px inside a 608 px track - released to
+    100 %; and the MEDIA panel becomes the sticky column (top 84px, TC sticks `.liquid-pdp__gallery`, top 109px).
+    Celeste had made the 2344 px info panel sticky, so nothing ever stuck and the left half of the desktop page was
+    blank for ~1700 px.
+  - This product's own offer label reads **Bundle & Save** (rating-row pill, mobile summary pill, "Our Offerings"
+    card). Cross-sell and shop-the-look cards are OTHER products and keep their own "Buy 2, Get 1 Free".
+  - The theme's variant re-render adds a SECOND offer pill inside `.pdp-block-price` (desktop only); hidden, so the
+    pill shows once whatever you click.
+- **Specificity gotcha (again):** hl-pdp-parity.css reaches these with `body.hl-pdp-page #MainContent .shopdev
+  .pdp-size-btn` and friends, all `!important` - one class more than a plain section scope, so a first pass lost
+  height / radius / weight / gap while the grid and active rules won. Every rule in clx-pack-options doubles the
+  section class (and the target class where parity names it directly).
+- QA: `audit/gallery/qa_options.py` (36 checks, `--live` supported) - layout, TC row parity, the price held across
+  four size/length clicks plus a Singles round trip, one pill, phone one-row chips with no clipped labels.

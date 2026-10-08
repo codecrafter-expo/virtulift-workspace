@@ -6,6 +6,7 @@ Writes exactly these files, never anything else:
   snippets/clx-pack-gallery.liquid    the pack page's gallery module (rendered by the widget only when the render call
                                       carries pk_features containing 'gallery')
   snippets/clx-pack-guide.liquid      TC's Length "Compare" pop-up + tile "Size Guide" for leggings ('guide')
+  snippets/clx-pack-options.liquid    TC's Size / Length rows + the desktop layout fixes ('options')
   sections/clx-pack-boot.liquid       hides the gallery until the pack's photos are painted on ?pack= links
   templates/product.tc-pack.json      a copy of the theme's CURRENT templates/product.buy-2-get-1-free.json whose
                                       quantity block renders clx-pack (with pk_features) instead of clx-qty-break, with
@@ -30,9 +31,10 @@ LOCAL = {   # theme filename -> local source
     "sections/clx-pack-boot.liquid": os.path.join(ROOT, "theme", "sections", "clx-pack-boot.liquid"),
     "snippets/clx-pack-guide.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-guide.liquid"),
     "snippets/clx-pack-tcgallery.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-tcgallery.liquid"),
+    "snippets/clx-pack-options.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-options.liquid"),
 }
 COPY_HANDLE = "ultrasculpt-high-rise-pocket-legging-packs"
-CALL = "{% render 'clx-pack', pk_section_id: section.id, pk_handles: '" + COPY_HANDLE + "', pk_features: 'gallery,packpage,guide,tcgallery', pk_default_tier: 6 %}"
+CALL = "{% render 'clx-pack', pk_section_id: section.id, pk_handles: '" + COPY_HANDLE + "', pk_features: 'gallery,packpage,guide,tcgallery,options', pk_default_tier: 6 %}"
 # the pack page's fit tip said "size up for more compression" - backwards (a bigger size compresses less) and at odds with
 # the Size Guide; corrected on this template only (2026-10-06). The original PDPs keep their own text.
 FIT_FIX = ("size up for more compression", "size down for more compression")
