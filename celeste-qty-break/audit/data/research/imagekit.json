@@ -1,0 +1,537 @@
+{
+  "_meta": {
+    "title": "ChatGPT image-kit teardown + generalised jobs.json proposal",
+    "built": "2026-10-08",
+    "task": "Image kit + zip teardown for the generalised pack-page playbook",
+    "read": [
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/START-HERE.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/RUNBOOK-FOR-CLAUDE.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/P3-START-HERE.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/P4-START-HERE.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/P5-START-HERE.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/jobs.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/phase3_jobs.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/phase4_jobs.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/phase5_jobs.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/retry.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tracker.csv",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/helpers/chatgpt-helpers.js",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/compare_overlay.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/callout_overlay.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/recolour_aligned.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/finish_p3.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/build_phase5.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/fit_to_site.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit/tools/make_tiles.py",
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/PACK-GALLERY-PLAN.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/audit/MERGE-NOTES.md",
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/theme/snippets/clx-pack-gallery.liquid",
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/audit/data/gallery/celeste_media.json",
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/audit/heroqc/ (qc_p3.py, heroqc_lib.py)",
+      "Desktop/celeste-pack-hero-kit.zip, -phase3.zip, -phase5.zip (listed, not extracted)"
+    ],
+    "no_network_calls": "nothing was fetched from celestelamour.com, Shopify or any site for this task; it is a pure local teardown, so no CelesteQAbot UA was needed"
+  },
+
+  "1_zip_anatomy": {
+    "distribution_model": {
+      "observed": "The kit is one working folder on the Desktop (celeste-pack-hero-kit/) and each phase ships as a zip whose single top-level folder is also named celeste-pack-hero-kit/, so the operator unzips it ON TOP of the existing folder. P4-START-HERE.md and P5-START-HERE.md both say 'or on top of your existing celeste-pack-hero-kit folder; nothing in it is overwritten'.",
+      "zips_on_disk": [
+        {"file": "celeste-pack-hero-kit.zip", "bytes": 4341375, "entries": 114, "phase": "1 + retry"},
+        {"file": "celeste-pack-hero-kit-phase3.zip", "bytes": 6222532, "entries": 147, "phase": "3 (supersedes the phase-1 zip: it re-ships jobs.json, retry.json, trackers, tools)"},
+        {"file": "celeste-pack-hero-kit-phase5.zip", "bytes": 3448966, "entries": 42, "phase": "5 + 4 (P5-START-HERE: 'this one replaces' the phase-4 zip)"}
+      ]
+    },
+    "layout": {
+      "<root>/START-HERE.md": "operator-facing: what the kit makes, how to invoke it, time/quota estimate, sizing rationale, what to send back",
+      "<root>/P<N>-START-HERE.md": "per-phase operator page: the table of jobs, how many messages / how many with attachments, the exact sentence to paste into Claude Code, and what the author will do with the results",
+      "<root>/RUNBOOK-FOR-CLAUDE.md": "the agent contract, 7 numbered sections: 0 setup, 1 the two rules (one chat per batch, one image per message), 2 per-chat loop, 3 per-job loop (mark -> upload -> type -> send BY REF -> grab -> QC -> arm+click -> tracker), 4 retry wording per defect class, 5 quota + extension-drop recovery, 6 finishing, 7 never-do list",
+      "<root>/<phase>_jobs.json": "the machine-readable manifest; phase 1 is jobs.json, retries are retry.json, later phases are phase3/4/5_jobs.json",
+      "<root>/tracker.csv | tracker-p<N>.csv": "the resume record; one row per MESSAGE (setup rows included), columns order,phase,chat,job,pack,colours (back->front),attach_count,output,status,notes",
+      "<root>/prompts/": "every message pre-rendered as a .txt: <CHAT>__00-setup.txt then <JOB>.txt. 85 files in the working folder. Text is byte-identical to the prompt field in the jobs file, so the operator can run the kit by hand with no JSON reading",
+      "<root>/refs/celeste/<product-key>/": "the brand's own photos, the colour truth",
+      "<root>/refs/celeste/_style-anchors/": "4 ghost-mannequin shots that define the garment itself (what the generated garment must BE)",
+      "<root>/refs/celeste/p3/, /p4/": "phase-scoped extra brand photos (on-model fronts, pocket close-ups, the previous phase's own output used as an anchor, e.g. p4/custom-pack-6-anchor.png)",
+      "<root>/refs/true-classic/": "10 competitor photos used for LAYOUT ONLY, named tc-<what>.jpg plus two _overview-*.png contact sheets",
+      "<root>/helpers/chatgpt-helpers.js": "the in-page harness, one IIFE, installs window.__CL, returns the string 'installed v4'",
+      "<root>/tools/": "the local finishing pipeline (8 .py in the working folder)",
+      "<root>/docs/WHY-AND-HOW.md": "44 KB: the True Classic study and the reasoning behind the line-ups",
+      "<root>/outputs/{raw,final,gallery,tiles,p3,p4,p5,superseded-*}/": "raw renders in, finals and derivatives out; a _README.txt seeds each empty raw dir inside the zip"
+    },
+    "what_goes_in_a_phase_zip": {
+      "verified_rule": "the zip's refs/ set is EXACTLY the union of every setup_attach and every attach across the phase's jobs files. Checked on the phase-5 zip: union(phase5+phase4 attachments) = 22 paths, refs in zip = 22, set difference empty in both directions.",
+      "same_for_prompts": "phase-5 zip carries 12 prompt files = 2 chats + 2 jobs (phase 5) + 2 chats + 6 jobs (phase 4). No other prompts.",
+      "phase5_omits_tools": "the phase-5 zip ships NO tools/ and NO docs/ - only P5/P4-START-HERE, RUNBOOK, helpers, the two jobs files, the prompts, the refs and two outputs/_README.txt. That is deliberate: its runbook_delta says 'Stop after saving the raw images: no finishing, no text.' The operator cannot finish locally from that zip alone.",
+      "no_packer_script": "there is no zip-building script anywhere in celeste-pack-hero-kit/tools or celeste-qty-break/tools (grepped for zipfile / make_archive / Compress-Archive: zero hits). The zips were assembled by hand. tools/build_phase5.py is the closest thing: it writes the jobs file + prompt files and prints the missing-attachment report, but does not zip."
+    },
+    "job_manifest_shape_phase1": {
+      "top_level": ["kit", "built", "background", "max_files_per_message", "chats", "jobs"],
+      "values": {"kit": "celeste-pack-hero-kit", "built": "2026-10-06", "background": "#DEDDDB", "max_files_per_message": 8},
+      "chat_fields": ["chat", "product", "title", "setup_prompt_file", "setup_attach", "setup_prompt", "phase"],
+      "job_fields": ["job", "chat", "phase", "product", "pack", "colours_back_to_front", "attach", "prompt_file", "prompt", "output", "final", "expect_leggings", "mirrors"],
+      "counts": {"chats": 7, "jobs": 42}
+    },
+    "job_manifest_shape_phase3_5": {
+      "added_top_level": ["phase", "product", "purpose", "gallery_map", "runbook_delta", "schedule", "totals", "site_spec", "colour_hex", "claims", "label_overlay_spec", "qc"],
+      "added_job_fields": ["kind", "fills", "optional", "finish", "qc", "retry", "overlay", "notes", "blocked_on"],
+      "added_chat_fields": ["day", "optional", "note"],
+      "meaning": "phase 1 was a flat list of prompts; phases 3-5 turned the manifest into a contract: every job carries its own acceptance test (qc), its own repair phrases (retry), what gallery slot it fills (fills) and which local finisher consumes it (finish)."
+    },
+    "reference_image_naming": {
+      "colour_refs": "refs/celeste/<product-key>/<colour-slug>__<role>.<png|jpg> - the double underscore is the field separator. Roles observed across 72 ref files: front (20), swatch (16), onmodel-front (4), ghost (2), back (2), pocket-closeup (2), front-pocket (1), full-body (1), side-walk (1), plus the -2414 suffixed full-resolution variants used only by recolour_aligned (front-2414, front34-2414, back-2414, pocket-2414).",
+      "style_anchors": "refs/celeste/_style-anchors/<product-key>-<colour-slug>-ghost.<ext> - no double underscore; these are attached to EVERY setup message, not to jobs.",
+      "competitor_refs": "refs/true-classic/tc-<subject>.<ext>, overview sheets prefixed _overview-.",
+      "addressing_in_the_manifest": "plain relative paths, repeated in full in every job's attach array. There is no id, no registry and no dedup: 'refs/celeste/ultrasculpt/carbon__front.png' appears verbatim in jobs.json, phase3_jobs.json, phase4_jobs.json and phase5_jobs.json. RUNBOOK section 0 tells the agent to join kit root + the relative path because file_upload needs absolute paths.",
+      "attach_vs_setup_attach": "setup_attach = the chat's standing references (style anchors + layout refs), sent once. attach = the colour photos this one job needs. attach is deliberately EMPTY when the colours were already attached earlier in the same chat (e.g. US-3PACK-02 All Black, US-3PACK-05 Classic): the prompt then says 'the Celeste style anchor attached at the start of this chat'. Empty attach = a text-only message = free against the quota."
+    },
+    "operator_loop_in_the_chrome_extension": {
+      "tooling": "RUNBOOK section 0.2 names the exact single ToolSearch call: select:mcp__claude-in-chrome__tabs_context_mcp,tabs_create_mcp,navigate,computer,find,read_page,get_page_text,javascript_tool,file_upload,browser_batch",
+      "sequence": [
+        "tabs_context_mcp, then a NEW tab at https://chatgpt.com/ - never reuse the user's tabs; if not signed in, STOP and ask (never type credentials)",
+        "paste helpers/chatgpt-helpers.js into javascript_tool; expect 'installed v4'; re-inject after every page load or new chat",
+        "per chat: new chat -> file_upload all setup_attach in ONE call -> wait for thumbnails + send enabled -> type setup_prompt -> send -> wait for the reply 'Ready'",
+        "per job: __CL.mark() -> file_upload attach (find 'file input for attaching') -> click composer, type prompt -> click send BY REF ('send message button'; coordinate clicks miss after reflow) -> confirm generation started (Stop button or a progress %), re-click Send if the prompt is still in the composer -> __CL.grab(1) -> poll __CL.status() every ~30 s until grab === 'done'",
+        "QC by screenshot/zoom against the job's qc block BEFORE saving; on failure use the job's retry lines, max 2 retries, then mark failed and move on",
+        "__CL.arm(0, '<output basename>') then left_click a neutral spot: the trusted click fires the download into Downloads under the final file name. One job per arm+click",
+        "update the tracker row (done / retried-done / failed + a one-line note)"
+      ],
+      "known_failure_modes_encoded_in_the_runbook": [
+        "long threads poison colour -> one fresh chat per batch; if two jobs in a row drift, open a new chat and re-send the setup",
+        "ChatGPT Plus allows about 18 messages WITH ATTACHMENTS per day; phase 1 needs 19, so it finishes on a second day. Text-only messages and text-only retries are free",
+        "the extension drops roughly every 20 min: tabs_context_mcp reconnects, page state survives, re-find refs",
+        "clicking a generated image opens a fullscreen editor that unmounts the chat - press Escape",
+        "browser_batch times out after ~2 min of waiting; the in-page grab does not, so status() is the resume handle",
+        "never print or return image URLs: the signed query strings trip the transcript's DLP filter (the helper file repeats this twice and strips URL-ish text out of its own error strings)"
+      ]
+    },
+    "how_results_come_back": {
+      "download_mechanism": "window.__CL (helpers/chatgpt-helpers.js v4). genImgs() collects <img> inside main whose alt matches /^Generated image/ (new UI, blob: src) or whose src matches /backend-api/(estuary/content|files)|oaiusercontent.com/ (old UI), excluding the user's own uploads (alt /^User attachment/ or an image-extension alt). mark() snapshots the ids; fresh() diffs; ready(n) requires n fresh images AND the newest page image to be one of them AND !busy(); grab(n) runs a 3 s in-page setTimeout loop with a 420 s timeout, waits 2500 ms after ready for the render to settle, then fetches each blob and records size + dimensions; arm(index, filename) registers a one-shot capture-phase pointerdown listener that creates an <a download> and clicks it, because Chrome blocks script-initiated repeat downloads but always allows one inside a trusted extension click.",
+      "delivery": "the file lands in the user's Downloads folder under the output basename from the manifest. The agent (Claude Code, with a shell) then moves it into outputs/<phase>/raw/ and runs the finishers. If running in the Chrome side panel with no shell, the runbook says stop after saving and tell the user the files are in Downloads.",
+      "independent_qc": "a separate harness in celeste-qty-break/audit/heroqc/ re-checks the saved files numerically (heroqc_lib.py: sRGB->Lab D65; refs.py robust_colour; qc_p3.py: L*-matched CIEDE2000 vs the photo-derived hex, REGENERATE >= 6, NOTE >= 5, background dE00 <= 2.5 vs #DEDDDB, k-means fold matching for the bag images). It writes qc.json / qc_retry.json / qc_p3.json and a contact sheet. heroqc_lib declares itself read-only on the kit and Downloads."
+    }
+  },
+
+  "2_tools": [
+    {
+      "file": "tools/compare_overlay.py",
+      "invocation": "python tools/compare_overlay.py <base.png> <out.jpg> [--png <out.png>]",
+      "takes_in": "one text-free render of TWO leggings side by side on flat grey (P3-LEN-01 or P5-LEN-02); left must be the shorter 7/8, right the longer Full Length",
+      "does": "measure(): median of a 12 px border = background, |pixel-bg| summed over RGB > 45 = garment mask, finds an all-empty column between w/3 and 2w/3 to split the pair, then per garment records x0/x1/top and the max hem of each leg. compose(): scales so the Full Length garment is 541 px tall, pastes both onto a 1200x1222 canvas at CX = (395, 805), TOP = 377. html(): a data: URI of that canvas plus a headline, two label blocks and two SVG dashed lines at the MEASURED hems. render(): headless Chromium (playwright), set_content, await document.fonts.ready, aborts if the DM Serif Display / Figtree woff2 did not load, screenshots the 1200x1222 viewport.",
+      "emits": "<out.png> (the screenshot) and <out.jpg> (q90, progressive, 4:2:0); prints the background rgb, both hem y values and the step in px",
+      "product_specific": "YES, heavily. Hard-coded module constants: W/H = 1200x1222 and TOP/FULL_H/CX = True Classic's own geometry; HEADLINE = 'Find Your Length.'; LABELS = (('7/8 Length','25\u201d Inseam'),('Full Length','2\u201d Longer')) - Celeste's own inseam numbers. Hard assumptions: exactly two garments, an empty column between them, right longer than left (both raise SystemExit otherwise). To generalise: lift W/H/TOP/FULL_H/CX, HEADLINE, LABELS, the dash pattern and the font URLs into the job's overlay spec."
+    },
+    {
+      "file": "tools/callout_overlay.py",
+      "invocation": "python tools/callout_overlay.py details <front-details-base.png> <out.jpg>  |  python tools/callout_overlay.py fabric <fabric-photo.png> <out.jpg>",
+      "takes_in": "details mode: the text-free ghost-legging callout base (P3-CAL-01). fabric mode: a fabric close-up render (P3-FAB-01/02)",
+      "does": "details(): border-median background, garment bbox, crop + LANCZOS to SCALE 0.95, centre on a 1024x1188 canvas, map the four hard-coded feature points into canvas space, then draw leader lines (2 px #5f5f5f with a 14 px tick) and 4 bold labels left/right in a headless-Chromium page. fabric(): centre-crop + resize the photo to 1024x1188, overlay three own-artwork SVG line icons with labels and the fabric composition in white with a text shadow. render(): same playwright pass, aborts if no font loaded.",
+      "emits": "<out.png> + <out.jpg> (q88, progressive, 4:2:0) at exactly 1024x1188 = the store's 2414:2800 photo shape; prints mode, path, KB",
+      "product_specific": "YES. POINTS = {'waist':(440,330),'pocket':(206,505),'seam':(366,445),'gusset':(362,600)} are pixel coordinates measured on ONE image (P3-CAL-01 at 1024x1536) - they are meaningless on any other base. LABELS, FABRIC_ROWS, COMPOSITION ('68% Nylon','32% Elastane') and the icon artwork are this product's copy. W/H is the store's photo shape. Also note: phase3_jobs.json -> label_overlay_spec names 'tools/label_overlay.py - NOT WRITTEN YET'; that file does not exist. callout_overlay.py is what shipped instead, and it does not read label_overlay_spec at all - the label text was transcribed into Python literals."
+    },
+    {
+      "file": "tools/recolour_aligned.py",
+      "invocation": "python tools/recolour_aligned.py <volcanic-ash photo> <black photo> <target hex> <out.png>",
+      "takes_in": "two PIXEL-ALIGNED photographs of the same shot in two colourways (the store's colourway photos are one photo recoloured) plus the target colour hex",
+      "does": "asserts identical shape; computes per-pixel |VA-BK| summed over RGB; refuses if fewer than 60% of pixels match within 12 (not an aligned pair); garment mask = diff > 30; robust 20-80th-percentile mean per linear channel inside the mask gives A_va and A_bk; solves k = (A_va*r - A_bk)/(A_va - A_bk) with r = target/VolcanicAsh in linear RGB; T = BK + (VA-BK)*k; blends with a soft gate g = clip((d-4)/10) so background, skin, top and shoes are left byte-identical",
+      "emits": "<out.png> (optimised PNG) and prints the aligned-% and k per channel. No ChatGPT, no quota, and MERGE-NOTES records it reproduced Dawn Brown at hue/chroma dE00 0.35 against her real photos",
+      "product_specific": "PARTLY. The maths is generic; the constant VA_HEX = '#49494D' (Volcanic Ash, this catalogue's reference colourway) is hard-coded, and it assumes the second photo is the darkest colourway of the same frame. To generalise: pass both source hexes as arguments. The real limit is data, not code: it only works where two colourways are the same photograph. MERGE-NOTES states Dawn Brown's own photos are a different shoot and therefore not usable this way."
+    },
+    {
+      "file": "tools/finish_p3.py",
+      "invocation": "python tools/finish_p3.py (no arguments)",
+      "takes_in": "outputs/p3/raw/*.png (the phase-3 renders), outputs/p4/local/*.png (the locally recoloured photos) and an absolute path to Desktop/celeste-black-recreate/current-black/01_Black.png",
+      "does": "fabric x2: centre_crop to RATIO (2414/2800) -> outputs/p3/final + outputs/gallery/clx-pack-us-fabric-<colour>.jpg q88. Custom bags x2: make_tiles.custom_crop (bag top at 22.5%) -> final + gallery q85 + outputs/tiles/clx-pack-us-custom<3|6>.jpg at 600x696. Dawn Brown front: ships RAW, with a guard that exits if its ratio is more than 0.005 off the store's. Dawn Brown full/side and Black side: straight JPEG conversions. Every write is a crop or a format change - it never resamples up and never 'enhances'.",
+      "emits": "outputs/p3/final/*.png, outputs/gallery/clx-pack-us-*.jpg, outputs/tiles/clx-pack-us-custom<3|6>.jpg; prints name, dimensions and KB per file",
+      "product_specific": "YES, entirely. It is a hard-coded script of this phase's file list: the colour loop is ('black','hot-fudge'), the bag loop is ('3','6'), the names are clx-pack-us-*, and BLACK points at an absolute Desktop folder for another project. Generalising means replacing it with a loop over the jobs' finish blocks."
+    },
+    {
+      "file": "tools/build_phase5.py",
+      "invocation": "python tools/build_phase5.py (run from the kit root; it os.chdir()s there itself)",
+      "takes_in": "phase3_jobs.json (for kit/background/max_files_per_message/product/site_spec/claims/qc/colour_hex, deep-copied) and jobs.json (to lift the US-6PACK chat's setup_prompt and setup_attach verbatim)",
+      "does": "builds the phase-5 manifest in memory: inherits the shared blocks, adds one colour (Woodsmoke) to colour_hex with its provenance, sets phase/built/purpose/schedule/totals/runbook_delta, then declares 2 chats and 2 jobs as Python literals with their prompts as triple-quoted strings",
+      "emits": "phase5_jobs.json (indent=1, ensure_ascii=False); prompts/<chat>__00-setup.txt and prompts/<job>.txt written from the same strings so the .txt and the JSON can never disagree; outputs/p5/raw/ with a _README.txt; then prints the union of attachments that do not exist on disk and 'max attachments in one message: N / max_files_per_message'",
+      "product_specific": "YES as written - every chat, job, prompt and colour is a literal. But it is the ONLY script in the kit that behaves like a kit builder, and its last five lines are the seed of a generaliser: inherit the shared blocks, render prompts from the manifest, verify every referenced attachment exists, and check no message exceeds max_files_per_message."
+    },
+    {
+      "_also_present_not_requested": {
+        "tools/fit_to_site.py": "crops every outputs/raw/*.png to the store ratio 2414:2800 by trimming PLAIN BACKGROUND top and bottom (never resampling), checks TOP_MARGIN 0.17 headroom, BOTTOM_CLEAR 0.15 for the Customize bar and the central 4:5 display window (SIDE_SAFETY 0.02), downscales the batch to a uniform width, and exits 1 if any image is flagged. --native keeps each width, --exact upscales to 2414x2800 and is documented as not recommended.",
+        "tools/make_tiles.py": "outputs/final -> outputs/tiles at 600x696 JPEG, starts at q86 and steps down until <= 120 KB, progressive, 4:2:0; refuses to upscale; Custom Pack tiles are re-cropped from outputs/raw with the bag top at 22.5% because the widget lays a live wordmark at 13% and a 'Custom Pack' label at 86% over the photo.",
+        "tools/contact_sheet.py": "outputs/contact-sheet.png: every final with its colour swatches underneath, for a side-by-side look.",
+        "celeste-qty-break/tools/make_heroes.py": "kit outputs/final/*.png -> outputs/gallery/clx-pack-us-hero-*.jpg q85, same pixels, for the gallery slides (the 600 px tiles are too small).",
+        "celeste-qty-break/tools/upload_pack_assets.py": "pushes outputs/tiles (or --gallery outputs/gallery) to a theme as assets/<name> in batches of 10 via themeFilesUpsert, reads every file back with size + MD5, and REFUSES a MAIN-role theme unless --i-know-this-is-live is passed."
+      }
+    }
+  ],
+
+  "3_division_of_labour": {
+    "chatgpt_generates": [
+      "pack hero photos: N ghost-mannequin leggings in a staggered diagonal cascade on flat #DEDDDB (22 in phase 1)",
+      "Custom Pack bag photos with 3 / 6 / 10 garments",
+      "fabric texture close-ups (two hands on a plain panel), standing in for True Classic's fabric video",
+      "TEXT-FREE bases for anything that will carry words: the two DETAILS callout bases and the 7/8-vs-Full length comparison",
+      "a clean on-model front for a colourway whose real fronts are all callouts (P3-ONM-01, as a recolour of another colourway's photo)"
+    ],
+    "local_machine_does": [
+      "all cropping and sizing (fit_to_site.py, finish_p3.py centre_crop, make_tiles.py) - pure crops, never upscales, never 'enhances'",
+      "ALL TEXT, lines, ticks, icons and dashed hem markers (compare_overlay.py, callout_overlay.py)",
+      "exact colourway photos from pixel-aligned pairs (recolour_aligned.py) - no generation at all, no quota",
+      "tile and gallery derivatives (JPEG q85/q86/q88, progressive, 4:2:0, <= 120 KB tiles) and the theme upload",
+      "numeric QC (audit/heroqc: L*-matched CIEDE2000 vs the photo-derived hex, background dE00, fold k-means)"
+    ],
+    "text_is_rendered_locally_in_headless_chromium": {
+      "confirmed_from_code": [
+        "compare_overlay.py render(): playwright async_playwright -> chromium.launch(headless=True) -> new_page(viewport 1200x1222, device_scale_factor=1) -> set_content(html) -> await document.fonts.ready -> raise SystemExit if neither a 'Serif' nor a 'Sans' family reports status 'loaded' -> page.screenshot(clip 0,0,1200,1222)",
+        "callout_overlay.py render(): the same pattern at 1024x1188, SystemExit('the web font did not load') if no font loaded",
+        "both pages embed the photo as a base64 data: URI <img> and lay HTML/SVG over it, so the pixels of the render are untouched and only the overlay is new",
+        "every setup prompt ends with a text ban, e.g. US-3PACK__00-setup.txt: 'NEVER add text, logos, labels, size tags, price tags, watermarks, badges, borders, people, or extra garments'",
+        "every job prompt repeats it: 'Exactly three leggings, nothing else, no text.'",
+        "the P5 compare setup goes further: 'my picture has no text and no lines at all - I add them myself afterwards'",
+        "the retry table has a dedicated defect class: 'Text or logo appeared: Remove every letter, word, label and logo. The image must contain no text at all.'",
+        "phase*_jobs.json -> qc.every_image item 1 is 'no text, letters, logos or marks anywhere (zoom at 100%)'"
+      ],
+      "why_the_pipeline_settled_there": [
+        "spelling and numbers: P3-START-HERE says the labels are added afterwards 'using only true claims from the product page, so nothing comes out misspelled'; P5-START-HERE says the inseam numbers come from the size chart and 'ChatGPT can't misspell them that way'",
+        "legal/claims control: phase*_jobs.json -> claims.never is an explicit deny list (no '1.5x Stretchier', no 'over 50 tests', no review or customer counts, no squat-proof/opacity claims, no 'free exchanges', no petite/long/tall, no True Classic wording such as 'No-Itch Label' or 'Your Tee. Your Length.', no Halara name). A generated image cannot be audited against that list; an HTML overlay built from a literal, sourced string can - label_overlay_spec cites a metafield or description phrase for every single label",
+        "typography parity: the overlay uses the live design system's own fonts (Figtree as the stand-in for True Classic's Sk-Modernist, DM Serif Display for the display serif) and colour (#333333 text, 2 px leader lines, 10/8 and 16/9 dash patterns), which a diffusion model cannot hit",
+        "determinism and repair: the dashed hem lines sit at the MEASURED hem y of each garment, and the leader lines end on measured feature points, so re-running the tool on a new base gives the same geometry. A wording change is a one-line edit and a re-render, not a new generation and a new quota message",
+        "no resampling: the overlay is drawn at the final 1024x1188 and screenshotted once, which keeps the 'ship raw ChatGPT renders unprocessed' rule intact"
+      ]
+    },
+    "boundary_rule_for_the_playbook": "ChatGPT makes PIXELS OF GARMENTS ONLY. Anything that is a word, a number, a line, an icon, a measurement or a claim is composited locally. Anything that can be derived arithmetically from photos the brand already owns (a missing colourway, a crop, a tile) is made locally and never costs a quota message."
+  },
+
+  "4_slot_template": {
+    "authority": "PACK-GALLERY-PLAN.md section 1 describes True Classic's measured template; the SHIPPED rule is the one implemented in celeste-qty-break/theme/snippets/clx-pack-gallery.liquid (packList/bundleList, lines ~208-245) and documented in its own header comment lines 7-13. The two agree. Where they differ in wording, the Liquid is authoritative because it is what renders.",
+    "inputs": {
+      "colours": "the pack preset's colour list, deduplicated in order by uniq() - so '3x Black + 3x Almond Milk' is N = 2, not 6",
+      "N": "uniq(colours).length",
+      "c1": "uniq(colours)[0], the pack's lead colour",
+      "roles_per_colour": "front, front2, full, back, profile, crop - a product media id, or a theme asset URL where the product has no such photo. A colour with no entry falls back to its own photos in product order, skipping the 80x80 colour chips",
+      "extras": "details (one asset for all packs, or keyed by c1 with a 'default'), fabric (same shape - the live config keys Hot Fudge and Chocolate Torte to the Hot Fudge card and everything else to 'default')"
+    },
+    "rule_as_pseudocode": [
+      "L = []",
+      "if preset.hero or preset.img: L.push(pack_photo)            # slot 1, == the tile image",
+      "L.push(role(c1, 'front'))                                   # slot 2",
+      "L.push(extra(details, c1))                                  # slot 3",
+      "if N == 1: L += [role(c1,'back'), role(c1,'profile'), role(c1,'crop'), role(c1,'full')]",
+      "elif N == 2: L += [role(c1,'full'), role(c1,'back'), role(c2,'front'), role(c2,'full'), role(c2,'crop')]",
+      "elif N == 3: L += [role(c1,'full'), role(c2,'front'), role(c2,'full'), role(c3,'front'), role(c3,'crop')]",
+      "else:        L += [role(c,'front') for c in colours[1:]]    # one front per other colour",
+      "fab = extra(fabric, c1); if fab already in L: fab = None",
+      "if desktop and (len(L) + (1 if fab else 0)) % 2 == 1: L.push(first_unused_pad_photo())   # PAD = ['full','back','profile','crop','front2'], scanning colours in order",
+      "if fab: L.push(fab)                                         # the fabric card is ALWAYS last",
+      "every push is deduplicated by node id, so no photo appears twice"
+    ],
+    "resulting_counts": {
+      "formula": "slots = 3 + body(N) + 1, where body(1)=4, body(2)=5, body(3)=5, body(N>=4)=N-1",
+      "phone": {"N=1": 8, "N=2": 9, "N=3": 9, "N=4": 7, "N=5": 8, "N=6": 9},
+      "desktop": {"N=1": 8, "N=2": 10, "N=3": 10, "N=4": 8, "N=5": 8, "N=6": 10, "note": "one pad photo is inserted BEFORE the fabric card whenever the phone count is odd, so the two-column grid never leaves half a row empty and the fabric card stays last"}
+    },
+    "custom_pack_bundle_rule": [
+      "N == 0 (empty bundle): one slot, the Custom Pack bag photo for that tier",
+      "N == 1: that colour's own singles set - the theme's alt-substring match in product order, padded with every photo, capped at data-max-visible-media (default 6)",
+      "N >= 2: one front per colour in slot order, then the same odd-count pad"
+    ],
+    "never_in_a_pack_gallery": "lifestyle shots, size charts, and length or fit comparisons. The 7/8-vs-Full picture lives behind a 'Compare' link (snippets/clx-pack-guide.liquid), exactly as True Classic puts it behind 'Compare Lengths'.",
+    "generation_demand_as_a_function_of_the_catalogue": {
+      "per_pack_unique": "exactly ONE generated image per curated pack: its pack photo, which is also its tile and its slot-1 image",
+      "per_tier": "one Custom Pack bag photo per tier (3 / 6 / 10 garments)",
+      "shared_library_once_per_product": "1 DETAILS callout base, 1 fabric card per fabric-colour group (the live config needs 2: a default and a dark-brown one), 1 length-comparison base per length pair, plus one clean on-model front for each colour that lacks one",
+      "evidence_it_scales_this_way": "PACK-GALLERY-PLAN section 1: of True Classic's 153 pack images only 31 are unique to one pack, and 19 of those 31 are the pack photos - 'you don't need a photo shoot per pack: you need one pack photo per pack, plus a shared library'",
+      "implementable_count": "images_to_generate = len(packs) + len(tiers) + len(fabric_groups) + n_callout_bases + n_length_pairs + len(colours_without_a_clean_front)"
+    }
+  },
+
+  "5_proposed_generalised_schema": {
+    "goal": "one builder script (tools/build_kit.py) reads a small per-product spec, resolves it against live product data, and emits a complete kit folder + zip for ANY product: manifest, prompts, trackers, refs, tools, START-HERE.",
+    "design_rules_taken_from_the_existing_kit": [
+      "prompts are RENDERED from the manifest, never hand-edited, so prompts/*.txt and the JSON can never drift (build_phase5.py already does this)",
+      "every reference image is addressed by a logical id, resolved once; the packer zips exactly the union of resolved paths (the phase-5 zip already satisfies this invariant, by hand)",
+      "every job carries its own acceptance test and its own repair phrases; the agent never improvises QC",
+      "no text is ever requested from the generator; text lives in an overlay spec with a provenance string per label",
+      "a job declares whether it is generated or computed locally, so the quota planner can count only the generated ones"
+    ],
+    "file_layout": {
+      "product_spec_in": "kits/<product-key>/spec.json  (hand-written, ~40 lines: the product gid, the option axes, the pack presets, the style sentence)",
+      "manifest_out": "kits/<product-key>/kit.json  (machine-generated, the schema below)",
+      "kit_out": "dist/<product-key>-pack-hero-kit/ + dist/<product-key>-pack-hero-kit-<phase>.zip"
+    },
+    "schema": {
+      "schema_version": "1",
+      "kit": {
+        "id": "ultrasculpt-pack-hero-kit",
+        "built": "ISO date",
+        "builder": "tools/build_kit.py@<git sha>",
+        "phase": 1,
+        "supersedes": ["<zip name of the phase this one replaces, or null>"]
+      },
+      "target": {
+        "store": "celestelamour.com",
+        "product": {
+          "gid": "gid://shopify/Product/7999863226419",
+          "handle": "ultrasculpt-high-rise-pocket-legging-packs",
+          "title": "...",
+          "template": "tc-pack",
+          "status": "ACTIVE|DRAFT",
+          "unlisted": true
+        },
+        "theme": {"dev_id": "146164154419", "live_id": "146022301747", "publish": "NEVER"},
+        "option_axes": [
+          {
+            "name": "Length",
+            "values": ["7/8", "Full"],
+            "kind": "variant_option",
+            "image_policy": "shared",
+            "note": "one shared image set; the difference is shown once, in the Compare pop-up"
+          },
+          {
+            "name": "Size",
+            "values": ["XS", "S", "M", "L", "XL"],
+            "kind": "variant_option",
+            "image_policy": "none",
+            "note": "picking a size never changes the gallery (True Classic behaviour, verified in PACK-GALLERY-PLAN section 1)"
+          },
+          {
+            "name": "Leg Silhouette",
+            "values": ["Straight", "Flare", "Bootcut"],
+            "kind": "cross_product",
+            "image_policy": "separate_kit",
+            "members": [
+              {"value": "Straight", "product_gid": "gid://shopify/Product/7999863226419"},
+              {"value": "Flare", "product_gid": "gid://shopify/Product/7847409844275"},
+              {"value": "Bootcut", "product_gid": "gid://shopify/Product/7844806590515"}
+            ],
+            "note": "each silhouette is its own Shopify product, so each needs its own kit run and its own style_anchors; only the layout refs and the overlay specs are shared"
+          },
+          {
+            "name": "Size (plus)",
+            "values": ["1X", "2X", "3X", "4X"],
+            "kind": "cross_product",
+            "image_policy": "separate_kit",
+            "members": [{"value": "plus", "product_gid": "gid://shopify/Product/7988999553075"}],
+            "note": "the plus product is a different landing page with its own 12 colours; its ghost renders must be generated from ITS OWN photos or the silhouette is wrong. There is no plus-size anchor in refs/celeste/_style-anchors today"
+          }
+        ]
+      },
+      "render_spec": {
+        "background_hex": "#DEDDDB",
+        "generator_canvas": {"pack": "2:3 -> 1024x1536", "square": "1:1 -> 1024x1024"},
+        "store_photo": {"w": 2414, "h": 2800, "ratio": 0.862},
+        "final": {"w": 1024, "h": 1188, "method": "pure crop, no resampling, never upscale"},
+        "display_frame": {"ratio": 0.8, "object_fit": "cover", "side_trim_pct": 3.6, "thumbnail": "square crop"},
+        "safe_area": {"top_margin": 0.17, "bottom_clear": 0.15, "side_safety": 0.02, "reason": "Customize bar + the 4:5 display crop"},
+        "tile": {"w": 600, "h": 696, "format": "JPEG", "quality_start": 86, "max_bytes": 122880, "progressive": true, "subsampling": "4:2:0"},
+        "gallery_jpeg_quality": 85,
+        "never": ["upscale", "detail-transfer", "enhance"]
+      },
+      "quota": {"platform": "ChatGPT Plus", "attachment_messages_per_day": 18, "max_files_per_message": 8, "text_only_is_free": true},
+      "style": {
+        "garment_sentence": "<one paragraph describing the garment's construction; goes verbatim into every setup prompt>",
+        "presentation_sentence": "<ghost mannequin / pose / what must not appear>",
+        "light_sentence": "<key direction and shadow behaviour>",
+        "anchors": ["ref:anchor.black", "ref:anchor.deep-woodland-green"],
+        "layout_refs": [
+          {"ref": "ref:tc.pants-3pack-cascade", "use": "spacing for a 3-up cascade", "forbid": "garment, colour, text, logo, branding"},
+          {"ref": "ref:tc.6pack-the-staple", "use": "background and light for a 6-up", "forbid": "same"}
+        ]
+      },
+      "colours": {
+        "<Colour Name>": {
+          "slug": "colour-name",
+          "hex": "#RRGGBB",
+          "hex_source": "<which photo it was sampled from; NEVER the store swatch map - observed wrong for Woodsmoke (#2C2D30) and Carbon (#263640)>",
+          "lengths": ["7/8", "Full"],
+          "refs": {"front": "ref:colour.colour-name.front", "swatch": "ref:colour.colour-name.swatch", "onmodel_front": null},
+          "gallery_roles": {"front": "<media id | asset url>", "front2": 0, "full": 0, "back": 0, "profile": 0, "crop": 0},
+          "gaps": ["no clean on-model front", "no swatch"]
+        }
+      },
+      "refs": {
+        "<ref id>": {
+          "path": "refs/celeste/<product-key>/<slug>__<role>.png",
+          "kind": "colour_front|colour_swatch|style_anchor|layout_ref|phase_anchor|aligned_pair",
+          "colour": "<Colour Name|null>",
+          "role": "front|swatch|ghost|onmodel-front|back|pocket-closeup|full-body|side-walk",
+          "provenance": "<product media position / offline file / previous phase output>",
+          "sha256": "<so a re-zip can prove the operator has the same bytes>"
+        }
+      },
+      "addressing": {
+        "forms_accepted_in_attach_and_setup_attach": [
+          "\"ref:<id>\"  - a registry entry; the resolver returns refs/<...> and the packer includes it",
+          "\"colour:<Colour Name>/<role>\"  - resolved through colours[name].refs[role]; fails the build loudly if that colour has no such ref",
+          "\"anchor:<slug>\" / \"tc:<key>\"  - style anchors and layout refs",
+          "\"out:<job id>\"  - a PREVIOUS job's own output used as an anchor (the existing kit does this by hand: refs/celeste/p4/custom-pack-6-anchor.png is phase 3's P3-CUS-06 render)",
+          "\"file:<relative path>\"  - escape hatch, still packed"
+        ],
+        "resolver_contract": [
+          "resolve() returns {ref_id, zip_path, abs_path, sha256}; the agent joins kit root + zip_path for file_upload",
+          "the packer zips exactly union(resolve(x) for every setup_attach and every attach) - the invariant the phase-5 zip already satisfies",
+          "the build FAILS if any resolved path is missing, if any message exceeds max_files_per_message, or if any job's attach count plus its chat's setup_attach count pushes the phase over the daily quota without a day split"
+        ]
+      },
+      "slot_template": {
+        "engine": "clx-pack-gallery packList/bundleList",
+        "body_by_colour_count": {"1": ["back", "profile", "crop", "full"], "2": ["c1.full", "c1.back", "c2.front", "c2.full", "c2.crop"], "3": ["c1.full", "c2.front", "c2.full", "c3.front", "c3.crop"], "4+": ["front per other colour"]},
+        "fixed": {"slot1": "pack_photo", "slot2": "c1.front", "slot3": "details", "last": "fabric"},
+        "pad_order": ["full", "back", "profile", "crop", "front2"],
+        "pad_when": "desktop and (len(list) + has_fabric) is odd; inserted before the fabric card",
+        "bundle": {"0": "bag image", "1": "that colour's singles set (cap data-max-visible-media, default 6)", "2+": "one front per colour + pad"}
+      },
+      "claims": {
+        "allowed": ["<only strings that appear in overlays[].labels[].text>"],
+        "never": ["<deny list, carried forward from phase3_jobs.json claims.never>"],
+        "owner_approval_only": ["<claims inherited from the source catalogue that need a human yes>"]
+      },
+      "overlays": {
+        "<overlay id>": {
+          "tool": "callout_overlay|compare_overlay|<new>",
+          "mode": "details|fabric|compare",
+          "canvas": {"w": 1024, "h": 1188},
+          "fonts": [{"family": "Figtree", "weights": "300-900", "url": "<woff2>"}, {"family": "DM Serif Display", "url": "<woff2>"}],
+          "type_scale": {"label_px": 36, "sub_px": 28, "line_height": 1.25, "max_label_width_px": 380, "min_cap_height_px": 36},
+          "colour": {"text": "#333333", "leader": "#5f5f5f", "leader_px": 2, "dash": "16 9"},
+          "safe_area": "central 4:5 window with 3% padding; nothing in the bottom 9% (the theme overlays a model-note pill and a shop-look trigger there)",
+          "headline": {"text": "<string|null>", "source": "<provenance>"},
+          "labels": [
+            {"text": "Triple-Layer High-Rise Waistband", "points_to": "front waistband", "side": "right", "source": "custom.pdp_series_blocks 'triple-layer tummy control waistband'"}
+          ],
+          "feature_points": {
+            "measured_on": "out:<job id>",
+            "mode": "manual|detect",
+            "points": {"waist": [440, 330], "pocket": [206, 505]},
+            "note": "FIX NEEDED: today these are literals in callout_overlay.py valid only for P3-CAL-01 at 1024x1536. For a generalised kit they must live here, keyed to the job whose render they were measured on, and the tool must rescale them with the garment bbox it measures"
+          }
+        }
+      },
+      "chats": [
+        {
+          "id": "US-3PACK",
+          "title": "...",
+          "product_key": "ultrasculpt",
+          "axis": {"Leg Silhouette": "Straight"},
+          "phase": 1,
+          "day": 1,
+          "optional": false,
+          "fresh": true,
+          "setup_prompt_template": "pack_cascade_setup",
+          "setup_prompt_vars": {"tier": 3, "layout_ref": "tc:3pack-top-seller"},
+          "setup_prompt_file": "prompts/US-3PACK__00-setup.txt",
+          "setup_attach": ["anchor:black", "anchor:deep-woodland-green", "tc:pants-3pack-cascade", "tc:3pack-top-seller"],
+          "reuse_setup_from": null,
+          "note": "the setup message must say 'in this chat only (do not save them to memory)' - it keeps the rules out of the user's ChatGPT memory"
+        }
+      ],
+      "jobs": [
+        {
+          "id": "US-3PACK-01",
+          "chat": "US-3PACK",
+          "phase": 1,
+          "day": 1,
+          "optional": false,
+          "blocked_on": null,
+          "generator": "chatgpt",
+          "kind": "pack_hero",
+          "product_key": "ultrasculpt",
+          "axis": {"Leg Silhouette": "Straight", "Length": "shared"},
+          "pack": {"tier": 3, "preset_id": "top-seller", "label": "3-Pack Top Seller", "badge": "Top Seller"},
+          "colours_back_to_front": ["Black", "Mood Indigo", "Hot Fudge"],
+          "expect_objects": {"count": 3, "unit": "leggings"},
+          "attach": ["colour:Mood Indigo/front", "colour:Mood Indigo/swatch", "colour:Hot Fudge/front", "colour:Hot Fudge/swatch"],
+          "prompt_template": "cascade_pack",
+          "prompt_vars": {"n": 3, "step_x_pct": 21, "step_y_pct": 4, "garment_width_pct": 27, "group_span_pct": 70, "overlap": "a quarter"},
+          "prompt_file": "prompts/US-3PACK-01.txt",
+          "output": "outputs/raw/celeste-ultrasculpt-3pack-top-seller.png",
+          "final": "outputs/final/celeste-ultrasculpt-3pack-top-seller.png",
+          "derivatives": [
+            {"kind": "tile", "path": "outputs/tiles/clx-pack-us-3pack-top-seller.jpg"},
+            {"kind": "gallery", "path": "outputs/gallery/clx-pack-us-hero-3pack-top-seller.jpg"}
+          ],
+          "fills": ["pack:3/top-seller slot 1", "tile 3/top-seller"],
+          "mirrors": "TC 'Top Seller' (Black/Navy/Carbon) -> the three best sellers by units",
+          "finish": {"mode": "fit_to_site", "params": {}},
+          "overlay": null,
+          "qc": {
+            "count": 3,
+            "colour": {"rule": "L*-matched CIEDE2000 vs colours[name].hex and its swatch; REGENERATE >= 6, NOTE >= 5; lightness alone is reported, not failed", "per_colour_extra": {}},
+            "background": {"target": "#DEDDDB", "max_dE00": 2.5},
+            "order": "dark to light, back to front, as listed",
+            "geometry": [],
+            "framing": "inside the central 4:5 window after the finish crop",
+            "visual": ["no text, letters, logos or marks", "the garment is this product's legging, not the layout reference's garment", "no person, hanger, prop or label"],
+            "sample_box": [0.35, 0.38, 0.65, 0.62],
+            "colour_refs": ["colour:Mood Indigo/front", "colour:Hot Fudge/front"],
+            "max_retries": 2
+          },
+          "retry": [
+            "You returned several pictures in one. I need ONE single image: exactly {n} leggings in one cascade.",
+            "That has {x} leggings. Make it again with exactly {n} leggings, nothing else.",
+            "Legging {k} must be {colour} ({hex}) like its attached photo; yours is too {drift}. Keep everything else exactly the same and fix that colour.",
+            "Remove every letter, word, label and logo. The image must contain no text at all."
+          ]
+        },
+        {
+          "id": "LOCAL-DAWN-FULL",
+          "generator": "local",
+          "kind": "aligned_recolour",
+          "tool": "recolour_aligned",
+          "inputs": {"aligned_a": "ref:aligned.volcanic-ash.full-body", "aligned_b": "ref:aligned.black.full-body", "source_hex_a": "#49494D", "target": "Dawn Brown"},
+          "output": "outputs/local/celeste-ultrasculpt-onmodel-full-dawn-brown.png",
+          "qc": {"aligned_pct_min": 60, "colour": "dE00 vs colours['Dawn Brown'].hex"},
+          "costs_quota": false,
+          "note": "a local job occupies a gallery slot and appears in the tracker, but is excluded from the message/quota plan"
+        }
+      ],
+      "prompt_templates": {
+        "<template id>": {
+          "body": "<the text with {placeholders}; one template per kind so geometry numbers are computed, not typed>",
+          "invariants": ["ONE single image per reply", "no text", "exact object count", "background hex", "the crop/safe-area sentence"]
+        }
+      },
+      "tracker": {
+        "file": "tracker-p<phase>.csv",
+        "columns": ["order", "phase", "day", "chat", "job", "pack", "colours (back->front)", "attach_count", "costs_quota", "output", "status", "attempts", "notes"],
+        "status_vocabulary": ["todo", "done", "retried-done", "failed", "blocked"]
+      },
+      "schedule": {
+        "computed_by_the_builder": true,
+        "day_<n>": {"chats": [], "messages": 0, "messages_with_attachments": 0, "retry_reserve": "18 - messages_with_attachments", "time_estimate": ""}
+      },
+      "runbook_delta": ["<the per-phase overrides to RUNBOOK-FOR-CLAUDE.md: which jobs file, which tracker, which raw folder, whether to finish>"],
+      "packaging": {
+        "zip_name": "dist/<kit id>-<phase>.zip",
+        "top_level_folder": "<kit id>",
+        "include": ["START-HERE.md", "P<phase>-START-HERE.md", "RUNBOOK-FOR-CLAUDE.md", "<phase>_jobs.json", "prompts/** (this phase only)", "refs/** (the resolved union only)", "helpers/chatgpt-helpers.js", "outputs/<phase>/raw/_README.txt"],
+        "include_tools_when": "the phase's runbook_delta asks the operator to finish locally; the phase-5 zip deliberately omitted tools/ and that is a trap worth making explicit",
+        "overlay_on_existing": "the zip must be safe to unzip over an existing kit folder: never ship a file a previous phase also shipped unless it is byte-identical or intentionally newer (helpers/chatgpt-helpers.js grew from 5687 to 9468 bytes between the phase-1 and phase-3 zips - an intentional v3 -> v4 upgrade)"
+      }
+    },
+    "builder_steps": [
+      "1. read spec.json; pull the product, its options, variants, colour list and media from the Shopify Admin API (read-only) and from the theme's pack_config / role map",
+      "2. sample every colour's hex from its own photo (robust sampler), never from the store swatch map; record the provenance string",
+      "3. compute the pack line-ups and, from slot_template, the exact list of images that do not exist yet",
+      "4. emit one job per missing image with its kind, finish mode, qc block and retry lines; mark the ones that can be computed locally as generator:'local' so they cost no quota",
+      "5. render prompts/*.txt from prompt_templates + prompt_vars",
+      "6. resolve every attach; fail on a missing file, on > max_files_per_message, or on a day that exceeds the attachment quota; split days",
+      "7. write the tracker with one row per message, write the START-HERE from the computed schedule",
+      "8. zip the resolved union plus the include list"
+    ]
+  },
+
+  "blockers_for_a_naive_build": [
+    "no zip packer exists - the three zips were assembled by hand; build_phase5.py writes the manifest and prompts and prints a missing-attachment report but never zips",
+    "tools/label_overlay.py, named in phase3_jobs.json -> label_overlay_spec, was never written; callout_overlay.py shipped instead and does NOT read that spec - the label text, sides and feature points were transcribed into Python literals, so the JSON spec and the shipped pixels can silently diverge",
+    "callout_overlay.POINTS are pixel coordinates measured on one render (P3-CAL-01 at 1024x1536); on any other base - and therefore on the plus, flare and bootcut products - the leader lines will point at nothing",
+    "compare_overlay hard-codes TC's canvas (1200x1222), the garment centres, the headline and the inseam labels, and raises SystemExit unless the two garments have an empty column between them and the right one ends lower",
+    "finish_p3.py is a literal file list (colours ('black','hot-fudge'), bags ('3','6'), clx-pack-us-* names) and reaches into an absolute path in another project (Desktop/celeste-black-recreate/current-black)",
+    "both overlay tools fetch woff2 from fonts.gstatic.com at render time and SystemExit if the font does not load - no offline or blocked-network path, and no local font fallback",
+    "recolour_aligned needs two colourways that are the same photograph (it refuses below 60% identical pixels) and hard-codes VA_HEX; whether the plus, flare or bootcut catalogues contain aligned pairs is UNVERIFIED (not checked in this task)",
+    "the plus product (1X-4X, 12 colours) has NO style anchor in refs/celeste/_style-anchors - every anchor there is an UltraSculpt straight-leg ghost, so generating plus-size ghosts from them would produce the wrong silhouette. A plus kit needs its own anchors pulled from that product's own photos first",
+    "nothing in the current manifest encodes a size range or a silhouette axis; 'product' is a free-text key ('ultrasculpt' / 'scrunch' / 'both') with no link to a Shopify product id except in the phase-3+ top-level 'product' prose string",
+    "the ChatGPT Plus attachment quota (~18 messages/day) is a hard planning constraint: phase 1 needed 19 and spilled to a second day. A generalised builder must compute and split days, and must distinguish free text-only jobs from paid attachment jobs",
+    "store swatch hexes are wrong for at least two colours (Woodsmoke #2C2D30, Carbon #263640 per colour_hex provenance) - any generaliser that reads swatch metafields instead of sampling photos will generate the wrong colours",
+    "helpers/chatgpt-helpers.js is pinned to ChatGPT's DOM: v3 broke outright when generated images moved from /backend-api/estuary/content URLs to blob: object URLs with alt 'Generated image N'. Any new run must verify the helper returns 'installed v4' and that grab() actually resolves before trusting a batch",
+    "the phase-5 zip ships no tools/ and no docs/, so an operator who only has that zip cannot run any finishing step"
+  ]
+}
