@@ -1,0 +1,26 @@
+## 1. The live push: there is nothing to push
+
+I did not publish anything, because the publish you asked for is already done. Published theme is **146022301747**. I checked read-only, two ways:
+
+- md5 of all six pack files on live vs this repo: **identical** (`clx-pack.liquid`, `clx-pack-gallery`, `clx-pack-guide`, `clx-pack-options`, `clx-pack-tcgallery`, `sections/clx-pack-boot`), plus `templates/product.tc-pack.json` and 52 `assets/clx-pack-*`.
+- `tools/push_tc_pack.py`'s own diff logic against live: `WOULD WRITE: NOTHING - live is already current`. The live render call carries the full feature list `gallery,packpage,guide,tcgallery,options`, so the v11 price-hold, the TC option rows and the TC gallery look are all on.
+
+One thing worth knowing before anyone syncs a theme: dev theme **146164154419** differs from live in exactly 10 files, and in every case dev is the **older** copy — `hl-bag.css/js`, `hl-quick.css/js`, `base.css`, `hl-pdp-parity.css`, `locales/en.default.json`, `gs-cart-drawer.liquid`, `hl-bag.liquid`, `hl-quick-data.liquid`. Those belong to the cart-simplify project. Pushing dev to live would roll the live cart backwards. Push the named file set, never the theme.
+
+## 2. What I built
+
+- `C:\Users\keita\OneDrive\Desktop\celeste-qty-break\PACK-PAGE-WORKFLOW.md` — the seven-phase runbook for any product URL: qualify, page, packs-from-colours, per-length build-out, images, pricing, QA, stage/approve/publish. Each phase ends in a named gate, and each gate names the thing that breaks *without an error*.
+- `C:\Users\keita\OneDrive\Desktop\celeste-qty-break\config\pages\straight-pack.json` and `plus-pack.json` — one config per page, replacing the constants baked into `push_tc_pack.py`.
+- `C:\Users\keita\OneDrive\Desktop\celeste-pack-hero-kit\tools\make_kit_zip.py` — the ChatGPT zip step, which did not exist. Resolves every path `jobs.json` names and refuses to build on a dangling reference, prunes `refs/` to the selection (89 files down to 21 for a one-product phase-1 slice), rewrites `jobs.json` + `tracker.csv` with a `-SETUP` row per chat, ships the runbook/helpers/finishing tools, zips deterministically. Tested: filtered build, real write with read-back, same selection twice gives identical md5, dangling reference refused, no `outputs/` leakage.
+
+Pushed as `4cdbdb7` to `codecrafter-expo/virtulift-workspace` (`main`), together with the read-only research the workflow cites. I left celeste-cart-simplify's in-flight edits and `clip-playbook/daemon.log` alone.
+
+## 3. The four things you asked to be accounted for
+
+**1X–4X plus page** — product `7988999553075`, 12 colours x 2 lengths x 4 sizes. This is the one pairing that genuinely works with Straight: same offer family, same Length axis, 11 shared colours, same studio. I measured real carts: B2G1F already pays **$69.90 at 3 units and $139.80 at 6**, so a plus 3-Pack and 6-Pack are truthful today with no new discount — only a deeper 6-Pack price needs one. Guards: `Full Length / 4X` does not exist for **any** colour, Grass Grey Green has no Full Length, the axis label is `Inseam` not `Length`, there is no `ProductMatrixJson` on that page, the fit cue is backwards, and a gallery fabric card has "Halara UltraSculpt" in the pixels. Also: the 1X–4X links on the pack page are server-rendered and never rewritten — all four land on Deep Woodland Green / 7/8 Length whatever the shopper picked. Size survives, colour and length are silently reset.
+
+**Leg Silhouettes** — True Classic's row is a `<product-style>` element whose radio value is the *target product handle*, fetched through the Section Rendering API with `keepSize()` carrying the size across; unavailable siblings are omitted, never disabled. I documented the mechanism and the data contract, but the measurements say do not ship it three ways here: only **2** colours exist on all three silhouettes, bootcut is a flat volume break (measured `Buy 3, Save 20%`) so "3-Pack / Save $171" would be false and six units cost **$31.81 more** than Straight, flare and bootcut cannot be bought at 7/8 at all, and bootcut has **zero** product-only frames in 140 images. Recommendation in the doc: a "Shop the family" navigation row under the buy box, with each product's own price and own offer label, and the pack builder kept on Straight + Plus.
+
+**Halara size chart** — torn down to structure. The seven country ladders change **column 2 only**; body rows are identical across all six length groups, so the length pills only swap the garment table; their fit matrix has five rows against six pills (no Ultra Tall — do not invent it); your plus ladder is exactly what they ship, and their Full Length has no 4X either. Full design spec is in the doc, including that their unit-toggle slider is `#244317`, the same green as your live ATC. One defect to fix while building: flare and bootcut ship the **same** `pdp_size_chart_data` blob, byte-identical md5 `dabb4ea3ae70aab86451b01f08f9f8ec`, both exposing a 7/8 tab neither product sells.
+
+**Blocked on you, not on me:** `push_tc_pack.py` is hardcoded to one handle and one template, so the plus page cannot deploy until it takes a config id; the pack line-up data lives in four hand-maintained copies that `custom.pack_config` was designed to replace; and nothing goes to a Celeste live theme until you see a preview URL and say so.

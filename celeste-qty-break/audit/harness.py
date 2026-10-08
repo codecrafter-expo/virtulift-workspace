@@ -33,12 +33,15 @@ URLS = {
     "sc": "https://celestelamour.com/products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings?preview_theme_id=%d&no_popup=1" % DEV_THEME,
     # the pack page (copy product 7999863226419, template tc-pack) - the only page with the TC widget since 2026-10-06
     "pk": "https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?preview_theme_id=%d&no_popup=1" % DEV_THEME,
+    # the PLUS (1X-4X) pack page - UNLISTED copy 8003770712115, template tc-pack-plus (built 2026-10-08)
+    "pkp": "https://celestelamour.com/products/ultrasculpt-plus-pocket-legging-packs?preview_theme_id=%d&no_popup=1" % DEV_THEME,
     # LIVE (published theme) - read-only checks after an approved push; open() then insists on the MAIN theme instead
     "pk_live": "https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?no_popup=1",
+    "pkp_live": "https://celestelamour.com/products/ultrasculpt-plus-pocket-legging-packs?no_popup=1",
     "us_live": "https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95?no_popup=1",
     "sc_live": "https://celestelamour.com/products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings?no_popup=1",
 }
-CELESTE = ("us", "sc", "pk", "pk_live", "us_live", "sc_live")
+CELESTE = ("us", "sc", "pk", "pkp", "pk_live", "pkp_live", "us_live", "sc_live")
 LIVE_THEME = 146022301747
 VIEWPORTS = {
     "m": dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
