@@ -1,0 +1,987 @@
+{
+  "generated": "2026-10-08",
+  "generated_by": "reuse inventory pass over celeste-qty-break and celeste-pack-hero-kit",
+  "scope": {
+    "repos": [
+      "C:/Users/keita/OneDrive/Desktop/celeste-qty-break",
+      "C:/Users/keita/OneDrive/Desktop/celeste-pack-hero-kit"
+    ],
+    "live_theme": "146022301747 (MAIN) - carries all 6 pack code files + templates/product.tc-pack.json + 51 assets/clx-pack-*",
+    "dev_theme": "146164154419 (UNPUBLISHED) - identical file set",
+    "verified_read_only": "theme file lists, the tc-pack render call on both themes, product collections and metafields for the four candidate products"
+  },
+  "verdict_counts": {
+    "GENERIC": 19,
+    "PARAMETRIC": 20,
+    "HARDCODED": 46
+  },
+  "files": [
+    {
+      "file": "theme/snippets/clx-pack.liquid",
+      "verdict": "HARDCODED",
+      "role": "the whole widget: tiers, swatches, pack tiles, bundle slots, popup, price row, delivery, ATC, form-shaping add",
+      "lines": 1998,
+      "generic_parts": [
+        "L1032-1036 axisOf(/colou?r/i,0), axisOf(/length/i,-1), axisOf(/size/i,AXES-1) - option axes are DISCOVERED, not named, so a product with no Length axis works (LA=-1 hides the popup Length row)",
+        "L1011-1028 mergeMatrix() merges custom.pdp_variant_matrix only when >=50% of its variant ids are also in ProductJson - the cross-wiring guard is generic",
+        "L1140-1155 autoPresets(): if no presets are configured it BUILDS line-ups from the colour list (Top Seller = first 3 or 6, then triples) with img:'' - a new product renders tiles, just without pack photos",
+        "L86-93 pk_unit / pk_unit_cmp from selected_or_first_available_variant; L198-214 every number the JS needs is a data- attribute on the root"
+      ],
+      "parametric_parts": [
+        "L103 assign pk_allow = pk_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-...-training-leggings' - overridden by pk_handles in the render call",
+        "L89 pk_ship_min default 7500; L90 pk_noun default 'legging'; L147-148 pk_code default 'FALLSALE', pk_code_pct 20; L157-159 ship 3/5 days, cutoff 12; L213 pk_default_tier"
+      ],
+      "hardcoded_lines": {
+        "L392-425": "\"defaults\": {%- case pk_p.handle -%} {%- when 'ultrasculpt-everyday-legging-b2g1f-49-95', 'ultrasculpt-high-rise-pocket-legging-packs' -%} ... {%- when 'lamour-ultrasculpt-...' -%} ... {%- else -%}null - 34 lines of UltraSculpt/Scrunch colour names (Black, Mood Indigo, Hot Fudge, Volcanic Ash, Almond Milk, Carbon, Deep Woodland Green, Chocolate Torte, Thick Earthy Brown, Dawn Brown, Buckskin, Blue Flower Gray) wired to 24 named theme assets (clx-pack-us-3pack-top-seller.jpg, clx-pack-us-hero-6pack-staple.jpg, clx-pack-sc-*.jpg ...). A NEW handle falls to `null`.",
+        "L95-101": "assign pk_eligible = false / for c in pk_p.collections / if c.handle == 'buy-2-get-1-free' - the ONE collection name that gates the whole widget",
+        "L139": "assign pk3_total = pk_unit | times: 2  - hard-codes Buy-2-Get-1 arithmetic (3 charged as 2) as the 3-Pack price",
+        "L144": "assign pk6_total = pk_unit | times: 4  - the 6-Pack fallback when custom.pack_six_price is unset (two BXGY rounds)",
+        "L1936": "comment: the theme's link tiles to OTHER products (UltraSculpt's \"Capri\") are hidden here - the 'packpage' feature targets that specific link",
+        "L1290": "var len = ... (/full/i.test(it.len) ? 'Full' : (/7\\/8/.test(it.len) ? '7/8' : it.len)) - slot label shortening keyed on the two UltraSculpt length names"
+      },
+      "change_for_new_product": "add a {% when '<handle>' %} branch with its own presets/presets6/custom_image*/hero names, OR populate custom.pack_config (see data-source note) and leave the case block alone; pass pk_handles:'<handle>'; make sure the product is in buy-2-get-1-free or change L97"
+    },
+    {
+      "file": "theme/snippets/clx-pack.next.liquid",
+      "verdict": "HARDCODED",
+      "role": "scratch working copy - every audit/patch_v*.py edits THIS file, then it is copied over clx-pack.liquid",
+      "lines": 1998,
+      "evidence": "md5 5ae6e10f0ef4cbe855b4a44b34b6cbdb identical to clx-pack.liquid today; 14 of the 18 patch_v*.py scripts open theme/snippets/clx-pack.next.liquid",
+      "change_for_new_product": "none - but a playbook MUST say which of the two is the source of truth, because push_tc_pack.py reads clx-pack.liquid and the patchers write clx-pack.next.liquid"
+    },
+    {
+      "file": "theme/snippets/clx-pack-gallery.liquid",
+      "verdict": "HARDCODED",
+      "role": "the product gallery follows the pack (True Classic slot templates by colour count); pack photos added as synthetic nodes",
+      "lines": 375,
+      "generic_parts": [
+        "L82-375 the whole module: CHAIN role fallbacks, synth() node+thumb builder, MutationObserver re-apply, phone scroll-snap hold, zoom model-note suppression, ?pack= first-paint. Nothing product-specific.",
+        "L92-93 CHAIN/PAD role fallback chains",
+        "L220-222 the 1/2/3/4+ colour slot templates"
+      ],
+      "hardcoded_lines": {
+        "L34": "{%- if pg_product.id == 7999863226419 %} - the roles map exists for ONE product id only; any other product gets \"roles\": {} and falls back to product-order photos",
+        "L35-63": "29 colour names x 6 media ids, e.g. \"Tibetan Red\": {\"front\":29086795038771,\"front2\":29086794973235,\"full\":29086795169843,\"back\":29086795006003,\"profile\":29086795071539,\"crop\":29086795137075}",
+        "L66": "\"details\": {{ 'clx-pack-us-details.jpg' | asset_url | json }}",
+        "L67-71": "\"fabric\": {\"default\": clx-pack-us-fabric-card-black.jpg, \"Hot Fudge\": ...-hot-fudge.jpg, \"Chocolate Torte\": ...-hot-fudge.jpg} - keyed on UltraSculpt colour names"
+      },
+      "change_for_new_product": "write a new roles block behind a new product id (or move roles into a metafield), supply a DETAILS card and at least one fabric card asset, re-key the fabric overrides to the new colour names"
+    },
+    {
+      "file": "theme/snippets/clx-pack-guide.liquid",
+      "verdict": "HARDCODED",
+      "role": "the Length \"Compare\" picture pop-up + True Classic's tile \"Size Guide\" (waist/hip per size, Length card, IN/CM)",
+      "lines": 239,
+      "hardcoded_lines": {
+        "L19-20": "assign pg_l78 = '7/8_length' / assign pg_lfull = 'full_length' - the two measurement KEYS inside custom.pdp_size_chart_data. The flare and bootcut products use '78' and 'full' instead (verified, see blockers), so every waist/hip and inseam cell renders EMPTY there and the dialog still opens.",
+        "L21": "assign pg_inseam = pg_sc.product_measurements.first.measurements - assumes the first size's row carries both lengths",
+        "L22-23": "pg_sc.model_fit.title.in / .cm - model_fit.title is a {in,cm} object on pack+plus but a plain STRING on flare+bootcut, so the \"Fits true to size\" meta line goes blank there",
+        "L28-29": "data-pkm-src=\"{{ 'clx-pack-us-compare-lengths.jpg' | asset_url }}\" width=1200 height=1222 alt=\"7/8 Length vs Full Length: 25-inch inseam vs 27-inch inseam. Full Length is 2 inches longer.\" - the plus product is 25 vs 28 and flare/bootcut are 25 vs 28, so the alt text is factually wrong on all three",
+        "L45": "\"Size down for more compression.\" - leggings/compression copy",
+        "L62-63": "<strong>7/8 Length</strong> / <strong>Full Length</strong> - the two length labels are literal text",
+        "L105-107": ".clx-pkm__card--1 .. --7 colour ramp - only 7 size cards get a background; an 8th size renders transparent",
+        "L131": ".clx-pkm__len { grid-column: span 3 } inside a 4-column desktop grid - the Length card's span is tuned to 4-5 sizes",
+        "L136,L141-145,L209": ".pp-section-{{pg_sid}} .pdp-length-option-block .pdp-option-heading-row and .pdp-size-chart-link - theme class names; on flare/bootcut there is NO .pdp-length-option-block, so addCompare() returns silently and no \"Compare\" link appears"
+      },
+      "generic_parts": [
+        "L147-238 the dialog JS (open/close/Escape/focus trap/unit toggle/idle warm) is product-agnostic",
+        "L49-59 the size cards are generated by looping body_measurements, so the number of sizes is data-driven"
+      ],
+      "change_for_new_product": "read the length keys from the data instead of hard-coding them (or add a pg_len_keys param), regenerate the compare picture + its alt text from that product's own inseams, extend the card ramp if it has >7 sizes, and skip the Compare link when the product has no Length axis"
+    },
+    {
+      "file": "theme/snippets/clx-pack-options.liquid",
+      "verdict": "PARAMETRIC",
+      "role": "True Classic's Size / Length heading rows + one-row chips + the desktop sticky-column fix + the offer relabel",
+      "lines": 141,
+      "generic_parts": [
+        "L32 the doubled-section-class specificity trick (beats hl-pdp-parity.css's body.hl-pdp-page #MainContent .shopdev ... !important rules)",
+        "L35-90 every CSS rule is scoped by pg_sid only",
+        "L112-126 heads() reads the active chip's own text, so it follows whatever values the product has",
+        "L132-139 MutationObserver + clx-pack:change + 400/1200/3000 ms re-applies"
+      ],
+      "parametric_lines": {
+        "L101": "var OFFER = 'Bundle & Save', OLD = /buy\\s*2,?\\s*get\\s*1\\s*free/i - the label to show and the label to replace. A volume-break product's real offer text is \"Buy 2, 10% Off | Buy 3, 20% Off\", which OLD does not match, so nothing is relabelled.",
+        "L111": "var LABEL = {'pdp-length-option-block': 'Length:', 'pdp-size-option-block': 'Size:'} - add a row per option block the new product renders (e.g. a Leg Silhouette row)",
+        "L121": "txt = 'Select a size' fallback",
+        "L88": "top: 84px on .pdp-media-panel - the theme's own sticky offset"
+      },
+      "hardcoded_lines": {
+        "L51-53": "grid-auto-flow: column + grid-auto-columns: minmax(0,1fr) forces ALL size chips onto ONE row. Verified fine for 4 (1X-4X) and 5 (XS-XL) chips; a product with 7+ sizes, or long labels like '2X (20W/22W)', will squeeze or clip - qa_options.py L164 is the check that catches it."
+      },
+      "change_for_new_product": "set OFFER to the new page's offer wording, add any extra option-block class to LABEL, re-measure the one-row chip rule if the size count exceeds ~6"
+    },
+    {
+      "file": "theme/snippets/clx-pack-tcgallery.liquid",
+      "verdict": "GENERIC",
+      "role": "True Classic's gallery LOOK: desktop 69x87 rail + one 4:5 photo + 20x60 looping arrows + hover zoom x3; phone full-bleed with the first two photos paired and a 4px progress bar",
+      "lines": 170,
+      "evidence": "every selector is keyed on {{ pg_sid }} / #pdp-media-grid-{{ pg_sid }} / #pdp-mobile-media-thumbs-{{ pg_sid }}; grep for product names, handles, ids and colour names returns nothing",
+      "gotchas": [
+        "L45 the panel carries Tailwind w-full, so negative margins need width: calc(100% + 32px)",
+        "L18-20,L28-32,L45-55 hl-pdp-parity's ID-scoped !important rules need 2-ID / doubled-class selectors"
+      ],
+      "change_for_new_product": "none - works as-is on any product on this theme's PDP section"
+    },
+    {
+      "file": "theme/sections/clx-pack-boot.liquid",
+      "verdict": "GENERIC",
+      "role": "hides the gallery from first paint on ?pack=3|6 links (or when the page opens on a pack) until the pack's photos are painted; 4s safety timer",
+      "lines": 35,
+      "parametric_lines": {
+        "schema default_tier": "must stay equal to the widget's pk_default_tier - push_tc_pack.py L70 writes {\"default_tier\": \"6\"} and L37 writes pk_default_tier: 6; they are two separate literals that can drift"
+      },
+      "change_for_new_product": "none, but keep the two default_tier values in step"
+    },
+    {
+      "file": "theme/snippets/clx-qty-break.liquid",
+      "verdict": "HARDCODED",
+      "role": "the OTHER widget - the per-product quantity break that every non-pack PDP uses. Not written by push_tc_pack.py, but it decides whether it renders next to the pack widget.",
+      "lines": 1294,
+      "generic_parts": [
+        "L197-198 assign qb_ts = qb_p.template_suffix | downcase / if qb_ts contains 'pack' - ANY product put on a *pack* template is automatically denied this widget, so a new pack page does not need a code change here"
+      ],
+      "hardcoded_lines": {
+        "L184": "assign qb_deny_all = 'ultrasculpt-high-rise-pocket-legging-packs' - the explicit deny list",
+        "L141": "assign handle_table = 'hl-high-waisted-back-side-pocket-slight-flare-work-pants~2for59~2|each|545;;...' - six handles with their offer arithmetic baked into one string"
+      },
+      "change_for_new_product": "nothing if the new pack page's templateSuffix contains 'pack'; otherwise add its handle to qb_deny"
+    },
+    {
+      "file": "theme/templates/product.buy-2-get-1-free.json",
+      "verdict": "HARDCODED",
+      "role": "LOCAL snapshot of the shared PDP template (1586 lines)",
+      "caution": "push_tc_pack.py does NOT read this file. It fetches templates/product.buy-2-get-1-free.json from the TARGET THEME at run time (L85) and derives product.tc-pack.json from that. The local copy is only a reference and can be stale.",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "theme/**/*.liquid.bak",
+      "verdict": "HARDCODED",
+      "role": "11 version backups (clx-pack v1/v2/v3.0/v4/v5b/v8/v10-LIVE, gallery v5c/v8, boot v8, qty-break DROPDOWN) - rollback material only",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "tools/push_tc_pack.py",
+      "verdict": "PARAMETRIC",
+      "role": "THE deployer. Writes 6 code files + derives templates/product.tc-pack.json from the theme's live product.buy-2-get-1-free.json. Refuses MAIN without --i-know-this-is-live. Read-back verified.",
+      "lines": 127,
+      "parametric_lines": {
+        "L36": "COPY_HANDLE = \"ultrasculpt-high-rise-pocket-legging-packs\"",
+        "L37": "CALL = \"{% render 'clx-pack', pk_section_id: section.id, pk_handles: '\" + COPY_HANDLE + \"', pk_features: 'gallery,packpage,guide,tcgallery,options', pk_default_tier: 6 %}\" - one handle, one feature set, one default tier for the whole script",
+        "L27": "SRC_TPL, DST_TPL = \"templates/product.buy-2-get-1-free.json\", \"templates/product.tc-pack.json\" - one source template and one destination suffix",
+        "L28-35": "LOCAL = {theme filename -> local path} for the 6 files",
+        "L40": "FIT_FIX = (\"size up for more compression\", \"size down for more compression\") - a string-replace against the template's fit-cue block; silently does nothing if the wording differs",
+        "L70-71": "data[\"sections\"][\"clx_pack_boot\"] = {\"type\":\"clx-pack-boot\",\"settings\":{\"default_tier\":\"6\"}} and order = [BOOT_ID] + ..."
+      },
+      "generic_parts": [
+        "L63-64 raise SystemExit if the source template does not contain EXACTLY ONE custom_liquid block rendering clx-qty-break|clx-pack - a real guard, it fails loudly",
+        "L87-88 refuses role==MAIN without the flag; L114-123 reads every file back and asserts SRC_TPL is untouched"
+      ],
+      "change_for_new_product": "one handle + one feature string + one default tier per page. For FOUR pages (straight/plus/flare/bootcut) this needs to become a per-target table: handle, destination template suffix, features, default tier, FIT_FIX wording. As written, running it twice with different COPY_HANDLE values overwrites the same product.tc-pack.json."
+    },
+    {
+      "file": "tools/price_guard.py",
+      "verdict": "HARDCODED",
+      "role": "builds REAL carts on the live store (CelesteQAbot UA, cleared each case, never checks out) and compares each total with what the page advertises. Scheduled daily as celeste-daily-price-guard. Exit 1 on mismatch.",
+      "lines": 118,
+      "generic_parts": [
+        "L59-67 expected() derives totals from LIVE unit prices (/products/<handle>.js) and the page's own data-six-price, so a store-wide price change alone cannot raise a false alarm",
+        "L97 a fresh browser context per case = a fresh cart and no code carried over"
+      ],
+      "hardcoded_lines": {
+        "L22-24": "US / SC / PK = three hand-listed arrays of 6 / 3 / 6 variant ids at size L",
+        "L34-53": "CASES - 16 named cart shapes",
+        "L54-55": "HANDLES = {\"pk\": ..., \"us\": ..., \"sc\": ...}",
+        "L56": "PCT = 20 (the FALLSALE percentage)",
+        "L62-66": "paid = lambda n: n - n // 3 (Buy 2 Get 1) and `if units.get(\"pk\",0) >= 6: total -= 4*unit[\"pk\"] - six` (one 6-Pack Bundle per order) - the offer MODEL is in the code, not in data. A volume-break product (10% at 2, 20% at 3) would be mispredicted by this function."
+      },
+      "change_for_new_product": "a per-product offer model, not just new ids: add the product's handle + a representative variant-id list, and a rule function matching its real discount family"
+    },
+    {
+      "file": "tools/set_pack_price.py",
+      "verdict": "PARAMETRIC",
+      "role": "creates/replaces the fixed automatic discount that makes 6 units ring up at an exact price, and writes custom.pack_six_price in the same run so the page and the cart cannot drift. LIVE write; dry run by default.",
+      "lines": 208,
+      "parametric_lines": {
+        "L43-47": "TARGETS = [(\"ultrasculpt-high-rise-pocket-legging-packs\", \"gid://shopify/Product/7999863226419\", \"159.95\")] - a list, so extra products are a data edit",
+        "L38": "TITLE = \"6-Pack Bundle\" - customer-facing; two products sharing it would show the same wording twice (the script warns at L135-137)",
+        "L39": "BXGY_FREE_PER_3 = 1"
+      },
+      "generic_parts": [
+        "L108 aborts if the handle does not resolve to the expected gid",
+        "L111-116 aborts if the product is NOT in buy-2-get-1-free (\"the BXGY half of the maths would not fire\") and aborts if it is in offer-volume-break AND buy-2-get-1-free (\"the stacking trap\")",
+        "L117-123 topup = 6*unit - 2*unit - target, and L131-133 aborts if the target is already met (a discount cannot raise a price)",
+        "L162 combinesWith.productDiscounts: true - required or it will not stack with the Function"
+      ],
+      "change_for_new_product": "add a TARGETS row per pack page and give each a DISTINCT customer-facing TITLE; the bootcut product fails L111 today (see blockers)"
+    },
+    {
+      "file": "tools/upload_pack_assets.py",
+      "verdict": "PARAMETRIC",
+      "role": "uploads the tile photos (or --gallery, the full-size ones) as theme assets and reads every one back by size + MD5. Refuses MAIN without the flag.",
+      "lines": 38,
+      "parametric_lines": {
+        "L18": "glob(... \"gallery\", \"clx-pack-us-*.jpg\") - the --gallery branch only ever uploads the us- prefix, so a second product's gallery files would be skipped silently",
+        "L20": "glob(TILES, \"clx-pack-*.jpg\") - the tile branch is prefix-generic",
+        "L9": "TILES = ~/OneDrive/Desktop/celeste-pack-hero-kit/outputs/tiles - the kit location is hard-wired",
+        "L32": "read-back filter filenames:[\"assets/clx-pack-*\"] first:100 - breaks past 100 pack assets (51 today)"
+      },
+      "change_for_new_product": "make the prefix an argument; the 100-file read-back page size will be exceeded by the second product"
+    },
+    {
+      "file": "tools/make_heroes.py",
+      "verdict": "PARAMETRIC",
+      "role": "turns the kit's finished 1024x1188 PNG pack photos into gallery JPEGs (q85, progressive, 4:2:0, no resize)",
+      "lines": 33,
+      "parametric_lines": {
+        "L21": "glob(SRC, \"celeste-ultrasculpt-*.png\")",
+        "L23": "name = \"clx-pack-us-hero-%s.jpg\""
+      },
+      "change_for_new_product": "two string literals: the input prefix and the output prefix"
+    },
+    {
+      "file": "tools/pull_theme_files.py",
+      "verdict": "GENERIC",
+      "role": "read-only: downloads named theme files into audit/pull/<theme_id>/<filename> with size + MD5",
+      "lines": 34,
+      "caution": "audit/pull/ is a POINT-IN-TIME dump, not a mirror. Verified today: audit/pull/146022301747/templates/product.tc-pack.json still says pk_features: 'gallery,packpage,guide' while the live theme says 'gallery,packpage,guide,tcgallery,options'. Any playbook step that reads audit/pull instead of the theme will give a wrong answer.",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "tools/sync_dev_from_live.py",
+      "verdict": "PARAMETRIC",
+      "role": "copies named files live -> dev so dev mirrors live outside the pack page; backs dev up first, refuses any MAIN target, reads back by MD5",
+      "lines": 62,
+      "parametric_lines": {
+        "L12": "LIVE, DEV = \"146022301747\", \"146164154419\""
+      },
+      "generic_parts": [
+        "L32-33 refuses unless live is MAIN and dev is not"
+      ],
+      "change_for_new_product": "the two theme ids"
+    },
+    {
+      "file": "tools/validate_snippet.py",
+      "verdict": "HARDCODED",
+      "role": "static pre-push checks: Liquid tag balance counted in BOTH syntaxes (tag form and bare {%- liquid -%} form), every <script> through node --check, plus written invariants",
+      "lines": 112,
+      "generic_parts": [
+        "L37-71 the two-syntax tag balance is a genuinely reusable idea (a one-syntax checker reported a false mismatch on 2026-10-07, per the docstring)",
+        "L74-88 node --check with Liquid output stubbed to 0"
+      ],
+      "hardcoded_lines": {
+        "L24-25": "DEFAULT = ../theme/snippets/clx-qty-break.liquid - it validates the OTHER widget, not clx-pack",
+        "L78": "re.sub(r'\\{\\{\\s*qb_sid\\s*\\|\\s*json\\s*\\}\\}', '\"SID\"', js) - the qb_ prefix only",
+        "L91-98": "invariants naming ultrasculpt-high-rise-pocket-legging-packs, \"qb_ts contains 'pack'\", \"qb_denied == false\" and a no-stale-allowlist check"
+      },
+      "change_for_new_product": "to validate clx-pack it needs the pk_sid stub and a new invariant list; today `python tools/validate_snippet.py theme/snippets/clx-pack.liquid` would FAIL on the four invariants"
+    },
+    {
+      "file": "tools/push_pack.py",
+      "verdict": "PARAMETRIC",
+      "role": "LEGACY/SUPERSEDED: pushes clx-pack.liquid and rewrites the SHARED templates/product.buy-2-get-1-free.json so clx-pack replaces clx-qty-break on every product using that template",
+      "lines": 132,
+      "danger": "this is the pre-split tool. Running it against MAIN would put the pack widget back on every buy-2-get-1-free PDP, which the owner explicitly reversed on 2026-10-06. push_tc_pack.py exists precisely so the shared template is never written.",
+      "parametric_lines": {
+        "L28-31": "OLD_CALL / NEW_CALL literals",
+        "L25": "TEMPLATE = templates/product.buy-2-get-1-free.json"
+      },
+      "change_for_new_product": "do not use; it is kept for the --revert path (backup/146022301747__product.buy-2-get-1-free.BEFORE-PACK.json)"
+    },
+    {
+      "file": "tools/push_stage.py",
+      "verdict": "GENERIC",
+      "role": "write one local file to one UNPUBLISHED theme; re-queries themes(roles:[MAIN]) at run time and aborts if the target is that id",
+      "lines": 113,
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "tools/push_live.py",
+      "verdict": "HARDCODED",
+      "role": "writes clx-qty-break + the shared template to the PUBLISHED theme with backups and checksum read-back",
+      "lines": 155,
+      "hardcoded_lines": {
+        "L26-31": "SNIPPET = snippets/clx-qty-break.liquid; TEMPLATE = templates/product.buy-2-get-1-free.json; SECTION_KEY = \"shopdev_halara_legging_product_page_new_3GeCfY\"; BLOCK_ID = \"clx_qty_break\"; ANCHOR = \"add_to_bag_p4Lym4\"; RENDER = ... qb_section_id ..."
+      },
+      "generic_parts": [
+        "L6-15 the 5-step safety sequence (re-query MAIN, byte-exact backups, assert the only semantic diff is our block, snippet before template, checksum read-back) is the pattern worth reusing"
+      ],
+      "change_for_new_product": "the section key and anchor block id are this theme's generated ids; they change in any other theme"
+    },
+    {
+      "file": "tools/patch_template.py",
+      "verdict": "HARDCODED",
+      "role": "inserts the quantity-break custom_liquid block immediately above add_to_bag; idempotent; preserves the editor's non-JSON comment banner byte-for-byte",
+      "lines": 113,
+      "hardcoded_lines": {
+        "L21-25": "same SECTION_KEY \"shopdev_halara_legging_product_page_new_3GeCfY\", BLOCK_ID \"clx_qty_break\", ANCHOR \"add_to_bag_p4Lym4\", qb_ RENDER"
+      },
+      "generic_parts": [
+        "L36-39 split_banner() - the /* ... */ banner trick, needed by every template write on this theme"
+      ],
+      "change_for_new_product": "this is the tool that would CREATE the block on a template that has none (flare/bootcut use product.buy-2-get-1-free.json today, which already has it); the three ids must be re-read from the target template"
+    },
+    {
+      "file": "tools/fix_variant_matrix.py",
+      "verdict": "GENERIC",
+      "role": "rebuilds custom.pdp_variant_matrix for ONE product by id, importing bsc_matrix.build() so the payload stays byte-compatible",
+      "lines": 87,
+      "evidence": "L17 takes <PRODUCT_ID> as an argument; L28 MAX_BYTES = 64_000",
+      "gotcha": "L21-23 depends on C:/Users/keita/OneDrive/Desktop/Claude Code/halara-pipeline and chdir()s there because halara_common resolves .env relative to cwd. The docstring records WHY it exists: bsc_matrix.py scopes itself to handle:hl-*, so a product duplicated OUT of that family keeps the SOURCE product's matrix forever and no scheduled run ever corrects it (7990595289139 carried 270 rows with 0/270 overlap).",
+      "change_for_new_product": "only needed when colours x lengths x sizes > 250 (pack = 29x2x5 = 290 YES; plus 12x2x4 = 96 NO; flare 16x5 = 80 NO; bootcut 20x5 = 100 NO)"
+    },
+    {
+      "file": "tools/offer_inventory.py",
+      "verdict": "HARDCODED",
+      "role": "what the volume tier would render for every product with an offer, built from ACTIVE DISCOUNTS not from collection names or copy metafields. Writes OFFER-INVENTORY.md.",
+      "lines": 144,
+      "hardcoded_lines": {
+        "L32-42": "OFFERS = {collection handle -> (family, [(qty, kind, value)])} for buy-2-get-1-free, offer-volume-break, tc-ladder-leggings-core, offer-2for59-3495/3995, offer-2for69-3995/4495, ultrasculpt-high-rise-pocket-legging-packs"
+      },
+      "change_for_new_product": "add the new page's offer collection + its arithmetic; this is the single best place to look up what a candidate product's real offer is before pointing the widget at it"
+    },
+    {
+      "file": "tools/audit_offer_family.py",
+      "verdict": "HARDCODED",
+      "role": "read-only audit of custom.offer_family against the collection the product is really in; writes OFFER-FAMILY-AUDIT.md",
+      "lines": 137,
+      "hardcoded_lines": {
+        "L33+": "COLL_TO_FAMILY precedence list"
+      },
+      "change_for_new_product": "run it BEFORE building a page - a stale offer_family is trusted forever by the theme"
+    },
+    {
+      "file": "tools/fix_offer_family.py",
+      "verdict": "HARDCODED",
+      "role": "re-derives custom.offer_family from true collection membership; dry run by default",
+      "lines": 202,
+      "hardcoded_lines": {
+        "L56-65": "PRECEDENCE / OFFER_COLLS"
+      },
+      "note": "the docstring records why the theme does not self-heal: cl-offer.liquid only re-derives when the metafield is blank or 'none', because Liquid's product.collections is capped",
+      "change_for_new_product": "run after any collection change"
+    },
+    {
+      "file": "tools/set_promo_code.py",
+      "verdict": "PARAMETRIC",
+      "role": "creates FALLSALE as an ORDER-class code so it stacks on top of the product-class pack discounts",
+      "lines": 151,
+      "parametric_lines": {
+        "L34-36": "CODE = \"FALLSALE\", TITLE = \"FALLSALE\", PERCENT = 0.20",
+        "L39": "TIERS projection table"
+      },
+      "note": "the docstring is the reference for WHY: items=DiscountProducts -> PRODUCT class (competes), items=AllDiscountItems -> ORDER class (layers). Shopify applies at most one product-class discount per line.",
+      "change_for_new_product": "only if the promo code changes; the widget reads it from pk_promo_code"
+    },
+    {
+      "file": "tools/six_pack_per6.py",
+      "verdict": "HARDCODED",
+      "role": "INCIDENT/ROLLBACK script: swaps the 6-Pack price from a once-per-order basic discount to a repeating BXGY (buy 5 get 1 at -$39.61)",
+      "lines": 54,
+      "hardcoded_lines": {
+        "L14-17": "US = gid://shopify/Product/7990595289139 (the ORIGINAL UltraSculpt, not the pack copy), OLD6 = DiscountAutomaticNode/1468772778035, TIERS = [.../1468906962995, .../1468906995763], TOPUP = \"39.61\" (stale - the live top-up is -$39.85 for $159.95)"
+      },
+      "danger": "every id and the amount are stale. MERGE-NOTES records that tiered automatics and a buy-5-get-1 BXGY were both tried on live, verified failing, and rolled back within minutes; per-six pricing needs the Function itself.",
+      "change_for_new_product": "do not reuse; treat as a record of what does not work"
+    },
+    {
+      "file": "tools/fix_parity_css.py",
+      "verdict": "GENERIC",
+      "role": "one-shot: narrows hl-pdp-parity.css's :has(.celeste-delivery,[class*=delivery],[class*=eta]) rule, which hid the whole quantity-break block by SUBSTRING (a child had class clx-qb__meta)",
+      "lines": 116,
+      "note": "already applied; keep as the explanation for any future 'display:none with no matching rule' hunt",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "tools/fix_body_overflow.py",
+      "verdict": "GENERIC",
+      "role": "one-shot: moves the horizontal-scroll guard off <body> (which made body a scroll container and stranded position:fixed on iOS) onto <html>, leaving body overflow-x: clip",
+      "lines": 129,
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "tools/gifts_off.py",
+      "verdict": "HARDCODED",
+      "role": "turns the free-gift ladder off in both the bag and the review step (the review step's SCHEMA DEFAULT awarded gifts even on live)",
+      "lines": 101,
+      "hardcoded_lines": {
+        "L23-24": "BELT, TOTE = \"44925205282867\", \"44925205315635\"; SWEEP = \"999999:<belt>:a free Belt Bag|999999:<tote>:a free Tote Bag\""
+      },
+      "change_for_new_product": "none, but a new pack page inherits the same cart/review templates, so verify no gift line appears in a real pack cart"
+    },
+    {
+      "file": "tools/render_offer_preview.py",
+      "verdict": "HARDCODED",
+      "role": "renders what the volume tier will SAY on all 208 active products AND doubles as a line-by-line arithmetic test of the Liquid's `case kind` block; writes OFFER-PREVIEW.md",
+      "lines": 267,
+      "hardcoded_lines": {
+        "L31": "SHIP_MIN = 7500",
+        "L35": "OFFERS table",
+        "L48-49": "DENY_HANDLES = {\"ultrasculpt-high-rise-pocket-legging-packs\"}; DENY_TEMPLATE_SUBSTR = \"pack\"",
+        "L51": "PAIR_WORDS = (\"legging\",\"pant\",\"short\",...)"
+      },
+      "change_for_new_product": "add each new pack page to DENY_HANDLES (or rely on the 'pack' template substring)"
+    },
+    {
+      "file": "backup/price_guard.before-derived.py",
+      "verdict": "HARDCODED",
+      "role": "the typed-expectations version of price_guard before totals were derived from live prices - history",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "audit/harness.py",
+      "verdict": "PARAMETRIC",
+      "role": "the shared Playwright harness every QA script imports: CelesteQAbot UA, own headless Chromium per caller, cookie decline, popup/capture-modal sweep (including undoing Celeste's clc scroll lock), computed-style + screenshot + dump helpers",
+      "lines": 234,
+      "generic_parts": [
+        "L43-50 VIEWPORTS m/m375/d",
+        "L57-97 SWEEP_JS",
+        "L99-106 STYLE_PROPS",
+        "L168-220 styles/pseudo/shot/page_shot/dump",
+        "L128-132 after load it asserts Shopify.theme.id equals the expected theme and REFUSES otherwise - the guard that stops a dev QA run silently measuring live"
+      ],
+      "parametric_lines": {
+        "L26,L42": "DEV_THEME = 146164154419 / LIVE_THEME = 146022301747",
+        "L28-40": "URLS = {tc1,tc3,tc6,us,sc,pk,pk_live,us_live,sc_live} - a new page needs a key here AND in CELESTE (L41) or it loads without the QA UA token",
+        "L52": "QA_UA_TOKEN"
+      },
+      "change_for_new_product": "add one URL key per new page (dev + live) and list it in CELESTE; add the new True Classic reference page as a tcN key"
+    },
+    {
+      "file": "audit/gallery/qa_gallery.py",
+      "verdict": "HARDCODED",
+      "role": "62 checks: every colour's Singles gallery against a baseline, every pack's visible media ids against True Classic's slot template, tier round trips, Customize/Custom Pack, 40 random option clicks with a per-frame sampler, ?pack=6 deep link, zoom model-note, popup chips, the Capri link tile, page errors",
+      "lines": 382,
+      "hardcoded_lines": {
+        "L30-36": "PRESETS = {3: [[Black, Mood Indigo, Hot Fudge], [Black], ...], 6: [...]} - the UltraSculpt line-ups re-typed, a SECOND copy of what clx-pack.liquid L397-408 holds",
+        "L29": "ROLES = json.load(role_map.json) - the UltraSculpt media-id map"
+      },
+      "generic_parts": [
+        "L37-39 CHAIN/PAD mirror the snippet's fallback chains",
+        "the --baseline / --live modes"
+      ],
+      "change_for_new_product": "PRESETS and role_map must both be regenerated; today they would have to be kept in sync with the snippet BY HAND in two places"
+    },
+    {
+      "file": "audit/gallery/role_map.json",
+      "verdict": "HARDCODED",
+      "role": "29 colour names -> {front, front2, full, back, profile, crop} as product media ids of 7999863226419, with 'asset:clx-pack-us-*.jpg' for the five photos that come from theme files",
+      "evidence": "Black -> {'front': 'asset:clx-pack-us-black-front.jpg', 'front2': 29114799718451, 'full': 29086795694131, ...}",
+      "change_for_new_product": "regenerate from the new product's media inventory; this is the single biggest per-product data asset after the photos themselves"
+    },
+    {
+      "file": "audit/gallery/role_map.snippet.txt",
+      "verdict": "HARDCODED",
+      "role": "the same map formatted for pasting into clx-pack-gallery.liquid - the hand-off step between the data and the snippet",
+      "change_for_new_product": "regenerate with role_map.json"
+    },
+    {
+      "file": "audit/gallery/qa_options.py",
+      "verdict": "HARDCODED",
+      "role": "36 checks for the 2026-10-08 work: the desktop column is whole, the GALLERY is the sticky column, TC's heading rows and one-row chips, the pack price survives four size/length clicks plus a Singles round trip, one offer pill, phone chips not clipped",
+      "lines": 194,
+      "hardcoded_lines": {
+        "L121": "six = \"$159.95\" - the expected price is typed, not read from data-six-price (price_guard.py L86 does read it)",
+        "L102-103": "ok(\"d the plus-size family is one row of 4\", ... len(kids) == 4) - the 1X-4X family tile count",
+        "L124-131": "clicks by ordinal: .pdp-size-btn >> nth=1 / nth=3 and .pdp-length-option-block .pdp-size-btn >> nth=1 / nth=0 - breaks or silently tests the wrong chip if the size or length count changes",
+        "L109-110,L181": "'Bundle & Save' expected text"
+      },
+      "generic_parts": [
+        "ROWS_JS / LAYOUT_JS / PROMO_JS read computed styles generically",
+        "--live mode"
+      ],
+      "change_for_new_product": "read the expected price from the widget root; make the chip clicks name values instead of ordinals; parameterise the family count and the offer label"
+    },
+    {
+      "file": "audit/gallery/qa_tcgallery.py",
+      "verdict": "GENERIC",
+      "role": "16 checks of True Classic's gallery look: desktop two 608px columns, 69x87 rail at gap 12, one 527px 4:5 photo, 20x60 arrows 8px in that loop, hover zoom x3, no lightbox; phone paired first slide (195+195, 244 -> 488), 4px bar, no thumbs",
+      "lines": 109,
+      "note": "the numbers are True Classic's, not UltraSculpt's, so this file transfers unchanged to any new pack page",
+      "gotcha": "the gallery's scroll guard resets programmatic scrolls, so a test must 'touch' the strip first",
+      "change_for_new_product": "none beyond the harness URL key"
+    },
+    {
+      "file": "audit/guide/qa_guide.py",
+      "verdict": "HARDCODED",
+      "role": "32 checks of the Compare pop-up and the Size Guide, phone + desktop: link labels and styles, open/close by button/Escape/backdrop, focus + scroll lock, every size card against custom.pdp_size_chart_data in IN and CM, the Length card, that the theme's own size chart never opens, the corrected fit tip, nothing of this on the two original PDPs",
+      "lines": 138,
+      "hardcoded_lines": {
+        "L20-21": "MF = json.load(audit/data/gallery/pack_product_metafields.json) - it checks the page against a CACHED metafield dump, so a metafield edited since the dump passes QA while the page is wrong",
+        "L96,L108": "r['measurements']['7/8_length'] - the same length key the snippet hard-codes",
+        "L102": "ok(... \"7/8 Length 25″ inseam\" in lenc and \"Full Length 27″ inseam\" in lenc)",
+        "L110": "\"63.5 cm inseam\" / \"68.5 cm inseam\" / \"175.5 cm\""
+      },
+      "change_for_new_product": "read the metafield live, and derive the expected inseams and model note from it instead of typing them"
+    },
+    {
+      "file": "audit/guide/tc_capture.py / tc_probe.py / tc_probe2.py / tc_probe3.py",
+      "verdict": "GENERIC",
+      "role": "the measurement method: capture True Classic's own Compare and Size Guide dialogs and dump every computed style (-> audit/data/guide/tc_d.json, tc_m.json)",
+      "files": 4,
+      "change_for_new_product": "re-run against whichever True Classic page is the new reference"
+    },
+    {
+      "file": "audit/gallery/tcfetch.py",
+      "verdict": "GENERIC",
+      "role": "cached, polite read-only fetcher for True Classic product JSON; a handle is never fetched twice (cache in audit/data/gallery/raw/)",
+      "lines": 43,
+      "change_for_new_product": "none - this is the reusable front door to any TC teardown"
+    },
+    {
+      "file": "audit/gallery/build_tc_media.py + spec_tc.py + thumbs.py",
+      "verdict": "PARAMETRIC",
+      "role": "assembles audit/data/gallery/tc_media.json (the slot templates by colour count, the UI spec, the measured behaviour) from the cached TC JSON, the PDP context JSON and the g01-g13 logs. No network.",
+      "files": 3,
+      "lines": 557,
+      "parametric_lines": {
+        "spec_tc.py L4-10": "paths into audit/behaviour/tc-src/pretty/*.js",
+        "build_tc_media.py CTX": "ctx_the-staple-6-pack.json - one reference pack page"
+      },
+      "change_for_new_product": "point CTX at the new reference page's context dump; the slot-template derivation itself is the reusable part"
+    },
+    {
+      "file": "audit/gallery/g01_discover.py .. g13_compare_modal.py",
+      "verdict": "HARDCODED",
+      "role": "13 one-shot True Classic interaction probes that produced audit/data/gallery/g01..g13 - evidence capture, not re-runnable logic",
+      "files": 13,
+      "change_for_new_product": "re-run the pattern; do not expect the selectors to transfer"
+    },
+    {
+      "file": "audit/gallery/int_pack_gallery_spec.json + int_gallery_expected.json + plan_tables.md + int_architecture.svg",
+      "verdict": "PARAMETRIC",
+      "role": "the intermediate gallery spec and the expected-visible-ids table that PACK-GALLERY-PLAN.md was written from",
+      "files": 4,
+      "change_for_new_product": "regenerate per product"
+    },
+    {
+      "file": "audit/gallery/make_sheets.py / review_mosaic.py / thumbs.py / act.py / gal.py",
+      "verdict": "GENERIC",
+      "role": "contact sheets, mosaics, thumbnail cache and the click/snapshot helpers layered on harness.py (re-sweeps TC's FALL SALE body lock before every click)",
+      "files": 5,
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "audit/patch_v3.py, patch_v3_js.py, patch_v3_type.py, patch_v3_behaviour.py, patch_v3_fix1.py, patch_v3_images.py, patch_v3_imghold.py, patch_v3_imgunhold.py, patch_v3_r2beh.py, patch_v3_r2buy.py, patch_v3_r2fix2.py, patch_v3_r2vis.py, patch_v4_copy.py, patch_v5_gallery.py, patch_v5b_fix.py, patch_v5c_gallery_files.py, patch_v6_p3_photos.py, patch_v9_default_tier.py, patch_v10_tcgallery.py, patch_v11_price_hold.py",
+      "verdict": "HARDCODED",
+      "role": "20 one-shot migrations. Each asserts its old string matches EXACTLY ONCE in theme/snippets/clx-pack.next.liquid and then replaces it.",
+      "files": 20,
+      "evidence": "patch_v10_tcgallery.py L7-8 W = theme/snippets/clx-pack.next.liquid, P = tools/push_tc_pack.py; each entry is a (name, old, new) triple of literal source text",
+      "note": "they are the CHANGE LOG of the widget, not reusable code: re-running any of them against today's snippet fails on the exact-match assertion. patch_v10 and patch_v11 also edit push_tc_pack.py's CALL string, which is why the feature list grew in place.",
+      "change_for_new_product": "none - a new product does not re-apply these; it starts from the current snippet"
+    },
+    {
+      "file": "audit/golive/verify_live.py",
+      "verdict": "HARDCODED",
+      "role": "post-push live verification with the QA UA: widget present on both PDPs, 0 page errors, all photos load, REAL widget adds (then cart cleared)",
+      "lines": "~90",
+      "hardcoded_lines": {
+        "L7": "PAGES = {\"us\": \"/products/ultrasculpt-everyday-legging-b2g1f-49-95\", \"sc\": \"/products/lamour-ultrasculpt-...\"}"
+      },
+      "change_for_new_product": "the page list; note this script DOES add to cart on live (it clears afterwards)"
+    },
+    {
+      "file": "audit/golive/verify_split.py",
+      "verdict": "HARDCODED",
+      "role": "proves the pack page has the TC widget and the two original PDPs do not",
+      "lines": "~60",
+      "hardcoded_lines": {
+        "PAGES": "three literal paths"
+      },
+      "change_for_new_product": "one row per page that should, and should not, carry the widget - this is the check that protects the owner's split decision"
+    },
+    {
+      "file": "audit/golive/LIVE__* and DEV__* (14 files)",
+      "verdict": "HARDCODED",
+      "role": "byte snapshots used for the pre-flight 'live vs dev identical except the render call' diff",
+      "files": 14,
+      "change_for_new_product": "re-pull per deployment"
+    },
+    {
+      "file": "audit/pull/146022301747/** and 146164154419/** and 146024824883/**",
+      "verdict": "HARDCODED",
+      "role": "theme-file dumps, 15 + 15 + 2 files",
+      "caution": "STALE. Verified 2026-10-08: audit/pull/146022301747/templates/product.tc-pack.json carries pk_features: 'gallery,packpage,guide' while the live theme carries 'gallery,packpage,guide,tcgallery,options'.",
+      "change_for_new_product": "always re-pull; never read these as current state"
+    },
+    {
+      "file": "audit/heroqc/qc_measure.py, qc_p3.py, qc_retry.py, qc_verdict.py, heroqc_lib.py, refs.py, refs_check.py, stairs.py, tilesim.py, probe_bg*.py, probe_count.py, probe_stairs.py, sheets.py",
+      "verdict": "PARAMETRIC",
+      "role": "image QC for the generated pack photos: counts garments, measures each garment's colour against the photo-measured reference hex (dE00), checks the cascade overlap ('stairs'), the flat background, and simulates the live tile",
+      "files": 14,
+      "parametric_lines": {
+        "refs.py / qc.json / qc_p3.json / qc_retry.json": "the per-colour reference hexes and the per-job expected colour order come from the kit's jobs.json"
+      },
+      "note": "this is the layer that caught 5 bad renders before go-live (audit/heroqc/qc.json -> patch_v3_imghold.py held them back, qc_retry.json cleared them)",
+      "change_for_new_product": "new reference hexes and a new expected-colour table; the measurement code transfers"
+    },
+    {
+      "file": "audit/heroimg/upload_tiles.py, measure_tiles.py, preview_tiles.py, dryrun_patch_images.py, _check_images*.js",
+      "verdict": "PARAMETRIC",
+      "role": "measures the live tile geometry (audit/heroimg/measure_tiles.json: tile 81.75x102.19, btn 76.84x97.08, lift 13, bar 25, radius 5) and dry-runs the image wiring",
+      "files": 6,
+      "change_for_new_product": "re-measure if the tile CSS changes; the numbers feed celeste-pack-hero-kit/tools/make_tiles.py"
+    },
+    {
+      "file": "audit/shot_sheet_v11.py",
+      "verdict": "HARDCODED",
+      "role": "before/after sheet for the v11 fixes: desktop top, desktop after a size+length click, desktop scrolled 1400, phone Size/Length rows",
+      "lines": 73,
+      "hardcoded_lines": {
+        "docstring + checks": "\"the price must still read $159.95\""
+      },
+      "change_for_new_product": "the expected price"
+    },
+    {
+      "file": "audit/smoke_v3.py, smoke_v31.py",
+      "verdict": "GENERIC",
+      "role": "fast smoke: theme id, how many presets the config carries, which Clx Pk fonts loaded, the ATC label/aria/opacity, how many anim nodes exist",
+      "files": 2,
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "audit/probe*.py, price_probe.py, gifts_probe.py, _check.js, _check_unlock.py, _dc_check.py, _grep_theme.py, _ua_check.py, _ship_test.js",
+      "verdict": "HARDCODED",
+      "role": "~20 one-shot diagnostics (CSS hits, sticky bar, promo pills, TC option rows, width, discount-combination checks, the UA check)",
+      "files": 20,
+      "note": "audit/_ua_check.py is the 6-line check that the CelesteQAbot token is actually on the wire - worth promoting into any new playbook's preflight",
+      "change_for_new_product": "selective reuse"
+    },
+    {
+      "file": "audit/behaviour/, audit/buy/, audit/popup/, audit/tiers/, audit/tiles/, audit/type/, audit/r2/",
+      "verdict": "HARDCODED",
+      "role": "the six original audits plus round 2: ~70 scripts and 7 FINDINGS/REPORT.md files that produced the measured TC numbers now baked into the snippet",
+      "files": "~70",
+      "note": "audit/behaviour/tc-src/** is True Classic's own minified and prettified JavaScript (41 files), kept as evidence. Treat it as third-party source: read it, cite line numbers, never ship any of it.",
+      "change_for_new_product": "the FINDINGS.md files are the reusable spec; the scripts are evidence capture"
+    },
+    {
+      "file": "audit/data/** (~200 json/log/png)",
+      "verdict": "HARDCODED",
+      "role": "every measurement the build was made from, including silhouette_products.json and silhouette_metafields.json (the four candidate products, pulled for this round)",
+      "change_for_new_product": "new dumps per product"
+    },
+    {
+      "file": "audit/MERGE-NOTES.md",
+      "verdict": "GENERIC",
+      "role": "the authoritative change log: what was applied from each audit, what was NOT and why, the owner decisions, and every version from v3 to v11 with its gotchas. 180 lines.",
+      "change_for_new_product": "read first; it is the only place several gotchas are written down (the re-filter/scroll-snap interaction, the Tailwind w-full margin fix, the 2-ID specificity rule, why per-six pricing is impossible with native discounts)"
+    },
+    {
+      "file": "audit/BRIEF.md",
+      "verdict": "GENERIC",
+      "role": "the audit brief - the method for finding every inconsistency between a reference page and a rebuild, at 375 and desktop",
+      "change_for_new_product": "reusable as-is for the next reference page"
+    },
+    {
+      "file": "PACK-README.md",
+      "verdict": "PARAMETRIC",
+      "role": "the project README: current status, the split decision, every deployment command with its flags, rollback paths, and the price-guard schedule. 27 KB.",
+      "change_for_new_product": "the command list is the skeleton of the playbook; the handles, theme ids and prices in it are UltraSculpt's"
+    },
+    {
+      "file": "PACK-GALLERY-PLAN.md",
+      "verdict": "GENERIC",
+      "role": "how True Classic builds pack galleries (19 curated packs torn down) and the plan for Celeste, including the slot template per colour count. 18 KB.",
+      "change_for_new_product": "the slot templates transfer unchanged; the photo inventory does not"
+    },
+    {
+      "file": "PACK-HERO-IMAGE-PROMPTS.md",
+      "verdict": "HARDCODED",
+      "role": "44 KB of prompt text for the UltraSculpt and Scrunch pack tiles, with every colour's photo-measured hex",
+      "note": "superseded by the runnable kit (celeste-pack-hero-kit/jobs.json + prompts/); kept as the reasoning behind the prompts",
+      "change_for_new_product": "regenerate from the new product's colours"
+    },
+    {
+      "file": "README.md, VERIFICATION.md, OFFER-INVENTORY.md, OFFER-FAMILY-AUDIT.md, OFFER-PREVIEW.md, SNAPSHOT-offer-family-*.csv",
+      "verdict": "PARAMETRIC",
+      "role": "generated reports and the offer snapshots used as rollback evidence",
+      "files": 6,
+      "change_for_new_product": "re-generate"
+    },
+    {
+      "file": "backup/** (30 files)",
+      "verdict": "HARDCODED",
+      "role": "byte-exact rollback material: templates BEFORE each push, the ORIGINAL base.css / hl-pdp-parity.css, live-before-gallery / -v8 / -v9 / -v10 / -v11 snapshot folders, dev-sync backups, gifts backups",
+      "note": "backup/live-before-v11-20261008/ holds all 7 pack files as they were before the 2026-10-08 push - the current rollback point",
+      "change_for_new_product": "one folder per push, per product"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/RUNBOOK-FOR-CLAUDE.md",
+      "verdict": "PARAMETRIC",
+      "role": "THE image-generation procedure: drive the user's own ChatGPT through the Claude-in-Chrome extension, one chat per batch, one image per message, QC before saving, retry wording that names the defect, the ~18-attachment/day Plus quota, extension drop/recovery",
+      "lines": 109,
+      "generic_parts": [
+        "sections 0-2 (tool loading, new tab, helper injection, setup message), 4 (retry wording), 5 (limits and recovery), 7 (never publish / never type passwords / never print image URLs - the signed query strings trip DLP)"
+      ],
+      "parametric_lines": {
+        "section 0 'Default scope: phase 1 only (24 jobs: 22 pack images + 2 Custom Pack tiles)'": "phase/job counts",
+        "section 1 'jobs.json groups jobs into chats (US-3PACK, US-6PACK, SC-3PACK, SC-6PACK, CUSTOM)'": "chat names",
+        "section 3 QC bullets": "'Carbon is navy, not grey; the browns stay distinct' and 'the garment is the Celeste legging (side pockets, smooth front, high waistband), NOT a True Classic shirt or chino'",
+        "section 6": "python tools/fit_to_site.py then tools/contact_sheet.py"
+      },
+      "change_for_new_product": "the chat names, job counts and the colour-specific QC bullets; everything procedural transfers"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/START-HERE.md, P3-START-HERE.md, P4-START-HERE.md, P5-START-HERE.md, RETRY-5-IMAGES.md",
+      "verdict": "HARDCODED",
+      "role": "per-phase entry points: what phase 3/4/5 generate, which chats, which attachments, how many attachment messages the day's quota allows",
+      "files": 5,
+      "change_for_new_product": "regenerate per product/phase"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/docs/WHY-AND-HOW.md",
+      "verdict": "GENERIC",
+      "role": "why the kit works the way it does (one chat per batch, colour saturation in long threads, attachments once per chat)",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/jobs.json",
+      "verdict": "HARDCODED",
+      "role": "the runnable job list. SCHEMA is generic and is the thing to reuse: {kit, built, background, max_files_per_message, chats:[{chat, setup_prompt, setup_attach}], jobs:[{id, chat, product, prompt, attach, expect_leggings, colours_back_to_front, output, final}]}",
+      "evidence": "42 jobs, 7 chats, background '#DEDDDB', max_files_per_message 8",
+      "change_for_new_product": "every job row; the schema and the chat/job split are the reusable part"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/phase3_jobs.json, phase4_jobs.json, phase5_jobs.json, retry.json, jobs.before-hexfix.json",
+      "verdict": "HARDCODED",
+      "role": "later phases and the retry set; phase3_jobs.json also carries colour_hex (every colour's PHOTO-MEASURED hex, with the source noted) plus site_spec, claims and qc blocks",
+      "files": 5,
+      "note": "build_phase5.py L13 records 'Woodsmoke #A27962 ... the store swatch map's #2C2D30 is wrong' - the photo-measured hex, not pdp_swatch_hex_map, is the reference for image generation",
+      "change_for_new_product": "regenerate; measure the hexes from the product's own photos, not from the swatch metafield"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/prompts/*.txt (88 files)",
+      "verdict": "HARDCODED",
+      "role": "one file per job plus one __00-setup.txt per chat - generated artefacts, identical to the prompt text inside the jobs json",
+      "files": 88,
+      "change_for_new_product": "regenerate"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/helpers/chatgpt-helpers.js",
+      "verdict": "GENERIC",
+      "role": "the in-page helper injected into ChatGPT: __CL.mark() / grab(n) / status() / arm(i, filename). grab() keeps waiting IN THE PAGE even after the tool call times out, which is what makes a 1-3 minute generation survivable.",
+      "evidence": "RUNBOOK section 0.4: paste it into javascript_tool, it returns 'installed v4'; re-inject after every page load or new chat",
+      "change_for_new_product": "none - this is the most transferable file in the kit",
+      "lines": 160
+    },
+    {
+      "file": "../celeste-pack-hero-kit/refs/celeste/** (46 files)",
+      "verdict": "HARDCODED",
+      "role": "the product reference photos the prompts attach: per-colour fronts and swatches for ultrasculpt and scrunch, _style-anchors (ghost garments), p3/p4 pose references",
+      "files": 46,
+      "change_for_new_product": "a new per-colour front + swatch set, plus at least one ghost/style anchor per silhouette"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/refs/true-classic/** (10 files)",
+      "verdict": "GENERIC",
+      "role": "True Classic's own pack tiles, the pants-vs-shirts cascade overview, the Custom Pack tile, the DETAILS and fabric cards, tc-compare-lengths.jpg - attached for LAYOUT, background and light only",
+      "files": 10,
+      "caution": "third-party photography. The prompts say explicitly 'the True Classic photos are only for layout, background and light'; the retry wording exists because the model kept drawing TC garments. Never ship these pixels.",
+      "change_for_new_product": "none"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/fit_to_site.py",
+      "verdict": "PARAMETRIC",
+      "role": "crops every raw render to the store's photo shape by trimming plain background only (pure crop, never upscale, never 'enhance'), keeps the garments inside the theme's 4:5 display window, leaves 17% headroom and 15% clear at the bottom for the Customize bar, then downscales the batch to one size. Exit 1 on any flag.",
+      "lines": 130,
+      "parametric_lines": {
+        "L32-33": "STORE_W, STORE_H = 2414, 2800 (ratio 0.862 - measured: 202 of 235 UltraSculpt photos)",
+        "L34": "DISPLAY = 4/5 (how the theme frames them, object-fit cover, ~3.6% trimmed each side)",
+        "L35": "TOP_MARGIN = 0.17 (True Classic's headroom)",
+        "L36": "BOTTOM_CLEAR = 0.15 (the Customize bar)",
+        "L37-38": "SIDE_SAFETY = 0.02, DIFF = 16"
+      },
+      "change_for_new_product": "only if the store's photo shape or the tile geometry changes"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/make_tiles.py",
+      "verdict": "PARAMETRIC",
+      "role": "final -> 600x696 tile JPEGs (q86, progressive, 4:2:0, <=120 KB) plus a real-size preview sheet; the two Custom Pack tiles are re-cropped from raw with the bag top at 22.5% because the widget lays a LIVE wordmark over the top of that tile",
+      "lines": 167,
+      "parametric_lines": {
+        "L28": "PROD = {\"ultrasculpt\": \"us\", \"scrunch\": \"sc\"} - the asset-name prefix map; a new product needs a new two-letter code",
+        "L31-33": "TILE_W/TILE_H 81.75/102.19, BTN_W/BTN_H 76.84/97.08, LIFT 13, BAR 25, RADIUS 5 - measured on the dev theme at 390px (audit/heroimg/measure_tiles.json)",
+        "L23-26": "W=600, QUALITY=86, MAX_BYTES=120KB",
+        "L27": "CUSTOM_TOP = 0.225"
+      },
+      "hardcoded_lines": {
+        "L35": "FONTS = \"C:/Windows/Fonts/\" - Windows-only path for the preview sheet"
+      },
+      "change_for_new_product": "the PROD prefix; re-measure the tile geometry only if the widget CSS changed"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/contact_sheet.py",
+      "verdict": "PARAMETRIC",
+      "role": "outputs/contact-sheet.png: every final image with its intended colours as swatches underneath, in back-to-front order - the fastest way to spot a wrong colour or order",
+      "lines": 43,
+      "fragility": "L16-21 it recovers each colour's hex by REGEX over the job prompt text (r'\\d+\\. ([^(\\n]+?) \\((#[0-9A-Fa-f]{6})\\)'), so a reworded prompt silently produces a sheet with no swatches rather than an error",
+      "change_for_new_product": "read colour_hex from the jobs json instead of re-parsing the prompt"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/compare_overlay.py",
+      "verdict": "HARDCODED",
+      "role": "the Compare pop-up picture: measures both leggings in a text-free base render (outline, waistband, both hems), scales and places them on True Classic's 1200x1222 canvas at TC's positions, then draws the words and dashed hem lines in a headless browser with the widget's own fonts so nothing is ever misspelled",
+      "lines": 116,
+      "generic_parts": [
+        "L27-44 measure() finds the background, splits on the empty column between the two garments and returns each one's box and measured hems - genuinely product-agnostic",
+        "rendering the text in a browser rather than letting the image model write it is the reusable decision"
+      ],
+      "hardcoded_lines": {
+        "L20-22": "W,H = 1200,1222; TOP,FULL_H = 377,541; CX = (395,805) - True Classic's layout",
+        "L23": "HEADLINE = \"Find Your Length.\"",
+        "L24": "LABELS = ((\"7/8 Length\", \"25” Inseam\"), (\"Full Length\", \"2” Longer\")) - wrong for the plus product (25 vs 28 = 3\" longer) and for flare/bootcut (25 vs 28 = 3\" longer)"
+      },
+      "change_for_new_product": "read the two length names and their inseams from custom.pdp_size_chart_data and compute the difference; today both the picture and the snippet's alt text repeat '2 inches'"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/callout_overlay.py",
+      "verdict": "HARDCODED",
+      "role": "True Classic's DETAILS callout (slot 3) and fabric card (last slot), rendered over a photo in a headless browser at 1024x1188. Every phrase is taken from the product's own copy (descriptionHtml / custom.pdp_series_blocks / custom.pdp_materials_text); no outcome claims.",
+      "lines": 134,
+      "hardcoded_lines": {
+        "L24-25": "SCALE = 0.95 and POINTS = {...} - the feature points are measured on ONE image (phase-3 P3-CAL-01)",
+        "L31-36": "LABELS - Triple-Layer High-Rise Waistband, Two Side Pockets, No Front Seam, Double-Layered Gusset",
+        "L37": "FABRIC_ROWS = [(\"stretch\",\"Four-Way Stretch\"),(\"wick\",\"Sweat-Wicking\"),(\"air\",\"Breathable\")]",
+        "L38": "COMPOSITION = (\"68% Nylon\", \"32% Elastane\")",
+        "L84": "ICONS - own line art, 96x96"
+      },
+      "note": "the no-unsupported-claims rule is the important reusable part: pull the words from the product's own metafields and nowhere else",
+      "change_for_new_product": "re-measure POINTS on the new ghost render; re-read LABELS, FABRIC_ROWS and COMPOSITION from the new product's own copy"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/finish_p3.py",
+      "verdict": "HARDCODED",
+      "role": "phase-3 finishing for the photos that need no labels: centre-crops the fabric shots, re-crops the Custom Pack bags, ships the Dawn Brown front raw, and writes the recoloured Dawn Brown full/side and the Black side",
+      "lines": 67,
+      "hardcoded_lines": {
+        "L25": "BLACK = ~/OneDrive/Desktop/celeste-black-recreate/current-black",
+        "the whole body": "named per-colour input and output files"
+      },
+      "note": "it imports make_tiles.custom_crop and fit_to_site.RATIO, and the docstring repeats the standing rule: pure crops and format changes only, never resample up, never 'enhance'",
+      "change_for_new_product": "rewrite per product"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/recolour_aligned.py",
+      "verdict": "PARAMETRIC",
+      "role": "makes a colourway photo the store does not have, exactly, with NO image model: T = BK + (VA - BK) * k per linear channel, k from the photo-measured colours. Pixels identical in both sources (background, skin, top, shoes) are left untouched.",
+      "lines": 67,
+      "parametric_lines": {
+        "L21": "VA_HEX = \"#49494D\" (Volcanic Ash, photo #2 front)"
+      },
+      "precondition": "it needs TWO PIXEL-ALIGNED photographs of the same shot in different colourways. That holds for UltraSculpt (Volcanic Ash and Black are the same photograph, ~92% of pixels identical) and is a property of the source library, not of the tool. Dawn Brown's own photos are a different shoot and are NOT aligned.",
+      "change_for_new_product": "verify pixel alignment first; if the new product's colourways are separate shoots this whole shortcut is unavailable and every frame needs generating"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tools/build_phase5.py",
+      "verdict": "HARDCODED",
+      "role": "one-shot generator for phase5_jobs.json and its prompt files (the compare base + the Earth 6-pack with Woodsmoke for Buckskin, because Buckskin only comes in 7/8 so a Full Length Earth pack could not ship as pictured)",
+      "lines": 137,
+      "note": "this is the pattern for building a new phase: copy the shared blocks from an existing phase json, override colour_hex, write the prompts",
+      "change_for_new_product": "use as a template for the generator, not as the generator"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/tracker.csv, tracker-retry.csv",
+      "verdict": "GENERIC",
+      "role": "the per-job progress record (job id, status done/retried-done/failed, note) that lets a stopped run resume exactly where it left off",
+      "files": 2,
+      "change_for_new_product": "none - schema transfers"
+    },
+    {
+      "file": "../celeste-pack-hero-kit/outputs/** (~90 png/jpg)",
+      "verdict": "HARDCODED",
+      "role": "raw ChatGPT renders, fit_to_site finals, tiles, gallery JPEGs, the p3/p4/p5 subsets and the contact sheet",
+      "change_for_new_product": "all regenerated"
+    },
+    {
+      "file": "MISSING: a zip builder",
+      "verdict": "HARDCODED",
+      "role": "there is NO script anywhere that assembles the hand-off zip. The three zips on the Desktop (celeste-pack-hero-kit.zip 4.3 MB, -phase3.zip 6.2 MB, -phase5.zip 3.4 MB, all dated 2026-10-05/06) were made by hand.",
+      "evidence": "grep -rn 'zipfile|make_archive|\\.zip' over celeste-pack-hero-kit/tools, its *.md and celeste-qty-break/tools returns no match in any tool; the only mentions are prose references to the zip names",
+      "change_for_new_product": "the 'write the zip files with reference I can put into ChatGPT' step has to be BUILT. It must pack: jobs.json (or phaseN_jobs.json), prompts/, refs/ (only the files the jobs attach), helpers/chatgpt-helpers.js, RUNBOOK-FOR-CLAUDE.md, the phase START-HERE, tracker.csv, tools/ and docs/ - and nothing from outputs/."
+    }
+  ],
+  "inputs_a_new_product_must_supply": {
+    "shopify_product": [
+      "a product with a Color option and (optionally) a Length option; Size last. The widget DISCOVERS the axes by regex (clx-pack.liquid L1036), so a missing Length axis is handled - but the Compare pop-up and the Length card are not.",
+      "membership in the collection buy-2-get-1-free - clx-pack.liquid L97 gates the ENTIRE widget on it, and set_pack_price.py L111 refuses without it.",
+      "NOT also in offer-volume-break (set_pack_price.py L114: 'the stacking trap').",
+      "status / visibility decision: the straight pack page is UNLISTED (noindex) so it does not compete with the listed PDP. A new page needs the same decision made explicitly.",
+      "templateSuffix set to something containing 'pack' - that both routes it to the new template and makes clx-qty-break.liquid L198 stand down automatically."
+    ],
+    "metafields": [
+      "custom.pack_six_price (number_decimal) - the 6-Pack price the page advertises. Written by set_pack_price.py in the SAME run that sizes the discount, so they cannot drift. Without it the widget falls back to unit x 4 (clx-pack.liquid L144).",
+      "custom.pack_config (json: presets, presets6, custom_image, custom_image6) - the intended per-product source of the pack line-ups and tile photos. VERIFIED NOT SET on any of the four candidate products, so today the only source is the hardcoded case block in clx-pack.liquid L392-425.",
+      "custom.pack_colour_images (json, e.g. {\"Dawn Brown\": 8}) - which of a colour's photos the tiles and slots should use, 1-based, for colourways that lead with a callout graphic. Set on the pack product only.",
+      "custom.pdp_size_chart_data - waist/hip per size, inseam per length, model_fit. The Size Guide reads nothing else. NOTE the key names differ per product family (see blockers) and model_fit.title is an object on some products and a string on others.",
+      "custom.pdp_variant_matrix - only needed past Liquid's 250-variant cap (pack = 29 x 2 x 5 = 290; plus 96, flare 80, bootcut 100 do not need it). Rebuild with tools/fix_variant_matrix.py, not with bsc_matrix.py, which only scans handle:hl-*.",
+      "custom.offer_family - drives the offer pill and the cross-sell card copy; a stale value is trusted forever. Audit with tools/audit_offer_family.py before building.",
+      "custom.pdp_size_order / pdp_axis_order / pdp_us_size_map / pdp_swatch_hex_map / pdp_model_note / pdp_length_links / pdp_plus_size_links - present on the straight and plus products, ABSENT on flare and bootcut."
+    ],
+    "theme_code_files": [
+      "snippets/clx-pack.liquid - a new {% when '<handle>' %} branch, or a populated custom.pack_config",
+      "snippets/clx-pack-gallery.liquid - a new roles block behind the new product id",
+      "snippets/clx-pack-guide.liquid - the length keys, the compare asset name and its alt text",
+      "snippets/clx-pack-options.liquid - the OFFER label and any extra option-block class",
+      "snippets/clx-pack-tcgallery.liquid - unchanged",
+      "sections/clx-pack-boot.liquid - unchanged (keep default_tier in step with pk_default_tier)",
+      "templates/product.<new suffix>.json - derived by push_tc_pack.py from the theme's live product.buy-2-get-1-free.json; push_tc_pack.py currently has ONE destination name, so a second page needs the script parameterised"
+    ],
+    "theme_assets_per_product": {
+      "count_today": 30,
+      "breakdown": [
+        "11 tile JPEGs 600x696: clx-pack-XX-3pack-{top-seller,all-black,core,stealth,classic,earth}.jpg + clx-pack-XX-6pack-{staple,black-light,all-black,classic,earth}.jpg",
+        "2 Custom Pack tiles: clx-pack-XX-custom3.jpg, clx-pack-XX-custom6.jpg",
+        "11 gallery heroes 1024x1188: clx-pack-XX-hero-3pack-*.jpg (6) + clx-pack-XX-hero-6pack-*.jpg (5)",
+        "2 Custom Pack heroes: clx-pack-XX-hero-custom3.jpg, -custom6.jpg",
+        "1 compare picture: clx-pack-XX-compare-lengths.jpg (1200x1222)",
+        "1 DETAILS callout: clx-pack-XX-details.jpg",
+        "2 fabric cards: clx-pack-XX-fabric-card-<colour>.jpg (a default plus one per colour family that needs its own)",
+        "plus any per-colour role overrides where the product's own photo is wrong for the gallery slot (UltraSculpt has 5: black-front, black-side, dawn-brown-front/-full/-side)"
+      ],
+      "verified": "51 assets/clx-pack-* on live theme 146022301747 today: 12 sc-* tiles (legacy, no page renders them), 13 us-* tiles/customs, 14 us-* heroes/customs, 9 us-* role/fabric/details photos, 1 compare, 2 fabric cards"
+    },
+    "image_pipeline_inputs": [
+      "per-colour reference fronts and swatches under celeste-pack-hero-kit/refs/celeste/<product>/ - one front and one swatch per colour that appears in any preset",
+      "at least one ghost/style anchor of the silhouette (refs/celeste/_style-anchors/) - the prompts need it to stop ChatGPT drawing a True Classic garment",
+      "pose references for the on-model slots (refs/celeste/p3, p4)",
+      "the PHOTO-MEASURED hex per colour, not pdp_swatch_hex_map (build_phase5.py records a case where the swatch map was wrong: Woodsmoke #A27962 vs the map's #2C2D30)",
+      "a regenerated jobs.json + prompts/ + START-HERE + tracker.csv, and a zip that packs exactly those plus helpers/ and tools/ (the zip builder does not exist yet)"
+    ],
+    "discount_objects": [
+      "the Buy 2, Get 1 Free Function must cover the product (via buy-2-get-1-free) or the 3-Pack price the page shows is wrong",
+      "one fixed automatic discount per pack page, created by set_pack_price.py, with combinesWith.productDiscounts: true, minimum quantity 6, scoped to that product only, and a DISTINCT customer-facing title (two products titled '6-Pack Bundle' would show the same wording twice)",
+      "the promo code (FALLSALE) must stay ORDER class or 'Apply Code' changes nothing - set_promo_code.py explains why"
+    ],
+    "collection_memberships": [
+      "buy-2-get-1-free - required",
+      "offer-volume-break - must NOT also be present",
+      "whatever offer collection the product had before must be removed or the offer pill and the cart will disagree"
+    ],
+    "qa_and_verification": [
+      "an audit/harness.py URL key per page, dev and live, listed in CELESTE so the CelesteQAbot UA is applied",
+      "a tools/price_guard.py case set with that product's variant ids AND an offer model matching its real discount family",
+      "regenerated audit/gallery/role_map.json and the PRESETS table in audit/gallery/qa_gallery.py (today these are a second hand-maintained copy of the snippet's data)",
+      "a backup/live-before-<version>/ folder per push"
+    ]
+  },
+  "three_most_likely_silent_breaks": [
+    {
+      "rank": 1,
+      "where": "theme/snippets/clx-pack-guide.liquid L19-23 - the Size Guide's data keys",
+      "why": "pg_l78 = '7/8_length' and pg_lfull = 'full_length' are literal keys into custom.pdp_size_chart_data, and pg_sc.model_fit.title.in assumes model_fit.title is an object. Verified against the live metafields: the straight pack and the PLUS product use '7/8_length'/'full_length' and an object title; the FLARE and BOOTCUT products use '78'/'full' and a plain string title. The guard at L32 only checks that body_measurements is non-empty, so on flare/bootcut the dialog OPENS and every waist, hip and inseam cell renders EMPTY with the 'Fits true to size' line blank. No Liquid error, no console error, nothing for a smoke test to catch - and audit/guide/qa_guide.py would not catch it either, because it checks the page against a CACHED copy of the pack product's metafield using the same hardcoded keys.",
+      "also": "the compare picture's alt text (L29) and celeste-pack-hero-kit/tools/compare_overlay.py L24 both say 'Full Length is 2 inches longer'. True for the straight pack (25 vs 27). The plus product is 25 vs 28 and flare/bootcut are 25 vs 28 - three inches. Wrong copy, confidently rendered."
+    },
+    {
+      "rank": 2,
+      "where": "theme/snippets/clx-pack.liquid L95-101 and L139 - the collection gate and the 3-Pack arithmetic",
+      "why": "pk_show is false unless the product is in the collection buy-2-get-1-free, and the widget then renders NOTHING AT ALL - no markup, no error, the PDP just looks untouched. Verified: the BOOTCUT product (celeste-socinched-...-10-642) is NOT in buy-2-get-1-free; it is in offer-volume-break and buy-3-for-99. So pointing the widget at it today produces a blank result that looks like a deployment failure. Worse is the near miss: add it to buy-2-get-1-free to make the widget appear and L139's pk3_total = pk_unit x 2 advertises a 3-Pack at $79.90 while the volume-break discount actually charges $95.88 (20% off 3 x $39.95) - a $15.98 understatement on a live page, with the widget rendering perfectly. tools/set_pack_price.py L111-116 is the only thing that refuses loudly, and only when someone runs it."
+    },
+    {
+      "rank": 3,
+      "where": "the pack line-ups and the gallery roles exist in FOUR hand-maintained copies",
+      "why": "the same data is typed out in clx-pack.liquid L392-425 (presets + asset names), clx-pack-gallery.liquid L34-71 (colour -> media ids, behind `pg_product.id == 7999863226419`), audit/gallery/role_map.json, and audit/gallery/qa_gallery.py L30-36 (PRESETS re-typed). custom.pack_config - the metafield the snippet is written to prefer - is NOT SET on any of the four products, so the hardcoded branch is load-bearing. Pointed at a different product: the gallery's roles map evaluates to {} (the id does not match) and every pack falls back to product-order photos, so True Classic's slot template silently stops being followed; and if a preset's colour list contains a name that product does not have, mapPresets drops the whole preset (L1136-1137 require every colour to resolve) and the tier just shows fewer tiles. qa_gallery.py cannot catch either, because it is validating against its own copy of the same stale data rather than against the product.",
+      "corollary": "a fifth copy exists in audit/pull/, which is a point-in-time dump. Verified today: audit/pull/146022301747/templates/product.tc-pack.json says pk_features 'gallery,packpage,guide' while the live theme says 'gallery,packpage,guide,tcgallery,options'. Reading audit/pull as current state gives the wrong answer."
+    }
+  ]
+}

@@ -2,6 +2,12 @@
 
 True Classic's quantity section, ported to the two commissioned legging PDPs.
 
+> **To build this page for another product, read `PACK-PAGE-WORKFLOW.md`** - the seven-phase
+> runbook, with the config contract (`config/pages/*.json`), the 1X-4X plus build-out, the Leg
+> Silhouette decision and the size-chart rebuild. It also records the live state: as of 2026-10-08
+> all six pack files and `templates/product.tc-pack.json` on published theme `146022301747` are
+> byte-identical to this repo, so `push_tc_pack.py` has nothing left to write.
+
 **Status (2026-10-06 evening): the True Classic pack widget lives on ONE page only - the unlisted copy https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs (product 7999863226419, template `product.tc-pack.json`, deployed with `tools/push_tc_pack.py`, which never writes `product.buy-2-get-1-free.json`). Owner: "that copy should be the only page that implements this ... all other pages should have their original versions". The original UltraSculpt and Sculpt Scrunch PDPs are back on their original widget (live template byte-identical to the pre-push backup) and their original pricing; the `6-Pack Bundle` discount now applies to the pack page only. Daily real-cart check: scheduled task `celeste-daily-price-guard` runs `tools/price_guard.py` (16 cases).**
 
 **Pack page, 2026-10-06 (owner: "okay on everything", 6-Pack "use 159.95"):** live, each step checked on dev then live:

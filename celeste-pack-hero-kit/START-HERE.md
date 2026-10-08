@@ -39,6 +39,7 @@ the files listed for that job in `jobs.json` (the `attach` / `setup_attach` list
 | `refs/celeste/` | your colour photos: `__front` (front view), `__swatch` (flat colour square), `__ghost` (product-only shot), plus `_style-anchors/` |
 | `refs/true-classic/` | True Classic's pack photos: the chino-pants 3-pack (the spacing for leggings), a shirt 3-pack and 6-pack, the Custom Pack tile, and two overview sheets |
 | `helpers/chatgpt-helpers.js` | in-page helpers that wait for, collect and save the generated images |
+| `tools/make_kit_zip.py` | builds this zip from a jobs file: prunes `refs/` to what the selection actually references, refuses to build on a dangling reference, rewrites `jobs.json` + `tracker.csv` for the slice. `python tools/make_kit_zip.py --product <key> --phase 1 --write` |
 | `tools/fit_to_site.py`, `tools/contact_sheet.py` | the finishing steps: fit to your photo size, check, review |
 | `docs/WHY-AND-HOW.md` | the True Classic study, the recommended line-up and the reasoning |
 
