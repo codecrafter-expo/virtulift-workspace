@@ -25,3 +25,24 @@ The fallback changes 25-inch 7/8 inseam to supplier26.5–27.5 inches, blended s
 DLOODA preserves individual sizes,25-inch inseam and side pockets; its scrunch construction is not established. Original XS/M/L/XL upper waist ranges exceed DLOODA ranges by0.5 inch. Walifrey uses blended sizes and26.5–27.5-inch inseam, not exact25-inch7/8 or28-inchFull Length. Aura Orange→Red is a conspicuous color substitution and requires visual/user acceptance evidence rather than silently treating the color names as equivalent. All other shade differences also need visual comparison.
 
 First100 covers5 of7 previously identified unresolved Scrunch physical lines. Rows109/117 require an actual supported original-product association; a separate Part1/Part2 storefront product is not evidence of existing-order resolution. Completion requires saved monitoring plus visible Send To Auto Order on each original order. Login/browser access is currently unavailable to the coordinator, so drafts are not ready-to-submit orders.
+
+
+## Scrunch-specific color audit follow-up
+
+Source: local autods_catalog_review.json, ORIGINAL product7988997128243, custom pdp_swatch_hex_map and variant images. These swatches are product-specific. Bootcut Aura Orange=#B4262D must NOT be imported into this product's interpretation.
+
+| Original | Scrunch swatch | Proposed direction | Assessment from metadata only |
+|---|---|---|---|
+| Black | #000000 | Black | Plausible closest |
+| Carbon | #263640 | Deep Grey/Grey | Plausible darkgrey, slight blue cast may differ |
+| Hot Fudge | #3E2723 | Brown | Plausible darkbrown; medium/lightbrown may differ |
+| Mood Indigo | #42516B | Navy Blue/Blue | Plausible muted navy; brightblue unsuitable |
+| Volcanic Ash | #5C5C5A | Deep Grey/Grey | Plausible medium-darkgrey |
+| Deep Woodland Green | #334531 | Armygreen/Green | Plausible darkgreen; verify olive/yellow cast |
+| Night's Purple | #362446 | Purple | Plausible DARK purple; brightpurple differs |
+| Aura Orange | #E8743B | Red | NOT established; orange swatch conflicts with red mapping |
+| Evening Red | #8B2330 | Wine Red/Red | WineRed stronger direction; brightRed has significant shade risk |
+| June Bug | #254B45 | Green | Dark tealgreen; army/olive would differ |
+| Vallarta Blue | #1B7A8E | Blue | Teal-blue; navyblue may be substantial hue/brightness mismatch |
+
+No supplier mapping should be rejected solely from a color name when original image contradicts it. Conversely, this metadata does not prove any supplier image is equivalent. The original Aura Orange image is https://cdn.shopify.com/s/files/1/0670/5181/4963/files/949457757185_50c5f9b3-96e6-48b1-9c1d-2604be9cf39e.png?v=1790655257 . Primary web could not render it; coordinator image inspection is required to resolve whether the orange swatch or a red image represents customer-facing color. AutoDS login was subsequently restored per coordinator; first100 draft still requires reentry/save and live eligibility verification.
