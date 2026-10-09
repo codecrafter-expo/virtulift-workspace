@@ -1,0 +1,11 @@
+# Reflect Running45 variant source plan
+
+Fresh authorized Shopify Admin read confirms45 variants,9colors x XS/S/M/L/XL, original product7847428980787. Ordered#1141 Black/M is variant44385815265331. FulloriginalIDs/images are in running-original-catalog.json; all45 draft rows in running-45-source-plan.json. No live AutoDS edits or eligibility verified.
+
+Yevrimow B0DT3WSGZ4 was historically selected Black/MediumShort,$9.99 and in stock onOctober8. Originaldescription specifies3-inch,highwaist,76%polyester24%elastane. Suppliertitle establishes2-in-1highwaistshorts with linerpockets; reflective details and3-inch inseam not verified. Original storedsizechart mistakenly contains generic25/28-inchleggings measurements; do not claim those describe shorts. Supplier knownsizes SmallShort throughXXLargeShort have noXS; chart comparison needed before any size translation.
+
+Concrete color directions: SkyBlue→LightBlue; Black→Black; ValiantPoppy→Red; White→White. DawnPurple#444460 is muted darkpurple; Navy is closest knownfamilydirection but not exact. Ether#A0B5B5 is palegrey-green; Grey onlytentative. Dragonfly#2A5D69 is darkteal; compare supplierBlue/Green images. Moss#A09D5A is lightolive; ordinarydarkGreen could differ substantially. HotFudge#493A36 is brown; no acceptablebrown option established in knownYevrimow family. Brown→Black cannot be represented as correctcolormapping justtoenableConnect.
+
+KnownpriorAutoDSfamily has75options in LightBlue,Black,Blue,Navy,Green,Grey,DarkGray,White,Red,NeonRed,Pink,LightPink,Rose26,Orange,Yellow/RoyalBlue nomenclature. Exact currentoptionlabels/childASINs must be re-extracted fromparentUI; do notinventthem. Sourcefamily's historical9.99color tiles do not establisheveryselectedchildprice/stock.
+
+PrimaryAmazon-targeted websearch failed tofind verifiedbrown/purple alternativesunder15. A COMVALUEpurple3-inch2-in-1pocketfamily appears at Walmart13.59 but is not an approvedAmazonlisting; use brandasAmazonsearchleadonly, nevermapWalmartURL underAmazon. Complete45viablemappedsourcecoverage remains unresolved; priority usefulparentbrowsercheck is brown2-in-1running shortsunder15 andYevrimowactualsizechart. Purchases notsubmitted.
