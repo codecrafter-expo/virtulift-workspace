@@ -1,0 +1,27 @@
+# Independent Scrunch mapping audit
+
+Draft review only. No AutoDS mappings changed and no order eligibility established in this audit. Latest ceiling is $15 per item, preferably under $10. Coordinator must verify selected new-item price, stock, save and Send To Auto Order availability.
+
+## Integrity
+
+All 100 proposed original variant IDs and titles match rows 1–100 of catalog-inventory.csv for ORIGINAL product 7988997128243, with 100 unique original IDs. Source proposals comprise 35 DLOODA and 65 Walifrey rows. All 100 ASIN/color/size labels agree with dlooda-source-options.json or the prior highrise-saved-mapping.json source evidence; mismatching rows: []. This establishes label consistency, not live price, visual equivalence or availability.
+
+## Required replacement proposal
+
+Row 51, Deep Woodland Green / 7/8 Length / XS, proposes DLOODA Armygreen X-Small B0H53V5SBQ. Coordinator observed a $16.99 tile: reject under current ceiling until selected price proves otherwise. Closest existing-source fallback is Walifrey Green Small-Medium B0D97RX9YZ, used in prior saved High-Rise mapping and currently proposed for matching Full Length rows56/57 and June Bug rows91/92. Historical saved family prices were $7.99–$9.99; this is NOT a fresh selected price verification. Do not upsize to DLOODA Small merely to avoid the price cap.
+
+The fallback changes 25-inch 7/8 inseam to supplier26.5–27.5 inches, blended size Small-Medium, and92%polyester/8%elastane fabric. Shade requires visual comparison and actual scrunch construction remains unconfirmed. It is a close-substitute candidate only, not an exact match. Parent proposal left unchanged pending coordinator review.
+
+## Priority order coverage
+
+- #1208 Black7/8M: original44935878770739, row3, DLOODA BlackM B0H537LK4N. Coordinator reports selected $11.99 in stock; no fresh verification by this agent.
+- #1206 Hot Fudge7/8S: original44935879065651, row22; DLOODA BrownS. Coordinator reports $14.99; this is below the cap but must remain selected and in stock when saved.
+- #1206 Night's Purple7/8S: original44935880376371, row62; Walifrey PurpleSmall-Medium B0D97YB36P is draft closest substitute, needs visual/price/stock verification and has longer inseam/no confirmed scrunch.
+- #1206 Blackberry Cordial7/8S: original44935882178611, row117, OUTSIDE first100. Existing source B0FQ4V14KT historically $13.99; identity/fit/current price still require verification. Mapping first100 cannot resolve this line.
+- #1189 Pink Power7/8L: original44935881916467, row109, OUTSIDE first100. Exact ID independently confirmed; draft note asking to verify ID can now be updated.
+
+## Fit limitations and eligibility gate
+
+DLOODA preserves individual sizes,25-inch inseam and side pockets; its scrunch construction is not established. Original XS/M/L/XL upper waist ranges exceed DLOODA ranges by0.5 inch. Walifrey uses blended sizes and26.5–27.5-inch inseam, not exact25-inch7/8 or28-inchFull Length. Aura Orange→Red is a conspicuous color substitution and requires visual/user acceptance evidence rather than silently treating the color names as equivalent. All other shade differences also need visual comparison.
+
+First100 covers5 of7 previously identified unresolved Scrunch physical lines. Rows109/117 require an actual supported original-product association; a separate Part1/Part2 storefront product is not evidence of existing-order resolution. Completion requires saved monitoring plus visible Send To Auto Order on each original order. Login/browser access is currently unavailable to the coordinator, so drafts are not ready-to-submit orders.
