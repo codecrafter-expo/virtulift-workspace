@@ -1,6 +1,14 @@
 # Supplier substitute review — October 8, 2026
 
-## Decision
+## Current High-Rise mapping status — October 8, 2026
+
+After this initial review, the user authorized closest available substitutes under $10 and narrowed the active work to all variants of UltraSculpt High-Rise Pocket Legging. AutoDS saved all 100 displayed variants for Shopify product 7990595289139 / AutoDS product 6ac687541ad20db42b682cbd and confirmed Import Successful. Reopening the tracked product verified the saved Buy IDs, 100 available variants, and a $7.99–$9.99 product-price range. The mapping audit is in `highrise-saved-mapping.json`.
+
+These are approximate Walifrey substitutions, not verified exact equivalents. Both original lengths use supplier full length (26.5–27.5-inch inseam); fabric differs (92% polyester / 8% elastane versus 68% nylon / 32% elastane). Original XS/S map to supplier S–M, M to L–XL, and L/XL to XXL using the available measurement ranges, with incomplete overlap at some size boundaries. Similar color families are used, with shade differences unresolved. Prices exclude shipping and tax; no purchases were submitted.
+
+Seventeen of 18 relevant AutoDS High-Rise order entries became Pending and exposed Send To Auto Order. Order #1189, variant 44945502535731, remains Unmonitored despite saving Amazon B0CBT9R4FM in its Buy URL and Buy Variant ID fields. Shopify still contains all 270 original variants; AutoDS exposes only 100 and omits Add Variant on this product. The remaining 170 variants are not mapped. A store resync was requested, and the user-authorized support request was sent through AutoDS messenger at approximately 9:18 p.m. EDT. AutoDS acknowledged receipt and confirmed a specialist would assist. Full mapping remains incomplete pending a supported synchronization fix. No Shopify catalog or storefront edits were made.
+
+## Initial exact-match review (historical; precedes the authorized substitutions)
 
 No reviewed substitute is verified to meet all ordered color, size, length, construction and under-$10 product-price requirements. Do not enable automatic ordering from these findings. No supplier mappings, order statuses or purchases were changed during this review. A low price or a previous successful delivery does not establish product equivalence.
 
