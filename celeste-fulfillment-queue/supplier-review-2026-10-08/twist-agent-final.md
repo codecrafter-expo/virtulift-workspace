@@ -23,3 +23,13 @@ The latest targeted searches for Amazon twist-back built-in-bra XS and purple un
 Keep Black M as the strongest existing order candidate. Night Purple M and complete XS/shade coverage remain unresolved. Do not mark the product fully mapped or the two orders eligible based only on populated Buy IDs. Root should verify the saved catalog association and available Send To Auto Order control after a complete supported connection.
 
 Source links: https://www.amazon.com/dp/B0C2KXXSCL ; https://www.amazon.com/dp/B0CZXQWP1F ; https://www.amazon.com/dp/B0H99DJ353 . Prior live evidence is attributed to the coordinator rather than claimed as freshly rechecked here.
+
+## New-source branch after renewed instruction
+
+Skipped repeat checks of known LUYAA Purple, ECOPARTY and Aymnlox paths. Fresh searches investigated ATTRACO, Ningdow, YOGERSSY, SJBYST, YeeFitta and alternative XS padded open-back crops. No new selected Amazon child with usable size evidence and current price was established.
+
+The strongest genuinely new construction lead is **ATTRACO Women's Sports Bra, Twist Back Design**, 75% polyamide, padded, thin straps, micro crop. A SHEIN US listing displays XS/S/M/L, Black/Brown/White/Hot Pink/Dark Grey/Light Yellow/Red/Mint Green and an indexed White price of $10.14. This does not establish an Amazon supplier or XS fit equivalence; numeric bust measurements were not exposed. It is a discovery lead only and cannot be entered into an Amazon mapping as-is. Source: https://m.shein.com/us/Women%27s-Sports-Bra%2C-Twist-Back-Design%2C-Fashionable-Solid-Color-Sports-Tank-Top%2C-With-Removable-Pads-Fall-White-p-131741057.html . If root has live Amazon search capacity, the specific brand and construction name are the highest-value new lookup.
+
+Ningdow, YOGERSSY and SJBYST twist-back padded crops appear on old affiliate discovery pages, but neither those pages nor fresh exact-brand searches established an Amazon child ASIN, stock, size chart or current price. YeeFitta $9.99 appeared only in a May 2024 archived Amazon screenshot, not a current offer. These leads do not resolve the 99-row map and should not be promoted to saved mappings.
+
+No new physical product association or auto-order eligibility was achieved in this research branch.

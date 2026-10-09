@@ -1,5 +1,15 @@
 # Off-Shoulder Ribbed Top dedicated audit — October 9, 2026
 
+## Resumed search: new sources only
+
+Skipped the previously rejected LASLULU, Trendy Queen and GORGLITTER families. **Strongest new live-check seed: [Rapbin B0CSSG7J88](https://www.amazon.com/dp/B0CSSG7J88), Black / Large.** [The indexed family listing](https://www.findthisbest.com/brand/497138-rapbin) links that exact child and describes long sleeves, fitted shape, one-shoulder asymmetric neckline, ruched waist and 92% rayon / 8% spandex. [A separate Medium Black deal listing](https://www.testmarket.io/deals/amazon/t-shirts/rapbin-womens-one-off-shoulder-long-sleeve-tops-ruched-y2k-slim-fit-shirts-going-out-top-medium-black/1371155) shows $9.99 before a 30% promotion. That is **not a current price for Black L or White L**. Root must inspect the actual Amazon family; no White child ID, stock, size chart, full palette, ribbing or built-in bra is yet established. This family has closer fabric composition than the prior polyester/oversized candidates but remains unapproved.
+
+Second new seed was [LOLONG B0D7ZZHSPS](https://www.amazon.com/dp/B0D7ZZHSPS), described in a [brand index](https://www.findthisbest.com/brand/97020-lolong) as fitted ribbed long-sleeve off-shoulder ruched shirt. **Root live checked it and reported currently unavailable with no size/color offers. Stop retrying it.**
+
+New PRETTYGARDEN possibilities were separated correctly: its [long-sleeve off-shoulder ribbed asymmetric crop family](https://prettygarden.com/products/long-sleeve-y2k-crop-top-trendy-off-shoulder-asymmetrical-fitted-knit-tee-shirts-going-out-tops) has XS–XL but only Brown, Black, Dark Green, Grey Pink, Light Grey, Wine Red. It cannot serve the ordered White L; $12.99 third-party Amazon indexing does not solve missing White. Its [different fitted ribbed ruched long-sleeve family](https://prettygarden.com/collections/new-arrivals/products/prettygarden-off-the-shoulder-tops-for-women-going-out-long-sleeve-shirts-2026-fall-casual-fitted-ribbed-ruched-y2k-clothes?variant=52159764725991) includes White but starts at S, has eight colors, and the brand site lists $24.99. Walmart has $10–$14.99 offers, which are not evidence of an Amazon offer. No Amazon child was established for that family.
+
+No executable full-70 mapping was generated because these searches did not produce verified White L or variant children covering the 14-color XS–XL catalog. Inventing child IDs or treating indexed prices as current would create incorrect order links.
+
 **Result: no approved Amazon source under $15 established. No mapping or status was changed.** Order #1191, White / L, Shopify variant 44386066595891 remains unresolved. This is a source/fit gap, not permission to mark the order ready.
 
 ## Original specifications freshly verified
