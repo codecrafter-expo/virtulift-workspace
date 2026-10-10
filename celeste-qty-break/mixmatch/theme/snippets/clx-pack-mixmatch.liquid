@@ -1,0 +1,916 @@
+{%- comment -%}
+  clx-pack.liquid - True Classic's PDP quantity section, rebuilt for the two
+  Celeste UltraSculpt legging PDPs.
+  ===========================================================================
+
+  SOURCE OF TRUTH
+  True Classic's live PDP (/products/black-triblend-long-sleeve and its 3/6
+  pack siblings), measured 2026-10-06 at 375px and from its authored CSS.
+  Every value below that has a TC origin is TC's own number; the components
+  (slot editor, bundle slots) follow theme 145484972083's pdp-pack build, which
+  is where they were first reproduced for Celeste.
+
+  WHAT IT RENDERS - True Classic's six buy-box blocks, in TC's order:
+    A  Quantity: <tier>     6-Pack / 3-Pack / Singles          (<product-pack-selector>)
+    B  Color / Colors       Singles: 9 swatches + "More"       (<product-colors>)
+                            Packs: preset tiles + "Customize", a Custom Pack tile, "+"
+    C  Your Bundle n / N    slots + the add/edit popup          (<t-custom-pack>)
+    D  price row            $/legging, was, total, FALLSALE      (.liquid-pdp__price-row)
+    E  Arrives MM/DD-MM/DD  + "Ships Free" / "Add $x for ..."    (.cart-summary__expected-shipping)
+    F  quantity + Add To Cart                                   (.liquid-pdp__builder-button-wrapper)
+  On these two PDPs it hides the theme's own colour block and Add to Bag; both
+  stay in the DOM as the source of truth (this widget drives them, never
+  replaces them), so removing the block restores the PDP exactly.
+
+  BEHAVIOUR, matched to TC's TCustomPack element (read 2026-10-06):
+    - tier click: Singles shows swatches; a pack selects preset #1 (Top Seller).
+    - preset tile: selects that pack; leaves bundle mode.
+    - "Customize" on a tile: bundle mode, slots pre-filled with that pack's
+      colours at the current size. The popup does NOT open.
+    - Custom Pack tile: bundle mode, empty slots. The popup does NOT open; Add
+      To Cart reads "Choose Legging Sizes" and stays disabled until N / N.
+    - empty slot -> popup in add mode; filled slot -> edit mode ("Update").
+    - confirm closes the popup. TC does NOT auto-advance to the next slot.
+    - "tap to customize" shakes the slot grid; it bounces twice on first view.
+    - changing the main size (or length) re-sizes every slot, as TC's
+      applyMainSizeToAllSlots does.
+
+  WHERE IT DELIBERATELY DIFFERS FROM TC
+    - Cart model. TC posts ONE pack product per tier. Celeste has no pack
+      products; the tiers are one product x N lines, priced by the BXGY
+      "Buy 2, Get 1 Free" (3) and the "6-Pack Bundle" automatic (6). Same
+      form-shaping add as before: native id disabled, items[N][id] written,
+      the theme's bag router posts it.
+    - Font. TC uses Sk-Modernist, whose web licence is unclear. --clx-pk-font
+      is the one place to swap it in; DM Sans (open licence) stands in.
+    - Breakpoints. TC switches its price row and offer text on the VIEWPORT
+      (>=769px). Its desktop column is wide; Celeste's is 34% (~300-450px), so
+      viewport rules would overflow it. The same switches are keyed on this
+      widget's own width instead - TC's look at every real width.
+    - Promo price shows exact cents ($79.84), never TC's whole-dollar rounding
+      ($79.99 -> "$80"), so the line always equals what checkout charges.
+    - Length. TC packs vary only by size; Celeste also varies by length, so the
+      popup carries a Length row above Size.
+
+  GOTCHAS CARRIED FORWARD
+    - Inside a custom_liquid block, section-level {% assign %} vars are nil;
+      use the global `product`.
+    - The section sets #pdp-variant-id-<sid>.value with no change event; watch
+      option clicks instead.
+    - The live theme beats the UA's [hidden] rule; it is forced here.
+    - Shopify applies ONE product-class discount per line: the 6-pack discount
+      outbids the BXGY rather than stacking. FALLSALE is ORDER class, which is
+      the only way a code layers on top; Shopify floors its cents.
+
+  Params:
+    pk_section_id   (required) section.id
+    pk_handles      csv allowlist (default: the two commissioned PDPs)
+    pk_all_eligible true -> every member of buy-2-get-1-free
+    pk_free_ship    free-shipping threshold, cents (default 7500)
+    pk_unit_noun    "/legging"
+    pk_promo_code   default FALLSALE; '' hides the promo row
+    pk_promo_pct    default 20
+    pk_ship_min_days / pk_ship_max_days   Standard shipping transit, business days (default 3 / 5 - keep equal to
+                    the Standard rate in Settings > Shipping and the bag's delivery_min_days / delivery_max_days)
+    pk_ship_cutoff  store-time hour after which an order ships the next weekday (default 12)
+    pk_ship_tz      store IANA time zone (default America/New_York)
+    pk_default_tier 1 / 3 / 6 (default 1): the tier a link without ?pack= opens on (the pack page: 6, as TC's pack URLs)
+    pk_features     csv, pack page only (templates/product.tc-pack.json):
+                    gallery  - the product gallery follows the pack (snippets/clx-pack-gallery.liquid)
+                    guide    - TC's Length "Compare" pop-up + tile "Size Guide", for leggings (snippets/clx-pack-guide.liquid)
+                    tcgallery - TC's gallery look: desktop rail + one photo + hover zoom, phone paired first slide + bar
+                    packpage - hide the Length row's links to other products (Capri)
+                    options  - TC's Size / Length rows + the desktop layout fixes (snippets/clx-pack-options.liquid)
+{%- endcomment -%}
+
+{%- liquid
+  assign pk_p = pk_product | default: product
+  assign pk_sid = pk_section_id
+  assign pk_ship_min = pk_free_ship | default: 7500
+  assign pk_noun = pk_unit_noun | default: 'legging'
+  assign pk_v = pk_p.selected_or_first_available_variant
+  assign pk_unit = pk_v.price
+  assign pk_unit_cmp = pk_v.compare_at_price
+
+  assign pk_eligible = false
+  for c in pk_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign pk_eligible = true
+      break
+    endif
+  endfor
+
+  assign pk_allow = pk_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign pk_allow_list = pk_allow | split: ','
+  assign pk_in_scope = false
+  if pk_all_eligible
+    assign pk_in_scope = true
+  else
+    for h in pk_allow_list
+      assign h_clean = h | strip
+      if h_clean == pk_p.handle
+        assign pk_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign pk_show = false
+  if pk_in_scope and pk_eligible
+    assign pk_show = true
+  endif
+-%}
+
+{%- if pk_show and pk_p and pk_v -%}
+{%- liquid
+  assign pk_colour_ix = -1
+  for opt in pk_p.options_with_values
+    assign oname = opt.name | downcase
+    if oname contains 'color' or oname contains 'colour'
+      assign pk_colour_ix = forloop.index0
+    endif
+  endfor
+  assign pk_colours = pk_p.options_with_values[pk_colour_ix].values
+
+  comment
+    3-Pack = the BXGY pays for 2 of 3, derived from the live unit price.
+    6-Pack = custom.pack_six_price when set (written by tools/set_pack_price.py in
+    the same run that creates the matching discount), else two BXGY rounds.
+  endcomment
+  assign pk3_total = pk_unit | times: 2
+  assign pk6_mf = pk_p.metafields.custom.pack_six_price.value
+  if pk6_mf
+    assign pk6_total = pk6_mf | times: 100 | round
+  else
+    assign pk6_total = pk_unit | times: 4
+  endif
+
+  assign pk_code = pk_promo_code | default: 'FALLSALE'
+  assign pk_code_pct = pk_promo_pct | default: 20
+
+  comment
+    Delivery window - the SAME rule as Shopify's checkout estimate for Standard shipping and the bag's
+    "Expected delivery" row (sections/hl-bag): the parcel ships today on a weekday before the 12:00 PM cutoff
+    (store time), otherwise the next weekday; then 3-5 transit BUSINESS days, weekends skipped. This server
+    render is only the first paint: the script recomputes it in the browser against the store's clock every
+    minute, so a cached page never shows stale dates.
+  endcomment
+  assign d_min_days = pk_ship_min_days | default: 3
+  assign d_max_days = pk_ship_max_days | default: 5
+  assign d_cut = pk_ship_cutoff | default: 12
+  assign d_ship = 'now' | date: '%s' | plus: 0
+  assign d_hour = 'now' | date: '%H' | plus: 0
+  assign d_wday = 'now' | date: '%u' | plus: 0
+  if d_wday > 5 or d_hour >= d_cut
+    for i in (1..7)
+      assign d_ship = d_ship | plus: 86400
+      assign d_w = d_ship | date: '%u' | plus: 0
+      if d_w < 6
+        break
+      endif
+    endfor
+  endif
+  assign d_low_s = d_ship
+  assign d_left = d_min_days | plus: 0
+  for i in (1..40)
+    if d_left < 1
+      break
+    endif
+    assign d_low_s = d_low_s | plus: 86400
+    assign d_w = d_low_s | date: '%u' | plus: 0
+    if d_w < 6
+      assign d_left = d_left | minus: 1
+    endif
+  endfor
+  assign d_high_s = d_ship
+  assign d_left = d_max_days | plus: 0
+  for i in (1..40)
+    if d_left < 1
+      break
+    endif
+    assign d_high_s = d_high_s | plus: 86400
+    assign d_w = d_high_s | date: '%u' | plus: 0
+    if d_w < 6
+      assign d_left = d_left | minus: 1
+    endif
+  endfor
+-%}
+
+<div class="clx-pk"
+     id="clx-pk-{{ pk_sid }}"
+     data-clx-pk data-mixmatch
+     data-section-id="{{ pk_sid }}"
+     data-form-id="pdp-product-form-{{ pk_sid }}"
+     data-handle="{{ pk_p.handle | escape }}"
+     data-unit-price="{{ pk_unit }}"
+     data-unit-compare="{{ pk_unit_cmp | default: 0 }}"
+     data-six-price="{{ pk6_total }}"
+     data-ship-min="{{ pk_ship_min }}"
+     data-colour-axis="{{ pk_colour_ix }}"
+     data-noun="{{ pk_noun | escape }}"
+     data-code="{{ pk_code | escape }}"
+     data-code-pct="{{ pk_code_pct }}"
+     data-features="{{ pk_features | default: '' | escape }}"
+     data-default-tier="{{ pk_default_tier | default: 1 }}"
+     data-mode="single">
+
+  {%- comment -%} ===== A. Quantity ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__qty">
+    <div class="clx-pk__label"><pk-t>Quantity:</pk-t> <strong data-pk-qty-label>Single</strong></div>
+    <div class="clx-pk__tiers" role="radiogroup" aria-label="Quantity:">
+      <label class="clx-pk__tier clx-pk__tier--best" for="clx-pk-t6-{{ pk_sid }}">
+        <pk-t class="clx-pk__tierbadge">5 items</pk-t>
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t6-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="5" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">Buy 3<br>Get 2 Free</pk-t>
+        <small data-pk-save6>2 lowest-priced items free</small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t3-{{ pk_sid }}">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t3-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="3" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">Buy 2<br>Get 1 Free</pk-t>
+        <small data-pk-save3>3 items · Recommended</small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t1-{{ pk_sid }}" translate="no">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t1-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="1" data-pk-tier checked>
+        <pk-t class="clx-pk__tier-name">Singles</pk-t>
+        <small>{{ pk_colours.size }} colors</small>
+      </label>
+    </div>
+  </div>
+
+  {%- comment -%} ===== B. Color(s) ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__colors">
+    <div class="clx-pk__label">
+      <pk-t data-pk-colors-word>Color:</pk-t>
+      <strong data-pk-colors-value aria-live="polite"></strong>
+      <a href="#" class="clx-pk__toggle" data-pk-colors-toggle role="button" aria-expanded="false" hidden></a>
+    </div>
+    <div class="clx-pk__swatches" data-pk-swatches data-limit="9" role="radiogroup" aria-label="Color"></div>
+    <div class="clx-pk__tiles" data-pk-tiles role="radiogroup" aria-label="Pack options" hidden></div>
+  </div>
+
+  {%- comment -%} ===== C. Your Bundle ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__bundle" data-pk-bundle hidden>
+    <div class="clx-pk__bundle-inner">
+      <div class="clx-pk__bundle-head">
+        <pk-t>Your Bundle<pk-t class="clx-pk__bundle-div" aria-hidden="true"> | </pk-t><button type="button" class="clx-pk__bundle-cta" data-pk-cta><pk-t class="clx-pk__cta-d">click to customize </pk-t><pk-t class="clx-pk__cta-m">tap to customize </pk-t><pk-t class="clx-pk__cta-arrow" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3Q14 3 14 14"/><path d="M11 11l3 3.5 3-3.5"/></svg></pk-t></button></pk-t>
+        <pk-t class="clx-pk__bundle-count" data-pk-count>0 / 3</pk-t>
+      </div>
+      <div class="clx-pk__slots" data-pk-slots></div>
+    </div>
+  </div>
+
+  {%- comment -%} ===== D. Price row ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__price-row">
+    <div class="clx-pk__pd">
+      <div class="clx-pk__pd-top">
+        <pk-t class="clx-pk__per" data-pk-per hidden><pk-t data-pk-per-val></pk-t><pk-t class="clx-pk__per-label">/{{ pk_noun }}</pk-t></pk-t>
+        <div class="clx-pk__pi" data-pk-pi>
+          <s data-pk-was hidden></s>
+          <pk-t data-pk-total>{{ pk_unit | money }}</pk-t>
+        </div>
+      </div>
+<div class="mm-note" data-mm-price-note role="status"></div>
+    </div>
+  </div>
+
+  {%- comment -%} ===== E. Delivery ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__ship">
+    <pk-t class="clx-pk__ship-text">
+      <svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h10v9.5"/><path d="M7.5 7.5v2"/><path d="M17.5 10.5h3.4l3 3.3v3.7h-2"/><path d="M17.5 17.5h-6.2"/><path d="M8.6 17.5H7.5v-1.4"/><circle cx="10" cy="18.3" r="1.6"/><circle cx="20.4" cy="18.3" r="1.6"/><path d="M1.5 10.5h4"/><path d="M2.5 13h3"/><path d="M3.5 15.5h2"/></svg>
+      <pk-t>
+        {%- if d_low_s > 0 and d_high_s > 0 -%}
+          <pk-t>Arrives</pk-t> <pk-t class="clx-pk__ship-date" data-pk-ship-date data-min="{{ d_min_days }}" data-max="{{ d_max_days }}" data-cutoff="{{ d_cut }}" data-tz="{{ pk_ship_tz | default: 'America/New_York' | escape }}">{{ d_low_s | date: '%m/%d' }} - {{ d_high_s | date: '%m/%d' }}</pk-t>
+        {%- else -%}
+          <pk-t>Ships in 2 business days</pk-t>
+        {%- endif -%}
+      </pk-t>
+    </pk-t>
+    <pk-t class="clx-pk__ship-free is-hidden" data-pk-shipfree data-state="" aria-hidden="true"></pk-t>
+  </div>
+
+  {%- comment -%} ===== F. Quantity + Add To Cart ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__buy">
+    <div class="clx-pk__qtysel" data-pk-qtysel>
+      <select aria-label="Quantity" data-pk-qtyselect>
+        {%- for n in (1..15) -%}<option value="{{ n }}">{{ n }}</option>{%- endfor -%}
+      </select>
+    </div>
+    <button type="button" class="clx-pk__atc" data-pk-atc>Add To Cart</button>
+  </div>
+
+  <div class="clx-pk__io" data-pk-io hidden></div>
+
+  {%- comment -%} ===== The popup (moved to <body> at boot so no ancestor can clip it) ===== {%- endcomment -%}
+  <div class="clx-pk-sheet mm-sheet" data-pk-overlay data-open="false" role="dialog" aria-modal="true" aria-label="Choose an item for your bundle" aria-hidden="true" inert>
+    <div class="clx-pk-sheet__panel">
+      <div class="mm-sheet-head"><button type="button" data-mm-back hidden>← Back</button><strong data-mm-title>Choose your item</strong><button type="button" data-pk-close aria-label="Close product picker">×</button></div>
+      <div class="clx-pk-sheet__body" data-mm-body></div>
+      <div class="clx-pk-sheet__footer"><button type="button" class="clx-pk-sheet__confirm" data-pk-confirm hidden disabled>Add to Bundle</button></div>
+    </div>
+  </div>
+
+  <script type="application/json" data-pk-config>
+    {
+      "colours": [
+        {%- comment -%}
+          Each colour's FIRST photo is a clean waist-down shot on almost every colourway,
+          which is what the slots and tiles want. A few colourways lead with callout
+          graphics instead (UltraSculpt Dawn Brown: photos 1-6; Sculpt Scrunch Carbon:
+          photo 1), so custom.pack_colour_images can name the photo to use, 1-based
+          within that colour: {"Dawn Brown": 8}. Only this widget reads it; the
+          product's own gallery order is untouched.
+        {%- endcomment -%}
+        {%- assign pk_pick = pk_p.metafields.custom.pack_colour_images.value -%}
+        {%- for cname in pk_colours -%}
+          {%- assign want = 1 -%}
+          {%- if pk_pick and pk_pick[cname] -%}{%- assign want = pk_pick[cname] | plus: 0 -%}{%- endif -%}
+          {%- assign hit = '' -%}
+          {%- assign first = '' -%}
+          {%- assign k = 0 -%}
+          {%- for m in pk_p.media -%}
+            {%- if m.alt == cname and m.preview_image -%}
+              {%- assign k = k | plus: 1 -%}
+              {%- if first == '' -%}{%- assign first = m.preview_image | image_url: width: 400 -%}{%- endif -%}
+              {%- if k == want -%}{%- assign hit = m.preview_image | image_url: width: 400 -%}{%- break -%}{%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if hit == '' -%}{%- assign hit = first -%}{%- endif -%}
+          {"name":{{ cname | json }},"img":{{ hit | json }},"pick":{{ want }}}{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ],
+      "fallbackImage": {{ pk_p.featured_image | image_url: width: 400 | json }},
+      "presets": {{ pk_p.metafields.custom.pack_config.value.presets | default: pk_p.metafields.pack.presets.value | json }},
+      "presets6": {{ pk_p.metafields.custom.pack_config.value.presets6 | json }},
+      "customImage": {{ pk_p.metafields.custom.pack_config.value.custom_image | json }},
+      "customImage6": {{ pk_p.metafields.custom.pack_config.value.custom_image6 | json }},
+      {%- comment -%}
+        The curated line-up per product, used until custom.pack_config is set: True Classic's tiers are
+        separate products, each with its own curated packs (3-Pack: 6 packs, 6-Pack: 5, the 6-Pack Top
+        Seller being six DIFFERENT colours). These are the same packs the pack-hero photo kit generates,
+        so the photos drop in by adding "image" to each entry in custom.pack_config.
+      {%- endcomment -%}
+      "defaults": {%- case pk_p.handle -%}
+        {%- when 'ultrasculpt-everyday-legging-b2g1f-49-95', 'ultrasculpt™-high-rise-pocket-legging-packs-working-copy' -%}
+        {"custom_image": {{ 'clx-pack-us-custom3.jpg' | asset_url | json }}, "custom_image6": {{ 'clx-pack-us-custom6.jpg' | asset_url | json }},
+         "custom_hero": {{ 'clx-pack-us-hero-custom3.jpg' | asset_url | json }}, "custom_hero6": {{ 'clx-pack-us-hero-custom6.jpg' | asset_url | json }},
+         "presets": [
+          {"colours": ["Black", "Mood Indigo", "Hot Fudge"], "badge": "Top Seller", "image": {{ 'clx-pack-us-3pack-top-seller.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-top-seller.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-us-3pack-all-black.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Volcanic Ash", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-core.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-core.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Deep Woodland Green"], "image": {{ 'clx-pack-us-3pack-stealth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-stealth.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-classic.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Dawn Brown", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-earth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-earth.jpg' | asset_url | json }} }],
+         "presets6": [
+          {"colours": ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Almond Milk"], "badge": "Top Seller", "image": {{ 'clx-pack-us-6pack-staple.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-staple.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Black", "Almond Milk", "Almond Milk", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-black-light.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-black-light.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-us-6pack-all-black.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Carbon", "Carbon", "Almond Milk", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-classic.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Buckskin", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-earth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-earth.jpg' | asset_url | json }} }]}
+        {%- when 'lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings' -%}
+        {"custom_image": {{ 'clx-pack-sc-custom.jpg' | asset_url | json }}, "custom_image6": {{ 'clx-pack-sc-custom.jpg' | asset_url | json }},
+         "presets": [
+          {"colours": ["Black", "Mood Indigo", "Hot Fudge"], "badge": "Top Seller", "image": {{ 'clx-pack-sc-3pack-top-seller.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-sc-3pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Volcanic Ash", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-3pack-core.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Deep Woodland Green"], "image": {{ 'clx-pack-sc-3pack-stealth.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-3pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Dawn Brown", "Thick Earthy Brown"], "image": {{ 'clx-pack-sc-3pack-earth.jpg' | asset_url | json }} }],
+         "presets6": [
+          {"colours": ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Blue Flower Gray"], "badge": "Top Seller", "image": {{ 'clx-pack-sc-6pack-staple.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Black", "Blue Flower Gray", "Blue Flower Gray", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-6pack-black-light.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-sc-6pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Carbon", "Carbon", "Volcanic Ash", "Volcanic Ash"], "image": {{ 'clx-pack-sc-6pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Hot Fudge", "Thick Earthy Brown", "Thick Earthy Brown", "Dawn Brown", "Dawn Brown"], "image": {{ 'clx-pack-sc-6pack-earth.jpg' | asset_url | json }} }]}
+        {%- else -%}null
+      {%- endcase %}
+    }
+  </script>
+</div>
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2" as="font" type="font/woff2" crossorigin>
+
+<style>
+  /* ---------------------------------------------------------------------------
+     Font. TC sets everything in Sk-Modernist (Sean Kane). Its web licence is sold per domain
+     ($25-$50+, seankanedesign.gumroad.com/l/sk-modernist); until Celeste holds one, Figtree (SIL OFL
+     1.1, the closest of 91 open faces measured) stands in, carrying Sk-Modernist's own vertical metrics
+     (hhea 1974/441 Regular, 2048/591 Bold, upm 2048) so its x-height and every baseline land on TC's
+     pixel. To switch to the real font: upload the licensed WOFFs and point --clx-pk-font at them.
+     --------------------------------------------------------------------------- */
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 96.39%; descent-override: 21.53%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 100%; descent-override: 28.86%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4q9DbZs.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 96.39%; descent-override: 21.53%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4q9DbZs.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 100%; descent-override: 28.86%; line-gap-override: 0%; }
+  :root { --clx-pk-font: 'Clx Pk Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }   /* the sticky bar lives outside the widget */
+
+  /* ---------------------------------------------------------------------------
+     Tokens. Every colour is True Classic's own (brand vars read 2026-10-06).
+     --------------------------------------------------------------------------- */
+  .clx-pk, .clx-pk-sheet {
+    --clx-pk-font: 'Clx Pk Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --clx-ink: #0c0a09;          /* --brand-black */
+    --clx-muted: #595959;        /* label grey rgb(89,89,89) */
+    --clx-sub: #626262;          /* tier small rgb(98,98,98) */
+    --clx-line: #dbdbdb;         /* --brand-gray-light / --light-gray-border */
+    --clx-line-mid: #bcbcbc;     /* --brand-gray-medium */
+    --clx-line-dark: #acacac;    /* --brand-gray-medium-dark */
+    --clx-gray-dark: #474747;    /* --brand-gray-dark (bundle muted) */
+    --clx-slate: #667085;        /* --brand-gray-slate */
+    --clx-green: #45851e;        /* --brand-green */
+    --clx-red: #971b1b;          /* --brand-red */
+    --clx-promo: #c65e30;        /* --promo-bg-swap-background */
+    --clx-ring: #b54708;         /* selected swatch ring */
+    --clx-img: #dfe1df;          /* tile image ground */
+    --clx-img-2: #e6e7e9;        /* --brand-gray-img-bg-2 */
+    --clx-img-3: #dfdddb;        /* --brand-gray-img-bg-3 (filled slot) */
+    --clx-slot: #f9f9f9;
+    font-family: var(--clx-pk-font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeSpeed;
+  }
+  .clx-pk { container: clxpk / inline-size; margin: 20px 0 0; color: var(--clx-ink); }   /* TC --pdp-ui-gap: 20px */
+  /* the theme sets font-family on EVERY descendant (body.hl-pdp-page .shopify-section.shopdev *),
+     so inheritance alone loses - the token has to be applied to each node */
+  .clx-pk, .clx-pk *, .clx-pk-sheet, .clx-pk-sheet * { font-family: var(--clx-pk-font) !important; }
+  .clx-pk *, .clx-pk *::before, .clx-pk *::after,
+  .clx-pk-sheet *, .clx-pk-sheet *::before, .clx-pk-sheet *::after { box-sizing: border-box; }
+  .clx-pk p, .clx-pk-sheet p { margin: 0; }
+  /* <pk-t> instead of <span>: the theme forces `.pdp-info-panel p, .pdp-info-panel span
+     { font-size: 11.5px !important }`, and no theme rule can name a custom tag */
+  pk-t { font: inherit; color: inherit; }
+  .clx-pk button, .clx-pk-sheet button { font-family: inherit; letter-spacing: normal; text-transform: none; }
+  /* TC's two CTAs are text-transform: capitalize ("Select A Size", "Add To Bundle"); the reset above out-ranks a bare class */
+  .clx-pk .clx-pk__atc, .clx-pk-sheet .clx-pk-sheet__confirm { text-transform: capitalize; }
+  /* TC: a, button { -webkit-tap-highlight-color: transparent } (its preset tiles and swatches are labels and keep the default) */
+  .clx-pk__tile-edit, .clx-pk__plus, .clx-pk__more, .clx-pk__toggle, .clx-pk__tile-btn.is-custom, .clx-pk__dc-btn, .clx-pk__atc, .clx-pk__bundle-cta { -webkit-tap-highlight-color: transparent; }
+
+  /* the live theme beats the UA [hidden] rule; this widget shows/hides by it */
+  .clx-pk[hidden], .clx-pk [hidden], .clx-pk-sheet [hidden] { display: none !important; }
+  .clx-pk__vh {
+    position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* TC's .anim-slide-up on its buy-box blocks (tiers, colours, bundle, price row): rise 40px and fade in over .6s the
+     first time each one scrolls into view; the tiers wait 500ms on desktop (data-animate-delay). The class is added from
+     JS only, so nothing is ever hidden without the observer that reveals it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .clx-pk-anim { opacity: 0; transform: translateY(40px); transition: opacity .6s, transform .6s; }
+    .clx-pk-anim.is-visible { opacity: 1; transform: none; }
+  }
+
+  /* block rhythm: TC children carry 20px (--pdp-ui-gap), and the bundle, price,
+     delivery and buy rows override to 12px */
+  .clx-pk__block { margin: 0 0 20px; }
+  .clx-pk__bundle, .clx-pk__price-row, .clx-pk__ship, .clx-pk__buy { margin-bottom: 12px; }
+
+  .clx-pk__label { font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: .03em; color: var(--clx-muted); }
+  .clx-pk__label strong { font-weight: 700; color: var(--clx-ink); }
+
+  /* ---- A. tiers (.liquid-pdp__pack-selector-*) ---- */
+  .clx-pk__qty { display: flex; flex-direction: column; gap: 16px; }
+  .clx-pk__tiers { display: flex; flex-direction: row; gap: 8px; }
+  .clx-pk__tier {
+    position: relative; flex: 1 1 0%; min-height: 40px; padding: 7px 5px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 16px; font-weight: 400; line-height: 15px; text-align: center; cursor: pointer;
+    margin: 0;
+  }
+  @media (hover: hover) { .clx-pk__tier:hover { border-color: var(--clx-ink); } }
+  .clx-pk__tier:has(input:checked) { border: 1px solid var(--clx-ink); outline: 1px solid var(--clx-ink); font-weight: 700; pointer-events: none; }
+  .clx-pk__tier:has(input:focus-visible) { outline: 2px solid var(--clx-ink); outline-offset: 2px; }
+  .clx-pk__tier small { font-size: 13px; color: var(--clx-sub); text-align: center; line-height: 15px; font-weight: inherit; }   /* TC sets no weight: 700 when selected */
+  .clx-pk__tier--best small { color: var(--clx-red); }
+  .clx-pk__tierbadge {
+    position: absolute; top: -10px; left: 0; right: 0; margin: 0 auto; z-index: 1; width: fit-content;
+    padding: 3px 5px; border: 1px solid #fff; border-radius: 100px;
+    background: var(--clx-green); color: #fff; font-size: 9px; line-height: 1; font-weight: 700; text-transform: uppercase;
+  }
+  @media screen and (max-width: 399px) {
+    .clx-pk__tier { font-size: 15px; }
+    .clx-pk__tier small { font-size: 12px; }
+  }
+  /* Sk-Modernist's figures are tabular-width (0.600em) and its hyphen wide; Figtree's are narrower, so a little
+     tracking brings these strings back to TC's measured widths (worst case: per-unit 8.0% -> 1.7%, code price
+     7.5% -> 3.4%, tier names 7.2% -> 4.0%, total 4.1% -> 1.5%, date 3.6% -> 0.2%). Drop with the licensed font. */
+  .clx-pk__tier-name { letter-spacing: .02em; }
+  [data-pk-per-val] { letter-spacing: .035em; }
+  .clx-pk .clx-pk__dc-price { letter-spacing: .035em; }
+  [data-pk-total] { letter-spacing: .015em; }
+  .clx-pk__ship-date { letter-spacing: -.0175em; }
+
+  /* ---- B. colours ---- */
+  .clx-pk__colors { display: flex; flex-direction: column; gap: 16px; }
+  /* TC: #toggle-colors { text-decoration: underline; color: #0c0a09; font-weight: 600 } - no margin; the theme's
+     a { text-underline-offset: .2em } would otherwise drop the underline 2.8px lower */
+  .clx-pk__toggle { color: var(--clx-ink); font-weight: 700; text-decoration: underline; text-underline-offset: auto; cursor: pointer; }
+
+  /* swatches (.liquid-pdp__product-color-swatch) */
+  .clx-pk__swatches { --sw: 32px; display: flex; flex-wrap: wrap; justify-content: flex-start; width: 100%; gap: 4px; }
+  @media screen and (max-width: 400px) { .clx-pk__swatches { --sw: 28px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__swatches { --sw: 28px; } }
+  .clx-pk__sw {
+    position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--sw); height: var(--sw); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  }
+  .clx-pk__sw[aria-checked="true"] { outline: 2px solid var(--clx-ring); }
+  .clx-pk__sw-c { width: calc(var(--sw) - 4px); height: calc(var(--sw) - 4px); border: 1px solid var(--clx-line); border-radius: 50%; background-size: cover; background-position: center; }
+  .clx-pk__sw--light .clx-pk__sw-c { border-color: var(--clx-line-dark); }
+  .clx-pk__sw-x { display: none; position: absolute; width: 22px; height: 2px; border-radius: 1px; background: #fff; transform: rotate(45deg); }
+  .clx-pk__sw--light .clx-pk__sw-x { background: #8a8a8a; }
+  .clx-pk__sw.is-off .clx-pk__sw-c { opacity: .4; }
+  .clx-pk__sw.is-off .clx-pk__sw-x { display: block; }
+  .clx-pk__sw.is-more-hidden { display: none; }
+  .clx-pk__swatches.is-all .clx-pk__sw.is-more-hidden { display: flex; }
+  .clx-pk__more {
+    flex: none; margin: 2px 0; height: calc(var(--sw) - 4px); padding: 0 10px; border: 0;
+    border-radius: calc(var(--sw) / 2); background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; cursor: pointer;
+  }
+  .clx-pk__swatches.is-all .clx-pk__more { border: 1px solid var(--clx-line-mid); color: var(--clx-gray-dark); background: #fff; }
+
+  /* pack tiles (.liquid-pdp__product-colors-buttons--4) */
+  .clx-pk__tiles { position: relative; width: 100%; display: grid; grid-template-columns: repeat(4, 1fr) max-content; gap: 8px 2px; }
+  .clx-pk__tiles.is-all { grid-template-columns: repeat(4, 1fr); }
+  .clx-pk__tiles .is-extra { display: none; }
+  .clx-pk__tiles.is-all .is-extra { display: flex; }
+  .clx-pk__tiles.is-all .clx-pk__plus { display: none; }
+  .clx-pk__tile { position: relative; width: 100%; aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center; }
+  .clx-pk__tile-btn {
+    display: block; position: relative; width: 94%; height: 95%; padding: 0; border: 0; border-radius: 5px;
+    overflow: hidden; background: var(--clx-img); cursor: pointer;
+  }
+  .clx-pk__tile-btn[aria-checked="true"] { outline: 2px solid var(--clx-ink); }
+  @media (hover: hover) { .clx-pk__tile-btn:hover { outline: 1px solid var(--clx-ink); } .clx-pk__tile-btn[aria-checked="true"]:hover { outline-width: 2px; } }
+  .clx-pk[data-mode="bundle"] .clx-pk__tile-btn[aria-checked="true"]:not(.is-custom) { outline: none; }
+  .clx-pk__tile-media { position: absolute; inset: 0; display: flex; transform: translateY(-13px); }
+  .clx-pk__tile-media img { flex: 1 1 0; min-width: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; display: block; background: var(--clx-img); }
+  .clx-pk__tile-media.is-pack img { object-position: 50% 50%; }   /* TC: one pack photo, cover, centred */
+  /* Custom Pack photo (TC: a cover <img>, not lifted, no Customize bar). The photo replaces only the drawn colour stack;
+     the wordmark and the bold "Custom Pack" label stay live text ABOVE it (img z 0 < art z 1). TC bakes both into its
+     picture: wordmark centred at 13% of the height, label at 86% (audit/tiles/FINDINGS.md section 5). The kit's custom
+     photos are cropped for that: plain background behind both lines, bag from 22.5% to 75% of the height. */
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-stack { display: none; }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-art { z-index: 1; }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-brand,
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-label { position: absolute; left: 0; right: 0; text-align: center; transform: translateY(-50%); }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-brand { top: 13%; color: var(--clx-ink); }   /* TC's wordmark is solid black, like its label */
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-label { top: 86%; }
+  .clx-pk__tile-btn.is-custom.has-img img { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+  .clx-pk__tile-edit {
+    position: absolute; bottom: 0; left: 0; width: 100%; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 6px 12px;
+    background: #fff; color: #000; cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap;
+    border: 1px solid var(--clx-img-2); border-top: 0; border-radius: 0 0 5px 5px; transition: background .15s;
+  }
+  .clx-pk__tile-edit:hover { background: #f5f5f5; }
+  .clx-pk__tile-edit-icon { font-size: 14px; line-height: 1; flex: none; }   /* TC: U+270E text glyph, 14px */
+  @media (max-width: 767px) { .clx-pk__tile-edit { font-size: 12px; padding: 5px 9px; } }
+  @media (max-width: 389px) { .clx-pk__tile-edit-icon { display: none; } }
+  @container clxpk (max-width: 330px) { .clx-pk__tile-edit { font-size: 11px; padding: 5px 2px; } .clx-pk__tile-edit-icon { display: none; } }
+  /* TC's custom-pack image ground, measured from its corners (#e1e1e0 left, #d7d7d7 right) */
+  .clx-pk__tile-btn.is-custom { background: linear-gradient(90deg, #e1e1e0, #d7d7d7); container-type: inline-size; }
+  /* TC: a pack unavailable at the chosen size - image .5, a white X over the middle 50%, Customize .5 and inert */
+  .clx-pk__tile.is-off .clx-pk__tile-media { opacity: .5; }
+  .clx-pk__tile.is-off .clx-pk__tile-btn { cursor: default; }
+  .clx-pk__tile.is-off .clx-pk__tile-btn::after {
+    content: ""; position: absolute; top: 50%; left: 50%; z-index: 1; width: 50%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%); pointer-events: none;
+    background: linear-gradient(45deg, transparent calc(50% - 1px), #fff calc(50% - 1px), #fff calc(50% + 1px), transparent calc(50% + 1px)),
+                linear-gradient(-45deg, transparent calc(50% - 1px), #fff calc(50% - 1px), #fff calc(50% + 1px), transparent calc(50% + 1px));
+  }
+  .clx-pk__tile.is-off .clx-pk__tile-edit { opacity: .5; pointer-events: none; }
+  .clx-pk__tile-btn.is-custom[aria-checked="true"], .clx-pk[data-mode="bundle"] .clx-pk__tile-btn.is-custom { outline: 2px solid var(--clx-ink); }
+  .clx-pk__custom-art { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9% 6% 8%; }
+  .clx-pk__custom-brand { max-width: 100%; overflow: hidden; font-size: 6px; font-weight: 700; letter-spacing: .05em; color: #2b2b2b; text-transform: uppercase; white-space: nowrap; }
+  .clx-pk__custom-stack { width: 78%; display: flex; flex-direction: column; gap: 2px; }
+  .clx-pk__custom-stack pk-t { display: block; height: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  /* TC's label is baked into its image: bold, near-black, ~58% of the tile width, centred at 86% height */
+  .clx-pk__custom-label { font-size: 10cqw; font-weight: 700; line-height: 1; color: var(--clx-ink); white-space: nowrap; }
+  .clx-pk__custom-brand { font-size: max(6px, 5.5cqw); }
+  .clx-pk__badge {
+    position: absolute; top: -6px; left: 50%; right: auto; margin: 0; transform: translateX(-50%); z-index: 3; width: fit-content;
+    padding: 4px 7px; border-radius: 100px; background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; text-align: center; white-space: nowrap;
+  }
+  /* TC reaches 15px only on its 139px desktop tiles; Celeste's desktop tile is ~105px, so key it on the column */
+  @container clxpk (min-width: 560px) { .clx-pk__badge { font-size: 15px; } }
+  @media screen and (max-width: 400px) { .clx-pk__badge { font-size: 12px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__badge { font-size: 11px; padding: 3px 6px; } }
+  /* TC's "rainbow-glow badge-glow--top-seller": a blurred, rotating conic glow under the pill */
+  @property --clx-glow { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  @keyframes clx-glow-rotate { to { --clx-glow: 360deg; } }
+  .clx-pk__badge::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    transform: translateY(50%) scale(.9, .5); filter: blur(20px); opacity: .5;
+    background: conic-gradient(from var(--clx-glow, 0deg), #ff4500, #ff6b00, #ffa500, #ffd700, #ffa500, #ff6b00, #ff4500);
+    animation: clx-glow-rotate 5s linear infinite;
+  }
+  @media screen and (max-width: 768px) { .clx-pk__badge::after { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .clx-pk__badge::after { animation: none; } }
+  .clx-pk__plus { display: flex; align-items: center; justify-content: center; width: 20px; margin: 0 0 0 3px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .clx-pk__plus > pk-t {
+    display: flex; align-items: center; justify-content: center; width: 20px; height: 95%;
+    border-radius: 5px; background: var(--clx-ink); color: #fff; font-size: 20px; font-weight: 700; line-height: 1;
+  }
+
+  /* ---- C. bundle (t-custom-pack) ---- */
+  .clx-pk__bundle-inner { container: clxslots / inline-size; }
+  .clx-pk__bundle-head {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__bundle-head > pk-t:first-child { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk__bundle-div { margin: 0 1px; font-weight: 400; color: var(--clx-gray-dark); }
+  .clx-pk__bundle-cta {
+    display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__cta-m { display: none; }
+  @media (max-width: 767px) { .clx-pk__cta-d { display: none; } .clx-pk__cta-m { display: inline; } }
+  .clx-pk__cta-arrow { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; margin-left: 2px; transform: rotate(-20deg) translate(0, 2px); }
+  .clx-pk__cta-arrow svg { display: block; width: 100%; height: 100%; }
+  @keyframes clx-cta-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .clx-pk__bundle-cta.is-visible { animation: clx-cta-bounce .5s ease-in-out 1.5s 2; }
+  @keyframes clx-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(5px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .clx-pk__slots.is-shaking { animation: clx-shake .3s; }
+  .clx-pk__bundle-count { color: var(--clx-gray-dark); font-size: 14px; font-weight: 400; }
+  .clx-pk__slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; --colw: calc((100cqw - 40px) / 6); }
+  @container clxslots (max-width: 580px) { .clx-pk__slots { grid-template-columns: repeat(3, 1fr); --colw: calc((100cqw - 16px) / 3); } }
+  @container clxslots (min-width: 581px) { .clx-pk__slots[data-count="3"] { grid-template-columns: repeat(5, 1fr); --colw: calc((100cqw - 32px) / 5); } }
+  /* TC's desktop look (its column is 588px, so its own >=581px rules fire): 6-Pack = one row of six, 3-Pack = 5 columns.
+     Celeste's desktop column is ~450px, under that threshold, so key the same layout on the viewport instead. */
+  @media screen and (min-width: 768px) {
+    .clx-pk__slots { grid-template-columns: repeat(6, 1fr); --colw: calc((100cqw - 40px) / 6); }
+    .clx-pk__slots[data-count="3"] { grid-template-columns: repeat(5, 1fr); --colw: calc((100cqw - 32px) / 5); }
+    .clx-pk__slots .clx-pk__slot-text { font-size: 12px; }
+    .clx-pk__slots .clx-pk__slot--filled .clx-pk__slot-text { flex: 1 1 auto; }
+    .clx-pk__slots .clx-pk__slot-text > pk-t:last-child { margin-top: auto; }
+    .clx-pk__slots .clx-pk__slot-text > pk-t:first-child { text-wrap: balance; }
+  }
+  .clx-pk__slot {
+    position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; overflow: hidden;
+    border: 2px dashed var(--clx-line); border-radius: 5px; background: var(--clx-slot); color: var(--clx-line);
+    cursor: pointer; transition: all .2s;
+  }
+  .clx-pk__slot--empty { justify-content: center; min-height: calc(var(--colw) * 5 / 4); }
+  .clx-pk__slot--empty:hover { border-color: var(--clx-ink); color: var(--clx-ink); }
+  .clx-pk__slot-plus { font-size: 2rem; line-height: 1; color: var(--clx-line); transition: transform .2s, color .2s; }
+  .clx-pk__slot--empty:hover .clx-pk__slot-plus { transform: scale(1.1); color: var(--clx-ink); }
+  .clx-pk__slot--filled { border-style: solid; background: var(--clx-img-3); }
+  .clx-pk__slot-img {
+    position: relative; z-index: 0; display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 50%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    mask-composite: intersect;
+  }
+  .clx-pk__slot-swatch { display: block; width: 100%; aspect-ratio: 4 / 5; }
+  .clx-pk__slot-text {
+    position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 100%; padding: 0 0 4px; overflow: hidden; font-size: 12px; font-weight: 700; line-height: 1; color: #000; text-align: center;
+  }
+  @media (max-width: 767px) { .clx-pk__slot-text { font-size: 14px; padding-bottom: 6px; } }
+  @container clxslots (max-width: 330px) { .clx-pk__slot-text { font-size: 12px; } }
+  .clx-pk__slot--off .clx-pk__slot-img, .clx-pk__slot--off .clx-pk__slot-text { opacity: .5; }
+  .clx-pk__slot-x { position: absolute; top: 0; left: 0; z-index: 2; width: 100%; aspect-ratio: 4 / 5; pointer-events: none; }
+  .clx-pk__slot-x::before, .clx-pk__slot-x::after { content: ""; position: absolute; top: 50%; left: 50%; width: 56.57%; height: 2px; border-radius: 1px; background: #fff; }
+  .clx-pk__slot-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+  .clx-pk__slot-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+  .clx-pk__slot-hover { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+  .clx-pk__slot-hover > pk-t { display: grid; place-items: center; width: 30%; aspect-ratio: 1 / 1; border-radius: 50%; background: #fff; color: #000; }
+  .clx-pk__slot-hover svg { display: block; width: 50%; height: 50%; }
+  @media (min-width: 768px) and (hover: hover) { .clx-pk__slot--filled:hover .clx-pk__slot-hover { opacity: 1; } }
+
+  /* ---- D. price row (.liquid-pdp__price-row / .pdp-price-and-discount) ---- */
+  .clx-pk__price-row { display: flex; flex-direction: column; gap: 12px; }
+  .clx-pk__pd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .clx-pk__pd-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .clx-pk__pd:has(.clx-pk__dc) .clx-pk__pd-top { padding-bottom: 6px; border-bottom: 1px solid var(--clx-line); }
+  .clx-pk__per { display: block; align-self: baseline; white-space: nowrap; font-size: 23px; line-height: 1.4; font-weight: 700; color: var(--clx-green); }
+  .clx-pk__per-label { color: var(--clx-slate); font-size: 17px; font-weight: 400; }
+  .clx-pk__pi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 25.2px; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--clx-ink); }
+  .clx-pk__pi s { font-weight: 400; font-size: 17px; color: var(--clx-slate); }
+  /* TC authored: .pdp-product-price-wrapper--manual-discount-active .pdp-product-price-inner { font-weight: 400 } */
+  .clx-pk__pd:has(.clx-pk__dc) .clx-pk__pi { font-weight: 400; }
+  .clx-pk__dc { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; }
+  .clx-pk__dc-content { display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 12px; min-height: 36px; }
+  /* TC fits "$80 20% OFF with FALLSALE" + a 140px button on one line in its 370px phone column. Celeste's column is
+     358px and "$79.84" is wider than "$80", so the offer keeps its one line and the button gives way instead
+     (140 -> 92px). Below a 350px column TC wraps too (it does at 375), so the offer wraps there. */
+  .clx-pk__dc-details { flex: 1 0 auto; min-width: 0; }
+  .clx-pk__dc-offer { white-space: nowrap; }
+  @container clxpk (max-width: 350px) {
+    .clx-pk__dc-details { flex: 1 1 auto; }
+    .clx-pk__dc-offer { white-space: normal; }
+    .clx-pk .clx-pk__dc-btn { flex: 0 0 140px; }   /* out-rank the base rule below: TC's button stays 140px when the offer wraps */
+  }
+  .clx-pk__dc-name { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 8px 0; font-size: 16px; font-weight: 700; line-height: 1.2; letter-spacing: .01em; overflow-wrap: anywhere; }
+  .clx-pk__dc-price { font-size: 20px; font-weight: 700; line-height: 1; color: var(--clx-red); white-space: nowrap; }
+  .clx-pk__dc-offer { font-size: 14px; font-weight: 700; color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-btn {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    flex: 0 1 140px; width: 140px; min-width: 92px; margin-top: 4px; padding: 6px 8px;
+    border: 1px solid transparent; border-radius: 5px; background: var(--clx-promo); color: #fff;
+    font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color .2s ease-in-out, opacity .2s ease-in-out;
+  }
+  .clx-pk__dc-btn[disabled] { opacity: .5; cursor: default; pointer-events: none; }
+  .clx-pk__dc-btn-price, .clx-pk__dc-check { display: none; }
+  .clx-pk__dc-btn.is-loading .clx-pk__dc-btn-text { display: none; }
+  .clx-pk__dc-btn.is-loading::after { content: ""; width: 1rem; height: 1rem; margin-inline-start: .2rem; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: clx-spin .8s linear infinite; }
+  @keyframes clx-spin { to { transform: rotate(360deg); } }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-details { display: none; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn {
+    flex: 1 1 auto; width: 100%; justify-content: flex-start; gap: 6px; margin-top: 0; padding: 6px 0;
+    border: 0; border-radius: 0; background: transparent; color: var(--clx-ink); cursor: default; transition: none; opacity: 1;
+  }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-price { display: inline; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-check { align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--clx-green); color: #fff; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-check { display: inline-flex; margin-left: auto; }
+  .clx-pk__dc-check svg { display: block; width: 12px; height: 12px; }
+  .clx-pk__dc-status { min-height: 1.25rem; font-size: .85rem; line-height: 1.4; color: #b42318; }
+  /* TC's >=769px rules, keyed on this column's width so a 300px desktop column keeps the stacked layout */
+  @container clxpk (min-width: 420px) {
+    .clx-pk__dc-name { width: max-content; }
+    .clx-pk__dc-offer, .clx-pk__dc-btn-text { font-size: 15px; }
+    .clx-pk__dc-offer { transform: none; }
+    .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { transform: none; }
+  }
+
+  /* ---- E. delivery (.cart-summary__expected-shipping) ---- */
+  .clx-pk__ship { display: flex; justify-content: flex-start; align-items: center; gap: 5px; }
+  .clx-pk__ship-text { display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1.5; color: var(--clx-ink); }
+  .clx-pk__ship-text svg { width: 26px; min-width: 20px; height: 26px; margin-right: 8px; }   /* TC: square icon in a 26px box */
+  .clx-pk__ship-text > pk-t > pk-t:first-child { margin-right: 2px; }                          /* TC: "Arrives" carries margin-right 2px */
+  .clx-pk__ship-date { font-weight: 700; white-space: nowrap; }
+  .clx-pk__ship-free {
+    display: flex; align-items: center; gap: 4px; margin-inline-start: auto; white-space: nowrap;
+    color: var(--clx-green); font-size: 14px; font-weight: 700; line-height: 1.5; animation: clx-pop .6s ease both;
+  }
+  .clx-pk__ship-free svg { width: 12px; min-width: 12px; height: auto; }
+  /* TC keeps the badge in place but invisible below its threshold (expected-shipping__ships-free--hidden) */
+  .clx-pk__ship-free { transition: opacity .3s ease-in-out; }
+  .clx-pk__ship-free.is-hidden { opacity: 0; animation: none; pointer-events: none; }
+  @keyframes clx-pop { 0% { opacity: 0; transform: scale(.9); } 60% { opacity: 1; transform: scale(1.04); } 100% { transform: scale(1); } }
+
+  /* ---- F. buy row (.liquid-pdp__builder-button-wrapper) ---- */
+  .clx-pk__buy { display: flex; flex-flow: wrap; width: 100%; }
+  .clx-pk__qtysel { display: flex; position: relative; margin-right: 10px; max-height: 46px; }
+  .clx-pk[data-mode="preset"] .clx-pk__qtysel, .clx-pk[data-mode="bundle"] .clx-pk__qtysel { display: none; }
+  .clx-pk__qtysel select {
+    height: 44px; min-height: 0; max-width: 50px; margin: 0; padding: 9px 8px; border: 1px solid var(--clx-line); border-radius: 5px;
+    background-image: none;
+    background: #fff; color: var(--clx-ink); font: 400 16px/1.5 var(--clx-pk-font); cursor: pointer;
+    -webkit-appearance: menulist; appearance: auto;
+  }
+  .clx-pk__atc {
+    flex: 1 1 0%; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin: 0;
+    padding: 10px 12px; border: 0; border-radius: 5px; background: var(--clx-ink); color: #fff;
+    font-size: 16px; font-weight: 700; line-height: 24px; text-transform: capitalize; cursor: pointer;
+  }
+  .clx-pk__atc:hover { background: #323232; }
+  .clx-pk__atc:disabled { opacity: .5; pointer-events: none; }
+  .clx-pk__atc[aria-disabled="true"], .clx-pk__atc[aria-disabled="true"]:hover { opacity: .5; background: var(--clx-ink); cursor: default; }
+  /* TC authored: .highlight-me { animation: .3s ease horizontal-shake } on the size picker */
+  @keyframes clx-size-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(5px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .pdp-size-option-block.clx-pk-highlight { animation: clx-size-shake .3s ease; }
+  /* TC syncMainSizeFromBundle: mixed bundle sizes -> "Mixed Sizes", no size highlighted */
+  .pdp-size-option-block.clx-pk-mixed .pdp-size-btn.active, .pdp-size-option-block.clx-pk-mixed .pdp-option-selector.active,
+  body.hl-pdp-page #MainContent .shopdev .pdp-size-option-block.clx-pk-mixed .pdp-size-btn.active { border-color: #ddd !important; box-shadow: none !important; }
+
+  /* ---------------------------------------------------------------------------
+     The popup (t-custom-pack__fs-overlay). Bottom sheet below 768px, centred
+     560px modal above - TC's own transitions and timings.
+     --------------------------------------------------------------------------- */
+  .clx-pk-sheet {
+    position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; justify-content: flex-end;
+    background: rgba(0,0,0,0); pointer-events: none; transition: background .28s; color: var(--clx-ink);
+  }
+  .clx-pk-sheet[data-open="true"] { background: rgba(0,0,0,.6); pointer-events: auto; }
+  .clx-pk-sheet__panel {
+    position: relative; display: flex; flex-direction: column; max-height: 100vh; overflow: hidden;
+    background: #fff; border-radius: 22px 22px 0 0; transform: translateY(100%);
+    transition: transform .34s cubic-bezier(.32,0,.2,1), opacity .24s;
+  }
+  .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0); }
+  @media screen and (min-width: 768px) {
+    .clx-pk-sheet { justify-content: center; align-items: center; padding: 24px; }
+    .clx-pk-sheet__panel { width: 100%; max-width: 560px; max-height: 95vh; border-radius: 16px; transform: translateY(16px) scale(.98); opacity: 0; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .clx-pk-sheet__close {
+    position: absolute; top: 12px; right: 12px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+    border: 1px solid rgba(40,40,40,.1); border-radius: 50%; background: rgba(255,255,255,.85); color: #1a1a1a;
+    cursor: pointer; backdrop-filter: blur(4px); transition: background .15s;
+  }
+  .clx-pk-sheet__close:hover { background: #fff; }
+  .clx-pk-sheet__close svg { width: 14px; height: 14px; }
+  .clx-pk-sheet__body { --xpad: 18px; flex: 1 1 auto; overflow-y: auto; padding: 0 var(--xpad) 12px; overscroll-behavior: contain; }
+  @media screen and (max-width: 767px) { .clx-pk-sheet__body { --xpad: 12px; } }
+  @media screen and (min-width: 768px) { .clx-pk-sheet__body { padding-top: 14px; } }
+  .clx-pk-sheet__gallery { position: relative; margin-bottom: 16px; }
+  @media (max-width: 767px) { .clx-pk-sheet__gallery { margin: 0 calc(var(--xpad) * -1) 16px; } }
+  /* TC's swiper: 2.25 slides per view, 4:5, spaceBetween 4 (phone) / 8 (desktop) */
+  .clx-pk-sheet__strip {
+    display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #fff;
+  }
+  .clx-pk-sheet__strip::-webkit-scrollbar { display: none; }
+  .clx-pk-sheet__slide {
+    position: relative; flex: none; display: block; width: calc((100% - 5px) / 2.25); aspect-ratio: 4 / 5; overflow: hidden;
+    scroll-snap-align: start;
+    /* TC's .skeleton-image shimmer under each photo, on a #dbdbdb ground */
+    background: #dbdbdb linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%) 0 0 / 200% 100%;
+    animation: clx-shimmer 1.5s linear infinite;
+  }
+  .clx-pk-sheet__slide.is-loaded { animation: none; background: #dbdbdb; }
+  @keyframes clx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .clx-pk-sheet__slide img {
+    display: block; width: 100%; height: 100%; object-fit: cover;
+    transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform .1s ease-out;
+  }
+  @media (min-width: 768px) {
+    .clx-pk-sheet__strip { gap: 8px; }
+    .clx-pk-sheet__slide { width: calc((100% - 10px) / 2.25); border-radius: 8px; }
+  }
+  /* TC: .zoomable-container.zoomed .zoomable-img { transform: scale(3) }, following the pointer, desktop only */
+  @media (min-width: 768px) and (hover: hover) {
+    .clx-pk-sheet__slide { cursor: zoom-in; }
+    .clx-pk-sheet__slide.is-zoomed img { transform: scale(3); }
+  }
+  /* TC's swiper progress bar: over the photos' bottom 4px, (index + 1) / N, phones only */
+  .clx-pk-sheet__progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 4px; background: #dbdbdb; pointer-events: none; }
+  .clx-pk-sheet__progress pk-t { display: block; height: 100%; width: 0; background: #000; transition: width .3s; }
+  @media (min-width: 500px) { .clx-pk-sheet__progress { display: none; } }
+  /* TC's .liquid-pdp__gallery-arrows: 20x60 pills, 8px in, centred on the photos; hidden at 500px and below */
+  .clx-pk-sheet__arrows {
+    position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: 2; height: 60px; margin: auto;
+    display: flex; justify-content: space-between; padding: 0 8px; pointer-events: none;
+  }
+  .clx-pk-sheet__arrow {
+    pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; padding: 1px 6px;
+    border: 1px solid #dbdbdb; border-radius: 6px; background: rgba(255,255,255,.6); color: #000; cursor: pointer;
+  }
+  .clx-pk-sheet__arrow svg { display: block; width: 7px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @media (max-width: 500px) { .clx-pk-sheet__arrows { display: none; } }
+  .clx-pk-sheet__opt { margin-bottom: 16px; }
+  .clx-pk-sheet__opt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }   /* TC --pdp-variant-selector-gap */
+  .clx-pk-sheet__opt-label, .clx-pk-sheet__colorhead { font-size: 14px; line-height: 1.4; font-weight: 400; letter-spacing: .03em; color: var(--clx-muted); }
+  .clx-pk-sheet__opt-head strong, .clx-pk-sheet__colorhead strong { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk-sheet__guide { position: relative; top: 1px; padding: 0; border: 0; background: none; color: var(--clx-ink); font-size: 14px; line-height: 1; white-space: nowrap; text-decoration: underline; cursor: pointer; }
+  .clx-pk-sheet__chips { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; }
+  .clx-pk-sheet__chip {
+    flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
+  }
+  @media (hover: hover) { .clx-pk-sheet__chip:hover { border-color: var(--clx-ink); } }
+  .clx-pk-sheet__chip[aria-checked="true"] { border-color: var(--clx-ink); background: var(--clx-ink); color: #fff; font-weight: 700; }
+  .clx-pk-sheet__chip.is-off { opacity: .5; text-decoration: line-through; }
+  .clx-pk-sheet__colorhead { display: flex; align-items: center; gap: 4px; margin: 0 0 16px; }
+  .clx-pk-sheet__footer { flex-shrink: 0; padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .clx-pk-sheet__confirm {
+    display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px 12px; border: 0; border-radius: 5px;
+    background: var(--clx-ink); color: #fff; font-size: 16px; font-weight: 700; line-height: 24px; text-transform: capitalize; cursor: pointer;
+    transition: background-color .2s ease-in-out;
+  }
+  .clx-pk-sheet__confirm:hover { background: #323232; }
+  .clx-pk-sheet__confirm:disabled, .clx-pk-sheet__confirm[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .clx-pk-sheet, .clx-pk-sheet__panel { transition: none; } }
+</style>
+
+{%- if pk_features contains 'gallery' -%}{%- render 'clx-pack-mixmatch-gallery', pg_sid: pk_sid, pg_product: pk_p, pg_default_tier: pk_default_tier -%}{%- endif %}
+{%- if pk_features contains 'guide' -%}{%- render 'clx-pack-guide', pg_sid: pk_sid, pg_product: pk_p -%}{%- endif %}
+{%- if pk_features contains 'tcgallery' -%}{%- render 'clx-pack-tcgallery', pg_sid: pk_sid -%}{%- endif %}
+{%- if pk_features contains 'options' -%}{%- render 'clx-pack-mixmatch-options', pg_sid: pk_sid -%}{%- endif %}
+
+<script type="application/json" data-mm-config>{"enabled": true, "currency": "USD", "products": [{"handle": "ultrasculpt™-high-rise-pocket-legging-packs-working-copy", "category": "Leggings", "title": "UltraSculpt™ High-Rise Pocket Legging"}, {"handle": "celeste-round-neck-ruched-cool-touch-yoga-tank-top-10-743", "category": "Tops", "title": "Ruched Cool-Touch Tank"}, {"handle": "celeste-super-high-waisted-back-pocket-2-in-1-side-pocket-yoga-shorts-longer-length", "category": "Shorts", "title": "Cool Touch Tall Short 5\""}]}</script>
+<script type="application/json" data-mm-matrix>{{ pk_p.metafields.custom.pdp_variant_matrix.value | json }}</script>
+<script>
+(() => {
+ const sid={{ pk_sid | json }};
+ window.addEventListener('click',e=>{
+   if(e.target.closest?.('#pp-sticky-atc-btn-'+CSS.escape(sid)+',#pdp-add-to-bag-'+CSS.escape(sid))){
+     e.preventDefault();e.stopImmediatePropagation();window.clxMixmatchAdd?.[sid]?.();
+   }
+ },true);
+ window.addEventListener('submit',e=>{
+   if(e.target.id==='pdp-product-form-'+sid){e.preventDefault();e.stopImmediatePropagation();window.clxMixmatchAdd?.[sid]?.();}
+ },true);
+})();
+</script>
+{{ 'clx-pack-mixmatch.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'clx-pack-mixmatch.js' | asset_url }}" defer></script>
+{%- endif -%}
