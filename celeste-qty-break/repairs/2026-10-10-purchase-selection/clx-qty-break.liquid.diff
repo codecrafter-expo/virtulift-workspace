@@ -1,0 +1,106 @@
+--- before/snippets/clx-qty-break.liquid
++++ after/snippets/clx-qty-break.liquid
+@@ -808,6 +808,8 @@
+           o.setAttribute('role', 'option');
+           o.setAttribute('aria-selected', val === cur ? 'true' : 'false');
+           o.setAttribute('data-qb-opt', val);
++          o.disabled = !ok;
++          o.setAttribute('aria-disabled', ok ? 'false' : 'true');
+           var c2 = (SWATCH && SWATCH[val]) || { bg: '#D9D9D9', img: '' };
+           var ic = document.createElement('span');
+           ic.className = 'clx-qb__opt-sw';
+@@ -849,22 +851,26 @@
+       }
+       /* No size chosen yet: leave the form exactly as the theme built it, so the
+          section's own "Please Select Size" gate is what the shopper meets. */
+-      if (!sizeChosen()) {
+-        if (q) q.disabled = false;
+-        if (nid) nid.disabled = false;
+-        return;
++      var chosen = mainCombo();
++      for (var axis = 0; axis < AXES; axis++) {
++        if (chosen[axis]) continue;
++        if (q) q.disabled = true;
++        if (nid) nid.disabled = true;
++        WARN.textContent = 'Please select ' + String(OPTS[axis] || 'an option').toLowerCase() + ' for your three pairs.';
++        WARN.hidden = false;
++        return false;
+       }
+       var base = mainCombo(), ids = [];
+       for (var i = 0; i < state.length; i++) {
+         var combo = base.slice();
+         combo[CIDX] = state[i].colour;
+         var v = findVariant(combo);
+-        if (!v) {
+-          if (q) q.disabled = false;
+-          if (nid) nid.disabled = false;
+-          WARN.textContent = 'That colour is not available in this size - please pick another.';
++        if (!v || !v.available) {
++          if (q) q.disabled = true;
++          if (nid) nid.disabled = true;
++          WARN.textContent = 'Pair ' + (i + 1) + ' is unavailable in this length and size. Please choose another colour.';
+           WARN.hidden = false;
+-          return;
++          return false;
+         }
+         ids.push(v.id);
+       }
+@@ -880,6 +886,7 @@
+       });
+       if (q) q.disabled = true;
+       if (nid) nid.disabled = true;
++      return true;
+     };
+ 
+     /* ---------------- listbox behaviour ---------------- */
+@@ -897,7 +904,7 @@
+         e.preventDefault();
+         var slot = opt.closest('[data-qb-slot]');
+         var idx = slots.indexOf(slot);
+-        if (idx < 0) return;
++        if (idx < 0 || opt.disabled || !colourBuyable(opt.getAttribute('data-qb-opt'))) return;
+         state[idx].colour = opt.getAttribute('data-qb-opt');
+         state[idx].touched = true;
+         closeAll();
+@@ -950,7 +957,7 @@
+        that back on the next macrotask and dispatch the event it listens for,
+        restating data-total so the bundle price follows the variant. */
+     var PRICE = Object.create(null);
+-    VARIANTS.forEach(function (v) { PRICE[String(v.id)] = { price: v.price, compare_at_price: v.compare_at_price || 0 }; });
++    VARIANTS.forEach(function (v) { PRICE[String(v.id)] = v; });
+     document.addEventListener('click', function (e) {
+       if (!e.target.closest) return;
+       if (!e.target.closest('.pdp-option-selector[data-section-id="' + SID + '"]')) return;
+@@ -960,13 +967,31 @@
+         if (v) {
+           var bundle = $('input[data-total]:not([data-total="0"])', EL);
+           if (bundle) bundle.dataset.total = String(v.price * 2);
+-          document.dispatchEvent(new CustomEvent('variant:change', { detail: { variant: v } }));
++          EL.dispatchEvent(new CustomEvent('variant:change', { bubbles: true, detail: { variant: v } }));
+         }
+         seedSlots();
+         paint();
+         sync();
+       }, 0);
+     });
++
++    // The selected bundle must never fall back to adding the native single variant.
++    var blockInvalidBundle = function (e) {
++      if (sync() !== false) return;
++      e.preventDefault();
++      e.stopImmediatePropagation();
++      WARN.setAttribute('tabindex', '-1');
++      WARN.focus({ preventScroll: true });
++      WARN.scrollIntoView({ block: 'nearest' });
++    };
++    window.addEventListener('submit', function (e) {
++      if (e.target && e.target.id === FORM_ID) blockInvalidBundle(e);
++    }, true);
++    window.addEventListener('click', function (e) {
++      var t = e.target.closest && e.target.closest(
++        '#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID));
++      if (t) blockInvalidBundle(e);
++    }, true);
+ 
+     /* Last word before hl-bag-router reads FormData. */
+     var preflight = function (e) {

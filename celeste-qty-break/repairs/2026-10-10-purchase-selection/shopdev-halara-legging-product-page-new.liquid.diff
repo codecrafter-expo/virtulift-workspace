@@ -1,0 +1,217 @@
+--- before/sections/shopdev-halara-legging-product-page-new.liquid
++++ after/sections/shopdev-halara-legging-product-page-new.liquid
+@@ -2418,6 +2418,10 @@
+ {%- endif -%}
+ </div>
+ 
++<style>
++.pp-section-{{ section.id }} .pdp-choice-unavailable { opacity: .4; cursor: not-allowed; }
++.pp-section-{{ section.id }} .pdp-size-btn.pdp-choice-unavailable { text-decoration: line-through; }
++</style>
+ <script>
+ document.addEventListener('DOMContentLoaded', function() {
+ var sectionId = '{{ section.id }}';
+@@ -2466,7 +2470,12 @@
+ });
+ var optionSelectors = document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"]');
+ optionSelectors.forEach(function(selector) {
+-selector.addEventListener('click', function() {
++selector.addEventListener('click', function(event) {
++if (this.getAttribute('aria-disabled') === 'true') {
++  event.preventDefault();
++  showUnavailableChoice(this.getAttribute('data-option-value'));
++  return;
++}
+ var position = this.getAttribute('data-option-position');
+ var value = this.getAttribute('data-option-value');
+ document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"][data-option-position="' + position + '"]').forEach(function(s) {
+@@ -2478,6 +2487,7 @@
+ this.classList.add('is-selected');
+ if (this.hasAttribute('aria-pressed')) this.setAttribute('aria-pressed', 'true');
+ selectedOptions[position] = value;
++clearIncompatibleFollowingChoices(position);
+ var optionIndex = parseInt(position) - 1;
+ var optionNameLower = (optionNames[optionIndex] || '').toLowerCase();
+ if (optionNameLower === 'color' || optionNameLower === 'colour' || optionNameLower.indexOf('color') !== -1 || optionNameLower.indexOf('colour') !== -1) {
+@@ -2498,11 +2508,11 @@
+ if (sizeLabel) sizeLabel.textContent = value;
+ }
+ var isSizeChange = parseInt(position, 10) === getSizeOptionPosition();
+-updateSizeAvailability(!isSizeChange);
++updateOptionAvailability();
+ var matchedVariant = findVariant();
+ if (matchedVariant) {
+ updateVariant(matchedVariant);
+-bscSetCombo(true);
++bscSetCombo(matchedVariant.available && !missingChoice(), missingChoice());
+ } else {
+ /* BSC 2026-09-29: findVariant() returns null when the chosen colour x axis x size does not
+    exist. The matrix is SPARSE - most colours ship in only some Size Types - so this is a
+@@ -2558,35 +2568,78 @@
+ }
+ return true;
+ }
+-function updateSizeAvailability(allowAutoSwitch) {
+-var sizePos = getSizeOptionPosition();
+-if (!sizePos) return false;
+-var posStr = String(sizePos);
+-var buttons = Array.prototype.slice.call(document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-size-option-block .pdp-size-btn[data-section-id="' + sectionId + '"][data-option-position="' + posStr + '"]'));
+-if (!buttons.length) return false;
+-var firstAvailableBtn = null;
+-var selectedStillAvailable = false;
+-buttons.forEach(function(btn) {
+-var value = btn.getAttribute('data-option-value');
+-var available = variants.some(function(v) { return v.available && variantMatchesExcept(v, sizePos, value, posStr); });
+-btn.classList.toggle('pdp-size-unavailable', !available);
+-btn.setAttribute('aria-disabled', available ? 'false' : 'true');
+-if (available && !firstAvailableBtn) firstAvailableBtn = btn;
+-if (available && value === selectedOptions[posStr]) selectedStillAvailable = true;
+-});
+-if (allowAutoSwitch && selectedOptions[posStr] && !selectedStillAvailable && firstAvailableBtn) {
+-buttons.forEach(function(b) {
+-b.classList.remove('active', 'is-selected');
+-if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+-});
+-firstAvailableBtn.classList.add('active', 'is-selected');
+-if (firstAvailableBtn.hasAttribute('aria-pressed')) firstAvailableBtn.setAttribute('aria-pressed', 'true');
+-selectedOptions[posStr] = firstAvailableBtn.getAttribute('data-option-value');
+-var autoSizeLabel = document.getElementById('pdp-size-label-' + sectionId);
+-if (autoSizeLabel) autoSizeLabel.textContent = selectedOptions[posStr];
+-return true;
+-}
+-return false;
++// Keep the shopper's selected size/colour/length; never substitute another size.
++function choiceAvailable(position, value) {
++  return variants.some(function(v) {
++    if (!v.available || !v.options || v.options[parseInt(position, 10) - 1] !== value) return false;
++    // Choose colour, then length, then size. Later choices must not trap an earlier one.
++    for (var p = 1; p < parseInt(position, 10); p++) {
++      if (selectedOptions[String(p)] && v.options[p - 1] !== selectedOptions[String(p)]) return false;
++    }
++    return true;
++  });
++}
++function missingChoice() {
++  for (var p = 1; p <= optionNames.length; p++) {
++    if (!selectedOptions[String(p)]) return optionNames[p - 1];
++  }
++  return '';
++}
++function clearIncompatibleFollowingChoices(position) {
++  for (var p = parseInt(position, 10) + 1; p <= optionNames.length; p++) {
++    if (!selectedOptions[String(p)] || choiceAvailable(p, selectedOptions[String(p)])) continue;
++    delete selectedOptions[String(p)];
++    optionSelectors.forEach(function(btn) {
++      if (btn.getAttribute('data-option-position') !== String(p)) return;
++      btn.classList.remove('active', 'is-selected');
++      if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', 'false');
++    });
++    var name = String(optionNames[p - 1]).toLowerCase();
++    var label = document.getElementById('pdp-' + (name === 'length' || name === 'size type' ? 'length' : 'size') + '-label-' + sectionId);
++    if (label) label.textContent = '';
++  }
++}
++function choiceNote() {
++  var id = 'pdp-choice-note-' + sectionId;
++  var note = document.getElementById(id);
++  if (!note && optionSelectors.length) {
++    var anchor = optionSelectors[optionSelectors.length - 1].closest('.main-product__block');
++    if (anchor) {
++      note = document.createElement('p');
++      note.id = id;
++      note.setAttribute('role', 'status');
++      note.style.cssText = 'font-size:13px;line-height:1.4;margin:8px 0;color:#555';
++      anchor.appendChild(note);
++    }
++  }
++  return note;
++}
++function showUnavailableChoice(value) {
++  var note = choiceNote();
++  if (note) {
++    note.hidden = false;
++    note.textContent = value + ' is unavailable with your current choices. Try another colour, length or size.';
++  }
++}
++function updateOptionAvailability() {
++  var hasUnavailable = false;
++  optionSelectors.forEach(function(btn) {
++    var ok = choiceAvailable(btn.getAttribute('data-option-position'), btn.getAttribute('data-option-value'));
++    btn.classList.toggle('pdp-choice-unavailable', !ok);
++    btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
++    if (btn.classList.contains('pdp-size-btn')) btn.classList.toggle('pdp-size-unavailable', !ok);
++    if (!ok) hasUnavailable = true;
++  });
++  document.querySelectorAll('.pp-variant-option-select[data-section-id="' + sectionId + '"]').forEach(function(select) {
++    Array.prototype.forEach.call(select.options, function(option) {
++      option.disabled = !choiceAvailable(select.getAttribute('data-option-position'), option.value);
++    });
++  });
++  var note = choiceNote();
++  if (note) {
++    note.hidden = !hasUnavailable;
++    note.textContent = 'Faded options are unavailable with your current choices. Try another colour, length or size.';
++  }
+ }
+ function normalizeMediaValue(value) {
+ return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+@@ -2673,7 +2726,7 @@
+ if (firstVisibleThumb) firstVisibleThumb.classList.add('active');
+ }
+ }
+-function bscSetCombo(ok) {
++function bscSetCombo(ok, missing) {
+   var root = document.querySelector('.pp-section-' + sectionId);
+   if (!root) return;
+   var form = document.getElementById('pdp-product-form-' + sectionId);
+@@ -2687,7 +2740,12 @@
+   if (!ok) {
+     // Blank the bound id so a stale variant cannot be posted even if the button is re-enabled.
+     root.querySelectorAll('input[name="id"][type="hidden"]').forEach(function (i) { i.value = ''; });
+-    if (err) { err.textContent = 'That combination is not available. Try another size or colour.'; err.hidden = false; }
++    if (missing) {
++      if (btn) btn.textContent = 'Select ' + missing;
++      if (err) err.hidden = true;
++      var note = choiceNote();
++      if (note) { note.hidden = false; note.textContent = 'Please select ' + missing.toLowerCase() + ' to continue.'; }
++    } else if (err) { err.textContent = 'That combination is not available. Try another size or colour.'; err.hidden = false; }
+   } else if (err && /not available/.test(err.textContent || '')) {
+     err.hidden = true; err.textContent = 'Please Select Size';
+   }
+@@ -2750,7 +2808,13 @@
+ sel.addEventListener('change', function() {
+ var position = this.getAttribute('data-option-position');
+ var value = this.value;
++if (!choiceAvailable(position, value)) {
++  this.value = selectedOptions[position] || '';
++  showUnavailableChoice(value);
++  return;
++}
+ selectedOptions[position] = value;
++clearIncompatibleFollowingChoices(position);
+ // Also update the main option selectors if they exist
+ document.querySelectorAll('.shopdev-halara-legging-product-page-new .pdp-option-selector[data-section-id="' + sectionId + '"][data-option-position="' + position + '"]').forEach(function(s) {
+ s.classList.remove('active');
+@@ -2759,11 +2823,11 @@
+ }
+ });
+ var ppIsSizeChange = parseInt(position, 10) === getSizeOptionPosition();
+-updateSizeAvailability(!ppIsSizeChange);
++updateOptionAvailability();
+ var matchedVariant = findVariant();
+ if (matchedVariant) {
+ updateVariant(matchedVariant);
+-bscSetCombo(true);
++bscSetCombo(matchedVariant.available && !missingChoice(), missingChoice());
+ } else {
+ /* BSC 2026-09-29: findVariant() returns null when the chosen colour x axis x size does not
+    exist. The matrix is SPARSE - most colours ship in only some Size Types - so this is a
+@@ -2775,7 +2839,7 @@
+ });
+ });
+ updateProductMedia(findVariant());
+-updateSizeAvailability(false);
++updateOptionAvailability();
+ var mobileThumbsWrap = document.getElementById('pdp-mobile-media-thumbs-' + sectionId);
+ var mobileMediaGrid = document.getElementById('pdp-media-grid-' + sectionId);
+ if (mobileThumbsWrap && mobileMediaGrid) {
