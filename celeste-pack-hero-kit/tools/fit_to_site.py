@@ -22,6 +22,12 @@ Run from the kit root:
   python tools/fit_to_site.py --native      # keep each image's own width (still the same shape)
   python tools/fit_to_site.py --exact       # also resize to exactly 2414 x 2800 (UPSCALES - not
                                             #   recommended: softer, and it looked worse live before)
+
+A kit for another product keeps its renders in its own folders, so it does not mix with the
+UltraSculpt finals this script would otherwise re-crop. Point it at them:
+
+  python tools/fit_to_site.py --raw outputs/plus/raw --final outputs/plus/final
+
 Exits 1 if any image is flagged.
 """
 import os, sys
@@ -89,16 +95,31 @@ def fit(im):
     return out, notes, bg
 
 
+def _opt(flag, default):
+    """--flag <value>, resolved against the kit root. Defaults keep the historic behaviour."""
+    if flag not in sys.argv:
+        return default
+    i = sys.argv.index(flag)
+    if i + 1 >= len(sys.argv):
+        raise SystemExit("fit_to_site: %s needs a directory" % flag)
+    v = sys.argv[i + 1]
+    return v if os.path.isabs(v) else os.path.join(ROOT, v)
+
+
 def main():
     native = "--native" in sys.argv
     exact = "--exact" in sys.argv
-    os.makedirs(FINAL, exist_ok=True)
-    files = sorted(f for f in os.listdir(RAW) if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")))
+    raw, final = _opt("--raw", RAW), _opt("--final", FINAL)
+    rel = os.path.relpath(raw, ROOT).replace("\\", "/")
+    os.makedirs(final, exist_ok=True)
+    if not os.path.isdir(raw):
+        print("%s does not exist - move the downloaded images there first." % rel); return 1
+    files = sorted(f for f in os.listdir(raw) if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")))
     if not files:
-        print("outputs/raw/ is empty - move the downloaded images there first."); return 1
+        print("%s/ is empty - move the downloaded images there first." % rel); return 1
     results = []
     for f in files:
-        im = Image.open(os.path.join(RAW, f)).convert("RGB")
+        im = Image.open(os.path.join(raw, f)).convert("RGB")
         out, notes, bg = fit(im)
         results.append((f, im.size, out, notes, bg))
     if exact:
@@ -115,12 +136,13 @@ def main():
                 pass                                   # never upscale unless --exact
             else:
                 out = out.resize(target, Image.LANCZOS)
-        out.save(os.path.join(FINAL, os.path.splitext(f)[0] + ".png"))
+        out.save(os.path.join(final, os.path.splitext(f)[0] + ".png"))
         flagged += bool(notes)
         print("%-52s %4dx%-4d -> %4dx%-4d (ratio %.3f) bg #%02x%02x%02x%s" % (
             f, src[0], src[1], out.size[0], out.size[1], out.size[0] / out.size[1], *bg,
             (" | FLAG: " + "; ".join(notes)) if notes else ""))
-    print("\n%d image(s) written to outputs/final/ at your product photos' shape (2414:2800), %d flagged." % (len(results), flagged))
+    print("\n%d image(s) written to %s/ at your product photos' shape (2414:2800), %d flagged."
+          % (len(results), os.path.relpath(final, ROOT).replace("\\", "/"), flagged))
     if exact:
         print("NOTE: --exact upscaled to 2414 x 2800; compare against the native files before uploading.")
     return 1 if flagged else 0

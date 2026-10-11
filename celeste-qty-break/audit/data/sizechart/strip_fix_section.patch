@@ -1,0 +1,97 @@
+HANDOFF - not applied by the size-chart build. This file is owned by someone else.
+
+FILE   sections/shopdev-halara-legging-product-page-new.liquid   (theme 146164154419 dev / 146022301747 LIVE)
+WHY    The measurement strip under the size chips prints "Inseam: 25 IN" for BOTH lengths while the
+       Compare pop-up on the same page says Full Length is 2 in longer. The data IS length-aware
+       (pack 25 / 27, plus 25 / 28, every size). The bug is that the strip picks its bucket from
+       cfg.default_length - a STATIC field of custom.pdp_size_chart_data - and never from the
+       shopper's selected Length option, and it recomputes the same static value on every event it
+       listens to. Measured on LIVE: identical strip text with 7/8 selected, with Full selected and
+       after a size change, on both 390 and 1440 (audit/data/research/celeste_sizechart_today.json
+       -> strip_defect.live_observation).
+
+SCOPE  This is the store-wide fix. The two pack pages are already corrected at runtime by
+       snippets/clx-pack-sizechart.liquid, which recomputes the strip from the chart's own
+       server-rendered Product Measurements table; that override is idempotent and will simply stop
+       finding anything to change once this lands.
+
+RULES  Do NOT hard-code '7/8_length'. flare and bootcut use '78' / 'full'. Resolve the active Length
+       OPTION VALUE onto cfg.lengths[].code by label, by code, or by a normalised compare, exactly
+       as tools/normalise_size_chart.py:length_code_for() does, and keep cfg.default_length only as
+       the seed for "no Length option" and "nothing selected yet".
+
+------------------------------------------------------------------------------- patch 1 of 2
+At line 2299-2306 (the measure() helper inside the strip's own <script>).
+
+ BEFORE
+     function measure(row, key) {
+       // Buckets are keyed by size group ('7/8_length', 'regular', ...) on the 21 products where
+       // Halara offers a group toggle, and only 'default' on the rest - so read the group the
+       // chart opens on rather than assuming a fixed key.
+       if (!row || !row.measurements) return '';
+       var want = String(cfg.default_length || 'default').trim().replace(/\s+/g, '_').toLowerCase();
+       var bucket = row.measurements[want] || row.measurements['default'] || row.measurements.full;
+
+ AFTER
+     // The bucket follows the SHOPPER's Length choice, not cfg.default_length. Length codes differ
+     // per product ('7/8_length'/'full_length' vs '78'/'full'), so map the option VALUE onto
+     // cfg.lengths[].code instead of naming a key.
+     function norm(s) { return String(s == null ? '' : s).trim().replace(/[\s/]+/g, '_').toLowerCase(); }
+     function activeLengthValue() {
+       var b = document.querySelector(
+         '.pdp-length-option-block .pdp-option-selector.active[data-section-id="' + sid + '"][data-option-value]')
+         || document.querySelector('.pdp-length-option-block .pdp-option-selector.active[data-option-value]');
+       return b ? b.getAttribute('data-option-value') : '';
+     }
+     function activeLengthKey() {
+       var v = activeLengthValue(), list = (cfg && cfg.lengths) || [];
+       for (var i = 0; i < list.length; i += 1) {
+         if (list[i].label === v || list[i].code === v
+           || norm(list[i].label) === norm(v) || norm(list[i].code) === norm(v)) return list[i].code;
+       }
+       return String(cfg.default_length || 'default');
+     }
+     function measure(row, key) {
+       if (!row || !row.measurements) return '';
+       var want = activeLengthKey();
+       var bucket = row.measurements[want]
+         || row.measurements[norm(want)]
+         || row.measurements['default'] || row.measurements.full;
+
+------------------------------------------------------------------------------- patch 2 of 2
+At line 2331-2334 (the click delegate). The strip currently only re-reads on SIZE clicks, so even a
+correct measure() would not repaint when the Length changes.
+
+ BEFORE
+     document.addEventListener('click', function (e) {
+       if (e.target.closest && e.target.closest('.pdp-size-option-block .pdp-size-btn')) {
+         setTimeout(update, 40);
+       }
+     });
+
+ AFTER
+     document.addEventListener('click', function (e) {
+       if (e.target.closest && e.target.closest(
+         '.pdp-size-option-block .pdp-size-btn, .pdp-length-option-block .pdp-option-selector')) {
+         setTimeout(update, 40);
+       }
+     });
+     document.addEventListener('change', function (e) {
+       if (e.target.closest && e.target.closest('.pp-variant-option-select')) setTimeout(update, 40);
+     });
+
+------------------------------------------------------------------------------- expected result
+Straight pack 7999863226419 (and its donor PDP), size M:
+    7/8 Length   Waist: 28.5-30.5 IN  Hip: 38-40 IN  Inseam: 25 IN  Outseam: 34.5 IN
+    Full Length  Waist: 28.5-30.5 IN  Hip: 38-40 IN  Inseam: 27 IN  Outseam: 36.5 IN
+Plus 7988999553075 / 8003770712115, size 2X:
+    7/8 Length   Inseam: 25 IN  Outseam: 36 IN
+    Full Length  Inseam: 28 IN  Outseam: 39 IN
+flare 7847409844275 / bootcut 7844806590515: no Length option, so activeLengthKey() falls through to
+cfg.default_length and the strip is unchanged from today - until tools/fix_cloned_size_chart.py has
+been run, after which there is one bucket and the fallback is the only path.
+
+------------------------------------------------------------------------------- verification
+    python audit/gallery/qa_sizechart.py              # dev, 142 checks incl. the strip
+    python audit/gallery/qa_sizechart.py --live       # after the owner approves a live push
+Plus the one defect-specific probe that caught it: audit/probe_sizechart_live.py.

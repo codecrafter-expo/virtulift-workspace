@@ -57,6 +57,10 @@ FIXED_FILES = [
 ]
 # Per-chat START-HERE variants: shipped only when a selected chat belongs to that phase.
 PHASE_DOCS = {3: "P3-START-HERE.md", 4: "P4-START-HERE.md", 5: "P5-START-HERE.md"}
+# Per-product START-HERE variants: shipped only when a selected job belongs to that product.
+# A product whose kit needs its own operator page (a different garment, a different phase order)
+# names it here, or the zip ships the UltraSculpt START-HERE and the operator runs the wrong plan.
+PRODUCT_DOCS = {"plus": "PLUS-START-HERE.md"}
 JOB_PATH_KEYS = ("attach", "setup_attach")
 PROMPT_KEYS = ("prompt_file", "setup_prompt_file")
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)   # fixed, so the archive is reproducible
@@ -241,6 +245,17 @@ def main():
     for ph, doc in PHASE_DOCS.items():
         if ph in sel_phases and os.path.isfile(os.path.join(KIT_ROOT, doc)):
             fixed.append(doc)
+    sel_products = {j.get("product") for j in kept_jobs}
+    for prod, doc in PRODUCT_DOCS.items():
+        if prod in sel_products:
+            if not os.path.isfile(os.path.join(KIT_ROOT, doc)):
+                die("product %r needs %s and it is missing - write it, or drop it from PRODUCT_DOCS.\n"
+                    "            Without it the zip ships the UltraSculpt START-HERE and the operator\n"
+                    "            runs the wrong plan on the wrong garment." % (prod, doc))
+            fixed.append(doc)
+            # and the generic one goes: two START-HERE pages in one folder, one of them describing a
+            # different garment and a different phase order, is how an operator runs the wrong plan.
+            fixed = [f for f in fixed if f != "START-HERE.md"]
 
     out_jobs = dict(data)
     out_jobs["chats"] = kept_chats

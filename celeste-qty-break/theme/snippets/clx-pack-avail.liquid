@@ -1,0 +1,770 @@
+{%- comment -%}
+  clx-pack-avail: the availability guards for the pack pages. Rendered by snippets/clx-pack.liquid
+  (~L944) when pk_features contains 'avail'. Params: pg_sid (section id), pg_product (this page's
+  product). Both pack templates carry it, so everything below is read from the rendered product -
+  there is not one handle, product id, colour name, size or length literal in this file.
+
+  It fixes two ways the pack pages mislead, both measured read-only on 2026-10-08.
+
+  1. UNBUYABLE OPTION VALUES WERE STILL CLICKABLE.
+     Admin API, the two UNLISTED pack copies:
+       straight 7999863226419  29 x 2 x 5 = 290 combinations, 270 variants, 20 gaps:
+                               Tibetan Red / Majolica Blue / Buckskin have NO Full Length,
+                               Fusion Coral has NO 7/8 Length.
+       plus     8003770712115  12 x 2 x 4 =  96 combinations,  81 variants, 15 gaps:
+                               Full Length / 4X exists in ZERO colours, and
+                               Grass Grey Green has no Full Length at all.
+     So a shopper could pick 4X then Full Length, or Fusion Coral then 7/8, and reach a dead end.
+     Every value is now re-evaluated against the OTHER current selections on every change, out of the
+     product's own variant grid - a restock or a new colourway needs no code change here.
+
+     WHAT TRUE CLASSIC ACTUALLY DOES, and what this follows (audit/data/research/tc_switchers.json):
+       - a value that cannot exist is OMITTED. Measured: on the-staple-long-sleeve-6-pack the Length
+         row renders only "Regular Tall" - there is no Short 6-Pack product, so there is no Short
+         chip. On seasonal-classic-crews-neck-6-pack, where all three exist, it renders
+         "Short Regular Tall". There is not one disabled or aria-disabled attribute in any of the
+         three pages captured.
+       - a value that exists but cannot be bought is KEPT AND STRUCK. Their own authored CSS
+         (audit/behaviour/tc-src/css__pack-rules.css L114-115):
+             .liquid-pdp__product-colors-button:has(input.disabled) img { opacity: 0.5 }
+             .liquid-pdp__product-colors-button:has(input.disabled) .strikethrough { display: block }
+     TC's "omit" rule is about CROSS-PRODUCT family members, which are static per page. Ours are gaps
+     in ONE product's grid, and they move with the shopper's other two selections: Full Length is
+     real and buyable at 1X-3X and impossible only at 4X. Omitting it would make the row shrink and
+     grow under the shopper's finger and would hide a value they can have. So the in-product case
+     takes TC's in-product affordance - half opacity plus a struck line - and the chip keeps its
+     place. data-clx-av records which of the two reasons applied ("none" = no such variant,
+     "oos" = the variant exists but is not purchasable), so the distinction TC draws is still in the
+     DOM and still auditable.
+
+  2. THE SIZE JUMP THREW AWAY COLOUR AND LENGTH.
+     The cross-size tiles (a[data-bsc-family-link] inside .bsc-family) are server-rendered from
+     custom.pdp_plus_size_links with a FROZEN variant id. Proven three ways on 2026-10-08: the 1X
+     href is byte-identical with Black selected, with Full Length selected, and with Tibetan Red +
+     Full Length selected, and following the 2X link lands on Deep Woodland Green / 7/8 Length / 2X.
+     Size survived; colour and length were silently reset.
+     The hrefs are now rewritten on every selection change out of the TARGET product's own variant
+     grid, fetched from /products/<handle>.js. The handle comes out of the tile's own href, so this
+     works whichever product the metafield points at today (straight -> the live plus donor PDP;
+     plus -> the straight pack copy) and keeps working when the owner re-points them at each other.
+
+     THE AFFORDANCE WHEN THE COLOUR CANNOT TRAVEL, and why it is this one.
+     Only 11 of the straight page's 29 colours exist in plus. When the current colour has no
+     equivalent the tile falls back to the target's default colour and a line of text appears under
+     the tiles saying so, naming both colours, BEFORE the shopper taps:
+         "Tibetan Red is not made in 1X-4X. These sizes open in Black."
+     Chosen over the three alternatives: a tooltip is invisible on a phone and this row is a phone
+     control; disabling the tile would strand a 1X-4X shopper who is merely looking at the wrong
+     colourway, because the sizes DO exist; and leaving it silent is the defect being fixed. The note
+     is 13px #333 in the buy column, immediately after the control, role="status" aria-live="polite"
+     so it is announced, and every substituted tile is aria-describedby it. It renders only when a
+     substitution is actually being made, so it is never decoration.
+     It never claims more than the data supports. /products/<handle>.js is capped at 250 variants and
+     does not say so - measured: the straight pack product has 270 and the endpoint returns 250, so
+     only 27 of its 29 colours appear in the variant rows (Woodsmoke and Buckskin are missing).
+     options[].values is NOT capped and still lists all 29, so "is this colour in that range at all"
+     is answered from there and the strong sentence stays available. What the cap does cost is the
+     weaker question - whether a colour that IS in the range has this particular size - and in that
+     one case the note drops the claim and states only the fact: "These sizes open in Black."
+     Length is handled the same way:
+         "Full Length is not made in 4X. That size opens in 7/8 Length."
+
+  WHY IT CAN REFUSE TO RUN. Liquid caps product.variants at 250 and the straight pack product has
+  270, so its ProductJson is truncated and the section merges custom.pdp_variant_matrix (270 rows,
+  100% overlap today). That matrix has been cross-wired to another product before, and the merge
+  rejects it when it does not describe this product. A grid 20 variants short would mark 20 BUYABLE
+  combinations unbuyable, which is worse than the bug being fixed. So before touching anything this
+  stands down and disables NOTHING unless (a) the grid is whole - either under the cap, or an
+  accepted matrix supplied the rest - and (b) every value the page actually renders appears in the
+  grid. The verdict is written on the section as data-clx-av / data-clx-av-why, and
+  audit/gallery/qa_avail.py asserts it.
+
+  SPECIFICITY. hl-pdp-parity.css reaches these nodes with
+  "body.hl-pdp-page #MainContent .shopdev .pdp-size-btn" + !important, so every rule below doubles
+  the section class, exactly as snippets/clx-pack-options.liquid does.
+
+  THE WIDGET'S OWN CLICKS ARE LEFT ALONE. clx-pack.liquid drives these same buttons
+  programmatically (applyMainSizeToAllSlots and friends) and already has its own out-of-stock
+  accounting for bundle slots. The block here only swallows clicks whose event.isTrusted is true, so
+  nothing in the widget's flow changes and only a real shopper is stopped.
+
+  WHICH ROWS THIS IS THE VISIBLE GUARD FOR. Measured on both dev pages at 1440 and 390: the theme's
+  Length and Size rows are on screen (40px chips, styled by clx-pack-options.liquid) and they are
+  what this guards for the shopper. The theme's COLOUR block is not: the .pdp-option-block wrapping
+  .pdp-color-swatch-grid computes display:none in every tier, so 0 of its 29 / 12 swatches are laid
+  out. The widget hides that block and keeps it as the source of truth it pushes selections into, and
+  the visible colour control is the widget's own - its swatch row in the Singles tier, its tiles and
+  bundle sheet in the pack tiers - which already carries this rule itself: clx-pack.liquid L1221
+  computes off from buyable(colour,len,size) / colourHasAny(colour,len), L1212 writes .is-off, and
+  L578-579 give it opacity .4 and a drawn cross.
+  The colour axis is still marked here, on those hidden source-of-truth buttons, for three reasons:
+  it is the same data-driven rule rather than a special case; it is what a trusted click would hit if
+  that block is ever shown again; and qa_avail.py uses it to assert that this guard and the widget's
+  own verdict AGREE on every colour in every state - a disagreement means one of them is wrong about
+  what can be bought, and that check can only exist because both are computed.
+
+  Test:   python audit/gallery/qa_avail.py [--live]
+  Deploy: python tools/push_one.py 146164154419 snippets/clx-pack-avail.liquid --write
+{%- endcomment -%}
+{%- assign av_s = 'body.hl-pdp-page #MainContent .pp-section-' | append: pg_sid | append: '.pp-section-' | append: pg_sid -%}
+<style>
+  /* ----------------------------------------- a value that cannot be bought: TC's half opacity + strike */
+  {{ av_s }} .pdp-size-btn.clx-av-off, {{ av_s }} .pdp-option-selector.clx-av-off {
+    opacity: .5 !important; cursor: not-allowed !important; }
+  {{ av_s }} .pdp-size-btn.clx-av-off {
+    text-decoration: line-through !important; text-decoration-thickness: 1px !important; }
+  /* the chosen chip keeps TC's filled look even when struck - only the unchosen ones go back to idle */
+  {{ av_s }} .pdp-size-btn.clx-av-off:not(.active) {
+    border-color: #DDDDDD !important; background: #FFFFFF !important; color: #333333 !important;
+    font-weight: 400 !important; }
+  {{ av_s }} .pdp-size-btn.clx-av-off:hover { border-color: #DDDDDD !important; }
+  /* a colour swatch carries no text, so it takes TC's own colour-button treatment: half opacity + a line */
+  {{ av_s }} .pdp-color-swatch.clx-av-off { position: relative !important; opacity: 1 !important; }
+  {{ av_s }} .pdp-color-swatch.clx-av-off .pdp-swatch-inner { opacity: .5 !important; }
+  {{ av_s }} .pdp-color-swatch.clx-av-off::after {
+    content: '' !important; position: absolute !important; left: 50% !important; top: 50% !important;
+    width: 124% !important; height: 1px !important; background: #333333 !important;
+    transform: translate(-50%, -50%) rotate(-45deg) !important; pointer-events: none !important; }
+
+  /* ----------------------------------------- the cross-size note */
+  {{ av_s }} .clx-av-note {
+    display: block !important; margin: 10px 0 0 !important; padding: 0 !important;
+    font-family: var(--clx-pk-font, "DM Sans"), system-ui, sans-serif !important;
+    font-size: 13px !important; line-height: 19px !important; font-weight: 400 !important;
+    color: #333333 !important; text-transform: none !important; letter-spacing: normal !important; }
+  {{ av_s }} .clx-av-note b {
+    font-weight: 600 !important; font-size: inherit !important; line-height: inherit !important;
+    color: inherit !important; }
+  {{ av_s }} .clx-av-note[hidden] { display: none !important; }
+
+  /* ----------------------------------------- a blocked tap is felt, not silent (the widget's own idiom) */
+  @keyframes clx-av-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); }
+                            75% { transform: translateX(3px); } }
+  {{ av_s }} .clx-av-nudge { animation: clx-av-nudge .22s ease-in-out 2 !important; }
+  @media (prefers-reduced-motion: reduce) { {{ av_s }} .clx-av-nudge { animation: none !important; } }
+</style>
+<script>
+  (function () {
+    var SID = {{ pg_sid | json }};
+    var HANDLE = {{ pg_product.handle | json }};
+    var SAFE = String(SID).replace(/[^\w-]/g, '');
+    var sec = document.querySelector('.pp-section-' + SAFE);
+    if (!sec) return;
+
+    var CAP = 250;                   /* Liquid's product.variants cap AND /products/<h>.js's own cap */
+    var NOTE_ID = 'clx-av-note-' + SAFE;
+    /* the tiles' aria-labels read "1X <dash> opens the plus size version"; the theme has used a
+       hyphen and both dashes, so match all three without putting a non-ASCII byte in this file */
+    var DASH = new RegExp('\\s+[-\\u2013\\u2014]\\s+');
+
+    /* ------------------------------------------------------------- this product's variant grid */
+    /* The theme writes script#ProductJson-<sid> AFTER the block that renders this snippet, so none of
+       it exists at parse time. Everything below is therefore built on the first pass that can see it,
+       and retried until it can - which also covers a section re-render that replaces the blobs. */
+    var jsonOf = function (id) {
+      var el = document.getElementById(id + '-' + SID);
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    };
+    var PJ = [], PO = [], V = [], AXES = 3, CA = 0, LA = -1, ZA = 2;
+    var matrixAccepted = false, gridReady = false;
+    var axisOf = function (re, dflt) {
+      for (var i = 0; i < PO.length; i++) if (re.test(String(PO[i] || ''))) return i;
+      return dflt;
+    };
+    var optsOf = function (v) { return (v.options || String(v.title || '').split(' / ')).slice(0, AXES); };
+    var initGrid = function () {
+      if (gridReady) return true;
+      var pj = jsonOf('ProductJson');
+      if (!pj || !pj.length) return false;
+      PJ = pj;
+      PO = jsonOf('ProductOptionsJson') || [];
+      AXES = PO.length || 3;
+      V = PJ.slice();
+      matrixAccepted = false;
+      var m = jsonOf('ProductMatrixJson');
+      if (m && m.v && m.v.length && m.o) {
+        var have = Object.create(null), i;
+        for (i = 0; i < V.length; i++) have[V[i].id] = 1;
+        var overlap = 0;
+        for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+        /* the same guard clx-pack.liquid uses: only trust a matrix that demonstrably describes THIS
+           product - it has been cross-wired to another one before */
+        if (overlap >= Math.min(V.length, m.v.length) * 0.5) {
+          matrixAccepted = true;
+          var names = m.n || [], dicts = m.o || [];
+          for (i = 0; i < m.v.length; i++) {
+            var row = m.v[i];
+            if (have[row[0]]) continue;
+            var opts = [], j;
+            for (j = 0; j < names.length; j++) {
+              var d = dicts[j] || [], ix = row[1 + j];
+              opts.push(ix >= 0 && ix < d.length ? d[ix] : null);
+            }
+            var p = 1 + names.length;
+            V.push({ id: row[0], title: opts.filter(Boolean).join(' / '),
+                     available: row[p + 2] === 1, options: opts });
+          }
+        }
+      }
+      CA = axisOf(/colou?r/i, 0);
+      LA = axisOf(/length/i, -1);
+      ZA = axisOf(/size/i, AXES - 1);
+      gridReady = true;
+      return true;
+    };
+
+    /* ------------------------------------------------------------- the chips the page renders */
+    /* The cross-product tiles that sit in these same rows (a.bsc-tile--link "Capri",
+       a.bsc-family__tile "1X") are OTHER products, not option values of this one, and carry no
+       data-option-position - which is exactly what excludes them here. */
+    var chipsOn = function (axis) {
+      var out = [];
+      if (axis < 0) return out;
+      var all = sec.querySelectorAll('.pdp-option-selector[data-option-position="' + (axis + 1) + '"][data-option-value]');
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].closest('.clx-pk')) continue;      /* the widget's popup has its own accounting */
+        out.push(all[i]);
+      }
+      return out;
+    };
+    var valueOf = function (el) { return el.getAttribute('data-option-value'); };
+    var activeOn = function (axis) {
+      if (axis < 0) return null;
+      var all = sec.querySelectorAll('.pdp-option-selector[data-option-position="' + (axis + 1) + '"].active');
+      for (var i = 0; i < all.length; i++) if (!all[i].closest('.clx-pk')) return valueOf(all[i]);
+      return null;
+    };
+    var selection = function () { var s = [], a; for (a = 0; a < AXES; a++) s.push(activeOn(a)); return s; };
+
+    /* ------------------------------------------------------------- can this value be bought right now */
+    /* 'ok'   a buyable variant exists with this value and every OTHER axis that HAS a selection
+       'oos'  such a variant exists but is not purchasable   -> TC keeps it and strikes it
+       'none' no such variant exists at all                  -> same affordance, different data-clx-av */
+    var statusOf = function (axis, value, s) {
+      var found = false;
+      for (var i = 0; i < V.length; i++) {
+        var o = optsOf(V[i]);
+        if (o[axis] !== value) continue;
+        var ok = true;
+        for (var a = 0; a < AXES; a++) {
+          if (a === axis) continue;
+          if (s[a] != null && o[a] !== s[a]) { ok = false; break; }
+        }
+        if (!ok) continue;
+        if (V[i].available) return 'ok';
+        found = true;
+      }
+      return found ? 'oos' : 'none';
+    };
+
+    /* ------------------------------------------------------------- the stand-down gate */
+    /* Never mark a buyable combination unbuyable. That is worse than the bug being fixed, so unless
+       the grid is provably whole, do nothing at all. */
+    var GATE = null;
+    /* two of these mean "not yet", not "no": the grid blobs and the option rows can both mount after
+       this script parses, so the gate is retried until it has something real to judge */
+    var RETRY = { 'no-variants': 1, 'no-chips-yet': 1 };
+    var evalGate = function () {
+      if (!initGrid() || !V.length) return 'no-variants';
+      if (PJ.length >= CAP && !matrixAccepted) return 'grid-truncated';
+      var seen = [], a, i;
+      for (a = 0; a < AXES; a++) seen.push(Object.create(null));
+      for (i = 0; i < V.length; i++) {
+        var o = optsOf(V[i]);
+        for (a = 0; a < AXES; a++) if (o[a] != null) seen[a][o[a]] = 1;
+      }
+      var axes = [CA, LA, ZA], found = 0;
+      for (var x = 0; x < axes.length; x++) {
+        var ax = axes[x];
+        if (ax < 0) continue;
+        var cs = chipsOn(ax);
+        found += cs.length;
+        for (var k = 0; k < cs.length; k++) {
+          if (!seen[ax][valueOf(cs[k])]) return 'value-missing-from-grid:' + valueOf(cs[k]);
+        }
+      }
+      if (!found) return 'no-chips-yet';        /* the rows have not rendered - retry, do not give up */
+      return 'ok';
+    };
+
+    /* ------------------------------------------------------------- attribute writes (idempotent) */
+    var setAttr = function (el, name, val) {
+      if (val === null || val === undefined) { if (el.hasAttribute(name)) el.removeAttribute(name); return; }
+      if (el.getAttribute(name) !== val) el.setAttribute(name, val);
+    };
+    var label = function (el) {
+      if (!el.hasAttribute('data-clx-av-label')) {
+        el.setAttribute('data-clx-av-label',
+          el.getAttribute('aria-label') || (el.innerText || '').replace(/\s+/g, ' ').trim());
+      }
+      return el.getAttribute('data-clx-av-label');
+    };
+    var context = function (axis, s) {
+      var bits = [], a;
+      for (a = 0; a < AXES; a++) { if (a !== axis && s[a] != null) bits.push(s[a]); }
+      return bits.join(' / ');
+    };
+
+    /* ------------------------------------------------------------- paint the option rows */
+    var paintChips = function (s) {
+      var off = 0, axes = [CA, LA, ZA], x, i;
+      for (x = 0; x < axes.length; x++) {
+        var ax = axes[x];
+        if (ax < 0) continue;
+        var cs = chipsOn(ax);
+        for (i = 0; i < cs.length; i++) {
+          var el = cs[i], st = statusOf(ax, valueOf(el), s), bad = st !== 'ok', base = label(el);
+          if (bad) {
+            off++;
+            var why = context(ax, s);
+            var txt = (st === 'oos' ? 'sold out' : 'not made') + (why ? ' in ' + why : '');
+            el.classList.add('clx-av-off');
+            setAttr(el, 'data-clx-av', st);
+            /* remember what the THEME had on aria-disabled before this touched it, so releasing the
+               chip restores the theme's own value instead of asserting "false" over it */
+            if (!el.hasAttribute('data-clx-av-aria0')) {
+              el.setAttribute('data-clx-av-aria0', el.getAttribute('aria-disabled') || '');
+            }
+            setAttr(el, 'aria-disabled', 'true');
+            setAttr(el, 'aria-label', base + ' - ' + txt);
+            /* never block the value that is already chosen: clicking it changes nothing, and blocking
+               it would be the one way to trap a shopper who arrived on an unbuyable variant id */
+            setAttr(el, 'data-clx-av-block', el.classList.contains('active') ? null : '1');
+          } else {
+            el.classList.remove('clx-av-off');
+            setAttr(el, 'data-clx-av', null);
+            setAttr(el, 'data-clx-av-block', null);
+            if (el.hasAttribute('data-clx-av-aria0')) {
+              setAttr(el, 'aria-disabled', el.getAttribute('data-clx-av-aria0') || null);
+              el.removeAttribute('data-clx-av-aria0');
+            }
+            setAttr(el, 'aria-label', base);
+          }
+        }
+      }
+      return off;
+    };
+
+    /* ------------------------------------------------------------- the target products' grids */
+    var GRIDS = Object.create(null);
+    var handleOf = function (a) {
+      var h = a.getAttribute('data-clx-av-handle');
+      if (h) return h;
+      var raw = a.getAttribute('data-clx-av-href') || a.getAttribute('href') || '';
+      var m = raw.match(/\/products\/([^/?#]+)/);
+      if (!m) return null;
+      a.setAttribute('data-clx-av-handle', m[1]);
+      return m[1];
+    };
+    var load = function (h) {
+      if (GRIDS[h]) return GRIDS[h].p;
+      var rec = { p: null, g: null, err: null };
+      GRIDS[h] = rec;
+      rec.p = fetch('/products/' + encodeURIComponent(h) + '.js',
+                    { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (p) {
+          var names = (p.options || []).map(function (o) { return o && o.name ? o.name : o; });
+          var ax = function (re, d) {
+            for (var i = 0; i < names.length; i++) if (re.test(String(names[i]))) return i;
+            return d;
+          };
+          var vs = p.variants || [];
+          rec.g = {
+            handle: h, title: p.title || '', names: names,
+            ca: ax(/colou?r/i, 0), la: ax(/length/i, -1), za: ax(/size/i, names.length - 1),
+            values: (p.options || []).map(function (o) { return (o && o.values) || []; }),
+            v: vs.map(function (v) { return { id: v.id, o: v.options || [], a: !!v.available }; }),
+            /* /products/<h>.js stops at 250 variants and does not say so. Measured: the straight pack
+               product has 270 and the endpoint returns 250, omitting Woodsmoke and Buckskin. At the
+               cap we cannot tell "not made" from "not sent", and must claim neither. */
+            partial: vs.length >= CAP
+          };
+          return rec.g;
+        })
+        .catch(function (e) { rec.err = String(e && e.message ? e.message : e); rec.g = null; return null; });
+      return rec.p;
+    };
+
+    /* resolve one tile: the target variant that keeps as much of the shopper's choice as it stocks */
+    var resolve = function (g, size, colour, len) {
+      var pick = function (c, l) {
+        var best = null;
+        for (var i = 0; i < g.v.length; i++) {
+          var o = g.v[i].o;
+          if (String(o[g.za]) !== String(size)) continue;
+          if (c != null && o[g.ca] !== c) continue;
+          if (g.la >= 0 && l != null && o[g.la] !== l) continue;
+          if (g.v[i].a) return g.v[i];
+          if (!best) best = g.v[i];
+        }
+        return best;
+      };
+      /* Whether the target's range contains this colour at all comes from options[].values, NOT from
+         the variant list: measured 2026-10-08, /products/<h>.js returns 250 of the straight pack's
+         270 variants (27 of its 29 colours appear) while options[0].values still lists all 29. So
+         "is it made in this range" is answerable even when the variant rows were capped. */
+      var inRange = colour != null && (g.values[g.ca] || []).indexOf(colour) >= 0;
+      var dflt = (g.values[g.ca] || [])[0];
+      if (dflt === undefined && g.v.length) dflt = g.v[0].o[g.ca];
+
+      /* 1. the shopper's colour AND length */
+      var hit = colour != null ? pick(colour, len) : (pick(null, len) || pick(null, null));
+      if (hit && (colour == null || hit.o[g.ca] === colour)) {
+        return { v: hit, colour: hit.o[g.ca], len: g.la >= 0 ? hit.o[g.la] : null, colourSub: false,
+                 lenSub: g.la >= 0 && len != null && hit.o[g.la] !== len, reason: '' };
+      }
+      /* 2. their colour, a length the target does stock in this size */
+      var sameColour = colour != null ? pick(colour, null) : null;
+      if (sameColour) {
+        return { v: sameColour, colour: colour, len: g.la >= 0 ? sameColour.o[g.la] : null,
+                 colourSub: false, lenSub: g.la >= 0 && len != null, reason: '' };
+      }
+      /* 3. the target's default colour, and SAY SO */
+      var fb = pick(dflt, len) || pick(dflt, null) || pick(null, null);
+      if (!fb) return null;                      /* the target does not sell this size at all */
+      return { v: fb, colour: fb.o[g.ca], len: g.la >= 0 ? fb.o[g.la] : null, colourSub: colour != null,
+               lenSub: g.la >= 0 && len != null && fb.o[g.la] !== len,
+               /* 'range'   the colour is not in the target's option values -> we may say it is not made
+                  'size'    it IS in the range, and the whole grid was sent, so it is this size it lacks
+                  'partial' it is in the range but the variant rows were capped - we cannot tell a gap
+                            from a row we were not sent, so no claim is made about the colour at all */
+               reason: !inRange ? 'range' : (g.partial ? 'partial' : 'size') };
+    };
+
+    var hrefFor = function (base, id) {
+      try {
+        var u = new URL(base, window.location.origin);
+        u.searchParams.set('variant', String(id));
+        return u.pathname + (u.search || '') + (u.hash || '');
+      } catch (e) {
+        return String(base).split('?')[0] + '?variant=' + id;
+      }
+    };
+
+    /* ------------------------------------------------------------- the note under the tiles */
+    var noteEl = function () {
+      var row = sec.querySelector('.bsc-family');
+      if (!row) return null;
+      var p = sec.querySelector('.clx-av-note');
+      if (!p) {
+        p = document.createElement('p');
+        p.className = 'clx-av-note';
+        p.id = NOTE_ID;
+        p.setAttribute('role', 'status');
+        p.setAttribute('aria-live', 'polite');
+        p.hidden = true;
+        if (row.parentNode) row.parentNode.insertBefore(p, row.nextSibling);
+      }
+      return p;
+    };
+    /* built from text nodes and <b>, never innerHTML - odd indexes are the bold ones */
+    var writeNote = function (p, parts) {
+      if (!p) return '';
+      var flat = parts.join('');
+      if (p.getAttribute('data-clx-av-text') === flat) return flat;
+      while (p.firstChild) p.removeChild(p.firstChild);
+      for (var i = 0; i < parts.length; i++) {
+        if (i % 2) {
+          var b = document.createElement('b');
+          b.appendChild(document.createTextNode(parts[i]));
+          p.appendChild(b);
+        } else if (parts[i]) {
+          p.appendChild(document.createTextNode(parts[i]));
+        }
+      }
+      p.setAttribute('data-clx-av-text', flat);
+      p.hidden = !flat;
+      return flat;
+    };
+    var ladder = function (all, some) {
+      if (some.length === all.length && all.length > 1) return all[0] + '-' + all[all.length - 1];
+      return some.join(', ');
+    };
+
+    /* ------------------------------------------------------------- paint the cross-size tiles */
+    var paintTiles = function (s) {
+      var row = sec.querySelector('.bsc-family');
+      if (!row) return null;
+      var all = Array.prototype.slice.call(row.querySelectorAll('[data-bsc-family-link]'));
+      if (!all.length) return null;
+      var colour = s[CA], len = LA < 0 ? null : s[LA];
+      var sizes = [], plans = [], i;
+      for (i = 0; i < all.length; i++) {
+        var a = all[i];
+        if (!a.hasAttribute('data-clx-av-href')) a.setAttribute('data-clx-av-href', a.getAttribute('href') || '');
+        label(a);
+        var sp = a.querySelector('span');
+        var size = sp ? (sp.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        if (!size) size = String(a.getAttribute('data-clx-av-label') || '').split(DASH)[0].trim();
+        setAttr(a, 'data-clx-av-size', size);
+        sizes.push(size);
+        plans.push(null);
+      }
+      var cSub = [], lSub = [], cFrom = null, cTo = null, lFrom = null, lTo = null, reason = '', ready = 0;
+      for (i = 0; i < all.length; i++) {
+        var el = all[i], h = handleOf(el), g = h && GRIDS[h] ? GRIDS[h].g : null;
+        if (!g) {                            /* not fetched yet - leave the server href, say nothing */
+          setAttr(el, 'data-clx-av-ready', null);
+          continue;
+        }
+        ready++;
+        var r = resolve(g, sizes[i], colour, len);
+        plans[i] = r;
+        if (!r) {                            /* the target sells this size in no colourway at all */
+          el.classList.add('clx-av-off');
+          setAttr(el, 'data-clx-av', 'none');
+          setAttr(el, 'aria-disabled', 'true');
+          setAttr(el, 'data-clx-av-block', '1');
+          setAttr(el, 'data-clx-av-ready', '1');
+          setAttr(el, 'aria-label', label(el) + ' - not made');
+          continue;
+        }
+        el.classList.remove('clx-av-off');
+        setAttr(el, 'data-clx-av', null);
+        setAttr(el, 'data-clx-av-block', null);
+        setAttr(el, 'aria-disabled', 'false');
+        setAttr(el, 'href', hrefFor(el.getAttribute('data-clx-av-href'), r.v.id));
+        setAttr(el, 'data-clx-av-ready', '1');
+        setAttr(el, 'data-clx-av-colour', r.colour || null);
+        setAttr(el, 'data-clx-av-len', r.len || null);
+        setAttr(el, 'aria-label', label(el) + ' - opens ' + r.colour + (r.len ? ' / ' + r.len : ''));
+        if (r.colourSub) { cSub.push(sizes[i]); cFrom = colour; cTo = r.colour; reason = reason || r.reason; }
+        else if (r.lenSub) { lSub.push(sizes[i]); lFrom = len; lTo = r.len; }
+      }
+      /* parts alternate plain / bold / plain / ... so the two VALUE names are the bold ones and
+         nothing else is. Keep the array odd-length and never break the alternation. */
+      var p = noteEl(), parts = [];
+      var opens = function (sub) {
+        return sub.length === sizes.length ? 'These sizes open in '
+             : (sub.length > 1 ? 'Those sizes open in ' : 'That size opens in ');
+      };
+      if (cSub.length) {
+        /* 'partial': the target's variant rows were capped, so make no claim about the colour -
+           state the fact only. 'range' / 'size' are both answerable, so the sentence is said. */
+        if (reason === 'range' || reason === 'size') {
+          parts = ['', String(cFrom),
+                   ' is not made in ' + ladder(sizes, cSub) + '. ' + opens(cSub),
+                   String(cTo), '.'];
+        } else {
+          parts = [opens(cSub), String(cTo), '.'];
+        }
+      } else if (lSub.length) {
+        parts = ['', String(lFrom),
+                 ' is not made in ' + ladder(sizes, lSub) + '. ' + opens(lSub),
+                 String(lTo), '.'];
+      }
+      var txt = writeNote(p, parts);
+      for (i = 0; i < all.length; i++) {
+        setAttr(all[i], 'aria-describedby',
+                (txt && plans[i] && (plans[i].colourSub || plans[i].lenSub)) ? NOTE_ID : null);
+      }
+      return { ready: ready, total: all.length, sizes: sizes, note: txt };
+    };
+
+    /* ------------------------------------------------------------- one pass */
+    var busy = false, last = null, warned = false;
+    var apply = function () {
+      if (busy) return;
+      busy = true;
+      try {
+        if (GATE !== 'ok') {
+          GATE = evalGate();
+          setAttr(sec, 'data-clx-av-why', GATE);
+          setAttr(sec, 'data-clx-av', GATE === 'ok' ? 'on' : 'standdown');
+          if (GATE !== 'ok') {
+            if (!RETRY[GATE] && !warned) {
+              warned = true;
+              try {
+                console.warn('[clx-pack-avail] standing down: ' + GATE + ' (ProductJson ' + PJ.length
+                             + ', grid ' + V.length + ', matrix ' + matrixAccepted + ') - nothing disabled');
+              } catch (e) {}
+            }
+            return;
+          }
+        }
+        var s = selection();
+        last = { sel: s, off: paintChips(s), tiles: paintTiles(s) };
+      } finally { busy = false; }
+    };
+
+    /* ------------------------------------------------------------- lazy fetch of the target grids */
+    var armIntent = function () {
+      var row = sec.querySelector('.bsc-family');
+      if (!row || row.getAttribute('data-clx-av-armed')) return;
+      row.setAttribute('data-clx-av-armed', '1');
+      var go = function () {
+        var all = row.querySelectorAll('[data-bsc-family-link]');
+        for (var i = 0; i < all.length; i++) {
+          var h = handleOf(all[i]);
+          if (h) load(h).then(apply);
+        }
+      };
+      /* intent first: a hover, a focus, a finger landing, or a right-click to copy the link */
+      var evs = ['pointerenter', 'touchstart', 'focusin', 'contextmenu'], i;
+      for (i = 0; i < evs.length; i++) {
+        row.addEventListener(evs[i], go, { once: true, passive: evs[i] === 'touchstart' });
+      }
+      /* and, so a copied link is right with no interaction at all, once the row has really been seen
+         and the connection is not one the shopper asked us to go easy on (the straight pack's own
+         product JSON is ~490 KB raw) */
+      var c = navigator.connection || {};
+      if (c.saveData || /(^|-)(2g|slow-2g)$/.test(String(c.effectiveType || ''))) return;
+      if (!('IntersectionObserver' in window)) return;
+      var io = new IntersectionObserver(function (es) {
+        for (var k = 0; k < es.length; k++) {
+          if (!es[k].isIntersecting) continue;
+          io.disconnect();
+          var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
+          idle(go, { timeout: 5000 });
+          return;
+        }
+      }, { rootMargin: '0px' });
+      io.observe(row);
+    };
+
+    /* ------------------------------------------------------------- clicks */
+    var nudge = function (el) {
+      el.classList.remove('clx-av-nudge');
+      void el.offsetWidth;
+      el.classList.add('clx-av-nudge');
+      setTimeout(function () { el.classList.remove('clx-av-nudge'); }, 700);
+    };
+    sec.addEventListener('click', function (e) {
+      /* clx-pack.liquid clicks these same buttons itself; a synthetic click is never a shopper's */
+      if (!e.isTrusted) return;
+      var t = e.target && e.target.closest
+        ? e.target.closest('[data-clx-av-block], [data-bsc-family-link]') : null;
+      if (!t || !sec.contains(t)) return;
+      if (t.getAttribute('data-clx-av-block')) {
+        e.preventDefault();
+        e.stopPropagation();
+        nudge(t);
+        return;
+      }
+      if (!t.hasAttribute('data-bsc-family-link')) return;
+      if (t.getAttribute('data-clx-av-ready') === '1') return;   /* href already carries the selection */
+      var h = handleOf(t);
+      if (!h) return;
+      /* the shopper's first interaction WAS the tap: hold the navigation, resolve, then go */
+      e.preventDefault();
+      e.stopPropagation();
+      setAttr(t, 'aria-busy', 'true');
+      load(h).then(function () {
+        apply();
+        setAttr(t, 'aria-busy', null);
+        var href = t.getAttribute('href');
+        if (href) window.location.assign(href);
+      });
+    }, true);
+
+    /* ------------------------------------------------------------- re-run on every change */
+    var pending = 0;
+    var schedule = function () {
+      if (pending) return;
+      pending = requestAnimationFrame(function () { pending = 0; apply(); });
+    };
+    var boot = function () {
+      apply();
+      armIntent();
+      /* the theme re-renders both option rows on every variant change, which wipes these attributes */
+      var mo = new MutationObserver(schedule);
+      mo.observe(sec, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'href'] });
+      document.addEventListener('clx-pack:change', schedule);
+      sec.addEventListener('click', schedule, true);
+      var ms = [200, 600, 1500, 3000], i;
+      for (i = 0; i < ms.length; i++) {
+        setTimeout(function () { apply(); armIntent(); }, ms[i]);
+      }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+
+    /* ------------------------------------------------------------- QA hook (audit/gallery/qa_avail.py) */
+    window.clxAvail = window.clxAvail || {};
+    window.clxAvail[SID] = {
+      handle: HANDLE,
+      gate: function () { return GATE; },
+      axes: function () { initGrid(); return { AXES: AXES, CA: CA, LA: LA, ZA: ZA, names: PO }; },
+      source: function () {
+        initGrid();
+        return { json: PJ.length, merged: V.length, matrixAccepted: matrixAccepted, ready: gridReady };
+      },
+      grid: function () {
+        initGrid();
+        return V.map(function (v) { return { id: v.id, o: optsOf(v), a: !!v.available }; });
+      },
+      chips: function () {
+        initGrid();
+        var out = {}, axes = [['colour', CA], ['length', LA], ['size', ZA]];
+        for (var x = 0; x < axes.length; x++) {
+          out[axes[x][0]] = chipsOn(axes[x][1]).map(function (el) {
+            return { v: valueOf(el), off: el.classList.contains('clx-av-off'),
+                     av: el.getAttribute('data-clx-av'),
+                     block: el.getAttribute('data-clx-av-block') === '1',
+                     active: el.classList.contains('active'),
+                     aria: el.getAttribute('aria-disabled'), label: el.getAttribute('aria-label') };
+          });
+        }
+        return out;
+      },
+      /* the verdict for every value under an ARBITRARY selection - lets QA walk the whole grid
+         without 290 page interactions */
+      verdict: function (sel) {
+        initGrid();
+        var s = [], a, out = {}, axes = [['colour', CA], ['length', LA], ['size', ZA]];
+        for (a = 0; a < AXES; a++) s.push(sel && sel[a] !== undefined ? sel[a] : null);
+        for (var x = 0; x < axes.length; x++) {
+          var ax = axes[x][1];
+          if (ax < 0) { out[axes[x][0]] = {}; continue; }
+          var m = {}, cs = chipsOn(ax);
+          for (var i = 0; i < cs.length; i++) m[valueOf(cs[i])] = statusOf(ax, valueOf(cs[i]), s);
+          out[axes[x][0]] = m;
+        }
+        return out;
+      },
+      selection: function () { initGrid(); return selection(); },
+      state: function () { return last; },
+      tiles: function () {
+        var row = sec.querySelector('.bsc-family');
+        if (!row) return null;
+        return Array.prototype.slice.call(row.querySelectorAll('[data-bsc-family-link]')).map(function (a) {
+          return { size: a.getAttribute('data-clx-av-size'), href: a.getAttribute('href'),
+                   base: a.getAttribute('data-clx-av-href'),
+                   ready: a.getAttribute('data-clx-av-ready') === '1',
+                   colour: a.getAttribute('data-clx-av-colour'), len: a.getAttribute('data-clx-av-len'),
+                   off: a.classList.contains('clx-av-off'), label: a.getAttribute('aria-label'),
+                   describedby: a.getAttribute('aria-describedby') };
+        });
+      },
+      note: function () {
+        var p = sec.querySelector('.clx-av-note');
+        return p ? { text: p.textContent || '', hidden: !!p.hidden } : null;
+      },
+      targets: function () {
+        var o = {};
+        Object.keys(GRIDS).forEach(function (h) {
+          var g = GRIDS[h].g;
+          o[h] = g ? { count: g.v.length, partial: g.partial, names: g.names,
+                       colours: (g.values[g.ca] || []).length,
+                       grid: g.v.map(function (v) { return { id: v.id, o: v.o, a: v.a }; }) }
+                   : { err: GRIDS[h].err || 'pending' };
+        });
+        return o;
+      },
+      load: function (h) { return load(h).then(function () { apply(); return true; }); },
+      refresh: apply,
+      /* QA only: flip one variant's availability in memory to exercise the 'oos' branch, which no
+         Celeste product can produce today - every variant on both pack copies is available. */
+      _testSetAvailable: function (id, val) {
+        var n = 0;
+        for (var i = 0; i < V.length; i++) {
+          if (String(V[i].id) === String(id)) { V[i].available = !!val; n++; }
+        }
+        apply();
+        return n;
+      }
+    };
+  }());
+</script>

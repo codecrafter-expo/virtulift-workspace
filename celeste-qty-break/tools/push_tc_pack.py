@@ -35,6 +35,9 @@ LOCAL = {   # theme filename -> local source. Shared by every pack page.
     "snippets/clx-pack-guide.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-guide.liquid"),
     "snippets/clx-pack-tcgallery.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-tcgallery.liquid"),
     "snippets/clx-pack-options.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-options.liquid"),
+    "snippets/clx-pack-sizechart.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-sizechart.liquid"),
+    "snippets/clx-pack-family.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-family.liquid"),
+    "snippets/clx-pack-avail.liquid": os.path.join(ROOT, "theme", "snippets", "clx-pack-avail.liquid"),
 }
 BOOT_TYPE = "clx-pack-boot"
 

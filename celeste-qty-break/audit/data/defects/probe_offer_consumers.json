@@ -1,0 +1,59 @@
+{
+ "consumers": {
+  "offer_family": {
+   "sections/celeste-shop-the-look.liquid": 1,
+   "sections/halara-style-collection-grid.liquid": 1,
+   "snippets/cl-offer.liquid": 2
+  },
+  "offer_type": {},
+  "offer_collection": {
+   "sections/celeste-shop-the-look.liquid": 4,
+   "sections/halara-style-collection-grid.liquid": 3,
+   "sections/hl-bag.liquid": 7,
+   "sections/pdp-cross-sell-tabs.liquid": 1,
+   "sections/shopdev-halara-legging-product-page-new.liquid": 7,
+   "snippets/hl-bag-line.liquid": 1,
+   "snippets/hl-offer-copy.liquid": 2,
+   "templates/cart.halara.json": 1,
+   "templates/cart.json": 1,
+   "templates/collection.best-seller-clone.json": 1,
+   "templates/collection.canvas-sidebar.json": 1,
+   "templates/collection.hl-bestsellers.json": 1,
+   "templates/collection.offer.json": 1,
+   "templates/product.buy-2-get-1-free.json": 3,
+   "templates/product.tc-pack.json": 3
+  },
+  "offer_primary_label": {
+   "sections/halara-style-collection-grid.liquid": 5
+  },
+  "offer_secondary_label": {
+   "sections/halara-style-collection-grid.liquid": 5
+  },
+  "offer_quantity_primary": {
+   "sections/halara-style-collection-grid.liquid": 1,
+   "snippets/hl-offer-copy.liquid": 1
+  },
+  "offer_quantity_secondary": {},
+  "promo_text_short": {},
+  "pdp_promo_text": {
+   "sections/pdp-vuori.liquid": 1,
+   "sections/shopdev-halara-legging-product-page-new.liquid": 1,
+   "snippets/pdp-buy-actions.liquid": 2
+  },
+  "pdp_promo_collection": {
+   "sections/pdp-vuori.liquid": 1,
+   "snippets/pdp-buy-actions.liquid": 2
+  },
+  "promo_text": {
+   "sections/halara-style-collection-grid.liquid": 6,
+   "sections/header.liquid": 3,
+   "sections/hl-bag.liquid": 1,
+   "sections/hl-quick-data.liquid": 3,
+   "sections/shopdev-halara-legging-product-page-new.liquid": 7,
+   "snippets/pdp-buy-actions.liquid": 4,
+   "templates/product.buy-2-get-1-free.json": 2,
+   "templates/product.tc-pack.json": 2
+  }
+ },
+ "cl_offer_liquid": "{%- comment -%}\n  snippets/cl-offer.liquid — THE single source of truth for a product's offer label.\n\n  Every surface that shows an offer (collection card, PDP, quick view, cross-sell card,\n  shop-the-look card, the bag, structured data) must render THIS snippet and print what it returns.\n  Nothing else may invent, override or fall back to its own offer string. That is the whole point:\n  the owner's bug was five surfaces each deriving the label their own way and disagreeing.\n\n  ── WHY A METAFIELD AND NOT A COLLECTION LOOP ────────────────────────────────────────────────\n  Liquid's `product.collections` is capped. Measured on this store 2026-09-29: median 7 collections\n  per product, max 23, and SEVEN products carry their offer collection at index 20 or later —\n  `flex-a-line-short` has it at index 21 of 23. A `for c in product.collections` membership test\n  therefore returns NOTHING for those products, and their cards print no offer at all. That is\n  precisely the \"some offers don't show up\" half of the reported bug, and it cannot be fixed by\n  reordering an if-chain.\n\n  `custom.offer_family` is written from true membership by `set_offer_family.py` against the Admin\n  API, which has no such cap. Reading it is exact and O(1). Re-run that script whenever a product\n  is added to or removed from an offer collection.\n\n  ── THE THREE FAMILIES (the only ACTIVE automatic discounts, verified 2026-09-29) ─────────────\n    b2g1f   collection buy-2-get-1-free        BXGY buy 2 get 1 free, cap 4\n            → \"Buy 2, Get 1 Free\"\n    volume  collection offer-volume-break      Buy 2 Save 10% (min 2) + Buy 3 Save 20% (min 3)\n            → \"Buy 2, 10% Off | Buy 3, 20% Off\"\n    pack    collection tc-ladder-leggings-core 2/3/4/6-Pack prices\n            → NO LABEL. The collection has 1 product and ZERO active, so the discounts apply to\n              nothing a shopper can buy. Advertising a pack ladder that cannot fire is the same\n              class of lie as the \"Buy 3 Get 4th Free\" string this snippet exists to kill. If pack\n              pricing is ever reactivated, add its case below — and only then.\n    none    no offer → empty string. A product with no offer must show NO label ANYWHERE.\n\n  ── USAGE ────────────────────────────────────────────────────────────────────────────────────\n    Label text (default):\n      {%- capture cl_offer -%}{%- render 'cl-offer', product: product -%}{%- endcapture -%}\n      {%- assign cl_offer = cl_offer | strip -%}\n      {%- if cl_offer != blank -%}<div class=\"my-promo\">{{ cl_offer }}</div>{%- endif -%}\n\n    Family key, when a surface needs to branch on WHICH offer rather than print it:\n      {%- capture cl_fam -%}{%- render 'cl-offer', product: product, as: 'family' -%}{%- endcapture -%}\n      {%- assign cl_fam = cl_fam | strip -%}   {# b2g1f | volume | pack | none #}\n\n  Always wrap in capture + strip. The snippet emits the bare value and nothing else — no markup,\n  no classes, no whitespace — so each surface keeps its own styling.\n{%- endcomment -%}\n\n{%- liquid\n  assign cl_fam = ''\n\n  if product != blank\n    assign cl_fam = product.metafields.custom.offer_family.value | default: '' | strip | downcase\n\n    comment\n      Fallback for a product the sync has not reached yet - newly created, or added to an offer\n      collection since the last run of set_offer_family.py. Subject to the collections cap\n      described above, which is exactly why it is the fallback and not the primary.\n\n      cl 2026-09-29: this now also fires when the metafield reads 'none', not only when it is\n      blank. Measured that day: three products had been added to buy-2-get-1-free after the last\n      sync, so their metafield still said 'none' and their offer was hidden on every surface\n      while the discount would in fact have applied at checkout. A stale 'none' is not blank, so\n      the old condition never reached them.\n\n      This can only ADD a label, never remove one. If the metafield names a family we trust it\n      and do not re-check, because the collections cap would make a re-check wrongly clear the\n      7 products whose offer collection sits past the cap.\n    endcomment\n    if cl_fam == blank or cl_fam == 'none'\n      for cl_c in product.collections\n        if cl_c.handle == 'buy-2-get-1-free'\n          assign cl_fam = 'b2g1f'\n          break\n        elsif cl_c.handle == 'offer-volume-break'\n          assign cl_fam = 'volume'\n          break\n        elsif cl_c.handle == 'tc-ladder-leggings-core'\n          assign cl_fam = 'pack'\n          break\n        elsif cl_c.handle == 'offer-2for59-3495' or cl_c.handle == 'offer-2for59-3995'\n          assign cl_fam = 'pack59'\n          break\n        elsif cl_c.handle == 'offer-2for69-3995' or cl_c.handle == 'offer-2for69-4495'\n          assign cl_fam = 'pack69'\n          break\n        endif\n      endfor\n    endif\n  endif\n\n  if cl_fam == blank\n    assign cl_fam = 'none'\n  endif\n\n  assign cl_label = ''\n  comment\n    2026-09-30: two price-pack families added, matching what Halara shows on the same garments.\n    Unlike 'pack' (which stays unlabelled because its collection has no sellable product), these\n    ARE backed by live automatic discounts created the same day, so the label is one Shopify will\n    honour at checkout:\n\n      pack59  15.59% on the $34.95 tier, 26.16% on the $39.95 tier  -> 2 for $59, 4 for $118\n      pack69  13.64% on the $39.95 tier, 23.25% on the $44.95 tier  -> 2 for $69, 4 for $138\n\n    A percentage, not a fixed amount, precisely because it scales: the same rule that makes two\n    cost $59 makes four cost $118, which a fixed amount could not do. The tier split exists\n    because one percentage cannot hit one price point from two different list prices.\n  endcomment\n  case cl_fam\n    when 'pack59'\n      assign cl_label = 'Buy 2 For $59, 4 For $118'\n    when 'pack69'\n      assign cl_label = 'Buy 2 For $69, 4 For $138'\n    when 'b2g1f'\n      assign cl_label = 'Buy 2, Get 1 Free'\n    when 'volume'\n      assign cl_label = 'Buy 2, 10% Off | Buy 3, 20% Off'\n  endcase\n-%}\n{%- if as == 'family' -%}{{ cl_fam }}{%- else -%}{{ cl_label }}{%- endif -%}\n"
+}

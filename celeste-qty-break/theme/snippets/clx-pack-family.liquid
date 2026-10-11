@@ -1,0 +1,297 @@
+{%- comment -%}
+  clx-pack-family: the "Shop the family" row, under the buy box on both pack pages.
+  Rendered by snippets/clx-pack.liquid (~L943) when pk_features contains 'family'.
+  Params: pg_sid (section id), pg_product (the product this page is for).
+
+  WHY THIS NAVIGATES INSTEAD OF SWITCHING, in one place so nobody "improves" it back:
+  True Classic's Length / Hem rows are not links - each is a <product-style> radiogroup whose radio
+  value is the TARGET PRODUCT HANDLE, and on change it re-renders ~40 subtrees in place and
+  history.replaceState()s the URL, carrying the chosen size across with keepSize(). That works for
+  them because the COLOUR carries over. Here it cannot, and the measurements (2026-10-08, real carts
+  and the Admin API - audit/data/research/silhouettes.json) say a switcher would mislead:
+    - Only 2 of 29 / 16 / 20 colours (Black, Iceberg Green) exist on all three silhouettes. One tap
+      would destroy 93% of the colour choice.
+    - Flare and Bootcut have NO Length axis. Rendering them as peers of a Length value asserts a
+      choice that does not exist.
+    - Bootcut is a flat volume break, not buy-2-get-1: never a free unit, and six Bootcut units cost
+      $31.81 MORE than six Straight. Any shared "Save $X" would be false there.
+    - Three base prices ($49.95 / $34.95 / $39.95), so no single pack price can be quoted across the row.
+  So: this row carries NO state, promises NO carry-over, and each card states its own truth. It is
+  True Classic's own pattern for products that are not the same garment.
+
+  TRUTH RULES (all four have been violated on this store before):
+  1. Price comes from all_products[handle].price_min at render time. Never a hardcoded number.
+  2. Availability comes from all_products[handle].available. A sibling with no buyable variant is
+     marked SOLD OUT, not hidden. (Bootcut's totalInventory is -4 but its policy is CONTINUE, so it
+     is still buyable and must NOT be marked sold out.)
+  3. The offer label is keyed on custom.offer_family ONLY - never custom.offer_primary_label, which
+     still says "Buy 2 Get 1 free" on Bootcut while Bootcut runs a volume break, and never
+     custom.offer_collection, which on Bootcut points at the dead "Buy 3 for $99". An unknown or
+     missing offer_family prints NO label. The snippet never guesses an offer.
+  4. The rendered alt text is written here from the card name and colour. The products' own alts are
+     never echoed: all 140 Bootcut alts contain "Halara".
+
+  CARD DATA lives in config/family.json. Liquid cannot parse JSON, so the block below is GENERATED
+  from it:  python audit/gallery/qa_family.py --sync  . qa_family.py fails when the two drift, so the
+  copy cannot go stale the way the line-ups in clx-pack.liquid did. Deploy one file only:
+  python tools/push_one.py 146164154419 snippets/clx-pack-family.liquid --write
+
+  CSS traps this file is written around:
+    - The theme sets font-family on EVERY descendant of .shopify-section.shopdev, so inheritance
+      alone loses; the token is applied per node with !important.
+    - The theme forces `.pdp-info-panel p, .pdp-info-panel span { font-size: 11.5px !important }`.
+      No theme rule can name a custom element, so every text node here is a <fam-t>, exactly the
+      trick .clx-pk uses with <pk-t>. There is no <p> and no <span> in this row.
+    - hl-pdp-parity.css reaches PDP elements with
+      `body.hl-pdp-page #MainContent .shopdev <sel>` + !important. Nothing in it names a .clx-fam
+      descendant today, so every rule here is still written as `#MainContent .clx-fam.clx-fam ...`
+      with !important to out-specify a future addition rather than relying on source order.
+
+  COLUMNS: repeat(auto-fit, minmax(126px, 1fr)) + 12px gap. The 584px info column at 1440 resolves
+  to 4 columns of 137px; the 358px column at 390 resolves to 2 of 173px. The reflow is the grid's.
+{%- endcomment -%}
+
+{%- comment -%} BEGIN GENERATED - source config/family.json - resync: python audit/gallery/qa_family.py --sync {%- endcomment -%}
+{%- assign fam_heading = 'Shop the family' -%}
+{%- assign fam_sub = 'Four fits, four separate pages. Colours, lengths and offers differ - each card shows its own.' -%}
+{%- assign fam_here = 'You&rsquo;re here' -%}
+{%- assign fam_soldout = 'Sold out' -%}
+{%- assign fam_cards = 'straight|ultrasculpt-high-rise-pocket-legging-packs|Straight|7/8 or Full|Black~plus|ultrasculpt-plus-pocket-legging-packs|Plus|7/8 or Full|Black~flare|celeste-high-waisted-back-pocket-flare-yoga-leggings|Flare|Floor length|Black~bootcut|celeste-socinched-high-waisted-tummy-control-side-pocket-shaping-yoga-ultrasculpt-slight-flare-leggings-10-642|Bootcut|Long length|Black' | split: '~' -%}
+{%- assign fam_lab_card = 'b2g1f=Buy 2, Get 1 Free~volume=Buy 3, Save 20%~2for59=2 for $59~2for69=2 for $69~pack59=~pack69=' | split: '~' -%}
+{%- assign fam_lab_full = 'b2g1f=Buy 2, Get 1 Free. Buy 4, Get 2 Free.~volume=Buy 2, Save 10%. Buy 3, Save 20%.~2for59=2 for $59.~2for69=2 for $69.~pack59=~pack69=' | split: '~' -%}
+{%- comment -%} END GENERATED {%- endcomment -%}
+
+{%- liquid
+  assign fm_cur = pg_product.handle
+  assign fm_n = 0
+  assign fm_bad = ''
+-%}
+
+{%- capture fm_row -%}
+  {%- for fm_raw in fam_cards -%}
+    {%- assign c = fm_raw | split: '|' -%}
+    {%- assign c_key = c[0] -%}
+    {%- assign c_handle = c[1] -%}
+    {%- assign c_name = c[2] -%}
+    {%- assign c_lnote = c[3] -%}
+    {%- assign c_colour = c[4] -%}
+    {%- assign sp = all_products[c_handle] -%}
+
+    {%- comment -%} An unresolvable handle is named in a comment and skipped - never a blank card. {%- endcomment -%}
+    {%- if sp.handle == blank -%}
+      {%- assign fm_bad = fm_bad | append: c_handle | append: ' ' -%}
+      {%- continue -%}
+    {%- endif -%}
+    {%- assign fm_n = fm_n | plus: 1 -%}
+
+    {%- comment -%}
+      ---- size ladder + length line, read from the product's OWN options ----
+      These stay RAW and are escaped at the point of output, and the &ndash; / &middot; separators are
+      literal template text rather than part of a variable. Reason, measured on the dev page: once
+      `escape` appears anywhere in a variable's filter chain, Shopify escapes the value AGAIN at
+      output, so an entity built into the string renders as the literal text "&ndash;".
+    {%- endcomment -%}
+    {%- assign c_sz0 = '' -%}
+    {%- assign c_sz1 = '' -%}
+    {%- assign c_lens = '' -%}
+    {%- for o in sp.options_with_values -%}
+      {%- assign on = o.name | downcase -%}
+      {%- if on contains 'size' -%}
+        {%- assign c_sz0 = o.values | first -%}
+        {%- assign c_sz1 = o.values | last -%}
+      {%- elsif on contains 'length' or on contains 'inseam' -%}
+        {%- comment -%} "7/8 Length or Full Length" does not fit a 137px card; the axis name is already the line. {%- endcomment -%}
+        {%- assign c_lens = o.values | join: ' or ' | replace: ' Length', '' -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {%- comment -%} No Length axis (flare, bootcut): fall back to the product's own fit_features phrase from the config. {%- endcomment -%}
+    {%- if c_lens == blank -%}{%- assign c_lens = c_lnote -%}{%- endif -%}
+
+    {%- comment -%} ---- price: the product's OWN from-price, at render time ---- {%- endcomment -%}
+    {%- assign c_pmin = sp.price_min -%}
+    {%- capture c_price -%}
+      {%- if sp.price_min < sp.price_max -%}From {{ sp.price_min | money }}{%- else -%}{{ sp.price_min | money }}{%- endif -%}
+    {%- endcapture -%}
+
+    {%- comment -%} ---- offer label: custom.offer_family ONLY, mapped; blank when unknown ---- {%- endcomment -%}
+    {%- assign c_fam = sp.metafields.custom.offer_family.value | default: '' | strip -%}
+    {%- assign c_lab = '' -%}
+    {%- assign c_labf = '' -%}
+    {%- if c_fam != blank -%}
+      {%- for pair in fam_lab_card -%}
+        {%- assign kv = pair | split: '=' -%}
+        {%- if kv[0] == c_fam -%}{%- assign c_lab = kv[1] | default: '' -%}{%- break -%}{%- endif -%}
+      {%- endfor -%}
+      {%- for pair in fam_lab_full -%}
+        {%- assign kv = pair | split: '=' -%}
+        {%- if kv[0] == c_fam -%}{%- assign c_labf = kv[1] | default: '' -%}{%- break -%}{%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- if c_labf == blank -%}{%- assign c_labf = c_lab -%}{%- endif -%}
+
+    {%- comment -%}
+      ---- photo: EXACT colour match, never substring ----
+      Plus and Bootcut both carry 'Black' AND 'Hazelnut Black'. An alt is either a plain colour name
+      ("Black") or a donor title ending in " - Black", so the last ' - ' segment is compared exactly.
+      "... - Hazelnut Black" yields "Hazelnut Black" and correctly does not match "Black".
+    {%- endcomment -%}
+    {%- assign c_img = sp.featured_image -%}
+    {%- assign c_hit = false -%}
+    {%- if c_colour != blank -%}
+      {%- for im in sp.images -%}
+        {%- assign a_tail = im.alt | default: '' | strip | split: ' - ' | last | strip -%}
+        {%- if a_tail == c_colour -%}
+          {%- assign c_img = im -%}
+          {%- assign c_hit = true -%}
+          {%- break -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- comment -%} The products' own alts carry the donor brand on bootcut (140 of 140), so write our own. {%- endcomment -%}
+    {%- if c_hit -%}
+      {%- assign c_alt = c_colour | append: ' ' | append: c_name | append: ' legging' -%}
+    {%- else -%}
+      {%- assign c_alt = c_name | append: ' legging' -%}
+    {%- endif -%}
+
+    {%- assign c_is_cur = false -%}
+    {%- if c_handle == fm_cur -%}{%- assign c_is_cur = true -%}{%- endif -%}
+    {%- assign c_ok = sp.available -%}
+
+    {%- capture c_aria -%}{{ c_name }}, {{ c_price | strip }}{% if c_labf != blank %}, {{ c_labf | strip_html }}{% endif %}{% unless c_ok %}, {{ fam_soldout }}{% endunless %}{%- endcapture -%}
+
+    {%- if c_is_cur -%}
+    <div class="clx-fam__card is-current{% unless c_ok %} is-soldout{% endunless %}" aria-current="page"
+         data-fam-key="{{ c_key | escape }}" data-fam-handle="{{ sp.handle | escape }}"
+         data-fam-price="{{ c_pmin }}" data-fam-offer-family="{{ c_fam | escape }}"
+         data-fam-available="{{ c_ok }}" data-fam-current="true" data-fam-photo-matched="{{ c_hit }}">
+    {%- else -%}
+    <a class="clx-fam__card{% unless c_ok %} is-soldout{% endunless %}" href="{{ sp.url }}"
+       aria-label="{{ c_aria | strip | escape }}"
+       data-fam-key="{{ c_key | escape }}" data-fam-handle="{{ sp.handle | escape }}"
+       data-fam-price="{{ c_pmin }}" data-fam-offer-family="{{ c_fam | escape }}"
+       data-fam-available="{{ c_ok }}" data-fam-current="false" data-fam-photo-matched="{{ c_hit }}">
+    {%- endif -%}
+      <div class="clx-fam__pic">
+        {%- if c_img != blank -%}
+        <img class="clx-fam__img" alt="{{ c_alt | escape }}" width="274" height="318" loading="lazy" decoding="async"
+             src="{{ c_img | image_url: width: 274 }}"
+             srcset="{{ c_img | image_url: width: 180 }} 180w, {{ c_img | image_url: width: 274 }} 274w, {{ c_img | image_url: width: 360 }} 360w, {{ c_img | image_url: width: 548 }} 548w"
+             sizes="(min-width: 1024px) 137px, 45vw">
+        {%- endif -%}
+        {%- comment -%}
+          Both badges sit ON the photo, never in the body. An eyebrow line inside the body would make
+          the current card's text one line taller than its three siblings and knock every name, price
+          and offer out of alignment across the row - visible in audit/shots/family/pk_d.png before
+          this was moved.
+        {%- endcomment -%}
+        {%- if c_is_cur -%}<fam-t class="clx-fam__here">{{ fam_here }}</fam-t>{%- endif -%}
+        {%- unless c_ok -%}<fam-t class="clx-fam__flag">{{ fam_soldout }}</fam-t>{%- endunless -%}
+      </div>
+      <div class="clx-fam__body">
+        <fam-t class="clx-fam__name">{{ c_name }}{%- unless c_is_cur -%}<fam-t class="clx-fam__chev" aria-hidden="true">&rsaquo;</fam-t>{%- endunless -%}</fam-t>
+        {%- if c_sz0 != blank or c_lens != blank -%}
+        <fam-t class="clx-fam__spec">{% if c_sz0 != blank %}{{ c_sz0 | escape }}{% unless c_sz1 == c_sz0 %}&ndash;{{ c_sz1 | escape }}{% endunless %}{% endif %}{% if c_sz0 != blank and c_lens != blank %} &middot; {% endif %}{% if c_lens != blank %}{{ c_lens | escape }}{% endif %}</fam-t>
+        {%- endif -%}
+        <fam-t class="clx-fam__price">{{ c_price | strip }}</fam-t>
+        {%- if c_lab != blank -%}
+        <fam-t class="clx-fam__offer">{{ c_lab }}<fam-t class="clx-fam__sr">{{ c_labf }}</fam-t></fam-t>
+        {%- endif -%}
+      </div>
+    {%- if c_is_cur -%}</div>{%- else -%}</a>{%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- comment -%}
+  True Classic renders its family element with display:none and no children when a family has fewer
+  than two members. Same rule here: a row of one is not a family. The unresolved handles are always
+  named in a comment so qa_family.py can fail loudly instead of the page quietly shrinking.
+{%- endcomment -%}
+<!-- clx-fam: resolved {{ fm_n }} of {{ fam_cards | size }}{% if fm_bad != blank %} | UNRESOLVED: {{ fm_bad | strip }}{% endif %} -->
+{%- if fm_n > 1 -%}
+<style>
+  /* Celeste design system: white, #333 text, #DDD rules, #244317 green. Every rule is prefixed with
+     #MainContent and doubles .clx-fam so it out-specifies hl-pdp-parity.css's
+     `body.hl-pdp-page #MainContent .shopdev <sel> !important` family rather than relying on order. */
+  {%- assign S = '#MainContent .clx-fam.clx-fam' -%}
+  {{ S }} { display: block !important; margin: 24px 0 0 !important; padding: 20px 0 0 !important;
+    border-top: 1px solid #DDDDDD !important; background: #FFFFFF !important; color: #333333 !important; }
+  {{ S }}, {{ S }} * { box-sizing: border-box !important;
+    font-family: var(--clx-pk-font, "DM Sans"), system-ui, -apple-system, "Segoe UI", sans-serif !important;
+    letter-spacing: normal !important; text-transform: none !important;
+    -webkit-font-smoothing: antialiased; }
+  {{ S }} fam-t { display: block; font: inherit; color: inherit; }
+
+  /* heading row - True Classic's grammar: label left in 400 with the value in <strong> 700, 25px tall */
+  {{ S }} .clx-fam__head { display: flex !important; align-items: baseline; justify-content: space-between;
+    gap: 12px; min-height: 25px; margin: 0 0 4px !important; }
+  {{ S }} .clx-fam__title { font-size: 16px !important; font-weight: 400 !important; line-height: 25px !important;
+    letter-spacing: normal !important; color: #333333 !important; }
+  {{ S }} .clx-fam__title strong { font-weight: 700 !important; color: #333333 !important; }
+  {{ S }} .clx-fam__sub { margin: 0 0 12px !important; font-size: 13px !important; font-weight: 400 !important;
+    line-height: 19px !important; color: #747474 !important; }
+
+  /* the row. auto-fit does the reflow: 4 columns in the 584px desktop info column, 2 at 390. */
+  {{ S }} .clx-fam__grid { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)) !important;
+    gap: 12px !important; margin: 0 !important; padding: 0 !important; list-style: none !important; }
+
+  /* CARDS, NOT CHIPS. Photo-led, left-aligned, 1px #DDD, radius 5, a chevron at rest and an underline
+     on hover - deliberately not the 39-40px filled pill the Size / Length rows use, so these cannot
+     be read as a variant to toggle. */
+  {{ S }} .clx-fam__card { position: relative; display: flex !important; flex-direction: column;
+    min-width: 0; margin: 0 !important; padding: 0 !important; overflow: hidden;
+    border: 1px solid #DDDDDD !important; border-radius: 5px !important; background: #FFFFFF !important;
+    color: #333333 !important; text-align: left !important; text-decoration: none !important;
+    transition: border-color .15s ease, box-shadow .15s ease; }
+  {{ S }} a.clx-fam__card { cursor: pointer !important; }
+  @media (hover: hover) {
+    {{ S }} a.clx-fam__card:hover { border-color: #333333 !important; box-shadow: 0 1px 4px rgba(0,0,0,.08) !important; }
+    {{ S }} a.clx-fam__card:hover .clx-fam__name { text-decoration: underline !important; text-underline-offset: 2px; }
+  }
+  {{ S }} a.clx-fam__card:focus-visible { outline: 2px solid #333333 !important; outline-offset: 2px; }
+  {{ S }} .clx-fam__card.is-current { border-color: #333333 !important; cursor: default !important; }
+
+  {{ S }} .clx-fam__pic { position: relative; display: block !important; width: 100% !important;
+    aspect-ratio: 2414 / 2800; background: #EFEFEF !important; overflow: hidden; }
+  {{ S }} .clx-fam__img { display: block !important; width: 100% !important; height: 100% !important;
+    object-fit: cover !important; object-position: center top !important; border: 0 !important; border-radius: 0 !important; }
+  {{ S }} .clx-fam__card.is-soldout .clx-fam__img { opacity: .55 !important; }
+  {{ S }} .clx-fam__flag { position: absolute; left: 6px; bottom: 6px; padding: 3px 6px;
+    border-radius: 3px; background: rgba(255,255,255,.94) !important; color: #333333 !important;
+    font-size: 10px !important; font-weight: 700 !important; line-height: 1.2 !important;
+    letter-spacing: .04em !important; text-transform: uppercase !important; }
+
+  {{ S }} .clx-fam__body { display: block !important; padding: 8px 8px 10px !important; }
+  /* "You're here" is a badge on the photo, not a body line, so all four card bodies stay aligned */
+  {{ S }} .clx-fam__here { position: absolute; left: 6px; top: 6px; padding: 3px 6px;
+    border-radius: 3px; background: #333333 !important; color: #FFFFFF !important;
+    font-size: 10px !important; font-weight: 700 !important; line-height: 1.2 !important;
+    letter-spacing: .06em !important; text-transform: uppercase !important; }
+  {{ S }} .clx-fam__name { font-size: 14px !important; font-weight: 700 !important; line-height: 19px !important;
+    color: #333333 !important; }
+  {{ S }} .clx-fam__chev { display: inline !important; margin-left: 3px; font-size: 14px !important;
+    font-weight: 700 !important; line-height: 1 !important; color: #747474 !important; }
+  {{ S }} .clx-fam__spec { margin-top: 2px !important; font-size: 11px !important; font-weight: 400 !important;
+    line-height: 15px !important; color: #747474 !important; }
+  {{ S }} .clx-fam__price { margin-top: 5px !important; font-size: 13px !important; font-weight: 700 !important;
+    line-height: 18px !important; color: #333333 !important; }
+  /* the offer line is this product's OWN offer, in the live ATC green */
+  {{ S }} .clx-fam__offer { margin-top: 2px !important; font-size: 11px !important; font-weight: 600 !important;
+    line-height: 15px !important; color: #244317 !important; }
+  {{ S }} .clx-fam__sr { position: absolute !important; width: 1px !important; height: 1px !important;
+    margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important;
+    clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+  @media (prefers-reduced-motion: reduce) { {{ S }} .clx-fam__card { transition: none !important; } }
+</style>
+<div class="clx-fam" id="clx-fam-{{ pg_sid }}" data-clx-family
+     data-current-handle="{{ fm_cur | escape }}" data-fam-count="{{ fm_n }}"
+     data-fam-unresolved="{{ fm_bad | strip | escape }}"
+     role="group" aria-labelledby="clx-fam-h-{{ pg_sid }}">
+  <div class="clx-fam__head">
+    {%- comment -%} TC's heading grammar: the label in 400, the value in <strong> 700, on one 25px row. {%- endcomment -%}
+    <fam-t class="clx-fam__title" id="clx-fam-h-{{ pg_sid }}">{{ fam_heading }}: <strong>{{ fm_n }} fits</strong></fam-t>
+  </div>
+  <fam-t class="clx-fam__sub">{{ fam_sub }}</fam-t>
+  <div class="clx-fam__grid">{{ fm_row }}</div>
+</div>
+{%- endif -%}

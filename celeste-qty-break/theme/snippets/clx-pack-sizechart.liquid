@@ -1,0 +1,861 @@
+{%- comment -%}
+  clx-pack-sizechart: Halara's five-section detailed Size Chart, rebuilt for Celeste. Rendered by
+  snippets/clx-pack.liquid when pk_features contains 'sizechart' (templates/product.tc-pack.json and
+  product.tc-pack-plus.json). Opens from the page's existing "Size Guide" link.
+
+  Design target: audit/data/research/halara_sizechart_owner_screens.json (the owner's own screenshots,
+  transcribed) cross-checked against audit/data/research/halara_sizechart.json (the scraped teardown).
+  Sections, in order: Size Guide / Body Measurements / Product Measurements / Model Fit / How To Measure.
+
+  ONE CANONICAL SHAPE. custom.pdp_size_chart_data ships in two incompatible dialects:
+    A  pack + plus   lengths[].code '7/8_length' / 'full_length', 7 ladders, model_fit.title = {in,cm}
+    B  flare + boot  lengths[].code '78' / 'full', 4 ladders, model_fit.title = a plain string
+  The Liquid below normalises either one into the same shape before it renders anything, and never
+  keys off a literal length code. tools/normalise_size_chart.py is the same mapping in Python;
+  audit/gallery/qa_sizechart.py compares the rendered DOM against it, so a divergence is a test
+  failure rather than a silent wrong number.
+
+  THREE HARD RULES, all measured:
+  1. The length pills come from the PRODUCT's own Length option values, never from the metafield's
+     lengths[] - flare and bootcut declare two lengths and sell neither choice. No Length option
+     means no pills at all and one untabbed table on default_length.
+  2. A row whose bucket is absent is never rendered. Plus ships 4X/full_length as {}, so Full Length
+     must list 1X / 2X / 3X and stop.
+  3. The Size Guide (Height x Weight fit matrix) renders ONLY when the chart carries a fit_matrix
+     with provenance. Measured 2026-10-08: Halara publishes no matrix for either of these garments
+     (163228 sizeGuideType=2 with an EMPTY bodySizeGuide; 187337 sizeGuideType=0), so the section
+     stays closed here rather than borrowing the bootcut's bands - see
+     audit/data/sizechart/halara_fit_matrix.json. Nothing is invented.
+
+  SWITCHING IS CSS, NOT JS. The panel carries data-unit / data-country / data-length and every cell
+  ships all of its variants; the toggles only move those three attributes. So every number in the
+  DOM came from Liquid, and no state change can produce a value the server did not render.
+
+  ARTWORK. The metafield's how_to_measure images and the model photo are halaracdn / Halara
+  cloudfront URLs. Halara's artwork is not reused: the two measuring diagrams are drawn here as
+  inline SVG, and the model avatar only renders as an <img> when it is served from Celeste's own
+  Shopify CDN - otherwise it falls back to a drawn silhouette.
+{%- endcomment -%}
+
+{%- liquid
+  assign sc = pg_product.metafields.custom.pdp_size_chart_data.value
+  assign sc_enabled = pg_product.metafields.custom.pdp_enable_size_chart.value
+  assign sc_size_order = pg_product.metafields.custom.pdp_size_order.value
+
+  # ---- the product's OWN Length option values, in option order (rule 1)
+  assign sc_sold_raw = ''
+  for o in pg_product.options_with_values
+    assign o_name = o.name | downcase | strip
+    if o_name == 'length'
+      for v in o.values
+        assign sc_sold_raw = sc_sold_raw | append: v | append: '~~'
+      endfor
+    endif
+  endfor
+  assign sc_sold = sc_sold_raw | split: '~~'
+
+  # ---- match each sold value onto a declared length code (label, code, or normalised either way)
+  assign len_codes_raw = ''
+  assign len_labels_raw = ''
+  for v in sc_sold
+    assign vn = v | replace: ' ', '_' | replace: '/', '_' | downcase
+    assign hit = ''
+    for l in sc.lengths
+      if hit == ''
+        assign cn = l.code | replace: ' ', '_' | replace: '/', '_' | downcase
+        assign ln = l.label | replace: ' ', '_' | replace: '/', '_' | downcase
+        if l.label == v or l.code == v or cn == vn or ln == vn
+          assign hit = l.code
+        endif
+      endif
+    endfor
+    if hit != ''
+      assign len_codes_raw = len_codes_raw | append: hit | append: '~~'
+      assign len_labels_raw = len_labels_raw | append: v | append: '~~'
+    endif
+  endfor
+  assign sc_pills = true
+  if len_codes_raw == ''
+    assign sc_pills = false
+    assign fallback = sc.default_length
+    if fallback == blank
+      assign fallback = sc.lengths.first.code
+    endif
+    assign fb_label = fallback
+    for l in sc.lengths
+      if l.code == fallback
+        assign fb_label = l.label
+      endif
+    endfor
+    if fallback != blank
+      assign len_codes_raw = fallback | append: '~~'
+      assign len_labels_raw = fb_label | append: '~~'
+    endif
+  endif
+  assign sc_len_codes = len_codes_raw | split: '~~'
+  assign sc_len_labels = len_labels_raw | split: '~~'
+  if sc_len_codes.size < 2
+    assign sc_pills = false
+  endif
+
+  # ---- the active length: default_length when it is one the product sells, else the first pill
+  assign sc_default_length = sc_len_codes.first
+  for c in sc_len_codes
+    if c == sc.default_length
+      assign sc_default_length = c
+    endif
+  endfor
+
+  # ---- the size ladder: custom.pdp_size_order first, then anything the chart has and it does not
+  assign sizes_raw = '~~'
+  for s in sc_size_order
+    assign probe = '~~' | append: s | append: '~~'
+    unless sizes_raw contains probe
+      assign present = false
+      for r in sc.body_measurements
+        if r.size == s
+          assign present = true
+        endif
+      endfor
+      for r in sc.product_measurements
+        if r.size == s
+          assign present = true
+        endif
+      endfor
+      if present
+        assign sizes_raw = sizes_raw | append: s | append: '~~'
+      endif
+    endunless
+  endfor
+  for r in sc.body_measurements
+    assign probe = '~~' | append: r.size | append: '~~'
+    unless sizes_raw contains probe
+      assign sizes_raw = sizes_raw | append: r.size | append: '~~'
+    endunless
+  endfor
+  for r in sc.product_measurements
+    assign probe = '~~' | append: r.size | append: '~~'
+    unless sizes_raw contains probe
+      assign sizes_raw = sizes_raw | append: r.size | append: '~~'
+    endunless
+  endfor
+  assign sc_sizes = sizes_raw | split: '~~'
+
+  # ---- header defaults
+  assign sc_country = sc.default_country
+  if sc_country == blank
+    assign sc_country = sc.countries.first.code
+  endif
+  assign sc_unit = sc.default_unit | downcase
+  unless sc_unit == 'cm'
+    assign sc_unit = 'in'
+  endunless
+  assign sc_title = sc.title | default: 'Size Chart'
+  assign sc_body_title = sc.body_title | default: 'Body Measurements'
+  assign sc_product_title = sc.product_title | default: 'Product Measurements'
+  assign sc_model_title = sc.model_title | default: 'Model Fit'
+  assign sc_measure_title = sc.measure_title | default: 'How To Measure'
+
+  # ---- model line: dialect A ships {in,cm}, dialect B one string
+  assign sc_model_in = sc.model_fit.title.in
+  assign sc_model_cm = sc.model_fit.title.cm
+  if sc_model_in == blank and sc_model_cm == blank
+    assign sc_model_in = sc.model_fit.title
+    assign sc_model_cm = sc.model_fit.title
+  endif
+  if sc_model_in == blank
+    assign sc_model_in = sc_model_cm
+  endif
+  if sc_model_cm == blank
+    assign sc_model_cm = sc_model_in
+  endif
+  # own-CDN model photos only: Halara's cloudfront artwork is not reused
+  assign sc_model_img = ''
+  if sc.model_fit.image contains 'cdn.shopify.com' or sc.model_fit.image contains '/cdn/shop/'
+    assign sc_model_img = sc.model_fit.image
+  endif
+
+  assign sc_has_body = false
+  for r in sc.body_measurements
+    assign sc_has_body = true
+  endfor
+  assign sc_has_product = false
+  for r in sc.product_measurements
+    assign sc_has_product = true
+  endfor
+  assign sc_render = false
+  if sc and sc_len_codes.size > 0
+    if sc_has_body or sc_has_product
+      assign sc_render = true
+    endif
+  endif
+  if sc_enabled == false
+    assign sc_render = false
+  endif
+-%}
+
+{%- if sc_render -%}
+<div class="clx-sc" id="clx-sc-{{ pg_sid }}" role="dialog" aria-modal="true"
+     aria-labelledby="clx-sc-title-{{ pg_sid }}" hidden>
+  <div class="clx-sc__panel" data-unit="{{ sc_unit }}" data-country="{{ sc_country | escape }}"
+       data-length="{{ sc_default_length | escape }}">
+
+    {%- comment -%} ------------------------------------------------------------------ header {%- endcomment -%}
+    <div class="clx-sc__head">
+      <div class="clx-sc__controls">
+        {%- if sc.countries.size > 0 -%}
+        <div class="clx-sc__country">
+          <button type="button" class="clx-sc__country-btn" aria-haspopup="listbox" aria-expanded="false"
+                  id="clx-sc-cbtn-{{ pg_sid }}" data-clx-sc-country-btn>
+            <span data-clx-sc-country-label>
+              {%- for c in sc.countries -%}{%- if c.code == sc_country -%}{{ c.label }}{%- endif -%}{%- endfor -%}
+            </span>
+            <svg viewBox="0 0 12 8" width="9" height="6" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <ul class="clx-sc__country-list" role="listbox" aria-labelledby="clx-sc-cbtn-{{ pg_sid }}" hidden>
+            {%- for c in sc.countries -%}
+              <li role="option" tabindex="-1" data-clx-sc-country="{{ c.code | escape }}"
+                  aria-selected="{% if c.code == sc_country %}true{% else %}false{% endif %}">{{ c.code }}</li>
+            {%- endfor -%}
+          </ul>
+        </div>
+        {%- endif -%}
+        <div class="clx-sc__units" role="group" aria-label="Units">
+          <span class="clx-sc__units-slider" aria-hidden="true"></span>
+          <button type="button" data-clx-sc-unit="in" aria-pressed="{% if sc_unit == 'in' %}true{% else %}false{% endif %}">IN</button>
+          <button type="button" data-clx-sc-unit="cm" aria-pressed="{% if sc_unit == 'cm' %}true{% else %}false{% endif %}">CM</button>
+        </div>
+        <button type="button" class="clx-sc__close" data-clx-sc-close aria-label="Close size chart">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m4 4 16 16M20 4 4 20" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+      <h2 class="clx-sc__title" id="clx-sc-title-{{ pg_sid }}">{{ sc_title }}</h2>
+    </div>
+
+    {%- comment -%} ------------------------------------------------------------------ scroll body {%- endcomment -%}
+    <div class="clx-sc__body" data-clx-sc-scroll>
+
+      {%- comment -%}
+        1. Size Guide - the Height x Weight fit matrix. Built by the script below ONLY from
+        cfg.fit_matrix, which is custom.pdp_size_chart_data.fit_matrix. No matrix, no section.
+      {%- endcomment -%}
+      <section class="clx-sc__sec" data-clx-sc-sec="guide" hidden>
+        <h3 class="clx-sc__h">Size Guide</h3>
+        <div data-clx-sc-guide></div>
+      </section>
+
+      {%- comment -%} the length pills, repeated above both tables and kept in sync {%- endcomment -%}
+      {%- capture sc_pill_group -%}
+        {%- if sc_pills -%}
+        <div class="clx-sc__pills" role="group" aria-label="Length">
+          {%- for code in sc_len_codes -%}
+            <button type="button" data-clx-sc-length="{{ code | escape }}"
+                    aria-pressed="{% if code == sc_default_length %}true{% else %}false{% endif %}">{{ sc_len_labels[forloop.index0] }}</button>
+          {%- endfor -%}
+        </div>
+        {%- endif -%}
+      {%- endcapture -%}
+
+      {%- comment -%} 2. Body Measurements. The ladder swaps COLUMN 2 only - every other cell is shared. {%- endcomment -%}
+      {%- if sc_has_body -%}
+      <section class="clx-sc__sec" data-clx-sc-sec="body">
+        <h3 class="clx-sc__h">{{ sc_body_title }}</h3>
+        {{ sc_pill_group }}
+        <div class="clx-sc__scroll">
+          <table class="clx-sc__t" data-clx-sc-table="body">
+            <thead>
+              <tr>
+                <th class="clx-sc__t-first">Size</th>
+                <th>{%- for c in sc.countries -%}<span class="clx-sc-cl" data-code="{{ c.code | escape }}">{{ c.label }}</span>{%- endfor -%}</th>
+                <th>Waist&nbsp;<span class="clx-u clx-u--in">(in)</span><span class="clx-u clx-u--cm">(cm)</span></th>
+                <th>Hip&nbsp;<span class="clx-u clx-u--in">(in)</span><span class="clx-u clx-u--cm">(cm)</span></th>
+              </tr>
+            </thead>
+            {%- for code in sc_len_codes -%}
+              <tbody data-length="{{ code | escape }}">
+                {%- for s in sc_sizes -%}
+                  {%- for r in sc.body_measurements -%}
+                    {%- if r.size == s -%}
+                      {%- assign b = r.measurements[code] -%}
+                      {%- if b.waist.in != blank or b.waist.cm != blank or b.hip.in != blank or b.hip.cm != blank -%}
+                        <tr data-size="{{ s | escape }}">
+                          <td class="clx-sc__t-first">{{ s }}</td>
+                          <td>{%- for c in sc.countries -%}<span class="clx-sc-cl" data-code="{{ c.code | escape }}">{{ r.country_sizes[c.code] | default: '-' }}</span>{%- endfor -%}</td>
+                          <td data-k="waist"><span class="clx-u clx-u--in">{{ b.waist.in | default: '-' }}</span><span class="clx-u clx-u--cm">{{ b.waist.cm | default: '-' }}</span></td>
+                          <td data-k="hip"><span class="clx-u clx-u--in">{{ b.hip.in | default: '-' }}</span><span class="clx-u clx-u--cm">{{ b.hip.cm | default: '-' }}</span></td>
+                        </tr>
+                      {%- endif -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endfor -%}
+              </tbody>
+            {%- endfor -%}
+          </table>
+        </div>
+        {%- if sc.body_note != blank -%}<p class="clx-sc__note">{{ sc.body_note }}</p>{%- endif -%}
+      </section>
+      {%- endif -%}
+
+      {%- comment -%} 3. Product Measurements - the garment table, the one the length actually changes. {%- endcomment -%}
+      {%- if sc_has_product -%}
+      <section class="clx-sc__sec" data-clx-sc-sec="product">
+        <h3 class="clx-sc__h">{{ sc_product_title }}</h3>
+        {{ sc_pill_group }}
+        <div class="clx-sc__scroll">
+          <table class="clx-sc__t" data-clx-sc-table="product">
+            <thead>
+              <tr>
+                <th class="clx-sc__t-first">Size</th>
+                <th>Inseam&nbsp;<span class="clx-u clx-u--in">(in)</span><span class="clx-u clx-u--cm">(cm)</span></th>
+                <th>Outseam&nbsp;<span class="clx-u clx-u--in">(in)</span><span class="clx-u clx-u--cm">(cm)</span></th>
+              </tr>
+            </thead>
+            {%- for code in sc_len_codes -%}
+              <tbody data-length="{{ code | escape }}">
+                {%- for s in sc_sizes -%}
+                  {%- for r in sc.product_measurements -%}
+                    {%- if r.size == s -%}
+                      {%- assign p = r.measurements[code] -%}
+                      {%- if p.inseam.in != blank or p.inseam.cm != blank or p.outseam.in != blank or p.outseam.cm != blank -%}
+                        <tr data-size="{{ s | escape }}">
+                          <td class="clx-sc__t-first">{{ s }}</td>
+                          <td data-k="inseam"><span class="clx-u clx-u--in">{{ p.inseam.in | default: '-' }}</span><span class="clx-u clx-u--cm">{{ p.inseam.cm | default: '-' }}</span></td>
+                          <td data-k="outseam"><span class="clx-u clx-u--in">{{ p.outseam.in | default: '-' }}</span><span class="clx-u clx-u--cm">{{ p.outseam.cm | default: '-' }}</span></td>
+                        </tr>
+                      {%- endif -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endfor -%}
+              </tbody>
+            {%- endfor -%}
+          </table>
+        </div>
+        {%- if sc.product_note != blank -%}<p class="clx-sc__note">{{ sc.product_note }}</p>{%- endif -%}
+      </section>
+      {%- endif -%}
+
+      {%- comment -%} 4. Model Fit {%- endcomment -%}
+      {%- if sc_model_in != blank or sc.model_fit.details -%}
+      <section class="clx-sc__sec" data-clx-sc-sec="model">
+        <h3 class="clx-sc__h">{{ sc_model_title }}</h3>
+        <div class="clx-sc__model">
+          <span class="clx-sc__avatar">
+            {%- if sc_model_img != blank -%}
+              <img src="{{ sc_model_img }}" alt="{{ sc.model_fit.image_alt | default: 'Model fit' | escape }}" width="56" height="56" loading="lazy">
+            {%- else -%}
+              <svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true" focusable="false">
+                <circle cx="28" cy="28" r="28" fill="#f1f1ef"/>
+                <circle cx="28" cy="21" r="8" fill="none" stroke="#9a9a93" stroke-width="2"/>
+                <path d="M13 50c2.5-9 8-13.5 15-13.5S40.5 41 43 50" fill="none" stroke="#9a9a93" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            {%- endif -%}
+          </span>
+          <div class="clx-sc__model-txt">
+            <p class="clx-sc__model-line"><span class="clx-u clx-u--in">{{ sc_model_in }}</span><span class="clx-u clx-u--cm">{{ sc_model_cm }}</span></p>
+            <ul class="clx-sc__pairs">
+              {%- assign d = sc.model_fit.details -%}
+              {%- if d.bust.in != blank or d.bust.cm != blank -%}<li><span>Bust</span><strong><span class="clx-u clx-u--in">{{ d.bust.in }} in</span><span class="clx-u clx-u--cm">{{ d.bust.cm }} cm</span></strong></li>{%- endif -%}
+              {%- if d.waist.in != blank or d.waist.cm != blank -%}<li><span>Waist</span><strong><span class="clx-u clx-u--in">{{ d.waist.in }} in</span><span class="clx-u clx-u--cm">{{ d.waist.cm }} cm</span></strong></li>{%- endif -%}
+              {%- if d.hip.in != blank or d.hip.cm != blank -%}<li><span>Hip</span><strong><span class="clx-u clx-u--in">{{ d.hip.in }} in</span><span class="clx-u clx-u--cm">{{ d.hip.cm }} cm</span></strong></li>{%- endif -%}
+            </ul>
+          </div>
+        </div>
+      </section>
+      {%- endif -%}
+
+      {%- comment -%}
+        5. How To Measure. Two line diagrams with numbered call-outs. The artwork is drawn here -
+        the metafield's images are Halara's own and are deliberately not rendered.
+      {%- endcomment -%}
+      {%- if sc.how_to_measure.body_tips.size > 0 or sc.how_to_measure.product_tips.size > 0 -%}
+      <section class="clx-sc__sec" data-clx-sc-sec="measure">
+        <h3 class="clx-sc__h">{{ sc_measure_title }}</h3>
+        <div class="clx-sc__how">
+          {%- if sc.how_to_measure.body_tips.size > 0 -%}
+          <div class="clx-sc__how-col" data-clx-sc-how="body">
+            <svg class="clx-sc__dia" viewBox="0 0 150 250" role="img" aria-label="Where to measure your waist and hips">
+              <path d="M75 26c-7 0-11 5-11 11 0 5 2 8 2 11-9 3-19 7-22 12-4 7-6 20-7 30l10 2c1-8 2-15 4-19l-3 38c0 8 2 14 4 20l-4 52c0 4 3 6 7 6h6l5-55h16l5 55h6c4 0 7-2 7-6l-4-52c2-6 4-12 4-20l-3-38c2 4 3 11 4 19l10-2c-1-10-3-23-7-30-3-5-13-9-22-12 0-3 2-6 2-11 0-6-4-11-11-11z" fill="#f4f4f2" stroke="#cfcfc9" stroke-width="1.4"/>
+              <line x1="34" y1="104" x2="116" y2="104" stroke="#244317" stroke-width="1.6" stroke-dasharray="5 4"/>
+              <line x1="30" y1="134" x2="120" y2="134" stroke="#244317" stroke-width="1.6" stroke-dasharray="5 4"/>
+              <circle cx="24" cy="104" r="11" fill="#244317"/><text x="24" y="108" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">1</text>
+              <circle cx="24" cy="134" r="11" fill="#244317"/><text x="24" y="138" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">2</text>
+            </svg>
+            <div class="clx-sc__cards">
+              {%- for t in sc.how_to_measure.body_tips -%}
+                <div class="clx-sc__card"><span class="clx-sc__ghost" aria-hidden="true">{{ forloop.index }}</span>
+                  <p class="clx-sc__card-t">{{ forloop.index }}. {{ t.title }}</p><p class="clx-sc__card-c">{{ t.copy | default: t.content }}</p></div>
+              {%- endfor -%}
+            </div>
+          </div>
+          {%- endif -%}
+          {%- if sc.how_to_measure.product_tips.size > 0 -%}
+          <div class="clx-sc__how-col" data-clx-sc-how="product">
+            <svg class="clx-sc__dia" viewBox="0 0 150 250" role="img" aria-label="Where the inseam and outseam are measured on the legging">
+              <path d="M42 24h66l6 18v16H36V42zM36 58h78l5 150c0 6-3 10-9 10h-14c-5 0-8-3-9-9l-8-84h-8l-8 84c-1 6-4 9-9 9H40c-6 0-9-4-9-10z" fill="#f4f4f2" stroke="#cfcfc9" stroke-width="1.4"/>
+              <line x1="36" y1="26" x2="36" y2="214" stroke="#244317" stroke-width="1.8"/>
+              <line x1="75" y1="132" x2="75" y2="214" stroke="#244317" stroke-width="1.8" stroke-dasharray="5 4"/>
+              <circle cx="22" cy="118" r="11" fill="#244317"/><text x="22" y="122" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">1</text>
+              <circle cx="100" cy="172" r="11" fill="#244317"/><text x="100" y="176" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">2</text>
+            </svg>
+            <div class="clx-sc__cards">
+              {%- for t in sc.how_to_measure.product_tips -%}
+                <div class="clx-sc__card"><span class="clx-sc__ghost" aria-hidden="true">{{ forloop.index }}</span>
+                  <p class="clx-sc__card-t">{{ forloop.index }}. {{ t.title }}</p><p class="clx-sc__card-c">{{ t.copy | default: t.content }}</p></div>
+              {%- endfor -%}
+            </div>
+          </div>
+          {%- endif -%}
+        </div>
+      </section>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{%- comment -%}
+  The only payload the script needs. Every NUMBER in the chart is server-rendered above; this
+  carries the length map (so the measurement strip can resolve the ACTIVE Length option onto a
+  canonical code without a literal) and the fit matrix, which is absent today.
+{%- endcomment -%}
+<script type="application/json" id="clx-sc-cfg-{{ pg_sid }}">
+{
+"schema": "clx-sizechart/1",
+"default_unit": {{ sc_unit | json }},
+"default_country": {{ sc_country | json }},
+"default_length": {{ sc_default_length | json }},
+"pills": {{ sc_pills | json }},
+"lengths": [{% for code in sc_len_codes %}{"code": {{ code | json }}, "label": {{ sc_len_labels[forloop.index0] | json }}}{% unless forloop.last %}, {% endunless %}{% endfor %}],
+"fit_matrix": {% if sc.fit_matrix %}{{ sc.fit_matrix | json }}{% else %}null{% endif %}
+}
+</script>
+
+<style>
+  /* The panel is moved to <body> on boot, so hl-pdp-parity's `body.hl-pdp-page #MainContent .shopdev`
+     rules cannot reach it. The font rule is still doubled: the theme sets font-family on EVERY
+     descendant of .shopify-section.shopdev, and the panel renders there for one frame. */
+  .clx-sc { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 20, 20, .55); }
+  .clx-sc[hidden] { display: none !important; }
+  .clx-sc, .clx-sc * { font-family: var(--clx-pk-font, "DM Sans"), Mukta, system-ui, sans-serif !important;
+    box-sizing: border-box; letter-spacing: normal; text-transform: none; }
+  .clx-sc__panel { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 1028px;
+    max-height: 80vh; max-height: 80dvh; background: #fff; border-radius: 5px; overflow: hidden; color: #333; }
+  .clx-sc__head { flex: 0 0 auto; padding: 16px 20px 0; border-bottom: 1px solid #ddd; background: #fff; }
+  .clx-sc__controls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+  .clx-sc__title { margin: 10px 0 0; padding-bottom: 10px; font-size: 16px; font-weight: 700; line-height: 24px; color: #333; }
+  .clx-sc__title::after { content: ""; display: block; width: 46px; height: 2px; margin-top: 8px; background: #333; }
+  .clx-sc button { margin: 0; font-family: inherit; cursor: pointer; }
+  .clx-sc__close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0;
+    background: none; color: #333; }
+  /* country select */
+  .clx-sc__country { position: relative; }
+  .clx-sc__country-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+    border: 1px solid #ddd; border-radius: 4px; background: #fff; color: #333; font-size: 12px; font-weight: 600; }
+  .clx-sc__country-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: 130px; max-height: 140px;
+    margin: 0; padding: 4px; overflow-y: auto; list-style: none; background: #fff; border: 1px solid #e6e6e6;
+    border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+  .clx-sc__country-list[hidden] { display: none; }
+  .clx-sc__country-list li { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer; }
+  .clx-sc__country-list li[aria-selected="true"], .clx-sc__country-list li:hover { background: #f6f6f6; }
+  /* IN / CM toggle - active fill is the brand green */
+  .clx-sc__units { position: relative; display: flex; height: 28px; padding: 2px; border-radius: 14px; background: #f0f0f0; }
+  .clx-sc__units-slider { position: absolute; top: 2px; left: 2px; width: calc(50% - 2px); height: 24px; border-radius: 12px;
+    background: #244317; transition: transform .25s cubic-bezier(.4, 0, .2, 1); }
+  .clx-sc__panel[data-unit="cm"] .clx-sc__units-slider { transform: translateX(100%); }
+  .clx-sc__units button { position: relative; z-index: 1; min-width: 54px; height: 24px; padding: 0 12px; border: 0;
+    border-radius: 12px; background: none; color: #333; font-size: 12px; font-weight: 600; line-height: 24px; }
+  .clx-sc__units button[aria-pressed="true"] { color: #fff; }
+  /* scroll body */
+  .clx-sc__body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 20px 20px 24px; }
+  .clx-sc__sec { margin: 0 0 26px; }
+  .clx-sc__sec[hidden] { display: none !important; }
+  .clx-sc__sec:last-child { margin-bottom: 0; }
+  .clx-sc__h { margin: 0 0 10px; font-size: 14px; font-weight: 600; line-height: 20px; color: #333; text-transform: none; }
+  .clx-sc__note { margin: 8px 0 0; font-size: 11px; line-height: 16px; color: #767676; }
+  /* length pills */
+  .clx-sc__pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+  .clx-sc__pills button { height: 28px; padding: 0 16px; border: 1px solid #ececec; border-radius: 20px;
+    background: transparent; color: #333; font-size: 12px; font-weight: 600; }
+  .clx-sc__pills button[aria-pressed="true"] { background: #fff; border-color: #333; }
+  /* tables */
+  .clx-sc__scroll { position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .clx-sc__t { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 12px; }
+  .clx-sc__t th, .clx-sc__t td { height: 32px; padding: 0 12px; border-bottom: 1px solid #ddd; color: #333;
+    text-align: center; white-space: nowrap; }
+  .clx-sc__t th { background: #f6f6f6; font-weight: 600; }
+  .clx-sc__t td { background: #fff; font-weight: 400; }
+  .clx-sc__t-first { position: sticky; left: 0; z-index: 1; min-width: 72px; }
+  .clx-sc__t thead .clx-sc__t-first { background: #f6f6f6; }
+  .clx-sc__t tbody { display: none; }
+  {%- for code in sc_len_codes -%}
+  .clx-sc__panel[data-length="{{ code | escape }}"] .clx-sc__t tbody[data-length="{{ code | escape }}"] { display: table-row-group; }
+  {%- endfor -%}
+  /* units + country ladder: every variant is in the DOM, the attribute picks one */
+  .clx-u { display: none; }
+  .clx-sc__panel[data-unit="in"] .clx-u--in, .clx-sc__panel[data-unit="cm"] .clx-u--cm { display: inline; }
+  .clx-sc-cl { display: none; }
+  {%- for c in sc.countries -%}
+  .clx-sc__panel[data-country="{{ c.code | escape }}"] .clx-sc-cl[data-code="{{ c.code | escape }}"] { display: inline; }
+  {%- endfor -%}
+  /* model fit */
+  .clx-sc__model { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid #ddd; border-radius: 5px; }
+  .clx-sc__avatar { flex: 0 0 auto; display: block; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; background: #f1f1ef; }
+  .clx-sc__avatar img, .clx-sc__avatar svg { display: block; width: 56px; height: 56px; object-fit: cover; }
+  .clx-sc__model-txt { min-width: 0; }
+  .clx-sc__model-line { margin: 0; font-size: 13px; font-weight: 700; line-height: 20px; color: #333; }
+  .clx-sc__pairs { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 6px 0 0; padding: 0; list-style: none; }
+  .clx-sc__pairs li { display: flex; align-items: baseline; gap: 6px; font-size: 12px; line-height: 18px; }
+  .clx-sc__pairs span { color: #767676; }
+  .clx-sc__pairs strong { font-weight: 700; color: #333; }
+  /* how to measure */
+  .clx-sc__how { display: grid; grid-template-columns: 1fr; gap: 18px; }
+  .clx-sc__how-col { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .clx-sc__dia { display: block; width: 100%; height: auto; }
+  .clx-sc__cards { display: grid; gap: 8px; }
+  .clx-sc__card { position: relative; padding: 12px 14px; border-radius: 5px; background: #f6f6f6; overflow: hidden; }
+  .clx-sc__ghost { position: absolute; top: -8px; right: 8px; font-size: 44px; font-weight: 700; line-height: 1; color: #e6e6e3; }
+  .clx-sc__card-t { position: relative; margin: 0 0 3px; font-size: 12px; font-weight: 700; line-height: 18px; color: #333; }
+  .clx-sc__card-c { position: relative; margin: 0; font-size: 12px; line-height: 18px; color: #555; }
+  /* ---- Size Guide (fit matrix). Mobile is a resolver, not a 2.7x horizontal scroll. */
+  .clx-sc__sg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+  .clx-sc__sg-pick label { display: block; font-size: 11px; font-weight: 600; line-height: 16px; color: #767676; }
+  .clx-sc__sg-pick select { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #ddd; border-radius: 5px;
+    background: #fff; color: #333; font-size: 13px; font-family: inherit; }
+  .clx-sc__sg-out { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px; border: 1px solid #244317;
+    border-radius: 5px; background: #f6f8f4; font-size: 13px; line-height: 20px; color: #333; }
+  .clx-sc__sg-out strong { font-size: 20px; font-weight: 700; line-height: 24px; color: #244317; }
+  .clx-sc__sg-more { margin: 10px 0 0; font-size: 12px; }
+  .clx-sc__sg-more > summary { cursor: pointer; color: #333; text-decoration: underline; text-underline-offset: 2px; }
+  .clx-sc__sg-more > div { margin-top: 10px; }
+  .clx-sc__sg-src { margin: 8px 0 0; font-size: 11px; line-height: 16px; color: #767676; }
+  .clx-sc__sg-wrap { position: relative; }
+  .clx-sc__sg-arrow { position: absolute; top: 50%; z-index: 2; display: none; width: 24px; height: 44px; margin-top: -22px;
+    padding: 0; border: 1px solid #ddd; border-radius: 4px; background: rgba(255, 255, 255, .95); color: #333; }
+  .clx-sc__sg-arrow[data-dir="prev"] { left: 0; } .clx-sc__sg-arrow[data-dir="next"] { right: 0; }
+  .clx-sc__sg-wrap.is-scrollable .clx-sc__sg-arrow { display: block; }
+  @media (max-width: 767px) {
+    .clx-sc { align-items: flex-end; }
+    .clx-sc__panel { max-width: none; max-height: 80vh; max-height: 80dvh; border-radius: 5px 5px 0 0; }
+    .clx-sc__head { padding: 14px 16px 0; }
+    .clx-sc__body { padding: 16px 16px 20px; }
+    .clx-sc__t th, .clx-sc__t td { padding: 0 8px; }
+    .clx-sc__units button { min-width: 44px; }
+    .clx-sc__how-col { grid-template-columns: 92px minmax(0, 1fr); }
+    .clx-sc__sg-arrow { display: none !important; }
+  }
+  @media (min-width: 768px) {
+    .clx-sc__head { padding: 20px 32px 0; }
+    .clx-sc__body { padding: 24px 32px 32px; }
+    .clx-sc__how { grid-template-columns: 1fr 1fr; gap: 28px; }
+    .clx-sc__how-col { grid-template-columns: 150px minmax(0, 1fr); }
+    .clx-sc__sg-pick { display: none; }
+    .clx-sc__sg-out { display: none; }
+    .clx-sc__sg-more { margin: 0; }
+    .clx-sc__sg-more > summary { display: none; }
+    .clx-sc__sg-more > div { margin-top: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .clx-sc__units-slider { transition: none; } }
+</style>
+
+<script>
+(function () {
+  var SID = {{ pg_sid | json }};
+  var ROOT = document.getElementById('clx-sc-' + SID);
+  var CFGEL = document.getElementById('clx-sc-cfg-' + SID);
+  if (!ROOT || !CFGEL) return;
+  var CFG; try { CFG = JSON.parse(CFGEL.textContent || '{}'); } catch (e) { CFG = {}; }
+  var PANEL = ROOT.querySelector('.clx-sc__panel');
+  var HTML = document.documentElement;
+  document.body.appendChild(ROOT);          /* no ancestor transform / overflow can clip it */
+
+  /* ------------------------------------------------------------------ state (3 attributes only) */
+  /* the country label is read off a server-rendered <span data-code>, so the button can only ever
+     name a ladder that really has a column */
+  var labelFor = function (code) {
+    var opt = PANEL.querySelector('.clx-sc-cl[data-code="' + CSS.escape(code) + '"]');
+    return opt ? opt.textContent.trim() : code;
+  };
+  var get = function (k) { return PANEL.getAttribute('data-' + k); };
+  var set = function (k, v) { if (v && get(k) !== v) PANEL.setAttribute('data-' + k, v); };
+  var remember = function (k, v) { try { localStorage.setItem('clx-sc-' + k, v); } catch (e) {} };
+  var recall = function (k) { try { return localStorage.getItem('clx-sc-' + k); } catch (e) { return null; } };
+
+  var setUnit = function (u) {
+    if (u !== 'in' && u !== 'cm') return;
+    set('unit', u);
+    PANEL.querySelectorAll('[data-clx-sc-unit]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-clx-sc-unit') === u ? 'true' : 'false');
+    });
+    remember('unit', u);
+    guide();
+  };
+  var setCountry = function (code) {
+    if (!code) return;
+    var li = PANEL.querySelector('[data-clx-sc-country="' + CSS.escape(code) + '"]');
+    if (!li) return;
+    set('country', code);
+    PANEL.querySelectorAll('[data-clx-sc-country]').forEach(function (n) {
+      n.setAttribute('aria-selected', n === li ? 'true' : 'false');
+    });
+    var lab = PANEL.querySelector('[data-clx-sc-country-label]');
+    if (lab) lab.textContent = labelFor(code);
+    remember('country', code);
+  };
+  var setLength = function (code) {
+    if (!code) return;
+    var known = (CFG.lengths || []).some(function (l) { return l.code === code; });
+    if (!known) return;
+    set('length', code);
+    PANEL.querySelectorAll('[data-clx-sc-length]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-clx-sc-length') === code ? 'true' : 'false');
+    });
+  };
+
+  /* ------------------------------------------------------------------ 1. Size Guide (fit matrix) */
+  var SEC = PANEL.querySelector('[data-clx-sc-sec="guide"]');
+  var HOST = PANEL.querySelector('[data-clx-sc-guide]');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+
+  /* provenance, always visible: a borrowed matrix must say whose garment it is */
+  var srcLine = function (fm) {
+    var src = (fm && fm.source) || {};
+    if (!src.product_name) return '';
+    return '<p class="clx-sc__sg-src">Fit bands from ' + esc(src.product_name)
+      + (src.product_id ? ' (' + esc(src.product_id) + ')' : '') + '.</p>';
+  };
+
+  function guide() {
+    var fm = CFG.fit_matrix;
+    if (!SEC || !HOST) return;
+    var u = get('unit') === 'cm' ? 'cm' : 'in';
+    var band = fm && fm[u];
+    if (!band || !band.rows || !band.rows.length || !band.columns || !band.columns.length) {
+      SEC.hidden = true; HOST.innerHTML = ''; return;      /* no matrix -> no section. Never invented. */
+    }
+    SEC.hidden = false;
+    var cols = band.columns, rows = band.rows;
+    /* phone: two pickers that resolve to one size. Halara's own mobile is a 2.7x horizontal scroll
+       with no sticky column, so the shopper loses the height row while scrolling. */
+    var h = ['<div class="clx-sc__sg-pick">',
+      '<div><label for="clx-sc-h-' + esc(SID) + '">' + esc(band.axis_y) + '</label>',
+      '<select id="clx-sc-h-' + esc(SID) + '" data-clx-sc-sgh>',
+      rows.map(function (r, i) { return '<option value="' + i + '">' + esc(r.height) + '</option>'; }).join(''),
+      '</select></div>',
+      '<div><label for="clx-sc-w-' + esc(SID) + '">' + esc(band.axis_x) + '</label>',
+      '<select id="clx-sc-w-' + esc(SID) + '" data-clx-sc-sgw>',
+      cols.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join(''),
+      '</select></div></div>',
+      '<p class="clx-sc__sg-out" data-clx-sc-sgout aria-live="polite"></p>',
+      srcLine(fm),
+      '<details class="clx-sc__sg-more"' + (window.innerWidth >= 768 ? ' open' : '') + '><summary>See the full table</summary><div>',
+      '<div class="clx-sc__sg-wrap">',
+      '<button type="button" class="clx-sc__sg-arrow" data-dir="prev" aria-label="Scroll the table left">&#8249;</button>',
+      '<button type="button" class="clx-sc__sg-arrow" data-dir="next" aria-label="Scroll the table right">&#8250;</button>',
+      '<div class="clx-sc__scroll" data-clx-sc-sgscroll><table class="clx-sc__t"><thead>',
+      '<tr><th class="clx-sc__t-first" rowspan="2">' + esc(band.axis_y) + '</th><th rowspan="2">Length</th>',
+      '<th colspan="' + cols.length + '" style="text-align:left">' + esc(band.axis_x) + '</th></tr>',
+      '<tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>',
+      '</thead><tbody style="display:table-row-group">',
+      rows.map(function (r) {
+        return '<tr data-height="' + esc(r.height) + '"><td class="clx-sc__t-first">' + esc(r.height) + '</td><td>' + esc(r.group) + '</td>'
+          + cols.map(function (c) { return '<td data-w="' + esc(c) + '">' + esc((r.cells || {})[c] || (band.empty_cell || '-')) + '</td>'; }).join('') + '</tr>';
+      }).join(''),
+      '</tbody></table></div></div>'];
+    h.push('</div></details>');
+    HOST.innerHTML = h.join('');
+    var hs = HOST.querySelector('[data-clx-sc-sgh]'), ws = HOST.querySelector('[data-clx-sc-sgw]'),
+        out = HOST.querySelector('[data-clx-sc-sgout]');
+    var resolve = function () {
+      var r = rows[hs.value | 0] || rows[0], c = ws.value;
+      var v = (r.cells || {})[c] || '';
+      var empty = !v || v === (band.empty_cell || '-');
+      out.innerHTML = empty
+        ? 'No size in this range. <span>Nothing we stock fits that height and weight.</span>'
+        : '<span>Your size</span> <strong>' + esc(v) + '</strong> <span>' + esc(r.group) + '</span>';
+      HOST.querySelectorAll('[data-clx-sc-sgscroll] td[data-w]').forEach(function (td) { td.style.outline = ''; });
+      if (!empty) {
+        var cell = HOST.querySelector('[data-clx-sc-sgscroll] tr[data-height="' + CSS.escape(r.height) + '"] td[data-w="' + CSS.escape(c) + '"]');
+        if (cell) cell.style.outline = '2px solid #244317';
+      }
+    };
+    hs.addEventListener('change', resolve); ws.addEventListener('change', resolve); resolve();
+    var sw = HOST.querySelector('[data-clx-sc-sgscroll]'), wrap = HOST.querySelector('.clx-sc__sg-wrap');
+    var arrows = function () { if (wrap && sw) wrap.classList.toggle('is-scrollable', sw.scrollWidth - sw.clientWidth > 4); };
+    HOST.querySelectorAll('.clx-sc__sg-arrow').forEach(function (b) {
+      b.addEventListener('click', function () { sw.scrollBy({ left: (b.getAttribute('data-dir') === 'next' ? 1 : -1) * Math.max(120, sw.clientWidth * .7), behavior: 'smooth' }); });
+    });
+    arrows(); setTimeout(arrows, 60);
+  }
+
+  /* ------------------------------------------------------------------ open / close */
+  var opener = null, prevOverflow = '';
+  var focusables = function () {
+    return Array.prototype.filter.call(ROOT.querySelectorAll('button, select, summary, [tabindex]:not([tabindex="-1"])'),
+      function (n) { return !n.disabled && n.offsetParent !== null; });
+  };
+  var close = function () {
+    if (ROOT.hidden) return;
+    ROOT.hidden = true;
+    HTML.style.overflow = prevOverflow;
+    if (opener && opener.focus) { try { opener.focus({ preventScroll: true }); } catch (e) { opener.focus(); } }
+    opener = null;
+  };
+  var open = function (from) {
+    opener = from || document.activeElement;
+    prevOverflow = HTML.style.overflow;
+    ROOT.hidden = false;
+    /* never force a page scroll on iOS: overflow only, not body position:fixed */
+    HTML.style.overflow = 'hidden';
+    var sc = PANEL.querySelector('[data-clx-sc-scroll]'); if (sc) sc.scrollTop = 0;
+    var c = PANEL.querySelector('[data-clx-sc-close]'); if (c) c.focus({ preventScroll: true });
+    guide();
+  };
+
+  ROOT.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t === ROOT || (t.closest && t.closest('[data-clx-sc-close]'))) { close(); return; }
+    var u = t.closest && t.closest('[data-clx-sc-unit]');
+    if (u) { setUnit(u.getAttribute('data-clx-sc-unit')); return; }
+    var l = t.closest && t.closest('[data-clx-sc-length]');
+    if (l) { setLength(l.getAttribute('data-clx-sc-length')); return; }
+    var cb = t.closest && t.closest('[data-clx-sc-country-btn]');
+    if (cb) {
+      var list = PANEL.querySelector('.clx-sc__country-list');
+      var openNow = list.hidden;
+      list.hidden = !openNow; cb.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+      return;
+    }
+    var co = t.closest && t.closest('[data-clx-sc-country]');
+    if (co) {
+      setCountry(co.getAttribute('data-clx-sc-country'));
+      var list2 = PANEL.querySelector('.clx-sc__country-list');
+      list2.hidden = true;
+      PANEL.querySelector('[data-clx-sc-country-btn]').setAttribute('aria-expanded', 'false');
+      return;
+    }
+    var list3 = PANEL.querySelector('.clx-sc__country-list');
+    if (list3 && !list3.hidden) { list3.hidden = true; PANEL.querySelector('[data-clx-sc-country-btn]').setAttribute('aria-expanded', 'false'); }
+  });
+  ROOT.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return;
+    var f = focusables(); if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ROOT.hidden) close(); });
+
+  /* ------------------------------------------------------------------ the trigger
+     The page's "Size Guide" link and the measurement strip both carry data-size-chart-open, which
+     the theme's own drawer AND snippets/clx-pack-guide.liquid delegate on - the guide's listener is
+     a window-capture one registered before this file is parsed and calls stopImmediatePropagation,
+     so it can never be out-ordered. Renaming the attribute on this page's own triggers is what
+     hands them over: both delegates stop matching, and nothing else on the page reads the new name.
+     Re-applied by observer because the theme re-renders this row on every variant change. */
+  var claim = function () {
+    document.querySelectorAll('[data-size-chart-open="' + SID + '"]').forEach(function (b) {
+      b.removeAttribute('data-size-chart-open');
+      b.setAttribute('data-clx-sc-open', SID);
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.setAttribute('aria-controls', 'clx-sc-' + SID);
+      if (b.classList.contains('pdp-size-chart-link') && b.textContent.trim() !== 'Size Guide') b.textContent = 'Size Guide';
+    });
+  };
+  window.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-clx-sc-open="' + SID + '"]');
+    if (!t) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    open(t);
+  }, true);
+
+  /* ------------------------------------------------------------------ the measurement strip
+     sections/shopdev-halara-legging-product-page-new.liquid resolves the strip's length bucket from
+     cfg.default_length - a STATIC metafield field - so Inseam/Outseam are frozen on 7/8 for the life
+     of the page while the Compare pop-up says Full is 2 in longer. The data IS length-aware
+     (pack 25/27, plus 25/28). Fixed here for the pack pages by reading the ACTIVE Length option and
+     mapping it onto a canonical code - never a literal - and taking the numbers out of the chart's
+     own server-rendered Product Measurements table, so the strip and the chart cannot disagree.
+     The store-wide fix belongs in that section; it is in the handoff. */
+  var activeLength = function () {
+    var b = document.querySelector('.pp-section-' + SID + ' .pdp-length-option-block .pdp-option-selector.active[data-option-value]')
+         || document.querySelector('.pdp-length-option-block .pdp-option-selector.active[data-option-value]');
+    return b ? b.getAttribute('data-option-value') : null;
+  };
+  var codeFor = function (value) {
+    var list = CFG.lengths || [], norm = function (s) { return String(s || '').replace(/[\s/]+/g, '_').toLowerCase(); };
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].label === value || list[i].code === value
+        || norm(list[i].label) === norm(value) || norm(list[i].code) === norm(value)) return list[i].code;
+    }
+    return CFG.default_length;
+  };
+  var cellFor = function (table, size, key) {
+    var td = PANEL.querySelector('[data-clx-sc-table="' + table + '"] tbody[data-length="' + CSS.escape(codeFor(activeLength())) + '"]'
+      + ' tr[data-size="' + CSS.escape(size) + '"] td[data-k="' + key + '"] .clx-u--in');
+    var v = td ? td.textContent.trim() : '';
+    return (v && v !== '-') ? v : '';
+  };
+  var strip = document.getElementById('bsc-size-measure-' + SID);
+  var fixStrip = function () {
+    if (!strip) return;
+    var btn = document.querySelector('.pdp-size-option-block .pdp-size-btn.active[data-section-id="' + SID + '"]');
+    var size = btn && btn.getAttribute('data-option-value');
+    var body = strip.querySelector('[data-bsc-measure-body]'), prod = strip.querySelector('[data-bsc-measure-product]');
+    if (!size || !prod) return;
+    var cell = function (label, v) { return v ? '<span>' + label + ': <strong>' + esc(v) + ' IN</strong></span>' : ''; };
+    var l1 = cell('Waist', cellFor('body', size, 'waist')) + cell('Hip', cellFor('body', size, 'hip'));
+    var l2 = cell('Inseam', cellFor('product', size, 'inseam')) + cell('Outseam', cellFor('product', size, 'outseam'));
+    if (!l1 && !l2) return;
+    /* de-duplicate against what THIS code wrote last time, not against the node's current contents:
+       the theme rewrites those children on every variant update but leaves attributes alone. */
+    var fp = size + '|' + codeFor(activeLength()) + '|' + l1 + l2;
+    if (strip.getAttribute('data-clx-sc-mine') === fp && prod.innerHTML === l2) return;
+    if (l1) body.innerHTML = l1;
+    prod.innerHTML = l2;
+    strip.setAttribute('data-clx-sc-mine', fp);
+    strip.hidden = false;
+  };
+
+  var queued = false;
+  var sync = function () {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; claim(); fixStrip(); });
+  };
+  ['click', 'change'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('.pdp-option-selector, .pdp-size-btn, .pp-variant-option-select')) sync();
+    }, true);
+  });
+  ['hl:variant-changed', 'variant:change', 'clx-pack:change'].forEach(function (ev) { document.addEventListener(ev, sync); });
+
+  var boot = function () {
+    setUnit(recall('unit') || CFG.default_unit || 'in');
+    var c = recall('country');
+    if (c && PANEL.querySelector('[data-clx-sc-country="' + CSS.escape(c) + '"]')) setCountry(c);
+    var al = activeLength();
+    setLength(al ? codeFor(al) : CFG.default_length);
+    claim(); fixStrip();
+    var host = document.querySelector('.pp-section-' + SID) || document.getElementById('MainContent') || document.body;
+    try {
+      new MutationObserver(sync).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-size-chart-open'] });
+    } catch (e) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+
+  window.ClxPackSizeChart = window.ClxPackSizeChart || {};
+  window.ClxPackSizeChart[SID] = {
+    open: function () { open(null); }, close: close,
+    unit: setUnit, country: setCountry, length: setLength,
+    state: function () { return { unit: get('unit'), country: get('country'), length: get('length'), open: !ROOT.hidden }; },
+    config: function () { return CFG; },
+    /* QA hook: the production chart ships no fit matrix, so the Size Guide path is exercised by
+       handing it the sourced matrix (audit/data/sizechart/halara_fit_matrix.json) at runtime. */
+    setFitMatrix: function (m) { CFG.fit_matrix = m || null; guide(); return !SEC.hidden; },
+    stripFingerprint: function () { return strip ? strip.getAttribute('data-clx-sc-mine') : null; },
+    lengthCodeFor: codeFor, activeLength: activeLength, countryLabel: labelFor
+  };
+}());
+</script>
+{%- endif -%}
