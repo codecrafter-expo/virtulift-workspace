@@ -38,7 +38,11 @@ def clean(s): return html.unescape(re.sub(r'<br\s*/?>','\n',s or ''))
 records=[]; sections=[]
 for i,r in enumerate(rows):
  n=i+1
- if n<=9:
+ if n==5:
+  meta=json.loads((ROOT/'generation-05-lines.json').read_text())
+  src=Path(re.search(r'as (C:\\.*?\.png) by default',meta['output_hint']).group(1))
+  prompt=meta['prompt']; prompt_kind='Saved revision prompt: user requested contour graphics directly on waistband and both legs.'
+ elif n<=9:
   src=gen/('exec-'+files[i]+'.png')
   prompt=master+extras[i]
   prompt_kind='Reusable reconstruction of the edit brief; not a verbatim generation log.'

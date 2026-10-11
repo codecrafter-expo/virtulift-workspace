@@ -28,9 +28,9 @@ Edit reference image 1 with maximum fidelity. Preserve composition, body type an
 
 ## 05
 
-Reusable reconstruction of the edit brief; not a verbatim generation log.
+Saved revision prompt: user requested contour graphics directly on waistband and both legs.
 
-Edit reference image 1 with maximum fidelity. Preserve composition, body type and natural proportions, model pose, identity, other clothing, background, light, typography and panel positions. Reference image 2 is only the actual UltraSculpt product/color reference. Replace every legging view with smooth matte stretch fabric, wide flat high-rise waistband, curved seam below waistband, curved open-top outer thigh pockets, fitted NON-FLARED ankle legs. No slimming, enlargement, cargo flaps, scrunch, riding grip panels, leather or resistance bands. Only replace brand, product, offer and unsupported feature text as specified. Do not invent reviews or performance claims. Keep CONFIDENCE, LINES UP. and layout. WAIST WRAP becomes HIGH-RISE WAIST; BODY-SCULPT LINES becomes SHAPING SUPPORT. Plain Night's Purple garment; decorative lines stay outside garment.
+Edit image1 with a single localized change requested by the user: put the purple contour LINE GRAPHICS DIRECTLY ON THE LEGGINGS to mirror image2, the original Fanka ad. Image1 is the approved current UltraSculpt edit and must remain unchanged everywhere else. Image2 is a precise reference for line placement only: multiple thin dark-purple parallel curved vertical contour lines running down the front and outer sides of BOTH legs, plus multiple thin crossing diagonal purple lines across the waistband. Reproduce that original density, spacing, line weight, paths and purple contrast directly over the legging fabric in image1. They are graphic annotation overlays in the advertisement, NOT sewn seams, physical resistance bands or new garment construction. Preserve actual UltraSculpt pocket openings and seams visible beneath these illustrative overlay lines. Keep original exterior floating contour strokes too. Preserve every word, icon, pointer, headline, background, model face/body proportions, pose, skin, bra, footwear, canvas and crop from image1 exactly. Do not move the lines only outside the garment: the key change is clearly visible purple linework ON the waistband and down BOTH legs, just like image2. No other changes.
 
 ## 06
 
