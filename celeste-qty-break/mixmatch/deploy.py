@@ -2,7 +2,12 @@
 import hashlib,json,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-sys.path.insert(0,str(ROOT.parents[1]/'celeste-pdp-rebuild/tools'))
+# celeste-pdp-rebuild is a SEPARATE repo, so it sits beside this one on the Desktop and is
+# absent from a git worktree. Try the sibling first, then the Desktop copy.
+for _c in (ROOT.parents[1]/'celeste-pdp-rebuild/tools',
+           Path.home()/'OneDrive/Desktop/celeste-pdp-rebuild/tools'):
+    if (_c/'shopify_api.py').exists():
+        sys.path.insert(0,str(_c)); break
 import shopify_api as api
 api.API_VERSION='2025-10'
 THEME='gid://shopify/OnlineStoreTheme/146288148531'

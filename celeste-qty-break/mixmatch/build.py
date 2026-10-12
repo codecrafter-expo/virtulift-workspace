@@ -35,6 +35,34 @@ source = source[:start] + '''  <div class="clx-pk-sheet mm-sheet" data-pk-overla
 ''' + source[end:]
 source = source.replace("render 'clx-pack-gallery'", "render 'clx-pack-mixmatch-gallery'")
 source = source.replace("render 'clx-pack-options'", "render 'clx-pack-mixmatch-options'")
+
+# --- isolation of the mix-and-match product (2026-10-12) -------------------------------------
+# The widget decided "is this a pack product" from membership of the buy-2-get-1-free
+# collection. That collection ALSO drives offer labels, so a product running "Buy 3, Get 2 Free"
+# has to stay out of it - and was therefore invisible. Add an explicit opt-in instead. Unset for
+# every existing caller, so us/sc are untouched.
+_gate_old = """  for c in pk_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign pk_eligible = true
+      break
+    endif
+  endfor
+"""
+_gate_new = _gate_old + """  # pk_eligible_override: say so explicitly rather than inferring it from a collection that
+  # also means something else. Unset for existing callers, so their behaviour is unchanged.
+  if pk_eligible_override
+    assign pk_eligible = true
+  endif
+"""
+assert _gate_old in source, 'eligibility gate not found in baseline'
+source = source.replace(_gate_old, _gate_new)
+
+# The isolated product is a duplicate of the UltraSculpt pack, so it inherits the same default
+# imagery until its own presets land in custom.pack_config.
+_when_old = "{%- when 'ultrasculpt-everyday-legging-b2g1f-49-95', 'ultrasculpt™-high-rise-pocket-legging-packs-working-copy' -%}"
+_when_new = "{%- when 'ultrasculpt-everyday-legging-b2g1f-49-95', 'ultrasculpt™-high-rise-pocket-legging-packs-working-copy', 'ultrasculpt-mix-and-match-bundle' -%}"
+assert _when_old in source, 'defaults case not found in baseline'
+source = source.replace(_when_old, _when_new)
 catalog=json.loads((ROOT/'catalog.json').read_text())
 cfg={'enabled':True,'currency':'USD','products':[{'handle':p['handle'],'category':['Leggings','Tops','Shorts'][i], 'title':['UltraSculpt™ High-Rise Pocket Legging',p['title'],p['title']][i]} for i,p in enumerate(catalog)]}
 source += '<script type="application/json" data-mm-config>'+json.dumps(cfg,ensure_ascii=False)+'</script>\n'
@@ -59,6 +87,13 @@ template=template.replace("render 'clx-pack-working-copy'", "render 'clx-pack-mi
 put('templates/product.tc-pack-mixmatch.json',template)
 # Existing product assignment stays unchanged. Alias is isolated to review theme.
 put('templates/product.tc-pack-working-copy.json',template)
+# The isolated product's OWN template. Everything this build changes lands here, so the original
+# product and templates/product.tc-pack.json stay a working rollback (see tools/isolation_guard.py).
+mm = template.replace(
+    "pk_handles: 'ultrasculpt™-high-rise-pocket-legging-packs-working-copy'",
+    "pk_handles: 'ultrasculpt-mix-and-match-bundle', pk_eligible_override: true")
+assert "ultrasculpt™-high-rise-pocket-legging-packs-working-copy" not in mm, 'stale handle left in mm-bundle'
+put('templates/product.mm-bundle.json', mm)
 put('templates/product.mm-variant.liquid', '''{%- layout none -%}
 {"product_id":{{ product.id | json }},"variant":{{ product.selected_or_first_available_variant | json }}}
 ''')

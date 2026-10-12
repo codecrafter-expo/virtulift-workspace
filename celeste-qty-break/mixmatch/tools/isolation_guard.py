@@ -110,6 +110,33 @@ def product_fingerprint(gid):
     }
 
 
+def variant_matrix_overlap(gid):
+    """Fraction of the product's custom.pdp_variant_matrix ids that are really its own.
+
+    productDuplicate copies metafields verbatim, so a duplicated product inherits a matrix full
+    of the SOURCE product's variant ids - 0% overlap. The PDP merges that matrix to see past
+    Shopify's 250-variant Ajax cap, so the widget then resolves selections to variants that do
+    not exist here and the bundle reports itself unavailable. Hit on 2026-10-12; the same failure
+    had already been seen on 7990595289139. Rebuild with tools/fix_variant_matrix.py <id> --write.
+    """
+    import re
+    mf = api.gql("""query($id:ID!){product(id:$id){
+          metafield(namespace:"custom", key:"pdp_variant_matrix"){value}}}""", {"id": gid})["product"]["metafield"]
+    if not mf or not mf.get("value"):
+        return None
+    ids = set(re.findall(r"[0-9]{11,}", mf["value"]))
+    if not ids:
+        return None
+    own, cursor = set(), None
+    while True:
+        page = api.gql(VARIANTS_Q, {"id": gid, "c": cursor})["product"]["variants"]
+        own |= {n["id"].split("/")[-1] for n in page["nodes"]}
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+    return len(ids & own) / len(ids)
+
+
 def online_store_published(gid):
     d = api.gql("""query($id:ID!){product(id:$id){resourcePublicationsV2(first:10){
           nodes{isPublished publication{name}}}}}""", {"id": gid})["product"]
@@ -151,6 +178,7 @@ def collect(new_product_gid=None):
         if fp is None:
             raise SystemExit("new product %s not found" % new_product_gid)
         fp["id"] = new_product_gid
+        fp["variantMatrixOverlap"] = variant_matrix_overlap(new_product_gid)
         snap["newProduct"] = fp
         snap["productScopedTargets"] = product_scoped_targets()
     return snap
@@ -202,6 +230,12 @@ def verify(snap, base):
         if badtags:
             fails.append("NEW product carries tag(s) %s - these re-enter a discount-scoped smart "
                          "collection or advertise the wrong offer" % ", ".join(badtags))
+        ov = new.get("variantMatrixOverlap")
+        if ov is not None and ov < 1.0:
+            fails.append("NEW product's custom.pdp_variant_matrix only %.0f%% matches its own "
+                         "variants - it was inherited from the duplication source. Rebuild it: "
+                         "python ../tools/fix_variant_matrix.py %s --write"
+                         % (ov * 100, new["id"].split("/")[-1]))
         if new["status"] not in ("DRAFT", "UNLISTED"):
             fails.append("NEW product is %s - expected DRAFT or UNLISTED. UNLISTED is the "
                          "original's own posture: reachable by URL for preview and QA, but kept "
