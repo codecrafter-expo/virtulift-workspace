@@ -31,8 +31,23 @@ Everything below says why.
 4. **Look at the 9 pictures** in `outputs/plus/final/`, side by side in
    `outputs/plus/contact-sheet.png`. The first one, Black, is the one everything else copies - if
    its shape is wrong, redo that one before going on.
-5. **Copy your two favourites** into `refs/celeste/plus/_style-anchors/`, keeping their file names.
-6. **Run phase 1**, from the other zip:
+5. **Leave them where they are.** Phase 1 picks up two of them automatically, by name:
+   `outputs/plus/final/celeste-plus-ghost-black.png` and
+   `outputs/plus/final/celeste-plus-ghost-iceberg-green.png`. You do not need to copy anything.
+   If you redo either of those two, keep the same file name.
+6. **Unzip the phase-1 zip over this same folder**, so it joins your `outputs/plus/final/` instead of
+   landing in a folder of its own. Then check it is ready:
+
+   ```
+   python tools/check_phase1_ready.py
+   ```
+
+   It prints `phase 1 is ready` or tells you exactly which picture is missing. **If it says stop, stop.**
+   Phase 1 attaches those two pictures silently - if they are not there it carries on without them,
+   falls back on the straight-size anchor, and quietly draws a slim legging into all thirteen pack
+   pictures. Nothing errors; you would only find out by looking at the finished images.
+
+   Then run it:
 
    > Run the Celeste plus image kit, phase 1.
 

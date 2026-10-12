@@ -51,6 +51,9 @@ FIXED_FILES = [
     "docs/WHY-AND-HOW.md",
     "tools/fit_to_site.py",
     "tools/contact_sheet.py",
+    # phase 1 attaches phase 2's anchors through setup_attach_if_present, which is silent when they
+    # are absent - this refuses to start until they are on disk. It must travel with every kit.
+    "tools/check_phase1_ready.py",
     "tools/make_tiles.py",
     "tools/callout_overlay.py",
     "tools/compare_overlay.py",
@@ -246,16 +249,25 @@ def main():
         if ph in sel_phases and os.path.isfile(os.path.join(KIT_ROOT, doc)):
             fixed.append(doc)
     sel_products = {j.get("product") for j in kept_jobs}
-    for prod, doc in PRODUCT_DOCS.items():
-        if prod in sel_products:
-            if not os.path.isfile(os.path.join(KIT_ROOT, doc)):
-                die("product %r needs %s and it is missing - write it, or drop it from PRODUCT_DOCS.\n"
-                    "            Without it the zip ships the UltraSculpt START-HERE and the operator\n"
-                    "            runs the wrong plan on the wrong garment." % (prod, doc))
-            fixed.append(doc)
-            # and the generic one goes: two START-HERE pages in one folder, one of them describing a
-            # different garment and a different phase order, is how an operator runs the wrong plan.
-            fixed = [f for f in fixed if f != "START-HERE.md"]
+    # A kit is per-garment: its START-HERE carries one product's phase order, colours and warnings.
+    # Dropping the generic page for the WHOLE zip as soon as one plus job was selected let a mixed
+    # UltraSculpt + plus selection ship the plus operator page, so a mixed selection is now refused.
+    doc_products = sorted(p for p in sel_products if p in PRODUCT_DOCS)
+    if doc_products and len(sel_products) > 1:
+        die("selection spans %d products (%s) and %r has its own operator page.\n"
+            "            A kit carries exactly one START-HERE, so build one product at a time:\n"
+            "            --product %s" % (len(sel_products), ", ".join(sorted(str(p) for p in sel_products)),
+                                          doc_products[0], doc_products[0]))
+    for prod in doc_products:
+        doc = PRODUCT_DOCS[prod]
+        if not os.path.isfile(os.path.join(KIT_ROOT, doc)):
+            die("product %r needs %s and it is missing - write it, or drop it from PRODUCT_DOCS.\n"
+                "            Without it the zip ships the UltraSculpt START-HERE and the operator\n"
+                "            runs the wrong plan on the wrong garment." % (prod, doc))
+        fixed.append(doc)
+        # the generic one goes: two START-HERE pages in one folder, one of them describing a
+        # different garment and a different phase order, is how an operator runs the wrong plan.
+        fixed = [f for f in fixed if f != "START-HERE.md"]
 
     out_jobs = dict(data)
     out_jobs["chats"] = kept_chats
