@@ -212,3 +212,30 @@ Spend: 6 images × 0.25 = **1.5 credits** (one wasted on the rejection).
 Resize the winners for feed and Stories, then run them as organic before paid — the skill's
 Step 3. Ads 1 and 4 are the two that argue something competitors don't; ad 5 is the only one
 leaning on price, which is the weakest ground given Halara's $14.99.
+
+
+---
+
+## Sizes delivered
+
+Masters are 9:16 at 1520×2688. Renders in `2026-10-12-renders/`.
+
+| Placement | Size | How | Cost |
+|---|---|---|---|
+| Masters | 1520×2688 (9:16) | generated | 1.5 credits |
+| **Stories / Reels** | 1080×1920 | `ffmpeg` lanczos downscale of the masters — same aspect ratio, so no regeneration | free |
+| **Feed** | 1080×1080 | **regenerated at 1:1**, then downscaled | 1.25 credits |
+
+**Feed was regenerated, not cropped.** A centre crop of a 9:16 master clips the numbered callouts
+on ads 1 and 2, the review card on 3 and the offer terms on 5 — the exact failure the resize note
+warns about ("a tighter crop can hide the very detail the ad is meant to show"). Each square is a
+reflow: the stacked vertical layouts become two columns, product on one side, copy on the other.
+
+Square-specific layout changes:
+- **1** — four callouts in a single left column, product full-height right, CTA bar full width.
+- **2** — headline top-left, the desk/gym/travel circles stacked top-right, hero lower two-thirds.
+- **3** — product left column, title/price/review card right column.
+- **4** — copy block left, stretched garment right.
+- **5** — copy column left third, knolling grid right two-thirds.
+
+Batch spend to date: **2.75 credits** of 280.79.
