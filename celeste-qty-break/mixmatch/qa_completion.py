@@ -29,7 +29,7 @@ async def main():
             lines=[i for i in cart['items'] if i.get('properties',{}).get('_clx_mixmatch')=='qa-a']
             assert sum(i['quantity'] for i in lines)==3,lines
             assert sum(i['final_line_price'] for i in lines)==7990,lines
-            assert sorted(i['product_id'] for i in lines)==sorted([8007036370995,7846886309939,7846886277171])
+            assert sorted(i['product_id'] for i in lines)==sorted([8009188376627,7846886309939,7846886277171])
             await page.screenshot(path=str(ROOT/'qa/completion-cart.png'),full_page=True)
             result={'existingItems':2,'addedItems':1,'sameGroup':True,'actualBundleCents':7990,'passed':True}
             (ROOT/'qa/live-completion.json').write_text(json.dumps(result,indent=2));print(json.dumps(result))

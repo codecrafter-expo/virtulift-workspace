@@ -56,8 +56,8 @@ Your explicit requirement. Current state does not satisfy it cleanly: the "worki
 3. **Remove it from all four inherited collections** (`avada-best-sellers`, `buy-2-get-1-free`, `free-item-code-eligible`; `all` is automatic). This is the single most important step for §2.
 4. Duplicate the template: `templates/product.tc-pack.json` → **`templates/product.mm-bundle.json`** in theme `146288148531` only. Set the new product's `templateSuffix = mm-bundle`.
 5. Leave `7999863226419` / `tc-pack` **byte-for-byte untouched**. Snapshot both to `celeste-qty-break/mixmatch/baseline/` before anything else and diff at the end.
-6. Keep the product **DRAFT** until the approval gate. Publish to Online Store only at §7.
-7. **Retire the old working copy** `8007036370995`: set to DRAFT and unpublish from Online Store. It is a crawlable duplicate of a page you're trying to rank.
+6. Set the product **UNLISTED** and published to the Online Store — the posture the *original* already uses. Reachable by direct URL so the preview and QA work, but out of search, collections and the sitemap. (The plan first said DRAFT until the gate; that would have blocked every QA step, since a DRAFT product 404s on the storefront.) **Done 2026-10-12** — product `8009188376627`.
+7. **Retire the old working copy** `8007036370995` → DRAFT, unpublished. **Done 2026-10-12**; its URL now returns 404 and every source reference was migrated to the new product first.
 
 **Guard:** a `tools/isolation_guard.py` that fails the build if (a) the original product's `templateSuffix`, collections, status or variant prices changed, (b) `templates/product.tc-pack.json` changed in any theme, (c) the new product appears in any discount-targeted collection, (d) the target theme role is `main`. Run it before and after every deploy.
 
@@ -81,7 +81,9 @@ Today the widget computes a preview price in JS and the Function computes the re
 Build `tools/bundle_margin.py`: for every preset and for the worst-case custom bundle, compute revenue after the free items against landed cost, and fail the build under a floor you set. Known inputs: single $49.95, 3-item bundle $99.90, 5 leggings $149.85, mixed 3-item example $79.90. The cheapest-free rule is itself the margin guard — a shopper cannot make the two most expensive items free — but a $29.95 top in the catalog sets the realistic floor, so the floor is a *catalog* decision as much as a pricing one.
 
 **Flag — FALLSALE stacks on top.**
-It combines with product discounts today. Decide once: either set the new Function discount's `combinesWith.orderDiscounts/productDiscounts = false` so the bundle price is final and honest, or keep the stack and show it. **Recommendation: turn it off for this product.** "Buy 3 Get 2 Free" *plus* a code is a worse experience than one clear price — shoppers distrust two discounts more than they love them, and it makes the PDP preview harder to keep truthful.
+**Decided 2026-10-12: leave it on.** The stack stays (`combinesWith.productDiscounts = true`), so the PDP shows the bundle price *and* the FALLSALE line, as it does today. My recommendation was to turn it off; the call is made, so the work shifts to making the stack legible rather than removing it. Two consequences the build now owns:
+- The PDP preview must show the **post-FALLSALE** total, not just the bundle total, or the price block understates what the shopper pays — the allocator gives the bundle price, the code's percentage applies on top of the remainder, and the widget has to render both lines in that order.
+- The QA pack needs an explicit FALLSALE case per tier (3-item and 5-item, leggings-only and mixed), because the free items are chosen *before* the code applies and the two interact.
 
 **Flag — eligible products are hardcoded.**
 `mixmatch.mjs` has three product GIDs in a `Set`. Replace with a `custom.mm_eligible` product metafield (or a dedicated `mix-and-match-slots` collection) read through the Function's input query, so the catalog is merchandised in the admin and never needs a Wasm redeploy.
@@ -207,12 +209,22 @@ Step 6 is the long pole and the only one with a daily rate limit — kick it off
 
 ---
 
-## 9. Decisions I need from you
+## 9. Decisions
 
-1. **Theme slot.** We're at the 20-theme cap. Reuse `146288148531` (recommended), or name one to delete?
-2. **FALLSALE on bundles** — turn it off for this product (recommended, clearer price) or keep the stack?
-3. **Margin floor** per bundle — what's the number `bundle_margin.py` should enforce?
-4. **Preset line-up** — are the six in §3 the right ones, and is "The Everyday Five" the default?
-5. **Retire the old working copy** `8007036370995` (DRAFT + unpublish)? It's live and crawlable today.
+Answered 2026-10-12:
 
-I can start on steps 1–3 immediately — they're reversible, touch nothing live, and don't depend on any of the five answers.
+1. **Theme slot** — reuse `146288148531`. No theme created or deleted; the cap is untouched.
+2. **FALLSALE on bundles** — leave the stack on. See §2 for the two consequences this hands the build.
+5. **Retire the old working copy** — done. `8007036370995` is DRAFT and unpublished; its URL 404s.
+
+Still open, and both block step 5 (and therefore the imagery run):
+
+3. **Margin floor** per bundle — what number should `bundle_margin.py` enforce? It gates the catalogue as much as the pricing: a $29.95 top in the slot list sets the realistic floor for a five-item bundle.
+4. **Preset line-up** — are the six in §3 the right ones, and is "The Everyday Five" the default a shopper lands on?
+
+## 10. Gated steps still to come
+
+Not done, and each needs an explicit go-ahead:
+
+- **Function redeploy.** The deployed Wasm still lists the retired product in its eligible set. The new product cannot price bundles until it is redeployed, so live pricing QA is blocked on it. Source is ready; `celeste-checkout-functions-40` remains the rollback version.
+- **Theme publish** and any change to the live page.

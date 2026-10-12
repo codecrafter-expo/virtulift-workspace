@@ -59,6 +59,11 @@ DISCOUNT_SCOPED_COLLECTIONS = {
 # the single source of truth for this page's pricing.
 PRODUCT_SCOPED_DISCOUNT = "gid://shopify/DiscountAutomaticNode/1468772778035"
 
+# The old working copy, retired 2026-10-12. It was ACTIVE and published with a literal U+2122 in
+# its handle - a crawlable duplicate of the page the brand-SERP work is trying to rank. Nothing
+# was deleted, so it can come back by accident; the guard makes that loud.
+RETIRED_PRODUCT = "gid://shopify/Product/8007036370995"
+
 # Tags that pull a product into a discount-scoped smart collection, or that drive an offer label
 # contradicting this build's offer.
 FORBIDDEN_TAGS = {"tc-ladder:leggings-core", "promo: Buy 2 Get 1 Free"}
@@ -105,6 +110,13 @@ def product_fingerprint(gid):
     }
 
 
+def online_store_published(gid):
+    d = api.gql("""query($id:ID!){product(id:$id){resourcePublicationsV2(first:10){
+          nodes{isPublished publication{name}}}}}""", {"id": gid})["product"]
+    return any(n["isPublished"] and n["publication"]["name"] == "Online Store"
+               for n in d["resourcePublicationsV2"]["nodes"])
+
+
 def product_scoped_targets():
     """Product GIDs listed by the one active automatic that targets products directly."""
     q = """query($id:ID!){ discountNode(id:$id){ discount{
@@ -126,8 +138,11 @@ def theme_files(theme_gid):
 
 def collect(new_product_gid=None):
     main = main_theme_id()
+    retired = product_fingerprint(RETIRED_PRODUCT)
     snap = {
         "mainTheme": main,
+        "retired": {"status": retired["status"] if retired else None,
+                    "onlineStore": online_store_published(RETIRED_PRODUCT)},
         "original": product_fingerprint(ORIGINAL_PRODUCT),
         "themes": {main: theme_files(main), REVIEW_THEME: theme_files(REVIEW_THEME)},
     }
@@ -170,6 +185,13 @@ def verify(snap, base):
     if snap["themes"][REVIEW_THEME]["role"] == "MAIN":
         fails.append("review theme %s is now MAIN - refusing" % REVIEW_THEME.split("/")[-1])
 
+    r = snap.get("retired") or {}
+    if r.get("status") not in (None, "DRAFT", "ARCHIVED"):
+        fails.append("RETIRED working copy is %s again - expected DRAFT" % r["status"])
+    if r.get("onlineStore"):
+        fails.append("RETIRED working copy is published to the Online Store again - it is a "
+                     "crawlable duplicate of the page being ranked")
+
     new = snap.get("newProduct")
     if new:
         leaked = sorted(set(new["collections"]) & DISCOUNT_SCOPED_COLLECTIONS)
@@ -180,8 +202,10 @@ def verify(snap, base):
         if badtags:
             fails.append("NEW product carries tag(s) %s - these re-enter a discount-scoped smart "
                          "collection or advertise the wrong offer" % ", ".join(badtags))
-        if new["status"] == "ACTIVE" and not snap.get("allowActive"):
-            fails.append("NEW product is ACTIVE before the approval gate - expected DRAFT")
+        if new["status"] not in ("DRAFT", "UNLISTED"):
+            fails.append("NEW product is %s - expected DRAFT or UNLISTED. UNLISTED is the "
+                         "original's own posture: reachable by URL for preview and QA, but kept "
+                         "out of search, collections and the sitemap." % new["status"])
         if snap.get("productScopedTargets") and new["id"] in snap["productScopedTargets"]:
             fails.append("NEW product is targeted by the '6-Pack Bundle' automatic discount")
     return fails

@@ -21,7 +21,7 @@ async def main():
                 if '/cart/add.js' in url:
                     calls.append(data)
                     items=data['items'][:1] if failure else data['items']
-                    cart['items'] += [{'key':'test-'+str(len(cart['items'])+i),'product_id':8007036370995,'variant_id':it['id'],'quantity':it['quantity'],'properties':it.get('properties',{})} for i,it in enumerate(items)]
+                    cart['items'] += [{'key':'test-'+str(len(cart['items'])+i),'product_id':8009188376627,'variant_id':it['id'],'quantity':it['quantity'],'properties':it.get('properties',{})} for i,it in enumerate(items)]
                     await route.fulfill(status=422 if failure else 200,json={'description':'Simulated stock change'} if failure else {'items':cart['items']})
                 elif '/cart/update.js' in url:
                     for item in cart['items']:item['quantity']=data.get('updates',{}).get(item['key'],item['quantity'])

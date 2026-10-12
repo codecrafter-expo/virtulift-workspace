@@ -40,7 +40,7 @@ async def main():
                 await page.wait_for_url(re.compile(r'/cart(?:\?|$)'),timeout=45000,wait_until='domcontentloaded')
                 response=await context.request.get(BASE+'/cart.js');assert response.ok
                 cart=await response.json()
-                merchandise=[i for i in cart['items'] if i['product_id'] in [8007036370995,7846886309939,7846886277171]]
+                merchandise=[i for i in cart['items'] if i['product_id'] in [8009188376627,7846886309939,7846886277171]]
                 assert sum(i['quantity'] for i in merchandise)==tier,cart['item_count']
                 actual=sum(i['final_line_price'] for i in merchandise)
                 assert actual==total,(name,actual,total)

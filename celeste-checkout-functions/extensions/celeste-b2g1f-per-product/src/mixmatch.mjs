@@ -7,7 +7,7 @@
 // shaping Shopify's discount candidates.
 import {allocateFree, offerLabel} from './free_allocator.mjs';
 
-export const eligible = new Set(['8007036370995','7846886309939','7846886277171'].map(id=>'gid://shopify/Product/'+id));
+export const eligible = new Set(['8009188376627','7846886309939','7846886277171'].map(id=>'gid://shopify/Product/'+id));
 export function mixmatch(input) {
   const buckets=new Map(), remainingLines=[];
   for(const line of input.cart?.lines||[]) {
