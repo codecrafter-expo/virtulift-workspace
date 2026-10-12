@@ -5,7 +5,10 @@ from playwright.async_api import async_playwright
 from qa import ROOT
 BASE='https://celestelamour.com'
 UA='Mozilla/5.0 (compatible; CelesteQAbot/1.0; +https://celestelamour.com/robots.txt)'
-L,T,S=45031911292979,44383195856947,44383190188083
+# L moved with the 2026-10-12 handover: the old working copy (8007036370995) is retired to
+# DRAFT, so its variants can no longer be added to a cart. This is the same option set
+# (Black / 7/8 Length / M, $49.95) on the isolated product 8009188376627.
+L,T,S=45042570854451,44383195856947,44383190188083
 def item(id,q=1,group='a',tier=3):
     return {'id':id,'quantity':q,**({'properties':{'_clx_mixmatch':'qa-'+group,'_clx_tier':str(tier)}} if group else {})}
 CASES=[
