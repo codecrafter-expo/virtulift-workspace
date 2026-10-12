@@ -1,5 +1,7 @@
 # Amazon-only gym apparel sourcing — 12 October 2026
 
+**Buy 2, Get 1 Free:** see the separate [three-item offer analysis](BUY-2-GET-1.md), including the Amazon delivery-threshold issue, preset pricing, and all 35 unrestricted category combinations. The original five-item analysis below is preserved.
+
 **Lowest observed five-category subtotal: $25.50 + unquoted delivery. Realistic candidate subtotal: $43.94 + any delivery/tax. Neither is a verified same-size outfit or an XS–XL range.** A conservative planning ceiling is **$50 landed for five pieces**, conditional on finding each exact variant at no more than $10 delivered.
 
 **Pricing for unrestricted Buy 3 Get 2:** leggings $89.95, jacket $84.95, sports bra $79.95, shorts $74.95, tank $69.95. At the $50 cost ceiling and a 5% returns reserve, the worst combination produces **71.17% before processing and other unquoted costs**. It reaches 65% only if those remaining costs total no more than **$12.955 per worst-case bundle**. These high prices are an economics scenario, not evidence of market willingness to pay. A cheaper, one-of-each-only option appears below.
@@ -162,3 +164,4 @@ For pricing decisions, use the $50 ceiling and actual processor inputs. The one-
 - `candidates.csv`: 15 source-linked candidate rows with shipping and size limitations.
 - `bundle_margin.py`: local read-only calculator. Run `python bundle_margin.py --scheme unrestricted` for fee-free thresholds, or add both `--payment-pct ACTUAL_PERCENT --fixed-fee ACTUAL_DOLLARS` for an actual fee scenario. Use `--extra-cost` for costs not already included and `--returns-pct` for sensitivity.
 - `--cost-basis observed-mix` uses the $43.94 planning mix; it does not certify matching sizes or stock. Default `cap` uses $10 per garment.
+- For Buy 2, Get 1 Free, add `--offer b2g1`; use `--scheme unrestricted` or `--scheme preset`. The preset is leggings + bra + shorts, and the calculator sums only its three costs.
