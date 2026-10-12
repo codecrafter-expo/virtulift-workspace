@@ -7,17 +7,41 @@ Token costs, from keepa.com/api-docs (verified 2026-10-12):
 Unused tokens expire after 60 minutes and exhaustion returns HTTP 429, so every
 call here reports tokensLeft and waits on refillIn rather than hammering.
 """
+import gzip
+import io
 import json
 import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 BASE_URL = "https://api.keepa.com"
 DOMAIN_US = 1
 MAX_ASINS_PER_PRODUCT_CALL = 100  # Keepa states no hard cap; 100 keeps URLs sane.
 USER_AGENT = "celeste-sourcing/1.0 (+Amazon sourcing qualification)"
+
+
+def _decode_body(response_or_bytes):
+    """Decode a Keepa body, which arrives gzipped.
+
+    Keepa compresses responses, and urllib does not decompress for us: the raw
+    bytes start with the gzip magic 0x1f 0x8b and json.loads sees a decode
+    error. Sniff the magic rather than trusting Content-Encoding, since the
+    header is absent on some error responses.
+    """
+    if hasattr(response_or_bytes, "read"):
+        encoding = (response_or_bytes.headers.get("Content-Encoding") or "").lower()
+        raw = response_or_bytes.read()
+    else:
+        encoding, raw = "", response_or_bytes
+
+    if raw[:2] == b"\x1f\x8b" or "gzip" in encoding:
+        raw = gzip.GzipFile(fileobj=io.BytesIO(raw)).read()
+    elif "deflate" in encoding:
+        raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+    return raw.decode("utf-8")
 
 
 class KeepaError(RuntimeError):
@@ -60,7 +84,7 @@ class KeepaClient:
             return None
 
         data = None
-        headers = {"User-Agent": USER_AGENT}
+        headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"}
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -68,7 +92,7 @@ class KeepaClient:
         request = urllib.request.Request(url, data=data, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                payload = json.loads(_decode_body(response))
         except urllib.error.HTTPError as error:
             if error.code == 429:
                 raise TokensExhausted(self._retry_delay(error)) from error
@@ -80,7 +104,7 @@ class KeepaClient:
     def _retry_delay(self, error):
         """Seconds to wait after a 429, from the response body or a safe default."""
         try:
-            body = json.loads(error.read().decode("utf-8"))
+            body = json.loads(_decode_body(error))
             refill_ms = body.get("refillIn")
             if refill_ms:
                 return min(refill_ms / 1000.0 + 1, self.max_wait_seconds)
