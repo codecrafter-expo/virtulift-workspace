@@ -1,11 +1,12 @@
 # Celeste ad workflow setup
 
-Start with **CELESTE-BRIEF.docx** (editable in Word) or **CELESTE-BRIEF.md**. Known facts are prefilled and open items say TO CONFIRM. The requested offer is Buy 1 Get 1 Free. Customers may mix sizes/colors; shipping is free at $75 or more; no additional discounts apply. The two-pair price and remaining eligibility details are still open.
+Start with **CELESTE-BRIEF.docx** (editable in Word) or **CELESTE-BRIEF.md**. Mory Keita, CEO; US market; English; purchases; stronger ad ROAS. The planned offer is Buy 1 Get 1 Free: **two pairs for $49.95 with free shipping**, mixing sizes/colors and no additional discounts. The latest user answer removes the earlier $75 shipping minimum for BOGO. Remaining open items say TO CONFIRM.
 
 - `WORKFLOW.md`: guide understanding, six formats, Celeste process, installation and technical notes.
 - `REVIEW-RESEARCH.md`: complete page-selection coverage, audience findings and evidence limits.
 - `product-page-reviews-annotated.csv`: every selected review, original fields and research tags.
 - `attachments/client-brief.pdf`: original six-page attachment.
+- `attachments/UltraSculpt-PDP-simple-BOGO.pdf`: user's seven-page page/bag mockups; interpreted in `PDF-REFERENCE-NOTES.md` as source material, not deployment instructions.
 - `skill-source/create-ads-with-agents/`: exact upstream skill source, installed at `C:\Users\keita\.codex\skills\create-ads-with-agents`.
 - `sources/`: original review CSVs, source configuration, exact 300-record selection, analysis and installation/source receipts.
 - `setup-state.json`: sequential manual research state; no paid generation authorization.
