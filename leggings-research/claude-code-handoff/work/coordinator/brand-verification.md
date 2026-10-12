@@ -105,3 +105,81 @@ The wave-1 finding that Cellumove's creative "never shows the leggings" was true
 examined but is **not representative**: 26 of 38 wave-2 Cellumove units show the garment plainly.
 The poly-bag/no-garment problem does recur (W0364, W0378, W0379, W0384) and those are rejected on
 that basis, but the brand as a whole is a legitimate leggings advertiser.
+
+---
+
+# Coordinator resolutions of worker-flagged conflicts (2026-10-12)
+
+## Frilla — apparent contradiction between waves, resolved
+
+Wave-1 worker B classified `U0299` as a 05 leggings hero (434 recorded days). Wave-2 worker B
+reported that all 31 Frilla units are a Croatian general-merchandise dropshipper (`frilla.hr` —
+welding guns, drones, bedding, nail lamps) with **zero leggings**. Same `brand_id`.
+
+**Both are correct about different units.** `U0299` opened at full size is unmistakably cargo-pocket
+leggings on two models, and its destination is
+`frilla.hr/proizvod/cargo-leggings-with-pockets-cargofit/`. The advertiser is a general dropshipper
+that happens to sell leggings among many categories.
+
+**Ruling:** Frilla counts as a brand with an eligible leggings creative, flagged
+`general-merchandise dropshipper, not a dedicated leggings label`. No data change.
+
+## Nimble `W0832` — rejection upheld
+
+Worker B rejected this as unverifiable and asked for a second look because it is Nimble's
+longest-running live creative (206 days). Opened at native resolution: the high-waist grey bottom
+runs off the frame edge at mid-thigh with no hem visible, so legging versus bike short cannot be
+settled. **Rejection upheld.** Rejecting rather than guessing is the correct call and the recorded
+reason stands.
+
+## Calzedonia hosiery — boundary ruling
+
+Worker B rejected all 20 Calzedonia units as sheer patterned pantyhose, swim and a tote, and asked
+whether decorative hosiery is in scope. **It is not.** Eligibility covers leggings, athletic tights,
+compression tights, yoga pants and leggings-cut base layers; sheer decorative hosiery is a different
+garment class. The rejection stands. Note that Calzedonia still enters the library through `C0022`,
+a genuine opaque legging studio hero reviewed in the coordinator lane.
+
+## Creator and affiliate pages resolved to the promoted brand
+
+| Advertiser page | Actually promoting | Evidence |
+|---|---|---|
+| `Mirva Korhonen` (3 units) | **ICANIWILL** | `Mainos*` disclosure, ICIW marks on bra/thigh/waistband, destination `icaniwill.fi` |
+| `Moa_mat` (`W0802`) | **ICANIWILL** | `icaniwill.se`, ICIW waistband mark |
+| `Madeline Vivienne` (`W0788`) | **ICANIWILL** | `icaniwill.de` (rejected on garment — knit shorts) |
+| `Kate Bartlett` (`W0671`) | **Athleta** | `athleta.gap.com` influencer page |
+| `Sophia Vantuno` (`W1149`) | **SKIMS** | on-image SKIMS logo, `skims.com` |
+| `Jeanette Jenkins` (`W0660`) | **Athleta** | `athleta.gap.com`; no garment logo legible, medium confidence |
+| `Sofia Travaglini / Creator` (`W1148`) | **Alphalete** | `@alphalete` and `Code SOFS` on the image |
+
+None of these count as additional brands.
+
+## Further wrong-entity name-lookup matches (rejected after looking)
+
+`Frilla` is **not** wrong-entity (see above), but these are: Hylo Athletics (running shoes),
+Bueno Qualitas (sneakers), BB Company (Provitalize supplements), The Customer Digest (prenatal
+vitamin advertorials), plus ~38 single-unit collisions across both waves (Atlassian, Axios, MSF,
+Donald J. Trump, Brattle Theatre, Uncommon Goods, Paleovalley, and similar).
+
+Also: **Nike's 9 units in wave 2 are entirely footwear** — no Nike leggings creative reached the
+sample. Record as `not found in reviewed sample`.
+
+## More copy-only aggregate claims (the pattern now has six brands)
+
+Verified at full size, none of these numbers appear on the pixels:
+
+| Brand | Claim in copy only |
+|---|---|
+| AYBL | `5,000+ 5 star reviews` |
+| FIERCEPULSE | `2200+ 5-star reviews`, `Over 100,000 Leggings Sold!!` |
+| GORNATION | `Over 150.000 / 200.000 Happy Customers` |
+| Luveon | `+40 000 femmes`, `+25 000 femmes`, `+20 000` |
+| Athleta | `18k+ five-star reviews` |
+| SilkSilky | `20K+ Five-Star Reviews – Trusted by thousands` |
+
+## One more perfect-format / wrong-product case
+
+**Aerie `W0018`** is a textbook format-13 composition — `Since 2006 / 200+ MILLION HAPPY BOOBS` set
+large over the model — but the product is a bra with no legwear. Rejected. This now joins Cellumove
+(bike shorts), Girlfriend Collective (sport skort) and Life Cykel (mushroom tinctures) as creatives
+that would have entered the strict 15 on format grounds and fail only on the garment.

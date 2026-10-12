@@ -105,14 +105,17 @@ anywhere in this project was selling **mushroom tinctures**.
 
 Three further reasons the count is this low, all evidenced:
 
-1. **Aggregate numbers usually live in the ad copy, not on the pixels.** AYBL's headline reads
-   `5,000+ 5 star reviews` over a bare gym mirror selfie with no text at all. FIERCEPULSE claims
-   `2200+ 5-star reviews` and `Over 100,000 Leggings Sold!!` in copy that never reaches the image.
-   GORNATION claims `Over 150.000 Happy Customers` — absent from every pixel.
-2. **When the format does appear cleanly, the garment is often not leggings.** Cellumove's
-   `Trustpilot 4.8 | 5000+ reviews` — the cleanest standalone trust lockup in the whole library — is
-   over **bike shorts**. Girlfriend Collective's `4,000 ★★★★★ REVIEWS` + `SOLD OUT 4X` is over a
-   **sport skort**. Both would have entered the set on format grounds alone.
+1. **Aggregate numbers usually live in the ad copy, not on the pixels.** Six brands do this:
+   AYBL (`5,000+ 5 star reviews`, over a bare gym mirror selfie with no text at all), FIERCEPULSE
+   (`2200+ 5-star reviews`, `Over 100,000 Leggings Sold!!`), GORNATION (`Over 150.000 Happy
+   Customers`), Luveon (`+40 000 femmes`), Athleta (`18k+ five-star reviews`) and SilkSilky
+   (`20K+ Five-Star Reviews`). Every one verified absent from the image at full resolution.
+2. **When the format does appear cleanly, the garment is often not leggings.** Four cases, each of
+   which would have entered the set on format grounds alone: Cellumove's `Trustpilot 4.8 | 5000+
+   reviews` — the cleanest standalone trust lockup in the whole library — is over **bike shorts**;
+   Girlfriend Collective's `4,000 ★★★★★ REVIEWS` + `SOLD OUT 4X` is over a **sport skort**; Aerie's
+   `Since 2006 / 200+ MILLION HAPPY BOOBS` is over a **bra**; and the single cleanest 13
+   construction found anywhere was selling **mushroom tinctures**.
 3. **Most "social proof" ads here are really Combination.** Aggregate numbers are bolted onto an
    offer or a feature board. Five such calls were overturned by coordinator QA (below).
 
@@ -194,7 +197,13 @@ ads across 56 brands spanning global, mid-market and small DTC.
    browser pane. Exporting it from Foreplay directly is the practical route.
 3. **Format 02 (Benefits/Notes) and 12 (Google screenshot) have no leggings example** in 2,457
    reviewed units. Recorded as *not found in reviewed sample*, not as non-existent.
-4. **One unresolved brand conflict:** advertiser page `Instagram User 3717223559` points to
+4. **Resolved on review** (see `work/coordinator/brand-verification.md`): Frilla is a general-
+   merchandise dropshipper but `U0299` is a genuine cargo-legging hero, so it stays counted;
+   Nimble `W0832` stays rejected as unverifiable (garment runs off frame, legging vs bike short
+   undecidable); Calzedonia's sheer hosiery is out of scope, though its opaque legging hero `C0022`
+   is in. Seven creator/affiliate pages were re-attributed to ICANIWILL, Athleta, SKIMS and
+   Alphalete rather than counted as new brands.
+5. **One unresolved brand conflict:** advertiser page `Instagram User 3717223559` points to
    `gymdeity.com` but the on-image legging print reads **MARENNE**. Not counted as a distinct brand.
-5. **If a fuller format-13 set is needed**, the honest route is more brands, not a looser bar —
+6. **If a fuller format-13 set is needed**, the honest route is more brands, not a looser bar —
    roughly 1 strict match per 2,400 creatives implies a large additional sweep, and credits remain.
