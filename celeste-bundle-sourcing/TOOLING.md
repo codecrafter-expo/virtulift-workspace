@@ -12,13 +12,22 @@ problem we do not have (breadth of search-page data) and does not solve the one 
 
 | Asset | What it holds | Where |
 |---|---|---|
-| **746-ASIN sweep** | 563 cleaned listings from 22 search sweeps, captured 2026-09-24; pack-tier pricing, 6 re-verified tier winners | `Downloads/Celeste_Pricing_Unit_Economics.xlsx`, sheets 5-6 |
+| **30 benchmark ASINs** | What survived of a 2026-09-24 sweep: pack-tier pricing plus 6 re-verified tier winners | `Downloads/Celeste_Pricing_Unit_Economics.xlsx`, sheets 5-6 |
 | **15 qualified candidates** | Source-linked, with the exact price/size failures preserved | `candidates.csv` |
 | **Vetted sourcing seeds** | GAYHAY `B082QQDVHL`, FULLSOFT `B08K987KMM`, HLTPRO `B0DB2GCLVY` | Sep 24 benchmark |
 | **Live Amazon supply path** | AutoDS, already paid for, already the Amazon-to-Shopify route | `Desktop/celeste-fulfillment-queue/` |
 
-Breadth is **not** the bottleneck. We have 746 ASINs of search-page data and have not
-exhausted it. Re-sweeping search results buys nothing.
+**Correction, checked 2026-10-12:** the Sept sweep's headline was "563 cleaned listings
+from 746 unique ASINs across 22 search sweeps", but **the raw 746-ASIN dataset did not
+survive**. The workbook retained only the 30 benchmark and tier-winner ASINs, and no raw
+sweep file exists in Downloads or on the Desktop. Searching for one found a 2.4 MB
+`full copy.txt` whose 89 ASIN-shaped matches are ULID fragments from an AI prompt dump,
+not ASINs.
+
+So breadth is a **smaller** asset than the workbook's provenance note implies: 45 usable
+seed ASINs, not 746. Discovery has to be re-run — which is an argument for a tool with a
+catalogue-wide filter rather than another browser sweep, since a repeat browser sweep
+would again leave nothing durable behind.
 
 ## 2. The real bottleneck, stated precisely
 
@@ -101,11 +110,20 @@ from its official docs; the Product Finder page is authoritative for its own cos
 
 ## 6. Recommendation
 
-1. **Do not re-sweep.** Promote the 746-ASIN Sept set into the pipeline as the candidate pool.
-2. **Breadth, if more is needed:** Helium 10 Black Box or Keepa Product Finder. Not a search scraper.
-3. **Depth on the final 20-40:** Keepa per child ASIN — expand variations, pull 90-day
-   history, reject any size whose price is a clearance spike. This is the step that would
-   have prevented every unresolved gap in RESEARCH.md.
+**Selected 2026-10-12: Keepa.** Built in [`keepa/`](keepa/) — see its
+[README](keepa/README.md). Status: code complete, 43 tests passing, awaiting an API key.
+
+1. **Discovery via Keepa Product Finder,** not a search scraper. The decisive find is
+   that Product Finder filters on `avg90_NEW_lte`, `deltaPercent90_NEW_lte` and
+   `outOfStockPercentage90_lte` — so the durability test runs *inside the query*.
+   Clearance listings are rejected before we pay to read them, for ~30 tokens per
+   2,000 ASINs instead of ~2,000.
+2. **Depth on the survivors:** 1 token per ASIN for 90-day history, scored into
+   DURABLE / CLEARANCE_SPIKE / UNSTABLE_STOCK / OVER_CAP. Add `--with-variations` for
+   child ASINs, at +6 tokens each, only where sizes actually matter.
+3. **Seed set:** the 45 surviving ASINs (30 benchmark + 15 candidates) go through
+   `qualify` first, for ~45 tokens. That alone settles whether the $3.99 bra and $2.47
+   legging in RESEARCH.md were real prices.
 4. **Live operation:** AutoDS monitoring once SKUs are chosen, since it is already the
    fulfilment path.
 5. **Architecture:** file-based, per section 4. Keep MCP for the last mile only.
