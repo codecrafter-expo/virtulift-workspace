@@ -11,6 +11,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 | Project | What it is |
 |---|---|
+| `celeste-ad-funnel-audit` | **Meta ad creative + funnel audit.** Every ad >=100 impressions classified by format and funnel stage; cart-leak diagnosis |
 | `celeste-bundle-sourcing` | Amazon gym-apparel candidates, size/price limitations, and Buy 3 Get 2 / Buy 2 Get 1 margin models |
 | `celeste-shopify-theme` | Main theme working copy |
 | `celeste-live-theme-145901649971` | Mirror of the published live theme |
