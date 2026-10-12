@@ -46,6 +46,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | Project | What it is |
 |---|---|
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
+| `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
 | `TrueCrimeDoc` | Long-form true-crime docs. Bottleneck is FOIA latency |
 | `FacelessYT` | Vector explainer series, rendered in code |
 | `yt-explainer` / `yt-loop-live` | Explainer renders + 24/7 loop |
