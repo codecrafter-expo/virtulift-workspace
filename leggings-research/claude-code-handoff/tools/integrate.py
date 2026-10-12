@@ -71,17 +71,20 @@ def collect():
     """Gather every worker + coordinator classification keyed by unit code."""
     entries, rejections = {}, {}
     sources = []
-    for agent in ['A', 'B', 'C']:
-        p = os.path.join(WORK, 'agent-%s' % agent, 'classifications.json')
+    lanes = [os.path.join(WORK, 'agent-%s' % a) for a in ['A', 'B', 'C']]
+    lanes += [os.path.join(WORK, 'wave2', a) for a in ['A', 'B', 'C', 'D', 'E']]
+    for lane in lanes:
+        agent = ('wave2-' if os.sep + 'wave2' + os.sep in lane else '') + os.path.basename(lane)
+        p = os.path.join(lane, 'classifications.json')
         d = load_json(p)
         if not d:
             continue
-        sources.append('agent-' + agent)
+        sources.append(agent)
         for e in d.get('entries', []):
-            e['reviewer'] = 'agent-' + agent
+            e['reviewer'] = e.get('reviewer') or agent
             entries[e['code']] = e
         for r in d.get('rejections', []):
-            r['reviewer'] = 'agent-' + agent
+            r['reviewer'] = r.get('reviewer') or agent
             rejections[r['code']] = r
     d = load_json(os.path.join(COORD, 'classifications.json'))
     if d:
@@ -92,15 +95,24 @@ def collect():
         for r in d.get('rejections', []):
             r['reviewer'] = 'coordinator'
             rejections[r['code']] = r
+    ov = load_json(os.path.join(COORD, 'overrides.json'), {}) or {}
+    for code, patch in ov.items():
+        if code.startswith('_'):
+            continue
+        if code in entries:
+            entries[code].update(patch)
+            sources.append('coordinator-override:' + code)
     return entries, rejections, sources
 
 
 def unit_map():
     idx = load_json(os.path.join(WORK, 'index.json'))
     m = {u['code']: u for u in idx['units']}
-    extra = load_json(os.path.join(COORD, 'backfill-index.json'), {'units': []})
-    for u in extra['units']:
-        m[u['code']] = u
+    for extra_path in [os.path.join(COORD, 'backfill-index.json'),
+                       os.path.join(WORK, 'wave2', 'index.json')]:
+        extra = load_json(extra_path, {'units': []}) or {'units': []}
+        for u in extra.get('units', []):
+            m[u['code']] = u
     return m
 
 

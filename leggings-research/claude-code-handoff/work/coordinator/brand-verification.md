@@ -51,3 +51,57 @@ marked **destination-unverified**.
 `The Breeze` and `News Break` must not be counted as distinct brands. Conversely
 `Instagram User 3717223559` resolves to a real activewear brand (**Gym Deity**) that the raw
 advertiser list hides.
+
+---
+
+# Wave-2 additions (2026-10-12)
+
+## The copy-says-leggings / pixels-say-otherwise pattern, now in both directions
+
+Wave 1 found creatives whose copy promised social proof the image never delivered. Wave 2 found the
+mirror image: **two near-perfect format-13 lockups that fail on the garment.**
+
+| Unit | Advertiser | The social-proof device | Why it is still rejected |
+|---|---|---|---|
+| W0357 / W0358 / W0362 | Cellumove | `Trustpilot score: 4.8 \| 5000+ reviews` — the cleanest standalone trust lockup found anywhere in the project | opened at full size: the garment is **bike shorts** |
+| W0543 | Girlfriend Collective | `4,000 ★★★★★ REVIEWS` + `SOLD OUT 4X`, genuinely rendered on the image | the garment is a **sport skort** (`/products/black-sport-skort`) |
+
+Both would have entered the strict 15 on format grounds alone. Neither is a leggings ad. This is the
+strongest argument in the project for judging eligibility and format **separately**, and for judging
+both from the pixels.
+
+## Third instance of the copy-only aggregate claim
+
+- **GORNATION** headlines claim `Over 150.000 Happy Customers` / `200.000 Happy Customers`.
+  **No such number appears on any pixel**, and the 23 units are men's calisthenics equipment and
+  shorts — zero leggings. Same failure mode as AYBL (`5,000+ 5 star reviews` over a bare mirror
+  selfie) and FIERCEPULSE (`2200+ 5-star reviews` absent from the image).
+
+## Wrong-entity matches from the brand-name lookup (reject, do not count)
+
+| Resolved page | Reality |
+|---|---|
+| **Yvette St.Amant Fine Art** (33 units) | abstract-painting courses, `letsgetartsy.com`. Not the *Yvette* activewear brand. |
+| **Sweet & Fitness → elastura.com** | elastin peptide supplement, not apparel. |
+| **Talabat**, **Decathlon Travel** | food delivery / travel, matched on a name fragment. |
+
+## Real advertisers that simply have no leggings in the cached window
+
+- **Halara Mexico** (30 units) — correct entity (`thehalara.com.mx`), but every unit is wide-leg
+  pleated trousers, flared denim, lounge sweats or a dress. Crossover-waist rear crops read
+  legging-like as thumbnails; three were opened at full size and confirmed wide-leg.
+- **OYSHO** (12 units) — a genuine activewear advertiser, but the window holds bikinis, bike shorts,
+  linen wide-leg, a reformer bodysuit and a wrap skirt. Record as `not found in reviewed sample`.
+
+## Unresolved brand conflict — needs a human call
+
+- **"Instagram User 3717223559"**: destination is `gymdeity.com`, but the on-image legging print
+  reads **MARENNE**. The page name, the destination and the pixels disagree. Do not count it as a
+  distinct brand until someone resolves which entity is advertising.
+
+## Cellumove correction to the wave-1 note
+
+The wave-1 finding that Cellumove's creative "never shows the leggings" was true of the specific unit
+examined but is **not representative**: 26 of 38 wave-2 Cellumove units show the garment plainly.
+The poly-bag/no-garment problem does recur (W0364, W0378, W0379, W0384) and those are rejected on
+that basis, but the brand as a whole is a legitimate leggings advertiser.

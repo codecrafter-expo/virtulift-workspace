@@ -100,6 +100,42 @@ def main():
     sb = set(r['brand'] for r in sp)
     overlap = sorted(hb & sb)
 
+    # Disclosed reserve: creatives where aggregate social proof is a LEADING but
+    # not sole device. These are Combination by the strict rule, and are offered
+    # separately rather than used to pad the 13 set.
+    reserve = []
+    for code, e in entries.items():
+        if e.get('primary_format') == '13' or not e.get('leggings'):
+            continue
+        tags = ' '.join(str(t) for t in (e.get('secondary_tags') or [])).lower()
+        if '13' in tags or 'social proof' in tags or 'aggregate' in tags or 'trustpilot' in tags:
+            u = units.get(code)
+            if not u:
+                continue
+            brand = canon(e.get('brand_verified')) or canon(u.get('brand'))
+            if not brand:
+                continue
+            reserve.append({'code': code, 'brand': brand, 'id': u['id'],
+                            'local_image': u.get('image'),
+                            'primary_format': e.get('primary_format'),
+                            'format_name': FORMATS.get(e.get('primary_format') or ''),
+                            'secondary_tags': e.get('secondary_tags', []),
+                            'days_recorded': u.get('days'), 'live': u.get('live'),
+                            'started_running': u.get('started'),
+                            'headline_raw': u.get('headline'),
+                            'primary_text_raw': u.get('primary'),
+                            'foreplay_url': u.get('foreplay_url'),
+                            'why_not_strict_13': e.get('why'),
+                            'claim_warning': e.get('claim_warning'),
+                            'reviewer': e.get('reviewer'),
+                            'evidence_label': 'longevity-based candidate'})
+    seen_r, reserve_unique = set(), []
+    reserve.sort(key=lambda r: -(r['days_recorded'] or 0))
+    for r in reserve:
+        if r['brand'] not in seen_r:
+            seen_r.add(r['brand'])
+            reserve_unique.append(r)
+
     # everything eligible, by format -- the full retained set
     ref = collections.defaultdict(list)
     brands_all = set()
@@ -141,6 +177,14 @@ def main():
             'selected': sp,
             'additional_qualifying_not_selected_one_per_brand_rule': len(sp_bench),
         },
+        'social_proof_reserve_disclosed_as_combination': {
+            'note': 'Aggregate social proof is a leading device here but shares the frame with '
+                    'other mechanisms, so these are Combination under the strict rule. Offered as '
+                    'recreatable references, NOT counted toward the 15.',
+            'unique_brands': len(reserve_unique),
+            'entries': reserve_unique,
+            'total_including_same_brand_variants': len(reserve),
+        },
         'cross_set_brand_overlap': overlap,
         'distinct_brands_across_both_sets': len(hb | sb),
         'reference_set_counts': dict((f, len(v)) for f, v in sorted(ref.items())),
@@ -160,6 +204,8 @@ def main():
           % (len(hero), out['product_hero_05']['shortfall'], len(hero_bench)))
     print('13 social: %d unique brands selected (shortfall %d), %d further qualifying held back'
           % (len(sp), out['social_proof_13']['shortfall'], len(sp_bench)))
+    print('13 reserve (disclosed Combination): %d unique brands, %d total'
+          % (len(reserve_unique), len(reserve)))
     print('cross-set overlap:', overlap or 'none')
     print('reference set by format:', out['reference_set_counts'])
 
