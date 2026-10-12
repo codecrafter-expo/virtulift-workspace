@@ -7,6 +7,7 @@ Add actual merchant inputs with --payment-pct and --fixed-fee.
 import argparse
 import itertools
 import json
+from pathlib import Path
 
 CATEGORIES = ("legging", "jacket", "bra", "short", "top")
 PRICES = {
@@ -75,6 +76,7 @@ def main():
     all_bundles = [calculate(c) for c in itertools.combinations_with_replacement(range(5), item_count)]
     metric = "margin_after_payment_pct" if args.payment_pct is not None else "margin_before_payment_pct"
     summary = {
+        "result_type": "planning_only_not_verified_sourcing_margin",
         "offer": args.offer,
         "item_count": item_count,
         "paid_count": paid_count,
@@ -84,6 +86,17 @@ def main():
         "unrestricted_combinations_checked": len(all_bundles),
         "unrestricted_worst": min(all_bundles, key=lambda x: x[metric]),
     }
+    audit_path = Path(__file__).with_name("variant-price-screening.json")
+    if audit_path.exists():
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        summary["sourcing_qualification"] = {
+            "audit_complete": audit["audit_complete"],
+            "approved_product_ids": audit["approved_product_ids"],
+            "applies_to_offers": audit["applies_to_offers"],
+            "warning": "Do not treat selected-variant cost examples as all-size/all-color qualified costs. See VARIANT-AUDIT.md.",
+        }
+    else:
+        summary["sourcing_qualification"] = {"audit_complete": False, "approved_product_ids": [], "warning": "No qualification audit file found."}
     if args.offer == "b3g2":
         summary["one_each"] = calculate(range(5))
     else:

@@ -1,5 +1,7 @@
 # Amazon-only gym apparel sourcing — 12 October 2026
 
+**Superseding qualification status:** the [size/color price screen](VARIANT-AUDIT.md) covers all 15 products and found eight with price spikes. Full child-offer and delivery qualification remains incomplete. **No product is approved for either offer under the full-variant $10 rule.** The prices and margins below are historical planning examples, not qualified collection costs.
+
 **Buy 2, Get 1 Free:** see the separate [three-item offer analysis](BUY-2-GET-1.md), including the Amazon delivery-threshold issue, preset pricing, and all 35 unrestricted category combinations. The original five-item analysis below is preserved.
 
 **Lowest observed five-category subtotal: $25.50 + unquoted delivery. Realistic candidate subtotal: $43.94 + any delivery/tax. Neither is a verified same-size outfit or an XS–XL range.** A conservative planning ceiling is **$50 landed for five pieces**, conditional on finding each exact variant at no more than $10 delivered.

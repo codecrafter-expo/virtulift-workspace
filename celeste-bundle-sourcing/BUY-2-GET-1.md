@@ -1,5 +1,7 @@
 # Buy 2, Get 1 Free — Amazon gym-apparel analysis
 
+**Superseding qualification status:** the [size/color price screen](VARIANT-AUDIT.md) covers all 15 products and found eight with price spikes. Full child-offer and delivery qualification remains incomplete. **No product is approved for either offer under the full-variant $10 rule.** The examples below must not be treated as approved range costs or achieved margins.
+
 Prepared 12 October 2026 using the Amazon candidate snapshot from the same day's [sourcing report](RESEARCH.md) and [15-row candidate table](candidates.csv). This is a new offer calculation, not a fresh supplier-price or stock check. All earlier size, color, quality, and shipping limitations remain.
 
 **Cheapest three-category item subtotal: $12.45 + unquoted delivery. Practical leggings/bra/shorts benchmark: $23.97 + unquoted delivery. Neither is a verified matching-size outfit.** Use a **$30 delivered ceiling** only when all three exact garments actually meet your $10-per-item delivered cap.
