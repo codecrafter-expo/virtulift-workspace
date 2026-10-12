@@ -3,9 +3,9 @@
 The three static layouts: the **callout diagram**, the **review card**, the **offer card**. You
 can create them without designing every layout from scratch.
 
-**Product:** Sculpt Scrunch Pocket Legging · $39.95 (compare-at $44.99) · 22 colourways · XS–XL ·
+**Product:** Sculpt Scrunch Pocket Legging · $49.95 (compare-at $59.99) · 22 colourways · XS–XL ·
 7/8 and Full length
-**Offer:** Buy 1 Get 1 Free — 2 pairs for $39.95, an effective $19.98 each
+**Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
 Master at **9:16, 1080×1920**, then resize for feed, Stories and Reels.
 
@@ -79,9 +79,9 @@ visible stitching.
 
 Below the garment, centered text block:
 - bold black sentence-case title "[TITLE]"
-- price line: old price "$44.99" in large bold gray with a strikethrough, next to the new price
-  "$39.95" in large bold dark navy blue
-- regular black text "2 pairs — $19.98 each"
+- price line: old price "$59.99" in large bold gray with a strikethrough, next to the new price
+  "$49.95" in large bold dark navy blue
+- regular black text "2 pairs — $24.98 each"
 
 Bottom: a white rounded-rectangle card with a thin black outline, laid out as a customer review
 template: a row of five orange-yellow stars with small gray "5/5", an empty area for a quote in
@@ -145,7 +145,7 @@ Typography overlay in clean bold white sans-serif (Helvetica/Neue Haas style):
 - Top, centered, large all-caps headline in two lines: "[LINE 1]" / "[LINE 2]"
 - Below it, a smaller sentence-case subline: "[ONE BENEFIT]"
 - Beneath that, in exceptionally large heavy condensed lettering: "BUY 1 GET 1 FREE"
-- Below that, a smaller regular line: "2 pairs $39.95 — $19.98 each"
+- Below that, a smaller regular line: "2 pairs $49.95 — $24.98 each"
 - Bottom center: a white rounded-rectangle button with navy bold all-caps text "SHOP NOW"
 - Under the button, small white all-caps text: "[OFFER TERMS]"
 

@@ -4,8 +4,8 @@ The same ideas as the statics, carried into video: **show the product working in
 to a feature.** UGC puts it into a daily routine; close-ups reveal the details a buyer wants to
 inspect.
 
-**Product:** Sculpt Scrunch Pocket Legging · $39.95 · 22 colourways · XS–XL · 7/8 and Full length
-**Offer:** Buy 1 Get 1 Free — 2 pairs for $39.95, an effective $19.98 each
+**Product:** Sculpt Scrunch Pocket Legging · $49.95 · 22 colourways · XS–XL · 7/8 and Full length
+**Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
 **Generate the footage first, then add motion graphics as a second pass** (the prompt at the
 bottom). Attach the product and character references named in each prompt before generating.
@@ -570,5 +570,5 @@ Briefly state what you changed and what you actually checked. If rendering or pl
 verification is unavailable, say so clearly.
 ```
 
-**Screen copy for this offer:** `BUY 1 GET 1 FREE` · `2 pairs $39.95 — $19.98 each` ·
+**Screen copy for this offer:** `BUY 1 GET 1 FREE` · `2 pairs $49.95 — $24.98 each` ·
 `PICK YOUR COLOUR` / `SHOP NOW`

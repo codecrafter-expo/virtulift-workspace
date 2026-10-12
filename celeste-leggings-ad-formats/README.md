@@ -4,8 +4,8 @@ The **`celeste-leggings-ads`** skill: the six ad formats from @adilinthewildtemp
 *"High-Performing Ads: 6 Formats for E-commerce and Services"* (higgsfield.ai, 2026-10-03), a
 teardown of ~10,000 e-commerce ads, applied to one product and one offer.
 
-**Product:** Sculpt Scrunch Pocket Legging — $39.95, 22 colourways, XS–XL, 7/8 and Full length
-**Offer:** Buy 1 Get 1 Free — 2 pairs for $39.95, an effective $19.98 each
+**Product:** Sculpt Scrunch Pocket Legging — $49.95, 22 colourways, XS–XL, 7/8 and Full length
+**Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
 The skill follows the article; it doesn't add to it.
 

@@ -24,8 +24,8 @@ Everything here follows that article; nothing is added to it.
 
 **Product:** Sculpt Scrunch Pocket Legging
 **Handle:** `lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings`
-**Price:** $39.95 (compare-at $44.99) · 22 colourways · XS–XL · 7/8 and Full length
-**Offer:** **Buy 1 Get 1 Free** — 2 pairs for $39.95, an effective $19.98 each
+**Price:** $49.95 (compare-at $59.99) · 22 colourways · XS–XL · 7/8 and Full length
+**Offer:** **Buy 1 Get 1 Free** — 2 pairs for $49.95, an effective $24.98 each
 
 ---
 
@@ -39,7 +39,7 @@ Then attach the product photo and a short description of what you sell, and ask 
 
 ```
 Follow the attached ad workflow for my product. Research customer reviews, competitors, buyer
-needs and objections, then make 5 static ads for this $39.95 scrunch-seam legging. It's designed
+needs and objections, then make 5 static ads for this $49.95 scrunch-seam legging. It's designed
 for training, everyday wear and layering, in 22 colourways, XS–XL.
 ```
 
