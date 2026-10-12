@@ -39,7 +39,9 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 ## Competitor research
 
-`Gym Shark` · `lululemon-scrape` · `leggings-research` · `supplement-listing-teardown` · `Product Page Build`
+`Gym Shark` · `lululemon-scrape` · `leggings-research` · `supplement-listing-teardown` · `Product Page Build` · `ad-account-teardowns`
+
+`ad-account-teardowns` holds Meta Ad Library teardowns of competitor ad accounts — one dated markdown file per account.
 
 ## Video / content
 
