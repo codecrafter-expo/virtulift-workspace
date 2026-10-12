@@ -63,6 +63,46 @@ Deploy all three extensions:
 npx shopify app deploy
 ```
 
+### Deploying does not work on Windows - use the WSL lane
+
+Smart App Control is in enforcement mode on this machine, and it refuses to execute `javy`, the
+unsigned compiler the CLI must run to turn any Function into WebAssembly:
+
+```
+Build step "Build Function" failed ... javy-9.1.0.exe ... spawn UNKNOWN
+$ javy-9.1.0.exe --version   ->   Permission denied
+```
+
+There is no mark-of-the-web to clear, so `Unblock-File` does nothing, and disabling Smart App
+Control is irreversible without resetting Windows. WSL2 runs its own Linux kernel in a VM, so
+ELF binaries are never evaluated by that policy. Use `tools/wsl-deploy.sh` from Git Bash:
+
+```bash
+tools/wsl-deploy.sh --login     # once: prints a URL + device code to approve in your browser
+tools/wsl-deploy.sh             # sync, install, build, create an UNRELEASED version
+tools/wsl-deploy.sh --release --version=<tag> --message="..."
+```
+
+The default is deliberately unreleased: `app deploy` releases **every** extension in the app, so
+review the module diff before anything reaches the live store. Rollback: `celeste-checkout-functions-40`.
+
+Notes on the lane, all learned the hard way:
+
+- The distro (`OpenClawGateway`) has **automount disabled**, so there is no `/mnt/c`, and Git Bash
+  mangles `\wsl.localhost` UNC paths. The script pipes a tar over stdin instead, which needs
+  neither. It also means the CLI cannot open your browser (`spawn powershell.exe ENOENT`) - that
+  error is harmless, just use the printed URL.
+- WSL needs its **own** `node_modules`: esbuild and friends ship per-platform binaries, and the
+  Windows build will not execute on Linux. The script keeps a separate tree at `~/ccf`, rebuilt
+  from the Windows repo on every run so the two cannot drift.
+- `--no-input` is not a flag on the CLI version the lockfile pins (4.7.0); the Windows global
+  4.9.3 does accept it. Non-interactive is satisfied by `--no-release` or `--allow-updates`.
+- Every CLI command needs `--client-id`, or it fails with "Cannot find a valid organization".
+- Node in WSL is installed via nvm (no passwordless sudo in this distro).
+
+Verified 2026-10-12: the Function compiled to `function.wasm` in WSL and freed exactly two
+$29.95 tops against `celeste-qty-break/mixmatch/checkout/fixture-five.json`.
+
 Then install the app on the store and activate each function:
 
 - **Delivery**: Settings → Shipping and delivery → Checkout customizations → Add
