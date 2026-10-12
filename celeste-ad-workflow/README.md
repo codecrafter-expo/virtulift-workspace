@@ -2,6 +2,11 @@
 
 Start with **CELESTE-BRIEF.docx** (editable in Word) or **CELESTE-BRIEF.md**. Mory Keita, CEO; US market; English; purchases; stronger ad ROAS. The planned offer is Buy 1 Get 1 Free: **two pairs for $49.95 with free shipping**, mixing sizes/colors and no additional discounts. The latest user answer removes the earlier $75 shipping minimum for BOGO. Remaining open items say TO CONFIRM.
 
+
+- `PERFORMANCE-BASELINE.md`: live Meta and Shopify historical baseline, Aug 22–Oct 12, 2026.
+- `REMAINING-INPUTS.md`: decisions and missing business facts for Mory to fill in.
+- `meta-*-performance.csv`: campaign, ad and daily Meta results; exact aggregate source receipts under `sources/`.
+
 - `WORKFLOW.md`: guide understanding, six formats, Celeste process, installation and technical notes.
 - `REVIEW-RESEARCH.md`: complete page-selection coverage, audience findings and evidence limits.
 - `product-page-reviews-annotated.csv`: every selected review, original fields and research tags.
