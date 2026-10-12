@@ -32,6 +32,41 @@ def load_json(p, default=None):
         return json.load(f)
 
 
+# Reviewers wrote brand_verified free-hand, so the same advertiser arrives as
+# "YEOREO", "Yeoreo" and "Ionix Labs (getionix.com)". Canonicalise before any
+# brand is counted, or the unique-brand total silently inflates.
+_ALIAS = {
+    'ionix labs': 'Ionix Labs', 'stronger': 'STRONGER', 'stronger label': 'STRONGER',
+    'yeoreo': 'YEOREO', 'fierce pulse': 'FIERCEPULSE', 'fiercepulse': 'FIERCEPULSE',
+    'bara sportswear': 'BARA Sportswear', 'bara': 'BARA Sportswear',
+    'cellumove fitwear': 'Cellumove', 'cellumove': 'Cellumove',
+    'joan': 'Fanka', 'fanka': 'Fanka', 'dog and country': 'Dog and Country',
+    'muscle nation': 'Muscle Nation', 'litb her lifestyle': 'LightInTheBox',
+    'lightinthebox': 'LightInTheBox', 'p a c t': 'PACT', 'pact': 'PACT',
+    'blanqi': 'BLANQI', 'lskd': 'LSKD', 'halara': 'Halara', 'vivacuerpo': 'VivaCuerpo',
+    'sweaty betty': 'Sweaty Betty', 'gearbunch': 'GearBunch', 'ryderwear': 'Ryderwear',
+    'mooslover': 'Mooslover', 'contur': 'Contur', 'sand cloud': 'Sand Cloud',
+    'miss mary of sweden': 'Miss Mary of Sweden', 'luveon': 'Luveon',
+    'leonie & co': 'Leonie & Co', 'preggo leggings': 'Preggo Leggings',
+    'lululemon': 'lululemon', 'aybl': 'AYBL', 'figs': 'FIGS', 'oysho': 'Oysho',
+}
+_DROP = {'undetermined', 'unknown', 'none', 'n/a', '', None}
+
+
+def canon(name):
+    """Collapse free-hand brand spellings to one canonical label."""
+    if not name:
+        return None
+    s = str(name).strip()
+    # strip a trailing parenthetical qualifier: "Ionix Labs (getionix.com)"
+    if '(' in s and s.endswith(')'):
+        s = s[:s.index('(')].strip()
+    key = s.casefold().strip(' .')
+    if key in _DROP:
+        return None
+    return _ALIAS.get(key, s)
+
+
 def collect():
     """Gather every worker + coordinator classification keyed by unit code."""
     entries, rejections = {}, {}
@@ -140,7 +175,9 @@ def coverage(args):
     brand_units = collections.Counter()
     brand_reviewed = collections.Counter()
     for code, u in units.items():
-        brand = (entries.get(code) or {}).get('brand_verified') or u['brand']
+        brand = canon((entries.get(code) or {}).get('brand_verified')) or canon(u['brand'])
+        if not brand:
+            continue
         brand_units[brand] += 1
         if code in entries or code in rejections:
             brand_reviewed[brand] += 1
@@ -149,7 +186,9 @@ def coverage(args):
         if not e.get('leggings'):
             continue
         u = units.get(code)
-        brand = e.get('brand_verified') or (u or {}).get('brand') or 'UNKNOWN'
+        brand = canon(e.get('brand_verified')) or canon((u or {}).get('brand'))
+        if not brand:
+            continue
         leggings_brands.add(brand)
         f = e.get('primary_format')
         if f:
@@ -204,7 +243,7 @@ def gallery(args):
         cards.append(
             '<article data-s="' + e(blob, quote=True) + '">'
             '<span class="tag">' + e(fmt + ' ' + FORMATS.get(fmt, 'unclassified')) + '</span>'
-            '<h2>' + e(en.get('brand_verified') or u['brand']) + '</h2>'
+            '<h2>' + e(canon(en.get('brand_verified')) or canon(u['brand']) or '?') + '</h2>'
             '<p class="m">' + e(str(u.get('days'))) + ' recorded days'
             + (' &middot; live' if u.get('live') else ' &middot; not live')
             + ' &middot; started ' + e(str(u.get('started'))) + ' &middot; ' + e(u['code']) + '</p>'
