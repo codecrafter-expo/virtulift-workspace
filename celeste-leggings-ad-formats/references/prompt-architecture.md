@@ -11,8 +11,8 @@ Fill the blocks; don't restructure them.
 Name every reference image, state **what it defines**, and state what it does not.
 
 ```
-@Image 1 = GARMENT — defines the high-waisted scrunch-seam training legging only: colourway,
-waistband, side pocket, flatlock seams, scrunch seam. 100% match at every distance. Unbranded.
+@Image 1 = GARMENT — defines the high-waisted UltraSculpt™ training legging only: colourway,
+waistband, side pocket, flatlock seams, streamlined shaping seam. 100% match at every distance. Unbranded.
 Not a keyframe: framing, background and lighting are not inherited.
 @Image 2 = WOMAN — defines her face, hair and build only.
 Zero video references, zero audio references.
@@ -144,4 +144,4 @@ the model-selection logic and the per-model negative-prompt strategy.
 Block structure, the END-STATE convention, the per-object no-brands rule and the percentage-based
 static layout method are from @adilinthewildtempo, "High-Performing Ads: 6 Formats for E-commerce
 and Services" (higgsfield.ai, 2026-10-03). The prompts in this skill are that structure filled in
-for the Sculpt Scrunch Pocket Legging.
+for the UltraSculpt™ High-Rise Pocket Legging.

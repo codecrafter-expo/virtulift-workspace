@@ -3,7 +3,7 @@
 The three static layouts: the **callout diagram**, the **review card**, the **offer card**. You
 can create them without designing every layout from scratch.
 
-**Product:** Sculpt Scrunch Pocket Legging · $49.95 (compare-at $59.99) · 22 colourways · XS–XL ·
+**Product:** UltraSculpt™ High-Rise Pocket Legging · $49.95 (compare-at $59.99) · 11 colourways · XS–XL ·
 7/8 and Full length
 **Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
@@ -18,6 +18,11 @@ the detail; the label explains what it does for the buyer. That makes the produc
 understand without opening the store or reading a long description. **Choose the details that
 answer the buyer's main questions.**
 
+The construction details the landing page actually describes — sandwich waistband, two side
+pockets, no-front-seam, double-layered gusset, streamlined seams, UltraSculpt™ cool-touch
+four-way stretch, 68% nylon / 32% elastane — are tabulated with their buyer benefit in
+[landing-page.md](landing-page.md).
+
 ```
 Vertical 9:16 product feature infographic ad, clean minimalist layout on a white background with
 bold black sans-serif typography (Helvetica Neue Bold / Neue Haas style).
@@ -25,15 +30,15 @@ bold black sans-serif typography (Helvetica Neue Bold / Neue Haas style).
 Top, centered: bold black all-caps headline in one line "[HEADLINE]".
 
 Upper panel: a large rounded-corner light cool-gray card. Inside, a studio product shot of a
-pair of [COLOURWAY] high-waisted scrunch-seam training leggings in 3/4 front view, positioned on
+pair of [COLOURWAY] high-waisted UltraSculpt™ training leggings in 3/4 front view, positioned on
 the right and slightly cropped by the right edge, with a wide high-rise waistband, a side
-pocket, flatlock seams and the scrunch seam at the seat, soft shadow beneath. Small white
+pocket, flatlock seams and the flat sandwich waistband, soft shadow beneath. Small white
 circular numbered markers with thin black outlines placed on the garment: "1" on the waistband,
 "2" on the side pocket. On the left, matching markers with bold black text:
 "1  [WAISTBAND CALLOUT]." and "2  [POCKET CALLOUT]."
 
-Lower panel: a second rounded light-gray card. On the left, a close detail view of [the scrunch
-seam / the gusset / the waistband interior]. Numbered markers on the garment: "3" at
+Lower panel: a second rounded light-gray card. On the left, a close detail view of [the sandwich waistband
+/ the double-layered gusset / the no-front-seam front]. Numbered markers on the garment: "3" at
 [detail], "4" at [detail], "5" at [detail]. On the right, a vertical list with markers and bold
 black text: "3  [CALLOUT].", "4  [CALLOUT].", "5  [CALLOUT]."
 
@@ -66,15 +71,21 @@ quote can answer a hesitation that your feature list leaves open, such as how it
 routine. **Use your own verified review, price and offer.** Choose a real review about that
 experience; if you don't have one yet, show the use situation in a lifestyle scene.
 
+The page's full review pool — 2,602 of them with fit data, body type, colour and helpful counts —
+is in [reviews.md](reviews.md), with the raw data as `reviews.csv`. Use one from there and the ad
+and its destination say the same thing. **Pockets** are the dominant theme by a wide margin, and
+**80.9% report true to size** across every body type listed, which is the strongest answer to the
+sizing hesitation.
+
 ```
 Vertical 9:16 e-commerce promo ad, clean minimalist layout on a pure white background, modern
 app-style UI typography (Inter / SF Pro style).
 
 Top left: a dark charcoal pill-shaped badge with bold white text "Buy 1 Get 1 Free".
 
-Center: a large studio hero shot of a pair of [COLOURWAY] high-waisted scrunch-seam training
-leggings in 3/4 front view, wide high-rise waistband, side pocket, flatlock seams, the scrunch
-seam at the seat, soft natural shadow beneath, realistic matte four-way-stretch knit texture and
+Center: a large studio hero shot of a pair of [COLOURWAY] high-waisted UltraSculpt™ training
+leggings in 3/4 front view, wide flat sandwich waistband, two side pockets, streamlined shaping seams, no front
+waistband, soft natural shadow beneath, realistic matte four-way-stretch knit texture and
 visible stitching.
 
 Below the garment, centered text block:
@@ -92,14 +103,27 @@ Soft diffused studio lighting, sharp high-end product photography, clean direct-
 e-commerce aesthetic, generous white space.
 ```
 
-Then overlay your own verified review and the reviewer's name.
+Then overlay the review and the reviewer's name. Worked example, a Black-colourway review so the
+swatch and the quote agree:
+
+```
+Title    Love the pockets!
+Quote    "My new favorite leggings, period. Got three compliments the first day I wore them.
+         Plus finally leggings with pockets that work."
+Name     Chloe Chen
+Meta     Size S · True to size · Black
+```
+
+More, grouped by the objection they answer, in [reviews.md](reviews.md). Match the swatch in the
+hero shot to the colourway the reviewer names — most of the pool names colourways this product
+doesn't carry, so filter to Black or drop the colour line.
 
 ### Lifestyle variant — when there's no review yet
 
 ```
 Vertical 9:16 lifestyle ad, photoreal, 1080×1920.
 
-A woman mid-movement in [COLOURWAY] high-waisted scrunch-seam training leggings, framed from the
+A woman mid-movement in [COLOURWAY] high-waisted UltraSculpt™ training leggings, framed from the
 ribcage down so the garment fills the central two-thirds of the frame. The setting is a real
 lived-in [sunlit apartment floor with a rolled mat / studio corner with a light wood floor], not
 a showroom; every surface and object plain and unbranded.
@@ -127,8 +151,8 @@ someone wants the product, they shouldn't have to work out what's included or ho
 ```
 Vertical 9:16 social media ad poster, premium minimalist knolling flat lay product photography,
 shot directly from above. Smooth matte [dusty navy-blue / slate] background with subtle texture.
-In the center, two pairs of high-waisted scrunch-seam training leggings folded into neat
-rectangles side by side in [COLOURWAY 1] and [COLOURWAY 2], waistbands aligned, the scrunch seam
+In the center, two pairs of high-waisted UltraSculpt™ training leggings folded into neat
+rectangles side by side in [COLOURWAY 1] and [COLOURWAY 2], waistbands aligned, the sandwich waistband
 visible on the upper fold.
 
 Everyday essentials arranged neatly around them in a clean grid with even spacing and right

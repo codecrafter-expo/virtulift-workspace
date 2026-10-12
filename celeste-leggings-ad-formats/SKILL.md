@@ -1,7 +1,7 @@
 ---
 name: celeste-leggings-ads
 description: >
-  Build ad creative for the Celeste L'Amour Sculpt Scrunch Pocket Legging using the six formats
+  Build ad creative for the Celeste L'Amour UltraSculpt™ High-Rise Pocket Legging using the six formats
   from the Higgsfield ad teardown — three statics (callout diagram, review card, offer card) and
   three videos (UGC multi-look, hyper-motion product film, unboxing). Use whenever asked to make,
   script, prompt, brief, recut or review a Celeste legging ad, ad image, ad video, UGC concept,
@@ -10,9 +10,10 @@ description: >
   post pass, and its organic-then-paid test loop, with the Buy 1 Get 1 Free offer. Pairs with
   fal-video-prompting for model-specific syntax.
 metadata:
-  version: "2.0"
+  version: "3.0"
   last_updated: "2026-10-12"
-  product: "Sculpt Scrunch Pocket Legging"
+  page: "https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95"
+  product: "UltraSculpt™ High-Rise Pocket Legging"
   offer: "Buy 1 Get 1 Free"
   source: "@adilinthewildtempo, 'High-Performing Ads: 6 Formats for E-commerce and Services', higgsfield.ai, 2026-10-03"
 ---
@@ -22,10 +23,16 @@ metadata:
 The six ad formats from a teardown of ~10,000 e-commerce ads, applied to one product and one offer.
 Everything here follows that article; nothing is added to it.
 
-**Product:** Sculpt Scrunch Pocket Legging
-**Handle:** `lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings`
-**Price:** $49.95 (compare-at $59.99) · 22 colourways · XS–XL · 7/8 and Full length
+**Product:** UltraSculpt™ High-Rise Pocket Legging
+**Page:** https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95
+**Handle:** `ultrasculpt-everyday-legging-b2g1f-49-95`
+**Price:** $49.95 (compare-at $59.99) · 11 colourways · XS–XL · 7/8 and Full length
 **Offer:** **Buy 1 Get 1 Free** — 2 pairs for $49.95, an effective $24.98 each
+
+The landing page's own copy, feature list, materials and colourways are transcribed in
+**[references/landing-page.md](references/landing-page.md)**, and its full review pool in
+**[references/reviews.md](references/reviews.md)** (raw data: `references/reviews.csv`). Work from
+those, so the ad and its destination say the same thing.
 
 ---
 
@@ -35,12 +42,18 @@ Before any copy or visual, research: **customer reviews, competing offers, buyin
 objections.** This is what makes the rest repeatable — the creative starts from what buyers
 actually say and hesitate over, not from the product description.
 
+The page's reviews are already gathered — all 2,602 of them — in
+[references/reviews.md](references/reviews.md), with the raw data as `references/reviews.csv`.
+What they repeat: **pockets** above everything else, then flattering fit, fabric quality,
+squat-proof, the waistband not rolling, and compression that "sculpts without squeezing". 80.9%
+report true to size across every body type listed.
+
 Then attach the product photo and a short description of what you sell, and ask for a batch:
 
 ```
 Follow the attached ad workflow for my product. Research customer reviews, competitors, buyer
-needs and objections, then make 5 static ads for this $49.95 scrunch-seam legging. It's designed
-for training, everyday wear and layering, in 22 colourways, XS–XL.
+needs and objections, then make 5 static ads for this $49.95 UltraSculpt™ legging. It's designed
+for training, everyday wear and layering, in 11 colourways, XS–XL.
 ```
 
 ---

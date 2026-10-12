@@ -4,7 +4,7 @@ The **`celeste-leggings-ads`** skill: the six ad formats from @adilinthewildtemp
 *"High-Performing Ads: 6 Formats for E-commerce and Services"* (higgsfield.ai, 2026-10-03), a
 teardown of ~10,000 e-commerce ads, applied to one product and one offer.
 
-**Product:** Sculpt Scrunch Pocket Legging — $49.95, 22 colourways, XS–XL, 7/8 and Full length
+**Product:** [UltraSculpt™ High-Rise Pocket Legging](https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95) — $49.95 (compare-at $59.99), 11 colourways, XS–XL, 7/8 and Full length
 **Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
 The skill follows the article; it doesn't add to it.
@@ -17,6 +17,9 @@ The skill follows the article; it doesn't add to it.
 | `references/static-formats.md` | Formats 1–3 — callout diagram, review card, offer card — with prompt templates and the resize prompt |
 | `references/video-formats.md` | Formats 4–6 — UGC multi-look, hyper-motion product film, unboxing — plus the motion-graphics prompt |
 | `references/prompt-architecture.md` | The video prompt blocks and the static layout method |
+| `references/landing-page.md` | The landing page transcribed: product copy, features, materials, colourways |
+| `references/reviews.md` | The review pool: 2,602 reviews, distributions, and quotes grouped by the objection they answer |
+| `references/reviews.csv` | The raw review data behind reviews.md |
 
 ## The six formats
 

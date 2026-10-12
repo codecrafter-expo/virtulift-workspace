@@ -4,7 +4,7 @@ The same ideas as the statics, carried into video: **show the product working in
 to a feature.** UGC puts it into a daily routine; close-ups reveal the details a buyer wants to
 inspect.
 
-**Product:** Sculpt Scrunch Pocket Legging · $49.95 · 22 colourways · XS–XL · 7/8 and Full length
+**Product:** UltraSculpt™ High-Rise Pocket Legging · $49.95 · 11 colourways · XS–XL · 7/8 and Full length
 **Offer:** Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each
 
 **Generate the footage first, then add motion graphics as a second pass** (the prompt at the
@@ -24,14 +24,14 @@ the constant.
 ACTIVE REFERENCES
 
 @Image 1 = WOMAN / HOME LOOK — defines her face and the full outfit only: [COLOURWAY 1]
-high-waisted scrunch-seam leggings, oversized cream knit sweater, white low-top trainers.
+high-waisted UltraSculpt™ leggings, oversized cream knit sweater, white low-top trainers.
 100% match at every distance.
 @Image 2 = WOMAN / GYM LOOK — same face; defines the outfit only: [COLOURWAY 2] leggings of the
 same cut, fitted black crop top, white baseball cap, white running shoes.
 @Image 3 = WOMAN / STREET LOOK — same face; defines the outfit only: [COLOURWAY 3] leggings of
 the same cut, oversized grey hoodie, black trainers.
-@Image 4 = GARMENT — defines the high-waisted scrunch-seam training legging exactly: wide
-high-rise waistband, side pocket, flatlock seams, scrunch seam at the seat, matte
+@Image 4 = GARMENT — defines the high-waisted UltraSculpt™ training legging exactly: wide
+high-rise waistband, side pocket, flatlock seams, flat sandwich waistband, matte
 four-way-stretch knit. 100% match at every distance.
 
 Zero video references, zero audio references.
@@ -75,7 +75,7 @@ RULES
 
 1. Same face from @Image 1-3 in every stage; outfits change exactly as the references define;
    nothing mixes between looks.
-2. The legging is @Image 4 in every stage — same cut, waistband, pocket, seams and scrunch seam;
+2. The legging is @Image 4 in every stage — same cut, waistband, pocket, seams and streamlined shaping seam;
    only the colourway changes between looks.
 3. Follow exactly the prescribed continuous action sequence in each stage; no extra gestures.
    HOME includes the specified walk, stop and one full turn. No phone in hand, no extra props.
@@ -142,8 +142,8 @@ cut on the product.**
 ```
 ACTIVE REFERENCES
 
-@Image 1 = GARMENT — defines the legging only: high-waisted scrunch-seam training legging, its
-colourway, waistband, side pocket, flatlock seams, scrunch seam at the seat, matte
+@Image 1 = GARMENT — defines the legging only: high-waisted UltraSculpt™ training legging, its
+colourway, waistband, side pocket, flatlock seams, flat sandwich waistband, matte
 four-way-stretch knit. 100% match in every shot. Unbranded. Not a keyframe: framing, background
 and lighting are not inherited. The control area of knit and the pocket lining are defined in
 text below.
@@ -225,8 +225,8 @@ with its natural matte finish. No pulls, no snags, no damaged fibres anywhere.
 
 RULES
 
-1. The garment is @Image 1 in every frame, 0-15s: same cut, waistband, pocket, seams and scrunch
-   seam; no branding, no waistband logo, no care-tag text.
+1. The garment is @Image 1 in every frame, 0-15s: same cut, waistband, pocket, seams and shaping
+seams; no branding, no waistband logo, no care-tag text.
 2. THE CONTROL AREA (text-defined): a section of the outer thigh panel beside the recognisable
    side seam — the same knit colour, structure and matte finish as the rest of @Image 1. Shown
    clean at 1.2-1.8s as the reference state of the fabric. The first pass of the cloth at 8.6s
@@ -310,8 +310,8 @@ already lying flat; it never closes by itself within a continuous shot.
 The garment on the form, standing upright on the podium in the lower half of the frame, the upper
 half pure black and empty; the podium turns slowly and evenly, carrying the garment through a
 gentle rotation — the knit clean and dry everywhere, its matte finish back, one long soft
-highlight from the key sliding along the thigh panel as it turns, the waistband and the scrunch
-seam catching light; the wet podium surface holds one clean reflection; the neutral key and rim
+highlight from the key sliding along the thigh panel as it turns, the waistband and the shaping
+seams catching light; the wet podium surface holds one clean reflection; the neutral key and rim
 light hold; no hands, no movement but the rotation → the frame holds to 15s. END STATE: the clean
 garment mid-rotation on the slowly turning podium, black above it, the last frame.
 
@@ -326,7 +326,7 @@ No voice-over, no dialogue.
 
 HOLD FOR THE FULL TIMELINE
 
-One garment — @Image 1 — unbranded, same cut, waistband, pocket, seams and scrunch seam in every
+One garment — @Image 1 — unbranded, same cut, waistband, pocket, seams and streamlined shaping seam in every
 frame; the control area, the lining and the contents as defined in RULES.
 Black surroundings, light only on the garment; air, mist and water arrive out of the darkness from
 beyond the frame edges with no visible equipment, and each physically contacts the garment; dust →
@@ -358,7 +358,7 @@ ACTIVE REFERENCES
 
 @Image 1 = PACKAGING only: plain ivory exterior, plain interior, plain tissue. Both panels show
 the SAME box. Packaging identity only; the film's box holds the three leggings below.
-@Image 2 = one pair of [COLOURWAY 1] high-waisted scrunch-seam training leggings; its sheet shows
+@Image 2 = one pair of [COLOURWAY 1] high-waisted UltraSculpt™ training leggings; its sheet shows
 front and back of the SAME garment side by side.
 @Image 3 = one pair of [COLOURWAY 2] leggings of the same cut; front and back of the SAME garment.
 @Image 4 = one pair of [COLOURWAY 3] leggings of the same cut; front and back of the SAME garment.
@@ -366,7 +366,7 @@ front and back of the SAME garment side by side.
 
 Reference backgrounds and sheet layouts are not the scene. Exactly these three garments appear,
 unaltered. All three are size M, same cut: wide high-rise waistband, side pocket, flatlock seams,
-scrunch seam at the seat.
+flat sandwich waistband.
 
 STYLE
 
@@ -430,7 +430,7 @@ RULES
 1. One right hand, one box, three pairs of leggings, the fixed dressing — nothing else on the
    desk; nothing on the wall.
 2. Each colourway is its own garment, size M, same cut, and keeps its colour, waistband, pocket,
-   seams and scrunch seam in every frame.
+   seams and streamlined shaping seam in every frame.
 3. No brand marks anywhere: the box, the tissue, the mug, the notebook and the lamp are all plain
    and unbranded; the leggings carry no waistband logo and no care-tag text, in any frame, at any
    distance.
@@ -478,7 +478,7 @@ loose diagonal with soft vertical folds, hem gathered and swinging once; the kni
 the flatlock seam read across the folds, the plain white wall soft behind; camera tilts up and
 holds at a medium distance with the whole garment from waistband to hem in frame. 9-10s: she gives
 it one small shake → the folds loosen and resettle, still hanging naturally, never flat → a
-quarter turn of the wrist brings the side pocket and the scrunch seam into the window light.
+quarter turn of the wrist brings the side pocket and the sandwich waistband into the window light.
 10-11s: she tilts the garment back toward the lens on "pocket", the pocket steady and in focus.
 11-12.5s: she lowers it onto its spot at x 25% → it lands in a soft heap → the camera tilts down
 with it, no cut, and drifts back 15 cm as she sits back. 12.5-14s: the hand flattens the heap —
