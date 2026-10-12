@@ -226,5 +226,11 @@ Still open, and both block step 5 (and therefore the imagery run):
 
 Not done, and each needs an explicit go-ahead:
 
-- **Function redeploy.** The deployed Wasm still lists the retired product in its eligible set. The new product cannot price bundles until it is redeployed, so live pricing QA is blocked on it. Source is ready; `celeste-checkout-functions-40` remains the rollback version.
+- ~~**Function redeploy.**~~ **Done 2026-10-12** — app version `mm-handover-20261012` is live (previous active `mixmatch-review-20261010` is the immediate rollback; `celeste-checkout-functions-40` remains the older one). Built through the new WSL lane, since Smart App Control blocks javy on Windows. Released with `--allow-updates`, never `--allow-deletes`, so nothing could be removed.
+
+  Verified before release: since the deployed commit `e615219`, the only changed files under `extensions/` are the discount Function's two (`free_allocator.mjs`, `mixmatch.mjs`) — all 13 other extensions byte-identical at source.
+
+  Verified after release: `tools/price_guard.py` full suite, **all pass, 0 failures**, against live carts — the original pack page (3-Pack $99.90, 6-Pack $159.95, +FALLSALE $127.96/$79.92), quantities 4/5/7/9/12, Sculpt Scrunch, and mixed carts. The compiled wasm also freed exactly 2 × $29.95 on `fixture-five.json`.
+
+  Live pricing QA of the new mix-and-match product is now unblocked.
 - **Theme publish** and any change to the live page.
