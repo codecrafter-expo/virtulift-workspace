@@ -2,12 +2,10 @@
  "_what": "The 'Shop the family' row: snippets/clx-pack-family.liquid. A new sibling is a config edit here plus one sync (see _sync). Verified against the Admin API and real carts on 2026-10-08.",
  "_sync": "theme/snippets/clx-pack-family.liquid carries a GENERATED block (Liquid cannot parse JSON). After editing this file run:  python audit/gallery/qa_family.py --sync   then  python tools/push_one.py 146164154419 snippets/clx-pack-family.liquid --write . The QA fails loudly when the two drift, so the copy cannot go stale silently.",
  "_why_navigation_not_a_switcher": "Measured, not assumed. Only 2 colours (Black, Iceberg Green) exist on all three of straight/flare/bootcut, so a colour cannot survive an in-place switch. Flare and bootcut have no Length axis at all. Bootcut runs a flat volume break, not buy-2-get-1: six bootcut units cost $31.81 MORE than six straight, so any 'Save $X' label would be false there. The row therefore NAVIGATES: it carries no state, promises no carry-over, and each card states its own truth. See PACK-PAGE-WORKFLOW.md section 11 and audit/data/research/silhouettes.json q6_recommendation.",
-
  "heading": "Shop the family",
- "sub": "Four fits, four separate pages. Colours, lengths and offers differ - each card shows its own.",
+ "sub": "Separate pages, one per fit. Colours, lengths and offers differ - each card shows its own.",
  "here_label": "You're here",
  "soldout_label": "Sold out",
-
  "cards": [
   {
    "key": "straight",
@@ -55,12 +53,11 @@
    "colour": "Black",
    "product_id": 7844806590515,
    "status": "ACTIVE",
-   "measured_price": 39.95,
+   "measured_price": 32.95,
    "measured_offer_family": "volume",
-   "guard": "totalInventory -4 (Carbon/M -1, Black/M -1, Hazelnut Black/M -2) but inventory policy CONTINUE, so all 100 variants are still buyable and the card is NOT sold out. The sold-out state is driven by Liquid product.available, never by this file."
+   "measured_availability": "2026-10-12: inventoryPolicy DENY on all 100 variants, 0 of 100 availableForSale, totalInventory -4, price range 32.95-39.95. The card IS sold out and the flag is correct. An earlier note here said policy CONTINUE and 'the card is NOT sold out' - that was wrong and qa_family.py still asserts it."
   }
  ],
-
  "offer_labels": {
   "_rule": "Keyed on custom.offer_family ONLY. NEVER on custom.offer_primary_label, which is stale: it reads 'Buy 2 Get 1 free' on bootcut while bootcut actually runs a volume break, and bootcut's custom.offer_collection points at the dead 'Buy 3 for $99' (gid 300378521651) which has no active discount. An unknown or missing offer_family renders NO label - the snippet never guesses.",
   "_card_vs_full": "'card' is what the card prints (it has ~125px at 1440). 'full' is the complete offer, carried in the card's aria-label and a visually-hidden span so a screen reader and the accessible name are not short-changed.",
@@ -96,7 +93,6 @@
    "mechanism": "DELIBERATELY BLANK, same reason as pack59."
   }
  },
-
  "design": {
   "palette": "white card on white, #333 text, #DDD rules, #747474 secondary, #244317 green for the offer line (the live ATC green)",
   "font": "var(--clx-pk-font,\"DM Sans\")",
@@ -104,21 +100,21 @@
   "columns": "grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)) with a 12px gap. In the 584px info column at 1440 that resolves to 4 columns of 137px; in the 358px column at 390 it resolves to 2 columns of 173px. The reflow is the grid's, not a media query's.",
   "not_chips": "Cards are photo-led, left-aligned, 1px #DDD, radius 5, with a trailing chevron and an underline on hover. Deliberately NOT the 39-40px filled pill that clx-pack-options.liquid gives the Size and Length rows, so a shopper cannot read them as a variant to toggle."
  },
-
  "placement": "snippets/clx-pack.liquid renders this snippet at ~L943, after the .clx-pk element closes, inside the same custom_liquid main-product__block. The theme's own [data-hl-block=\"add_to_bag\"] below it is collapsed to 0px by the widget, so the row paints directly under the widget's Add To Bag button - under the buy box, with no JS DOM move and therefore no reflow jump.",
-
  "css_traps": [
   "The theme sets font-family on EVERY descendant of .shopify-section.shopdev, so inheritance alone loses - the snippet applies the token per node with !important.",
   "The theme forces .pdp-info-panel p, .pdp-info-panel span { font-size: 11.5px !important }. No theme rule can name a custom element, so every text node in this row is a <fam-t>, the same trick .clx-pk uses with <pk-t>.",
   "hl-pdp-parity.css reaches PDP elements with body.hl-pdp-page #MainContent .shopdev <sel> + !important. Nothing in it names a .clx-fam descendant (checked 2026-10-08), but every rule here is still written as #MainContent .clx-fam.clx-fam ... !important so it out-specifies a future addition."
  ],
-
  "photo_rule": "A card's photo is chosen at render time: the first product image whose alt EXACTLY equals the card's colour, or whose alt's last ' - ' segment exactly equals it, else the product's featured_image. Exact, never substring: bootcut and plus both carry 'Black' AND 'Hazelnut Black', and the substring match in clx-pack-gallery.liquid is the known defect this avoids. The rendered alt text is written by the snippet from the card name and colour - the products' own alts are NEVER echoed, because all 140 bootcut alts contain 'Halara'.",
-
  "qa": {
   "script": "audit/gallery/qa_family.py",
   "flags": "--live (read-only against the published theme), --sync (regenerate the snippet's GENERATED block from this file)",
   "dev_theme": 146164154419,
-  "pages": ["pk", "pkp"]
- }
+  "pages": [
+   "pk",
+   "pkp"
+  ]
+ },
+ "_sub_rule": "No spelled-out count here. The heading renders the card count from fm_n; a card that fails to resolve would leave the heading saying one number and this line another. Keep them from being able to disagree."
 }

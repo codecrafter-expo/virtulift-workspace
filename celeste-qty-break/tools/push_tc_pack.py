@@ -108,6 +108,43 @@ def arg(flag, default=None):
     return default
 
 
+def check_family_targets(gid, dep):
+    """The 'family' row links to sibling PRODUCTS. A product whose templateSuffix has no template on
+    the TARGET theme falls back to the generic product.json, so the card advertises a pack page and
+    lands the shopper on a bare PDP. That is silent - Shopify returns 200 - so refuse it here.
+
+    This is exactly what happened on 2026-10-12: product.tc-pack-plus.json existed on dev only, and
+    the live plus URL rendered the default template with no widget at all.
+    """
+    if "family" not in dep["features"]:
+        return
+    cfg_path = os.path.join(ROOT, "config", "family.json")
+    if not os.path.exists(cfg_path):
+        raise SystemExit("features list 'family' but config/family.json is missing")
+    handles = [c["handle"] for c in json.load(open(cfg_path, encoding="utf-8")).get("cards", []) if c.get("handle")]
+    q = """query($h:String!){ productByHandle(handle:$h){ handle status templateSuffix } }"""
+    need, missing = {}, []
+    for h in handles:
+        p = gql(q, {"h": h})["productByHandle"]
+        if not p:
+            missing.append("%s -> no such product" % h)
+            continue
+        suffix = p.get("templateSuffix")
+        if suffix:
+            need.setdefault("templates/product.%s.json" % suffix, []).append(h)
+    for fn, hs in need.items():
+        _, body = fetch(gid, fn)
+        if body is None:
+            missing.append("%s -> %s is NOT on this theme (card would land on the generic PDP)"
+                           % (", ".join(hs), fn))
+    if missing:
+        raise SystemExit("REFUSED: the 'family' row would link to a page this theme cannot render:\n  "
+                         + "\n  ".join(missing)
+                         + "\n\nDeploy that page's template to this theme first, or drop the card from"
+                           " config/family.json. Do not ship a card that promises a pack page and"
+                           " delivers a bare product page.")
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
@@ -125,6 +162,7 @@ def main():
         raise SystemExit("REFUSED: published theme. Re-run with --i-know-this-is-live once the owner has said to ship.")
     if src is None:
         raise SystemExit(src_tpl + " not found")
+    check_family_targets(gid, dep)
     tpl = build_template(src, dep)
     want = {fn: open(p, encoding="utf-8").read() for fn, p in LOCAL.items()}
     files = []

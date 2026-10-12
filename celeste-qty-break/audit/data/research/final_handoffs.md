@@ -1,0 +1,73 @@
+- sections/shopdev-halara-legging-product-page-new.liquid (not mine) - the store-wide measurement-strip fix. Exact two-hunk patch with before/after text, line numbers (2299-2306 and 2331-2334) and expected per-product output is in audit/data/sizechart/strip_fix_section.patch. Hunk 1 replaces `var want = String(cfg.default_length || 'default')...` with an activeLengthKey() that maps the active Length OPTION VALUE onto cfg.lengths[].code (by label, code, or normalised compare) and keeps cfg.default_length only as the fallback. Hunk 2 widens the click delegate from `.pdp-size-option-block .pdp-size-btn` to also include `.pdp-length-option-block .pdp-option-selector`, plus a change listener for `.pp-variant-option-select` - without it even a correct measure() never repaints. My runtime fix covers the two pack pages only and goes inert once this lands.
+
+- audit/guide/qa_guide.py (not mine) - BREAKS on dev now, and must be retargeted. It does `document.querySelector('.pdp-size-chart-link[data-size-chart-open="' + sid + '"]')` at ~line 57 and calls .scrollIntoView() on it at ~line 84; my snippet renames that attribute to data-clx-sc-open so the theme drawer and the TC tile guide stop matching it. Minimal retarget: swap both selectors to `.pdp-size-chart-link[data-clx-sc-open="' + sid + '"]`, and replace the two assertions that the TC tile dialog (#clx-pkm-size-<sid>) opens with assertions that .clx-sc opens instead - or delete them and let audit/gallery/qa_sizechart.py own that behaviour. Its Compare Lengths half is unaffected and still passes.
+
+- snippets/clx-pack-guide.liquid (not mine) - its tile 'Size Guide' dialog is now unreachable, by design: the owner asked for the detailed chart on that link and both cannot own it. The guide's window-capture listener runs before any listener this snippet can register and calls stopImmediatePropagation, so renaming the attribute is the only deterministic handover. Recommend trimming clx-pack-guide down to the Compare Lengths pop-up (the #clx-pkm-size block, its CSS and the window click handler can go); the detailed chart is a strict superset of what the tile guide showed. If the owner wants the tile guide kept instead, say so and I will invert the takeover.
+
+- config/pages/straight-pack.json and plus-pack.json (not mine) - qa.scripts should gain `audit/gallery/qa_sizechart.py (142)`, and page.pk_features should list `sizechart` (the dev templates already carry it; the configs still say gallery,packpage,guide,tcgallery,options).
+
+- custom.pdp_axis_label is 'Length' on the straight pack and 'Inseam' on the plus pack for the same axis. The size chart does not read it (pills come from the Length option values), so nothing is broken here, but the drift is still live.
+
+- config/pages/straight-pack.json and config/pages/plus-pack.json: page.pk_features still lists only [gallery, packpage, guide, tcgallery, options] while deploy.features (what push_tc_pack.py actually reads) lists ...,sizechart,family,avail. The deploy is correct; the descriptive array is stale. Whoever owns those config files should add sizechart, family and avail to page.pk_features so the two stop disagreeing.
+
+- tools/push_tc_pack.py already carries snippets/clx-pack-family.liquid in its file map and already builds the render call from deploy.features, so no change is needed there for the live push - only owner approval.
+
+- A Liquid gotcha worth adding to PACK-PAGE-WORKFLOW.md (I do not own it): once `escape` appears anywhere in a variable's filter chain, Shopify escapes the value AGAIN at output, so an HTML entity built into that string renders as the literal text '&ndash;'. Build with raw strings and escape at the point of output, keeping entities as literal template text. This cost one QA round here and will bite the sizechart and avail builds the same way.
+
+- A second gotcha for the same doc: querying metafields(first:30, namespace:"custom") silently drops custom.offer_family on flare and bootcut, which carry more than 30 custom metafields. It reads as 'the metafield does not exist'. Fetch it with metafield(namespace:"custom", key:"offer_family") instead - qa_family.py does.
+
+- Blockers named in PACK-PAGE-WORKFLOW.md section 11 that this row works around rather than fixes, and that still belong to the owner: strip 'Halara' from all 140 bootcut image alts; fix bootcut's custom.offer_primary_label / offer_type / offer_quantity_primary, which still describe B2G1F; and repoint bootcut's custom.offer_collection, which names the dead 'Buy 3 for $99' (gid 300378521651) instead of 'Offer - Volume Break' (305134370867). The row never reads any of those fields, so it is correct today, but every other surface that reads offer_primary_label is still wrong on bootcut.
+
+- clx-pack.liquid owner: no change requested, but note that the widget computes the same buyability rule separately (L1221 buyable/colourHasAny -> .is-off, L1212, CSS L578-579). qa_avail.py now asserts the two verdicts agree on every colour in the current state; if that rule is edited in one place the check will fail.
+
+- Whoever owns custom.pdp_length_links: the Length row carries the SAME defect in a second place. a.pdp-size-btn.bsc-tile--link ('Capri', 'Pedal Pusher') are frozen cross-product links with no ?variant= at all, so colour is lost on every one of those jumps. Out of my file's scope and the targets are different garments, so whether colour should carry is an owner call - the resolve() in clx-pack-avail.liquid is the shape that would do it.
+
+- config/pages/straight-pack.json and plus-pack.json: deploy.features correctly includes 'avail', but page.pk_features still lists only gallery/packpage/guide/tcgallery/options. Cosmetic drift in the descriptive field; the deploy tool reads deploy.features.
+
+- PACK-README.md / PACK-PAGE-WORKFLOW.md owner: add audit/gallery/qa_avail.py (85 checks) to the test list alongside qa_gallery/qa_guide/qa_tcgallery/price_guard.
+
+- audit/gallery/qa_gallery.py (owner of the gallery QA): it loads audit/gallery/role_map.json, its own hand-maintained copy. That copy can now drift from the product. Point it at the page's own emitted `script[data-pk-gallery]` JSON (or read custom.pack_gallery_roles), and parameterise PRESETS off custom.pack_config, so a plus-page run is possible at all - today the suite is straight-only.
+
+- audit/gallery/role_map.json: now redundant. Once qa_gallery.py reads the metafield, delete it, or regenerate it with `python tools/build_role_map.py ultrasculpt-high-rise-pocket-legging-packs --inventory audit/data/gallery/celeste_media.json --out audit/gallery/role_map.json` so it cannot drift silently.
+
+- PACK-PAGE-WORKFLOW.md section 13 item 2 ("the line-ups and gallery roles exist in four hand-maintained copies"): the clx-pack-gallery.liquid copy is gone as of today. Two copies remain - clx-pack.liquid's `case pk_p.handle` line-ups (~L392-425) and qa_gallery.py's.
+
+- clx-pack.liquid (widget owner): `colourPhotos` in my file is now an EXACT alt match; `singlesSet` is still the theme's substring match on purpose, so it stays consistent with the theme's own re-filter. On the plus page that means Singles for `Black` still pulls `Hazelnut Black` photos - the same thing the live plus PDP does today. Fixing it properly means changing the theme's filter, not this snippet.
+
+- custom.pack_config on 8003770712115 (whoever wrote it): presets[0] and presets6[0] carry badge "Top Seller". 71% of buyers take one pair and the badge was false once already - earn it from order data or drop it. Also `Full Length / 4X` exists for zero colours, so any 6-pack line-up has to refuse that combination.
+
+- Image-kit agent: the plus page needs 11 pack hero/tile images (prefix clx-pack-pl-), a DETAILS callout and at least a default fabric card. Add `image`/`hero` per preset in custom.pack_config, and `details` / `fabric` to custom.pack_gallery_roles as `asset:<file>` - build_role_map.py's EXTRAS dict is where to put them so a rebuild keeps them.
+
+- Whoever owns theme/snippets/clx-pack.liquid or celeste-qty-break/config/pages/plus-pack.json: the plus tile/hero asset names are, position for position with custom.pack_config - 3-packs (presets[0..5]) clx-pack-pl-3pack-top-seller.jpg, -all-black, -core, -stealth, -classic, -earth; 6-packs (presets6[0..4]) clx-pack-pl-6pack-staple.jpg, -black-light, -all-black, -classic, -earth; bags clx-pack-pl-custom3.jpg and -custom6.jpg. Each has a gallery twin clx-pack-pl-hero-<same slug>.jpg at 1024x1188. Tiles are 600x696 JPEG q86. These mirror the straight page's clx-pack-us-* names one for one.
+
+- Whoever owns custom.pack_config on 8003770712115: once the images exist, the per-entry image/hero keys should take the names above in that exact preset order. I deliberately did not write the metafield.
+
+- The pack_config 'earth' presets lead with the lightest colour (3-pack: Dawn Brown, Hazelnut Black, Evening Red; 6-pack: Dawn Brown pairs first) and '3-Pack Core' runs Black, Volcanic Ash, Carbon, which is not monotonic dark-to-light. I kept the configured order verbatim so the hero's back-to-front order matches the swatch row. If the widget renders swatches in a different order than the hero photo, say so and I will re-order the prompts.
+
+- If anyone changes custom.pack_config on the plus product, tools/build_plus_jobs.py will refuse to build until PACK_CONFIG and SLOT3/SLOT6 in it are updated to match. That is deliberate - tell me and I will rebuild both zips.
+
+- theme/snippets/clx-pack-guide.liquid L29: the Compare picture and its alt are hardcoded to the XS-XL page - asset 'clx-pack-us-compare-lengths.jpg' and alt '25-inch inseam vs 27-inch inseam. Full Length is 2 inches longer.' On the plus page that is a wrong photo and a wrong measurement (25 vs 28, THREE inches). Make the asset prefix per page and build the alt from custom.pdp_size_chart_data.product_measurements, the way the Length card already does.
+
+- theme/snippets/clx-pack-tcgallery.liquid: the clx-tcg-cur class is not cleared when the gallery repaints after a Singles -> pack tier switch. Two (sometimes three) items keep it, both are display:block at the same coordinates, and document.elementFromPoint at the stage centre returns the STALE single-legging photo - so the shopper sees a single beside a 6-Pack price. Reproduced on BOTH pack pages on dev; the live file is byte-identical (12719 bytes on 146022301747), so this is live on the straight pack page now.
+
+- theme/snippets/clx-pack-gallery.liquid L34-71 and audit/gallery/role_map.json: the gallery role map is gated on product id 7999863226419, so for the plus product it evaluates to {} and every pack tier falls back to product-order photos. Add the plus product, or move the roles into custom.pack_config as PACK-PAGE-WORKFLOW.md section 13 recommends.
+
+- theme/snippets/clx-pack-gallery.liquid ~L225 (singlesSet): the alt match is still a SUBSTRING test (a.indexOf(n) !== -1). colourPhotos() has already been fixed to an exact match; singlesSet has not. The plus product carries both 'Black' and 'Hazelnut Black', so Singles on Black can pull a second colourway. It is currently masked only by the 6-photo cap.
+
+- celeste-pack-hero-kit: the 30 clx-pack-pl-* assets do not exist (11 tiles, 2 custom tiles, 11 heroes, 2 custom heroes, compare picture, DETAILS, 2 fabric cards). The plus product has ZERO product-only frames in its catalogue, so phase 2 ghost renders must run before phase 1.
+
+- config/pages/plus-pack.json / theme/snippets/clx-pack-options.liquid: the axis-label decision is still open. custom.pdp_axis_label on the plus product is 'Inseam' but the row prints the literal 'Length:'. Either make the snippet read the metafield or change the metafield.
+
+- custom.pack_config on product 8003770712115 carries badge 'Top Seller' on the first 3-pack and the first 6-pack preset. That is a claim, not order data - 193 lifetime orders and 71% single-pair purchase. Earn it or remove it.
+
+- theme/snippets/clx-pack-family.liquid and clx-pack-avail.liquid are still 227/278-byte stubs on dev while the render call already asks for the 'family' and 'avail' features. The XS-XL row and the 4X-unavailable behaviour currently come from the theme's own PDP code, not from those snippets.
+
+- templates/product.buy-2-get-1-free.json (both themes): change the clx_fit_cue block's custom_liquid from "size up for more compression" to "size down for more compression". Whoever owns push_tc_pack.py should know this file is the src_template it reads, so correcting it also makes deploy.fit_fix a no-op rather than a correction - keep the fit_fix entry as a guard, do not delete it.
+
+- tools/push_tc_pack.py owner: the derived templates product.tc-pack.json and product.tc-pack-plus.json carry two sets of fabricated review numbers inherited from the source template - section.settings.rating='4.7' / review_count='2385' plus block product_rating_YpLxxp with the same pair, and five celeste_product_reviews_KJRLBg rating_bar blocks hardcoding 13,305 / 2,266 / 546 / 268 / 177. Blank the first pair and drop the rating_bar blocks in the derive step, or the pack pages keep asserting three different review totals. Do NOT clear only the product metafields - the template pair is the fallback that then renders.
+
+- Whoever owns the theme section sections/shopdev-halara-legging-product-page-new.liquid: the `{%- when 'rating' -%}` branch at L433 prints section.settings.rating and review_count with NO blank guard, unlike the 'product_rating' branch at L983-995. Today's pack templates use product_rating so it is latent, but a template that uses the 'rating' block type would render an empty "( )" once the settings are blanked.
+
+- custom.pdp_highlight_cards contains "Halara" on all five products, custom.pdp_fabric_features on four, and custom.pdp_size_chart_data on the two plus products. These are product text, not media, so they are outside my two tools' scope; the size-chart agent already owns pdp_size_chart_data.
+
+- The three Halara-in-pixels files need re-rendering or replacing, not a script: 29086874828851 (805033806794.jpg) shared by the plus donor and the plus pack copy, and 28286931206195 (273408687952.jpg) on flare. The plus one is a fabric card and the flare one a "Regular vs Halara" comparison card - both need a Celeste-authored replacement from celeste-pack-hero-kit before either plus page can ship.

@@ -49,7 +49,7 @@ async def check():
             # ---------------------------------------------------------------- the two links
             links = await pg.evaluate("""(sid) => {
               const c = document.querySelector('.pp-section-' + sid + ' .pdp-length-option-block .pdp-option-heading-row .clx-pk-cmp');
-              const z = document.querySelector('.pdp-size-chart-link[data-size-chart-open="' + sid + '"]');
+              const z = document.querySelector('.pdp-size-chart-link[data-clx-sc-open="' + sid + '"]');
               const st = e => { if (!e) return null; const cs = getComputedStyle(e); const r = e.getBoundingClientRect();
                 return {text: e.innerText.trim(), size: cs.fontSize, deco: cs.textDecorationLine, offset: cs.textUnderlineOffset, color: cs.color, right: Math.round(r.right), w: Math.round(r.width)}; };
               const fit = [...document.querySelectorAll('.clx-fit-cue')].map(e => e.innerText.trim());
@@ -81,9 +81,9 @@ async def check():
             st = await state(pg)
             ok("%s a click on the backdrop closes it" % vp, not st["compare"], st)
             # ---------------------------------------------------------------- Size Guide
-            await pg.evaluate("(sid) => document.querySelector('.pdp-size-chart-link[data-size-chart-open=\"' + sid + '\"]').scrollIntoView({block: 'center'})", sid)
+            await pg.evaluate("(sid) => document.querySelector('.pdp-size-chart-link[data-clx-sc-open=\"' + sid + '\"]').scrollIntoView({block: 'center'})", sid)
             await pg.wait_for_timeout(300)
-            await pg.locator(".pdp-size-chart-link[data-size-chart-open='%s']" % sid).first.click()
+            await pg.locator(".pdp-size-chart-link[data-clx-sc-open='%s']" % sid).first.click()
             await pg.wait_for_timeout(700)
             st = await state(pg)
             want_w = 760 if vp == "d" else 366
