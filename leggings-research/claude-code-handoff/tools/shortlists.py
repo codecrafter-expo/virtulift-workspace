@@ -92,8 +92,10 @@ def main():
     units = unit_map()
 
     hero_all = rows_for('05', entries, units)
+    feat_all = rows_for('01', entries, units)
     sp_all = rows_for('13', entries, units)
     hero, hero_bench = pick_unique(hero_all, a.target)
+    feat, feat_bench = pick_unique(feat_all, a.target)
     sp, sp_bench = pick_unique(sp_all, a.target)
 
     hb = set(r['brand'] for r in hero)
@@ -171,6 +173,12 @@ def main():
             'selected': hero,
             'additional_qualifying_not_selected_one_per_brand_rule': len(hero_bench),
         },
+        'features_benefits_01': {
+            'qualified_unique_brands': len(feat),
+            'shortfall': max(0, a.target - len(feat)),
+            'selected': feat,
+            'additional_qualifying_not_selected_one_per_brand_rule': len(feat_bench),
+        },
         'social_proof_13': {
             'qualified_unique_brands': len(sp),
             'shortfall': max(0, a.target - len(sp)),
@@ -204,6 +212,8 @@ def main():
           % (len(hero), out['product_hero_05']['shortfall'], len(hero_bench)))
     print('13 social: %d unique brands selected (shortfall %d), %d further qualifying held back'
           % (len(sp), out['social_proof_13']['shortfall'], len(sp_bench)))
+    print('01 feats : %d unique brands selected (shortfall %d), %d further qualifying held back'
+          % (len(feat), out['features_benefits_01']['shortfall'], len(feat_bench)))
     print('13 reserve (disclosed Combination): %d unique brands, %d total'
           % (len(reserve_unique), len(reserve)))
     print('cross-set overlap:', overlap or 'none')

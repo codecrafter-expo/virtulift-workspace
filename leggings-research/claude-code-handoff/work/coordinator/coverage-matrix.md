@@ -19,7 +19,7 @@ Blank = not found in reviewed sample. Never read a blank as "the brand does not 
 | BLANQI | 20 | 20 | 2 |  |  | 3 |  |  | 2 |  |  |  |  |  |  |  |  |  | 5 |  |  |  |  |  |  |  |  |  |
 | Carbon38 | 24 | 24 | 2 |  |  | 5 |  | 9 |  |  |  |  |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | GearBunch | 11 | 11 |  |  |  | 6 |  |  | 1 |  | 2 |  |  |  |  |  |  |  |  |  |  | 2 |  |  |  |  |  |  |
-| Halara | 78 | 78 | 4 |  |  | 1 |  |  |  |  |  |  |  |  | 1 |  |  |  | 33 |  |  |  |  |  |  |  |  |  |
+| Halara | 78 | 78 | 1 |  |  | 1 |  |  |  |  |  |  |  |  | 1 |  |  |  | 29 |  |  |  |  |  |  |  |  |  |
 | Preggo Leggings | 5 | 5 | 2 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 1 |  |  | 1 |  | 1 |  |  |  |  |
 | Ryderwear | 50 | 50 |  |  |  | 6 |  |  | 1 |  |  |  |  |  |  |  |  |  | 9 |  |  | 1 |  |  |  |  |  |  |
 | STRONGER | 24 | 24 |  |  |  | 5 |  |  | 6 |  |  |  |  |  | 2 |  |  |  | 5 |  |  |  |  |  |  |  |  |  |
@@ -43,7 +43,7 @@ Blank = not found in reviewed sample. Never read a blank as "the brand does not 
 | Leonie & Co | 4 | 4 |  |  |  |  |  |  |  |  |  |  |  | 1 |  |  |  |  | 3 |  |  |  |  |  |  |  |  |  |
 | LightInTheBox | 7 | 7 |  |  |  | 4 |  | 3 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | lululemon | 31 | 31 |  |  |  | 9 |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| Miss Mary of Sweden | 3 | 3 | 1 |  |  | 2 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| Miss Mary of Sweden | 3 | 3 |  |  |  | 2 |  |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | Muscle Nation | 8 | 8 |  |  |  | 1 |  | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | Peachista | 19 | 19 | 9 |  |  |  |  |  |  |  |  |  |  |  |  |  | 7 |  |  |  |  |  |  |  |  |  |  |  |
 | Sand Cloud | 35 | 35 |  |  |  | 2 |  |  | 2 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
