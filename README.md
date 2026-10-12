@@ -33,7 +33,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `celeste-fulfillment-queue` | Fulfillment routing / AutoDS |
 | `celeste-weekly-pnl` | Weekly P&L model |
 | `celeste-ops-preflight` | Pre-flight guardrail skill |
-| `celeste-leggings-ad-formats` | **`celeste-leggings-ads` skill.** 6 ad formats + facts/claims ledgers. Canonical source; re-sync to `~/.claude/skills/` after editing |
+| `celeste-leggings-ad-formats` | **`celeste-leggings-ads` skill.** 6 ad formats for the Scrunch Pocket Legging. Canonical source; re-sync to `~/.claude/skills/` after editing |
 | `celeste-qa-ua` | **CelesteQAbot UA module.** Required by every store test script |
 | `halara-klaviyo-pipeline` | Klaviyo flows + capture popups |
 | `ecommerce-workflow-dashboard` | Ops dashboard |

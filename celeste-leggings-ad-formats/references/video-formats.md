@@ -1,467 +1,574 @@
 # Video formats 4–6
 
-Three video formats: the **fit-check multi-look**, the **squat-proof test**, the
-**pocket-pack unboxing**. All 9:16, all generated clean and lettered in post.
+The same ideas as the statics, carried into video: **show the product working instead of pointing
+to a feature.** UGC puts it into a daily routine; close-ups reveal the details a buyer wants to
+inspect.
 
-**The opening rule governs all three (G1).** Leggings in frame 0. Fit turn complete by 3s. No
-face-first opener. On this account a garment-first video drove 61 of 98 lifetime purchases, and
-face-first creative sold nothing. This is a deliberate departure from the source article, whose
-UGC format opens on a selfie hook — that opener loses money here.
+**Product:** Sculpt Scrunch Pocket Legging · $39.95 · 22 colourways · XS–XL · 7/8 and Full length
+**Offer:** Buy 1 Get 1 Free — 2 pairs for $39.95, an effective $19.98 each
 
-Read `prompt-architecture.md` for the block skeleton these templates follow, and the
-`fal-video-prompting` skill for which model to use and its exact reference-token argument names.
+**Generate the footage first, then add motion graphics as a second pass** (the prompt at the
+bottom). Attach the product and character references named in each prompt before generating.
 
 **Export, every format:** 1080×1920, 24 fps, H.264, progressive, Rec.709, square pixels, AAC
 audio at 48 kHz, no clipping.
 
 ---
 
-## Format 4 — Fit-Check Multi-Look
+## Format 4 — UGC Multi-Look
 
-**What it does.** One model, one garment, three colourways across three real settings. The
-garment is the constant; everything around it changes. It answers "what would this look like in
-my life" three times in thirteen seconds.
-
-**The transition mechanism.** Colourway changes happen **behind a full occlusion** — a passing
-foreground element, a doorway, a hard cut on a matched frame. Nothing on the body ever transforms
-on screen. A garment that morphs reads as fake and kills the ad.
-
-### Prompt template
+One person, several complete looks across real locations, hard cuts between them. The product is
+the constant.
 
 ```
 ACTIVE REFERENCES
 
-@Image 1 = GARMENT A — defines the [COLOURWAY 1] [PRODUCT TITLE] leggings only: colourway,
-waistband height, seam lines, pocket placement, hem length. 100% match at every distance.
-@Image 2 = GARMENT B — the same leggings in [COLOURWAY 2]. Same cut, same seams; colour only.
-@Image 3 = GARMENT C — the same leggings in [COLOURWAY 3]. Same cut, same seams; colour only.
-@Image 4 = MODEL — defines her face, hair and build only.
-
-The reference sheets' backgrounds, lighting and poses are not the scene. Zero video references.
-
-Colourway order: @Image 1 (0-4s) → @Image 2 (4.5-8.5s) → @Image 3 (9-13s).
-
-STYLE
-Real phone UGC, 9:16, shot on a current phone main camera: phone contrast, everything in focus,
-no cinema grain. Three well-kept everyday locations that read instantly: [LOCATION 1 — a sunlit
-apartment floor with a rolled mat], [LOCATION 2 — a plain studio corner with a light wood floor],
-[LOCATION 3 — a quiet residential pavement in morning light]. Every surface and object plain and
-unbranded.
-
-LIGHTING
-[LOCATION 1]: soft window daylight from camera-left, gentle shadows on the floor, no window in
-frame. [LOCATION 2]: even overhead daylight, slightly cool. [LOCATION 3]: low warm morning sun
-from camera-right, long soft shadows.
-
-COLOR
-Phone-neutral, true fabric colour. The three colourways are the only saturated elements; every
-setting is muted around them.
-
-CAMERA
-13 seconds, three stages separated by two hard cuts, one location each. Handheld at hip height,
-small natural sway, no zooms. Each stage opens on the garment and widens: the frame begins on the
-leggings from waistband to ankle and travels out to a three-quarter figure. Her face enters frame
-no earlier than 3s in any stage and is never the opening subject.
-
-PHYSICS
-The knit stretches visibly under each movement and recovers; the waistband stays flat and never
-rolls; a plain dark phone sits in the side pocket and stays in it through every movement; heels
-contact the floor audibly.
-
-RULES
-1. The garment is @Image 1 / 2 / 3 in its own stage, 100% match at every distance. The cut, the
-   seams, the waistband and the pocket are identical across all three; only the colour changes.
-2. Each colourway is complete from its first uncovered frame. Nothing from the previous
-   colourway remains.
-3. Colour changes happen only behind a full occlusion or on a hard cut. Nothing on her body ever
-   transforms on screen.
-4. Frame 0 of the film is the garment, not her face. The fit turn is complete by 3s.
-5. NO BRANDS — HARD RULE FOR EVERY OBJECT IN FRAME: every item is a plain, generic, unbranded
-   version of itself in one solid matte colour. No logos, no wordmarks, no letters, no monograms,
-   no metal logo plates, no embossed emblems, no printed graphics, no tags. The leggings carry no
-   waistband logo and no care-tag text. The room, the shoes, the mat, the bottle and the phone all
-   obey this rule. If an object could be read as a known brand, make it plainer.
-6. No on-screen text, no captions, no subtitles, no watermarks. All plates are added in the edit.
-
-CHARACTER
-MODEL — @Image 4, late twenties, relaxed and unperformed; one glance to the lens per stage at
-most; no posing.
-
-ACTING TASKS
-Per stage, in order: she is checking the fit the way anyone checks a new pair — a deep squat held
-at its lowest point, one knee lift, then one slow full turn so the seat and the back of the leg
-are seen. Nothing sold to camera.
-
-ACTION TIMING
-
-0-4s — SHOT 1 — [LOCATION 1], handheld:
-Frame one is the leggings alone, waistband to ankle, filling the frame in [COLOURWAY 1]; the
-fabric is already under tension in a held squat. She rises → one knee lift → one slow full turn →
-the camera widens to a three-quarter figure as she finishes facing the lens.
-END STATE: three-quarter figure, [COLOURWAY 1] complete, waistband flat, phone in the pocket.
-
-4.5-8.5s — SHOT 2 — [LOCATION 2], handheld:
-Hard cut. Frame one is again the leggings from waistband to ankle, now [COLOURWAY 2], mid-stride
-toward camera. She stops → one deep squat → rises → the camera widens.
-END STATE: three-quarter figure, [COLOURWAY 2] complete.
-
-9-13s — SHOT 3 — [LOCATION 3], handheld:
-Hard cut. Frame one is the leggings in [COLOURWAY 3] from behind at hip height as she walks away
-→ she stops, turns to a three-quarter → the camera holds as she walks toward it until the
-waistband and pocket fill the lower frame; one hand checks the pocket once.
-END STATE: garment close, waistband and pocket filling frame, her hand leaving the pocket.
-
-AUDIO
-[Sound design] Natural room tone per location: soft footsteps on wood, fabric movement, light
-outdoor ambience in the third. No dialogue, no music, no subtitles.
-
-HOLD FOR THE FULL TIMELINE
-One garment cut across three colourways, 100% match at every distance; only the colour changes.
-Frame 0 is the garment; the fit turn is complete by 3s; her face is never the opening subject.
-Colour changes only behind an occlusion or a hard cut — nothing transforms on screen.
-Waistband flat throughout; the phone stays in the pocket.
-No brands on any object at any frame. No text, no logos, no watermarks.
-
-Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709,
-square pixels, with AAC audio at 48 kHz and no clipping.
-```
-
----
-
-## Format 5 — Squat-Proof Test
-
-**What it does.** A physical, credible test of the thing the buyer actually worries about. The
-source article's version is a spectacle — fire, snow, water against a product in a black
-pavilion. Celeste's version is the quieter, more useful one: the four tests a legging buyer
-genuinely runs in a fitting room.
-
-**Every test shown must be one the garment genuinely passes.** A staged pass is a fabricated
-demonstration. If the garment is sheer in a deep squat, that test does not go in the ad.
-
-**The four tests**, in the order that answers hesitation fastest:
-
-1. **Squat opacity** — deep squat held, fabric at maximum tension, no light through
-2. **Waistband roll** — a full forward fold, the waistband staying flat
-3. **Recovery** — knee lift and release, the knit returning to shape with no bagging at the knee
-4. **Loaded pocket** — a phone in the side pocket through a jump or a run cycle, staying in
-
-### Prompt template
-
-```
-ACTIVE REFERENCES
-
-@Image 1 = GARMENT — defines the [COLOURWAY] [PRODUCT TITLE] leggings only: colourway, waistband
-height, seam lines, pocket placement, hem length, knit texture. 100% match in every frame.
-Unbranded. The reference sheet's background, lighting and framing are not the scene.
-@Image 2 = MODEL — defines her build only; her face never enters frame.
+@Image 1 = WOMAN / HOME LOOK — defines her face and the full outfit only: [COLOURWAY 1]
+high-waisted scrunch-seam leggings, oversized cream knit sweater, white low-top trainers.
+100% match at every distance.
+@Image 2 = WOMAN / GYM LOOK — same face; defines the outfit only: [COLOURWAY 2] leggings of the
+same cut, fitted black crop top, white baseball cap, white running shoes.
+@Image 3 = WOMAN / STREET LOOK — same face; defines the outfit only: [COLOURWAY 3] leggings of
+the same cut, oversized grey hoodie, black trainers.
+@Image 4 = GARMENT — defines the high-waisted scrunch-seam training legging exactly: wide
+high-rise waistband, side pocket, flatlock seams, scrunch seam at the seat, matte
+four-way-stretch knit. 100% match at every distance.
 
 Zero video references, zero audio references.
 
 STYLE
-Photoreal product demonstration, live action, normal speed throughout, 9:16. A clean, calm
-studio: a seamless mid-grey backdrop and a light wood floor, nothing else in frame. Photoreal
-knit: visible four-way-stretch structure, flatlock seam stitching, true matte fabric colour.
-Natural skin texture. Fast, precise, honest — every cut is a match cut on the garment.
 
-LOCATION
-A seamless mid-grey studio backdrop meeting a light wood floor. Nothing in the background is
-readable. No equipment, no stands, no signage, no props other than one plain dark phone.
+Real phone UGC, 9:16, shot on a current iPhone main camera: phone contrast, slight edge stretch,
+everything in focus, no cinema grain. Three real, well-kept locations that read instantly.
+HOME: a warm living room — white painted brick wall, light oak plank floor, a tan fabric lounge
+chair, a low wooden shelf with small potted plants, a rolled exercise mat against the wall.
+GYM: a clean studio corner — pale sage wall, light grey rubber floor, a wooden bench with two
+folded white towels, round ceiling downlights.
+STREET: a bright residential pavement — pale paving slabs, a low hedge, parked cars too far to
+read, a few blurred passers-by well behind her.
 
 LIGHTING
-One large soft key from camera-left plus a soft fill from the right, so the fabric's surface and
-the seam stitching read at every angle. Consistent across all four tests — the light never changes
-between tests, so no pass can be attributed to a lighting change. A soft backlight behind her in
-the squat-opacity test so light would show through a sheer fabric if it were there.
+
+HOME: warm afternoon window daylight from camera-right, soft shadows on the oak floor, no window
+in frame. GYM: even white overhead downlights, slightly cool, small pools on the floor. STREET:
+bright flat daylight, small specular hits on the paving.
 
 COLOR
-Neutral, honest product colour: the fabric exactly as @Image 1, mid-grey and light wood around it.
-Neutral grade, no bloom.
+
+Phone-neutral. Cream and warm wood at home; black and white on grey at the gym; grey and pale
+stone on the street. The legging colourway is the one saturated element in each stage.
 
 CAMERA
-15 seconds, four stages, hard cuts at 4 / 7.5 / 11s. Framed from the ribcage down throughout —
-her face is never in frame. The camera is level and close enough that the garment fills the
-central two-thirds. Short repositions between tests; no zooms, no speed changes, no slow motion.
+
+13 seconds of source footage, three stages separated by two hard cuts, one location each.
+Handheld by a friend at chest height, walking backwards and stepping in, natural sway, no zooms.
+HOME opens on the GARMENT close and travels to a full-length frame; GYM stays full-length
+throughout; STREET starts full-length and ends close on the garment.
 
 PHYSICS
-The knit stretches under load and recovers when released; the stretch is visible in the fabric's
-surface, not implied. The waistband stays flat under a full forward fold. The phone has weight and
-stays in the pocket through every movement. Nothing is sped up and nothing is cut mid-test.
+
+The knit stretches visibly as she moves and recovers; the waistband stays flat; a plain dark
+phone sits in the side pocket and stays in it through every movement; the oversized sweater and
+hoodie move loose around her; heels contact the ground audibly.
 
 RULES
-1. The garment is @Image 1 in every frame, 0-15s: same colourway, waistband, seams, pocket, hem.
-   No branding of any kind — no waistband logo, no care tag, no printed text anywhere on it.
-2. Each test runs continuously at real speed, start to finish, with no cut through its middle.
-   A cut between tests never interrupts a test.
-3. Her face is out of frame for the entire film. Framing is ribcage-down throughout.
-4. The phone is a plain dark slab with no logo and no visible screen.
-5. No equipment in frame at any time. No other props. No other person.
-6. No on-screen text, no captions, no logos, no watermarks — all plates are added in the edit.
-   The upper fifth of the frame stays clear mid-grey backdrop for them.
+
+1. Same face from @Image 1-3 in every stage; outfits change exactly as the references define;
+   nothing mixes between looks.
+2. The legging is @Image 4 in every stage — same cut, waistband, pocket, seams and scrunch seam;
+   only the colourway changes between looks.
+3. Follow exactly the prescribed continuous action sequence in each stage; no extra gestures.
+   HOME includes the specified walk, stop and one full turn. No phone in hand, no extra props.
+4. Every prop and surface is plain and unbranded: the bench, towels, shelf, cap, shoes, bottle
+   and phone. The leggings carry no waistband logo and no care-tag text.
+5. Background passers-by are far and blurred.
+6. No text, no logos, no watermarks.
+
+CHARACTER
+
+WOMAN — late twenties, model-tier, relaxed confident walk, chin level, small closed-mouth smile,
+one glance to the lens per stage, no posing.
 
 ACTING TASKS
-She runs each test the way someone tests a new pair in a fitting room — deliberate, unhurried,
-checking rather than performing. No glance to a lens that is not there.
+
+0-7.125s HOME: she walks toward camera along the brick wall past the lounge chair, stops, turns
+one slow full 360 degrees on the spot so the seat and the back of the leg are seen from behind,
+finishes facing the lens with a small smile.
+7.125-9.041667s GYM: she walks straight toward camera across the studio floor, stops one step
+short, small nod to the lens.
+9.041667-13s STREET: she walks toward camera along the pavement while the camera holds its
+ground, until the garment fills the frame; her hand checks the side pocket once.
 
 ACTION TIMING
 
-0-4s — SHOT 1 — SQUAT OPACITY, medium, ribcage-down, soft backlight behind her:
-Frame one is the leggings already at the bottom of a deep squat, the knit at maximum tension
-across the thigh and seat, the backlight raking the fabric. She holds the position → the camera
-moves slowly around to a three-quarter rear view while she holds, so the seat and the back seam
-are seen under the same tension → she rises smoothly.
-END STATE: standing, fabric relaxed and recovered to its original shape.
+0-7.125s — SHOT 1 — HOME, handheld: opens on the GARMENT filling the frame at her hip; the camera
+steps back and rises to full length as she walks toward it, stops, full turn back-to-front, small
+smile. END STATE: full-length frontal, lounge chair and plants behind her.
 
-4-7.5s — SHOT 2 — WAISTBAND ROLL, close on the waistband, hard cut matched on the garment:
-Frame one is the waistband filling the frame, flat and smooth. She folds fully forward from the
-hips → the camera stays on the waistband through the fold → it stays flat against her, not
-rolling or gapping → she rises.
-END STATE: waistband flat and unrolled, in the same position as frame one.
+7.125-9.041667s — SHOT 2 — GYM, handheld: hard cut; full-length, she walks toward camera across
+the studio in the gym look, bench with towels behind her, stops, nods. END STATE: full-length
+frontal one step from camera.
 
-7.5-11s — SHOT 3 — RECOVERY, medium on one leg, hard cut matched on the garment:
-Frame one is the thigh and knee. One knee lifts to hip height, the knit stretching visibly across
-the knee → releases → the leg straightens → the fabric returns flat with no bagging at the knee.
-Repeated once.
-END STATE: the knee area flat and smooth, no residual stretch mark in the fabric.
-
-11-15s — SHOT 4 — LOADED POCKET, medium, ribcage-down, hard cut matched on the garment:
-Frame one is the side pocket with a plain dark phone already in it. She runs in place for two
-seconds, then performs two jumps → the phone stays seated in the pocket throughout, moving with
-the leg and not sliding up or out → she comes to rest and the camera settles on the pocket.
-END STATE: static frame of the pocket with the phone still in it, fabric at rest.
+9.041667-13s — SHOT 3 — STREET, handheld: hard cut; full-length, she walks toward camera along
+the pavement in the street look, hedge and parked cars behind; she grows in frame until the last
+second is the waistband and pocket filling it, her hand on the pocket. END STATE: garment close,
+hoodie hem and waistband visible, hand at the pocket.
 
 AUDIO
-No music. [SFX] only, clean against quiet room tone: fabric tension at 0.5s, the fold at 4.5s,
-footfalls and the two landings at 11-14s. No voice-over, no dialogue.
+
+[Sound design] Natural room tone per location: soft footsteps on wood; footsteps on rubber;
+street ambience and distant traffic outdoors. No dialogue, no music, no subtitles.
 
 HOLD FOR THE FULL TIMELINE
-One garment — @Image 1 — unbranded, identical in every frame.
-Her face out of frame for the entire film.
-Each test continuous and at real speed, never cut through its middle, never sped up.
-Lighting identical across all four tests.
-The phone stays in the pocket from 11s to the last frame.
-Every cut is a match cut on the garment — orientation and fabric state carry across without a jump.
-No on-screen text, no captions, no logos, no watermarks; the upper fifth stays clear.
 
-Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709,
-square pixels, with AAC audio at 48 kHz and no clipping.
+@Image 1-3 same face, @Image 4 same legging cut, at every distance.
+One location per stage, the specified action sequence only; hard cuts between locations.
+Waistband flat throughout; the phone stays in the pocket.
+No text, no logos, no watermarks.
+
+Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709, square
+pixels, with AAC audio at 48 kHz and no clipping.
 ```
 
 ---
 
-## Format 6 — Pocket-Pack Unboxing
+## Format 5 — Hyper-Motion Product Film
 
-**What it does.** Hands-only overhead: three colourways out of the box, the pocket demonstrated,
-the offer lettered in post. It carries the multi-pack offer better than any other format because
-it shows three physical pairs rather than asserting a bundle.
-
-**No face, no voice claim about results.** If a voiceover is used, it names colours and
-construction — nothing about bodies, nothing about results. The colour word lands on the matching
-garment on the beat.
-
-### Prompt template
+A fully CGI / GenAI product film of one garment in near-black space: the product alone in the
+light, elements arriving out of the darkness, then a wipe-down, a look inside the pocket, and a
+calm commercial hero shot. Photoreal materials. Fast, precise, expensive; **every cut is a match
+cut on the product.**
 
 ```
 ACTIVE REFERENCES
 
-@Image 1 = GARMENT A — [COLOURWAY 1] [PRODUCT TITLE] leggings. Defines colourway, waistband,
-seams, pocket placement only.
-@Image 2 = GARMENT B — the same leggings in [COLOURWAY 2]. Same cut; colour only.
-@Image 3 = GARMENT C — the same leggings in [COLOURWAY 3]. Same cut; colour only.
-
-All three are the same size and the same cut. The reference sheets' backgrounds and layouts are
-not the scene. Zero video references.
+@Image 1 = GARMENT — defines the legging only: high-waisted scrunch-seam training legging, its
+colourway, waistband, side pocket, flatlock seams, scrunch seam at the seat, matte
+four-way-stretch knit. 100% match in every shot. Unbranded. Not a keyframe: framing, background
+and lighting are not inherited. The control area of knit and the pocket lining are defined in
+text below.
 
 STYLE
-A first-person overhead unboxing recorded on a phone held in the left hand, over a warm,
-tidy table in daylight. Casual, the camera breathing with the body. Real cardboard grain, tissue
-crinkle, true fabric colour, visible knit texture. Normal speed, hard cuts.
 
-GEOMETRY
-A plain light wood table on a plain floor; a plain pale wall behind. Dressing, fixed in every
-stage and all unbranded, along the far edge only: a plain ceramic mug, a closed plain notebook
-with a wooden pencil, a small plain bowl. The near two-thirds of the table is clear wood — the
-working area. The person sits at the near edge, below frame; head, face and torso never enter the
-frame. Their RIGHT forearm and hand enter from the lower-right corner and do all the handling;
-the left hand holds the phone and never appears.
-Tabletop map for 5-15s: [COLOURWAY 1] at x 25%, [COLOURWAY 2] at x 50%, [COLOURWAY 3] at x 75%,
-each folded into a neat rectangle in a row across the centre depth; the opened box at x 80-100%
-at the far right of the working area.
+Fully CGI / GenAI product film of one legging through driven air, water mist and a hard light
+sweep — a hyper-dynamic, physically credible durability test staged in near-black space: the
+garment alone in the light, the elements arriving out of the darkness, then a full wipe-down, a
+look inside the pocket at the dry contents, and a calm commercial hero shot of the clean garment.
+Photoreal materials: knit, brushed metal, water, mist, fabric. Tall 9:16 framing, 1080x1920,
+30 fps.
+
+LOCATION
+
+A dark enclosed pavilion that reads as black space: graphite concrete walls and dark floor fall
+off into full darkness a few metres from the garment; nothing in the background is readable.
+Centre: a low round rotating podium of matte brushed metal carrying a plain dark invisible
+mannequin leg form, about one and a half form-lengths across; its surface reflects softly,
+holding one clean silhouette of the product; a metal drainage channel runs around its base. No
+equipment is visible anywhere — no nozzles, no fans, no tanks, no rigs, no stands: the air, the
+mist and the light enter the frame from the darkness beyond its edges. The garment is the only
+lit subject. No operators, no signage, no other props.
 
 LIGHTING
-Warm afternoon daylight from a window off frame-right, slightly above table level, as the only
-key; soft shadows fall left; a pale wall bounces gentle fill. Identical in every stage.
+
+Low-key throughout: the background stays black, the light is on the garment. 0-1.8s: a soft
+neutral key that shows the knit's structure, plus a rim light along the silhouette. 1.8-4s: a
+hard raking sidelight travels across the surface, the darkness around it staying black. 4-6s: the
+light snaps cold — a white-blue beam on the garment, the mist glittering in it against black.
+6-8.6s: water lit from the side and behind so the volume of the spray and the droplets read
+against the dark. 8.6-15s: back to the opening neutral key and held to the end; the surface the
+cloth leaves behind reads clean and evenly lit; the pocket interior at 11.6-13s is softly, evenly
+lit from above the opening so the contents read; at 13-15s the key and rim light shape the whole
+garment, a soft top light laying one long highlight along the knit as it turns, the space above it
+pure black.
 
 COLOR
-Light wood, pale wall and plain ceramics as the bed; the three colourways are the only saturated
-elements and stay true to their references. Natural grade, phone contrast, no bloom.
+
+Neutral, honest product colour: the knit exactly as @Image 1; deep blacks and graphite around it;
+brushed metal; neutral again from 8.6s; the pocket lining and its contents in quiet neutrals.
 
 CAMERA
-15 seconds, four stages, hard cuts at 2 / 5 / 8s; 8-15s is one continuous take. Phone in the left
-hand above the near table edge, 0.6 m up, looking down 50-60°. Small physical moves only — a lean
-in, a drift back, a tilt following the hand — with living handheld micro-motion, never shake.
+
+15 seconds, 9 stages. The podium rotates slower than the camera. The camera orbits the garment,
+changing shot size and speed, horizon always level; short accelerations alternate with moments
+where the product can be studied. Framing stays tight enough that the darkness fills everything
+beyond the podium. Every cut is a match cut on the product: the garment's orientation on the
+podium, its place in the frame and the state of its surface carry across the cut without a jump;
+a cut never resets the rotation. Rotation has stopped before a hand touches the product. At
+13-15s the camera is static on a wide hero frame: the podium and garment in the lower half, clear
+black space in the upper half. No zooms — all size changes by camera travel; the lens length is
+fixed.
 
 PHYSICS
-The box has weight: cardboard drag and a soft thump on set-down. The lid pivots on its rear hinge
-and stays attached. Tissue folds hold. The fabric is soft four-way-stretch knit with real weight:
-it moves only under the hand, folds keep their shape on the table, and when lifted at one point
-it hangs from that point — the held waistband high, the legs falling in a loose diagonal with soft
-vertical folds, the hem swinging once before it settles. Set down, it lands in a soft heap and
-flattens only where the hand smooths it. One right hand, five fingers, believable grips.
+
+AIR: two dense directed jets of air come in from the darkness left and right of the frame, with
+no visible source. The air strikes the garment directly, the knit rippling and flattening against
+the form, the waistband edge fluttering, a few loose fibres lifting into the dark. The silhouette
+stays readable. It leaves fine surface dust on the knit.
+
+MIST: a powerful stream of fine water mist and loose droplets drives in diagonally from the
+darkness above, with no visible source. Contact is visible: mist breaks on the surface, scatters
+in small clouds and beads on the waistband, the seams and the pocket edge; as the podium turns,
+different areas take the hit. Moisture builds on the podium.
+
+WATER: two wide masses of water fall out of the darkness above from opposite sides, under
+gravity, along converging diagonals, with visible mass and no visible source. The streams strike
+the thigh panels and flow around them; the opposing sprays collide in front of the garment and
+above its waistband, throwing one big splash upward and toward the camera. At the peak, a
+slow-down of about 0.3 seconds: large drops and torn sheets of water around a readable
+silhouette. Then real speed returns, water falls to the podium and drains through the channel;
+the mist is knocked off; drops and damp streaks remain on the knit. Podium and floor stay wet.
+
+WIPE: the clean surface appears strictly behind the cloth's edge, revealed by the pass — never
+before it and never by itself. Each broad, continuous pass lifts the dust and the water together;
+the cloth shows the residue it lifted. By the end of the wipe the whole exterior is clean and dry
+with its natural matte finish. No pulls, no snags, no damaged fibres anywhere.
 
 RULES
-1. One right hand, one box, three pairs of leggings, the fixed dressing — nothing else on the
-   table, nothing on the wall. The face and body never enter frame.
-2. Each colourway is its own garment and keeps its colour, cut, waistband and pocket in every
-   frame. All three are the same cut; only the colour differs.
-3. NO BRANDS — every object in frame is a plain, generic, unbranded version of itself: the box is
-   plain kraft or plain matte with no printing, the tissue is plain, the mug and notebook are plain.
-   The leggings carry NO waistband logo, NO care-tag text and no printed mark of any kind, at any
-   frame and any distance. If an object could be read as a known brand, make it plainer.
-4. Fingers stay clear of the waistband face and the pocket opening when the garment is held up;
-   grips land on the waistband edge and the hem.
-5. Layout continuity follows the tabletop map; the dressing never moves.
-6. No readable text anywhere in the image. No captions, no subtitles, no watermarks. The
-   lower-centre table stays clear from 11-15s for the CTA added in editing.
 
-ACTING TASKS
-Showing a friend what arrived — quick and offhand, the hand landing on the thing being named.
-Nothing sold to camera. From 8s the hand holds one pair up the way anyone holds a new garment:
-one-handed, a little crumpled, a small shake to see it hang, then puts it back and tidies it.
+1. The garment is @Image 1 in every frame, 0-15s: same cut, waistband, pocket, seams and scrunch
+   seam; no branding, no waistband logo, no care-tag text.
+2. THE CONTROL AREA (text-defined): a section of the outer thigh panel beside the recognisable
+   side seam — the same knit colour, structure and matte finish as the rest of @Image 1. Shown
+   clean at 1.2-1.8s as the reference state of the fabric. The first pass of the cloth at 8.6s
+   starts here; by 10.4s the entire exterior matches it and stays so to 15s.
+3. THE POCKET LINING (text-defined): a plain, smooth lining in one neutral tone with one visible
+   inner seam, matching the product; shown at 11.6-13s, dry — no damp spots, no drops.
+4. THE CONTENTS (text-defined): a plain dark phone in a plain matte case and a plain folded
+   neutral cloth. Nothing carries a logo, label, print or text. Both visible in one look at
+   11.6-13s, both dry; nothing is lifted or handled.
+5. Residue carries from stage to stage: dust from 4s; mist on top of dust 4-6s; water at 6-8.6s
+   knocks the mist off and leaves drops and damp streaks; the wipe at 8.6-10.4s removes all of it;
+   from 10.4s the whole exterior is clean and dry to 15s.
+6. Mist, water and dust never enter the pocket; the lining and the contents stay dry.
+7. Only one adult hand in a neutral dark sleeve enters, from 8.6s, with a wide folded light-grey
+   microfibre cloth; a second hand may steady the form from 10.4s. No face, no body, ever. Real
+   adult hands, five fingers each; hands never block the pocket opening and never touch the
+   contents. From 13s no hands anywhere in frame.
+8. Rotation: podium turning from the first frame; it eases to a stop during 6-8.6s and is still
+   before the hand touches the garment; from 13s it turns again, slowly and evenly, to the last
+   frame.
+9. No equipment in frame at any time — no nozzles, fans, tanks, hoses or stands; the elements
+   arrive from beyond the frame edges out of the dark.
+10. No on-screen text, no captions, no logos, no watermarks — all plates are added in the edit;
+    the upper half of the frame at 13-15s stays empty black for them.
 
 ACTION TIMING
 
-0-2s — SHOT 1 — BOX ARRIVES, table wide:
-First frame: the closed plain box already sliding in from the near edge under the right hand. It
-is pushed to centre → soft thump → the camera dips 5 cm with the lean → the thumb settles under
-the front lid edge.
-END STATE: closed box at centre, thumb under the lid edge. Hard cut.
+0-1.2s — SHOT 1 — top angle falling to three-quarter, fast: the garment (@Image 1) drops out of
+the darkness above onto the already slowly rotating podium form → the knit settles on landing, the
+waistband edge bouncing once. The camera descends quickly from the top angle to a three-quarter
+position. END STATE: garment on the turning podium in three-quarter view, black all around,
+neutral key and rim light.
 
-2-5s — SHOT 2 — OPEN AND REVEAL, camera leaning in:
-2-3.2s: the hand lifts the lid on its rear hinge → lid upright. 3.2-4.2s: the left tissue flap
-folds out → then the right. 4.2-5s: the hand withdraws to the box edge; the camera leans in 10 cm;
-[COLOURWAY 1] lies folded on top, its waistband and pocket readable, the edges of the other two
-visible beneath.
-END STATE: open box, lid upright, three pairs inside, [COLOURWAY 1] on top. Hard cut.
+1.2-1.8s — SHOT 2 — MACRO on the clean control area, hard cut matched on the garment: the outer
+thigh panel beside the side seam: the original colour, the knit structure, the flatlock stitching
+and the matte finish; the camera's movement relative to the surface slows for a moment. END STATE:
+the clean control area filling the frame, sharp.
 
-5-8s — SHOT 3 — THREE COLOURS, table wide, camera settling back 10 cm:
-First frame, editorial jump: the box is empty at the far right, lid upright; the three pairs lie
-folded at x 25 / 50 / 75%, filling the working area. 5.0s: a fingertip taps the hem corner of
-[COLOURWAY 1]. 5.9s: the fingertip moves right and taps [COLOURWAY 2]. 6.8s: taps [COLOURWAY 3].
-7.2-8s: the hand slides back left and hovers over [COLOURWAY 1].
-END STATE: three colourways separate and readable, the hand over the first. Hard cut.
+1.8-4s — SHOT 3 — MEDIUM orbit, hard cut matched on the garment: the camera pulls back to the
+garment alone in the dark → from the darkness left and right two jets of air strike the opposite
+thigh panels at once → the knit ripples and flattens, the waistband edge flutters, a few fibres
+lift → the camera keeps orbiting. END STATE: air cutting off, fine surface dust on the knit,
+silhouette intact, darkness closing back in, camera mid-orbit.
 
-8-15s — SHOT 4 — LIFT, LOOK, PUT BACK, one continuous take:
-8-9s: the hand grips [COLOURWAY 1] by the waistband and lifts → the garment unfolds under its own
-weight and hangs from that one point, legs in a loose diagonal, hem swinging once; the knit texture
-and the flatlock seam read across the folds, the pale wall soft behind. 9-10s: one small shake →
-the folds loosen and resettle, still hanging naturally, never flat → a quarter turn of the wrist
-brings the side pocket into the window light. 10-11s: the other hand enters, slides a plain dark
-phone into the side pocket and releases it; the phone stays seated and the pocket holds its shape.
-11-12.5s: the garment lowers onto its spot at x 25% → it lands in a soft heap → the camera tilts
-down with it, no cut, and drifts back 15 cm. 12.5-14s: the hand flattens the heap — the palm
-smooths it once, the fingers straighten the hem corner → it lies roughly square again beside the
-other two. 14-15s: the hand slides to the lower-right corner and rests.
-END STATE: three pairs in their row, box at the far right, the hand at the corner, the
-lower-centre table clear to the last frame.
+4-6s — SHOT 4 — MEDIUM, orbit continues: the light snaps cold white-blue → a dense diagonal
+stream of fine mist drives in out of the dark above → mist breaks on the knit, scatters and beads
+on the waistband, the seams and the pocket edge, glittering in the beam; the turning podium brings
+new areas under the stream. END STATE: garment dusted and beaded, moisture on the podium, cold
+light, black beyond.
+
+6-8.6s — SHOT 5 — near-FRONTAL: the camera arrives almost frontal → two wide masses of water fall
+out of the darkness above from opposite sides, wrap the garment, collide in front and above the
+waistband into one big splash up and toward the camera → ~0.3s slow-down at the peak: large drops,
+torn water sheets, readable silhouette against black → speed returns, water falls to the podium
+and drains, the mist is knocked off → the podium eases to a stop. END STATE: podium still and wet,
+the garment dripping, damp streaks on the knit, no mist left, darkness beyond.
+
+8.6-10.4s — SHOT 6 — CLOSE, slow orbit around the still garment, hard cut matched on the garment,
+neutral light restored: a hand in a dark sleeve enters from the dark with the wide folded
+light-grey cloth → the first pass starts on the control area, then broad continuous passes travel
+over the thigh panel, the waistband and the pocket while the camera orbits slowly → the original
+colour and knit structure appear strictly behind the cloth's edge; the drops and the dust leave
+with it; residue on the cloth. END STATE: the whole visible exterior clean and dry with its matte
+finish — the same colour, structure and seam as at 1.2-1.8s — the cloth at the end of its last
+pass, the garment still on the wet podium.
+
+10.4-11.6s — SHOT 7 — CLOSE rising to the pocket opening: the hand with the cloth leaves the frame
+→ a hand opens the side pocket and holds its mouth open, the other steadying the form; the knit
+around the pocket is already clean and dry → the camera rises toward the opening. END STATE:
+pocket open, camera at the mouth, hands clear of the opening.
+
+11.6-13s — SHOT 8 — one steady angle INTO the pocket: a single steady look inside: the dry plain
+lining with its inner seam, and the contents — the plain dark phone in its plain matte case
+against the back wall, the plain folded neutral cloth beside it — softly and evenly lit; the
+textures read: lining, matte case, folded fabric; no logos, no labels, no damp spots, no drops;
+nothing is touched. END STATE: the dry pocket interior filling the frame, hands out of the way.
+
+13-15s — SHOT 9 — WIDE hero shot, hard cut matched on the garment, camera static: the hard cut
+deliberately elides the off-camera release of the pocket. The next shot begins with the pocket
+already lying flat; it never closes by itself within a continuous shot.
+The garment on the form, standing upright on the podium in the lower half of the frame, the upper
+half pure black and empty; the podium turns slowly and evenly, carrying the garment through a
+gentle rotation — the knit clean and dry everywhere, its matte finish back, one long soft
+highlight from the key sliding along the thigh panel as it turns, the waistband and the scrunch
+seam catching light; the wet podium surface holds one clean reflection; the neutral key and rim
+light hold; no hands, no movement but the rotation → the frame holds to 15s. END STATE: the clean
+garment mid-rotation on the slowly turning podium, black above it, the last frame.
 
 AUDIO
-[SFX] Cardboard drag and thump, the lid pivot, tissue rustle at 3.2-4.2s, three soft fabric taps
-at 5.0 / 5.9 / 6.8s, the fabric lift and one shake at 8-10s, the phone settling into the pocket at
-10.5s, a soft landing at 11.5s and smoothing at 12.5-14s, quiet room tone throughout. [Music] None.
-[Dialogue] None — any voiceover is added in the edit.
+
+No music anywhere on the timeline — SFX only, clean, against silence.
+[SFX] 0.6s: soft thud of the landing. 1.9s: the rush of the air jets. 4.1s: the hiss of the mist
+stream. 6.3s: the deep, voluminous impact of the water, then draining. 8.8s: the cloth on wet
+knit, repeating with each pass. 10.6s: the fabric of the pocket opening. 13-15s: the faint whir of
+the turning podium.
+No voice-over, no dialogue.
 
 HOLD FOR THE FULL TIMELINE
-One right hand; the face and body never enter the frame.
-Exactly three pairs, same cut, in their reference colourways; colours stay true.
-NO waistband logo, NO care-tag text, no brand mark on any object at any frame or distance.
-The phone stays seated in the pocket from 10.5s onward.
-The tabletop map and the dressing hold across all three cuts.
-No on-screen text; the lower-centre table stays clear at 11-15s for the CTA.
 
-Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709,
-square pixels, with AAC audio at 48 kHz and no clipping.
+One garment — @Image 1 — unbranded, same cut, waistband, pocket, seams and scrunch seam in every
+frame; the control area, the lining and the contents as defined in RULES.
+Black surroundings, light only on the garment; air, mist and water arrive out of the darkness from
+beyond the frame edges with no visible equipment, and each physically contacts the garment; dust →
+mist → water → drops and streaks carry from stage to stage; the wipe at 8.6-10.4s removes all of
+it; from 10.4s the whole exterior is clean and dry to the last frame; the pocket and its contents
+stay dry.
+The clean knit appears only behind the cloth's edge; no pulls, snags or damaged fibres.
+Every cut is a match cut on the garment — orientation, frame position and surface state carry
+across without a jump.
+13-15s: static wide hero frame, the clean garment slowly rotating on the podium in the lower half,
+the upper half empty black; no hands.
+One adult hand (a second only to steady), dark sleeve, no face; podium still before any touch;
+horizon level; no zooms.
+No on-screen text, no captions, no logos, no watermarks.
+
+Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709, square
+pixels, with AAC audio at 48 kHz and no clipping.
 ```
-
-**If you add a voiceover**, the lines name colours and construction only:
-
-```
-0-2s   "Okay — this just came in."
-2-5s   "Three pairs. Let me get this open."
-5-8s   "[Colourway 1] — [colourway 2] — [colourway 3]."
-8-11s  "Side pocket, deep enough for a phone. Watch."
-11-15s "Pick your colour, link's below."
-```
-
-Nothing about bodies, nothing about results, no price spoken (G2). Vary the prosody per beat — a
-flat read is the single most common defect in these.
 
 ---
 
-## The post pass — motion graphics
+## Format 6 — Unboxing
 
-Generate clean; letter afterwards. This keeps claims editable and means a changed offer costs an
-edit, not a re-render.
+A creator's home unboxing recorded on a phone in one hand: first-person desk view, casual, the
+camera breathing with the body.
+
+```
+ACTIVE REFERENCES
+
+@Image 1 = PACKAGING only: plain ivory exterior, plain interior, plain tissue. Both panels show
+the SAME box. Packaging identity only; the film's box holds the three leggings below.
+@Image 2 = one pair of [COLOURWAY 1] high-waisted scrunch-seam training leggings; its sheet shows
+front and back of the SAME garment side by side.
+@Image 3 = one pair of [COLOURWAY 2] leggings of the same cut; front and back of the SAME garment.
+@Image 4 = one pair of [COLOURWAY 3] leggings of the same cut; front and back of the SAME garment.
+@audio_1 = the voice reference — timbre, pitch, pace and manner only; its words are not spoken.
+
+Reference backgrounds and sheet layouts are not the scene. Exactly these three garments appear,
+unaltered. All three are size M, same cut: wide high-rise waistband, side pocket, flatlock seams,
+scrunch seam at the seat.
+
+STYLE
+
+A creator's home unboxing recorded on a phone in her left hand: first-person desk view, casual,
+the camera breathing with her body. A warm, tidy desk in daylight. Natural skin on the hand, real
+cardboard grain, tissue crinkle, true garment colours and knit texture. Normal speed, hard cuts
+with short editorial jumps.
+
+VOICE
+
+The @audio_1 voice throughout: bright, fast and articulate, about 4.5 syllables per second,
+phrases running together with breath-pauses only. Anticipation, small surprise, then explaining.
+Close phone microphone in this room: present, a short desk-and-wall reflection. One voice, same
+energy in every line.
+
+LIGHTING
+
+Warm afternoon daylight from a window off frame-right, slightly above desk level, as the only key;
+soft shadows fall left; a white wall bounces gentle fill. Same light in every stage.
+
+COLOR
+
+Light wood desktop, white wall, pale ceramics as the bed; the ivory box and the three colourways
+are the product colours and stay true. Natural grade, phone contrast, no bloom.
+
+CAMERA
+
+15 seconds, 4 stages, hard cuts at 2 / 5 / 8s; 8-15s is one continuous take. Phone in her left
+hand above the near desk edge, 0.6 m up, looking down 50-60 degrees, 70 degree FOV; the plain
+white wall enters the top of frame, the near desk edge sits along the bottom. Each stage has small
+physical moves — a lean in, a drift back, a tilt following the hand — with living handheld
+micro-motion, never shake. The camera never comes closer than 0.5 m to a garment.
+
+GEOMETRY
+
+A light wood desk on a plain floor; behind it a plain white wall with nothing on it. Dressing,
+fixed in every stage, only along the far edge, all unbranded: far-left a plain desk lamp with a
+small clock beside its base; far centre a closed plain notebook with a wooden pencil on it; far
+right a plain matte off-white mug. The near two-thirds of the desktop is clear wood — the working
+area. The creator sits at the near edge, below frame; head, face and torso stay out of frame. Her
+RIGHT forearm and hand enter from the lower-right corner and do all the handling; the left hand
+holds the phone and never appears. Inside the closed box, top to bottom: [COLOURWAY 1],
+[COLOURWAY 2], [COLOURWAY 3], folded waistband-up; plain tissue as two overlapping flaps.
+Tabletop map for 5-15s: [COLOURWAY 1] at x 25%, [COLOURWAY 2] at x 50%, [COLOURWAY 3] at x 75%,
+folded waistband-up in a row across the centre depth, each folded square about 25 cm wide; the
+open box at x 80-100% at the far right of the working area. The lid hinges at the BACK edge.
+
+PHYSICS
+
+Box has weight: cardboard drag and thump on set-down. Lid pivots on its rear hinge and stays
+attached and upright. Tissue folds hold. Fabric is soft four-way-stretch knit with real weight: it
+moves only under the hand, folds keep their shape on the desk, and when picked up it behaves like
+a real garment held at one point — the held waistband is the only high point, the legs fall in a
+loose diagonal with soft vertical folds, the hem gathers and swings; the knit rides the folds and
+is partly creased for a moment until it settles. Set down, it lands in a soft heap and flattens
+only where the hand smooths it. One right hand, five fingers, believable grips. Everything stays
+where it is unless the hand moves it.
+
+RULES
+
+1. One right hand, one box, three pairs of leggings, the fixed dressing — nothing else on the
+   desk; nothing on the wall.
+2. Each colourway is its own garment, size M, same cut, and keeps its colour, waistband, pocket,
+   seams and scrunch seam in every frame.
+3. No brand marks anywhere: the box, the tissue, the mug, the notebook and the lamp are all plain
+   and unbranded; the leggings carry no waistband logo and no care-tag text, in any frame, at any
+   distance.
+4. Layout continuity follows the tabletop map; dressing never moves.
+5. Fingers stay clear of the pocket opening; grips land on the waistband edge and the hem; taps
+   land on a hem corner.
+6. Word-to-touch sync at 5-8s: the fingertip is on [COLOURWAY 1] when its name is spoken, on
+   [COLOURWAY 2] when its name is spoken, on [COLOURWAY 3] when its name is spoken — the touch and
+   the word land on the same beat.
+7. No readable text, logos or brand marks anywhere in the image. Lower-centre desktop clear at
+   11-15s.
+
+ACTING TASKS
+
+Show a friend what arrived, the way the @audio_1 speaker would — quick, bright, half a step ahead
+of the hand. The hand lands on the thing being named; nothing sold to camera. 8-15s: she is
+holding a pair the way anyone holds a garment they just pulled out — one-handed, a little
+crumpled, giving it a shake to see it — then puts it back and tidies it with her hand while she
+finishes talking.
+
+ACTION TIMING
+
+0-2s — SHOT 1 — BOX ARRIVES, desk wide: first frame: the closed box already sliding in from the
+near edge under her right hand. She pushes it to centre → thump → camera dips 5 cm with her lean →
+thumb settles under the front lid edge. END STATE: closed box at centre, thumb under the lid edge.
+Hard cut.
+
+2-5s — SHOT 2 — OPEN AND REVEAL, camera leaning in: 2-3.2s: hand lifts the lid on its rear hinge →
+lid upright; camera tilts up 5 degrees. 3.2-4.2s: left tissue flap folded out → right flap folded
+out. 4.2-5s: hand withdraws to the box edge; camera leans in 10 cm; [COLOURWAY 1] on top, its
+waistband and pocket readable, the edges of the other two beneath. END STATE: open box, lid
+upright, three pairs inside, [COLOURWAY 1] on top. Hard cut.
+
+5-8s — SHOT 3 — THREE COLOURS, desk wide, camera settling back 10 cm: first frame, editorial jump:
+box empty at far-right, lid upright; the three pairs lie folded waistband-up at x 25 / 50 / 75%,
+filling the working area. 5.0s: fingertip taps the hem corner of [COLOURWAY 1] on its name. 5.9s:
+fingertip moves right and taps [COLOURWAY 2] on its name. 6.8s: taps [COLOURWAY 3]. 7.2-8s: hand
+slides back left and hovers over [COLOURWAY 1]. END STATE: three colourways separate and readable,
+hand over the first. Hard cut.
+
+8-15s — SHOT 4 — LIFT, LOOK, PUT BACK, one continuous take, camera holding 0.6 m from the fabric:
+8-9s: hand grabs [COLOURWAY 1] by a fistful of fabric at the waistband → lifts it → the garment
+unfolds under its own weight and hangs from that one point: held waistband high, the legs in a
+loose diagonal with soft vertical folds, hem gathered and swinging once; the knit structure and
+the flatlock seam read across the folds, the plain white wall soft behind; camera tilts up and
+holds at a medium distance with the whole garment from waistband to hem in frame. 9-10s: she gives
+it one small shake → the folds loosen and resettle, still hanging naturally, never flat → a
+quarter turn of the wrist brings the side pocket and the scrunch seam into the window light.
+10-11s: she tilts the garment back toward the lens on "pocket", the pocket steady and in focus.
+11-12.5s: she lowers it onto its spot at x 25% → it lands in a soft heap → the camera tilts down
+with it, no cut, and drifts back 15 cm as she sits back. 12.5-14s: the hand flattens the heap —
+palm smooths the body flat once, fingers straighten the hem corner → [COLOURWAY 1] lies roughly
+square again beside the other two. 14-15s: hand slides to the lower-right corner and rests with
+small natural movement to the end. END STATE: three products in their row, box far-right, dressing
+along the far edge, hand at the corner, lower-centre desktop clear to the last frame.
+
+[Voiceover] The @audio_1 voice, off camera, fast and bright as in VOICE. Exact lines only:
+0-2s: "Okay — look at this, this just came in."
+2-5s: "Leggings. Three of them. Let me get this open."
+5-8s: "[Colourway 1] — [colourway 2] — [colourway 3]. And this one, wait."
+8-11s: "Look at that. And the pocket — look how deep that pocket is."
+11-15s: "Pick your colour, link's right below."
+
+[SFX] Cardboard drag and thump, lid pivot, tissue rustle at 3.2-4.2s, three soft fabric taps at
+5.0 / 5.9 / 6.8s, fabric lift and one shake at 8-10s, soft fabric landing at 11.5s and smoothing
+at 12.5-14s, quiet room tone throughout; voice clear above the effects. [Music] None.
+
+HOLD FOR THE FULL TIMELINE
+
+One right hand; the face and body never enter the frame.
+One @Image 1 box; exactly three size-M pairs of the same cut in their reference colourways;
+colours stay true.
+No waistband logo, no care-tag text, no brand mark on any object in any frame; camera never closer
+than 0.5 m to a garment.
+A held garment hangs from one point with real drape — high waistband, diagonal folds, gathered hem
+— never flat like a laid-out sheet; it is set down and tidied by hand in the same take, no cut.
+Tabletop map and dressing hold across the three cuts; plain white wall, unbranded dressing, no
+pictures, no text.
+Colour words land on the matching garment at 5.0 / 5.9 / 6.8s.
+One voice — @audio_1 in every line; lower-centre desktop clear at 11-15s for the CTA added in
+editing.
+
+Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709, square
+pixels, with AAC audio at 48 kHz and no clipping.
+```
+
+---
+
+## Add motion graphics
+
+Once your footage is ready, add motion graphics on top. Attach the video and any approved copy or
+visual references, then use this prompt.
 
 ```
 Work as my motion designer and video editor. Add finished motion graphics to the attached video
 and render the result. Execute the edit, not just a written plan.
 
-Start by inspecting the entire video: cuts, speech, faces, hands, garment movement and the space
-available for text. Follow the attached brand references for typography and composition.
+Start by inspecting the entire video: cuts, speech, existing graphics, faces, hands, product
+movement and available space for text. If references or a brief are attached, follow their
+typography, composition and animation principles.
 
-Preserve the original footage, duration, cuts, playback speed and audio unless I explicitly ask
-otherwise. Do not generate replacement scenes and do not add an extra ending. Do not duplicate
-text already baked into the video.
+Preserve the original footage, duration, cuts, playback speed and audio unless I explicitly
+request changes. Do not generate replacement scenes or add an extra ending. Do not duplicate text
+or subtitles already baked into the video.
 
-Use the exact screen copy from my brief. Do not invent discounts, prices, review counts, ratings,
-results or product claims. Add subtitles only when requested. If an essential CTA or message is
+Use the exact screen copy from my brief. If no copy is provided, create a few concise headings
+from information clearly present in the video. Do not invent discounts, prices, results, product
+claims or brand names. Add subtitles only when requested. If an essential CTA or message is
 missing, ask one focused question.
 
-Visual approach: restrained, native-looking typography. The garment stays the focus. Keep every
-graphic clear of hands and of the garment for its entire appearance; use subtle local darkening
-for contrast where needed, never a bar across the product.
+Choose a visual approach appropriate to the footage:
+— UGC: restrained, native-looking typography; the person and product remain the focus.
+— Product advertising: clear benefits, controlled accents and a strong product presentation.
+— Commercial or educational video: purposeful typography, diagrams, counters and visual
+  explanations where the content needs them.
 
-Give each graphic a deliberate entrance, a readable hold and a coordinated exit. Animate text and
-background as one composition. Avoid repetitive bouncing and the same entrance on every scene.
-Synchronise graphics with the relevant action.
+Build a coherent design with clear hierarchy, readable text and enough breathing room. Keep
+graphics clear of faces, hands and the product throughout their entire appearance. Use subtle
+local darkening or a gradient when needed for contrast.
 
-Place the offer plate only in the cleared area the generation reserved for it.
+Give each graphic a deliberate entrance, readable hold and coordinated exit. Animate text,
+background and icons as one composition. Avoid repetitive bouncing, unnecessary decoration and the
+same entrance on every scene. Synchronize graphics with the relevant action or spoken phrase.
 
 First create and inspect representative frames from the opening, the busiest scene and the ending,
-plus one complete animated transition, as an internal quality check, then continue without waiting
-for approval on routine choices.
+plus one complete animated transition. Use this as an internal quality check, then continue
+without waiting for approval on routine choices.
 
-Keep new text and graphics editable and save a separate working copy.
+Keep new text and graphics editable. Preserve existing project edits and save a separate working
+copy.
 
-Review the finished video at normal speed, including transition frames, text readability at phone
-size, audio sync and the final frame. Fix visible problems before delivery.
+Review the finished video at normal speed, including intermediate transition frames, text
+readability at phone size, audio sync and the final frame. Fix visible problems before delivery.
 
-Deliver the finished MP4 at 1080x1920, 24 fps, plus the editable project. State what you changed
-and what you actually checked. If rendering or playback verification is unavailable, say so.
+Deliver the finished MP4 in the source resolution and frame rate, plus the editable project.
+Briefly state what you changed and what you actually checked. If rendering or playback
+verification is unavailable, say so clearly.
 ```
 
-### The only plates allowed
-
-| Plate | Copy | Source |
-|---|---|---|
-| Hook line | the benefit or the question | the brief |
-| Offer | the live offer string | the Shopify Function (G3) |
-| Price proof | e.g. "3 pairs $99.90 — $33.30 each" | recomputed from the live variant price |
-| CTA | "Shop now" / "Pick your colour" | — |
-| Terms | "Free shipping over $75" | verified live, or omitted |
-
-Everything in `claims-ledger.md`'s banned list stays off the plate, including in subtitles.
-
----
-
-## Pre-ship checklist, per video
-
-- [ ] Frame 0 is the garment. Fit turn complete by 3s. No face-first opener. **(G1)**
-- [ ] No waistband logo, no care-tag text, no third-party mark at any frame or distance. **(G4)**
-- [ ] Every test or demonstration shown is one the garment genuinely passes.
-- [ ] No review count, no star row, no body/weight language, in vision or in audio. **(G2)**
-- [ ] The offer plate matches the live Function, not a listing query. **(G3)**
-- [ ] Creator rights on file for every clip used. **(G4)**
-- [ ] Inventory real for the colourways shown. **(G5)**
-- [ ] Export 1080×1920, 24 fps, H.264, Rec.709, AAC 48 kHz.
-- [ ] Delivered staged / Paused, preview sent, awaiting approval. **(G6)**
+**Screen copy for this offer:** `BUY 1 GET 1 FREE` · `2 pairs $39.95 — $19.98 each` ·
+`PICK YOUR COLOUR` / `SHOP NOW`
