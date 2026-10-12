@@ -16,7 +16,7 @@ Prepared October 12, 2026. Scope: skill installation, source study, review resea
 |---|---|---|---|
 | E-commerce | Callout diagram | What useful detail can I see? | Show actual pocket, waist and fabric details with short, supported benefit labels. |
 | E-commerce | Review card | What was ownership like for someone else? | Use a real, traceable, relevant review only after its provenance is established. Until then, retain an unfinished Review Card blueprint awaiting authentic evidence. The article suggests lifestyle imagery as an alternative, but do not silently substitute that for a requested Review Card. |
-| E-commerce | Offer card | What do I get, what do I pay, and what next? | Two pairs under Buy 1 Get 1 Free; price, eligibility and shipping remain to confirm. |
+| E-commerce | Offer card | What do I get, what do I pay, and what next? | Buy 1 Get 1 Free; mix sizes/colors; free shipping at $75 or more; no additional discounts. Two-pair price and remaining eligibility details are unconfirmed. |
 | Services | Quiz | Is this a problem I recognize? | Useful source understanding; not the default Celeste route. |
 | Services | Case story | How did a documented customer outcome happen? | Needs an actual documented case; not a fabricated transformation. |
 | Services | Direct offer | Who is this for and what is the next step? | Service examples are not Celeste promises or promotions. |
@@ -27,7 +27,7 @@ The article also demonstrates UGC-style, unpacking and hyper-motion videos, clot
 
 ## Sequence for our work
 
-1. **Record the known offer while beginning audience research.** BOGO is user-provided and takes precedence over the page's current B2G1 copy in planning. Track open price, mix-and-match, shipping, dates and stacking terms for claim/production readiness. These and optional contact, account or performance fields do not block useful audience research. Keep page facts, user instructions and assumptions distinct.
+1. **Record the known offer while beginning audience research.** BOGO is user-provided and takes precedence over the page's current B2G1 copy in planning. The user confirmed mixing sizes/colors, free shipping on orders of $75 or more, and no additional discounts for this product. Track the open two-pair price, length eligibility, below-threshold shipping and offer dates for claim/production readiness. These and optional contact, account or performance fields do not block useful audience research. Keep page facts, user instructions and assumptions distinct.
 2. **Finish audience evidence.** Start with the complete 300-review selection captured here, including fit exceptions and product mismatches. Expand with independent buyer discussions/negative experiences when actual creative research begins. Present the audience synthesis before competitor-ad work. Current priority is a research hypothesis: workout-to-errands buyers seeking useful pockets, comfort and supportive fit.
 3. **Research ads for that audience.** Inspect relevant actual Meta Ad Library creatives and destinations; capture ad IDs, dates, visible proof, CTA and coverage. Do not recycle the unrelated prior partial Foreplay shortlist as a completed audit. This step has not been performed in this setup request.
 4. **Develop and generate the requested assets.** Prepare exact copy, reference images, proof and output specifications internally. No added concept-approval ritual unless requested. The installed skill uses Higgsfield for new media: Nano Banana Pro for product/prop/location/composed images; Seedream 5 for character work; Seedance 2.5 for videos. Article example links also use Nano Banana 2 and `imagegen_2_0`, so production must follow the installed skill's model roles and verify currently available identifiers. Some example prompts name references that are absent from their attachments; do not replay them as complete requests. Resolve any unavailable model explicitly; do not silently switch providers. Quote actual work and establish spending authorization before submission.
@@ -43,6 +43,9 @@ The skill ends at creative delivery. Publishing, campaigns, customer contact and
 | $49.95 per pair; $59.95 comparison price | Observed page pricing | Not confirmation of the future BOGO price. |
 | Buy 2 Get 1 Free, three pairs $99.90 | Current page offer | Must align with BOGO before any approved launch. |
 | Buy 1 Get 1 Free | User's planned offer | Use in brief; no price or launch date invented. |
+| Mix sizes and colors | User-confirmed offer rule | Mixing lengths remains unconfirmed. |
+| Free shipping on orders of $75 or more | User-confirmed planned rule | Exactly $75 qualifies; below-threshold shipping remains unconfirmed. This supersedes the captured page's “over $75” wording for planning. |
+| No additional discounts for this product | User-confirmed rule, interpreted in the continuing BOGO context | Do not add coupons or stack another promotion onto BOGO. |
 | Side pockets, high waist, four-way stretch, 68% nylon/32% elastane | Seller-stated specifications | Suitable for reference-led research; do not imply independent testing. |
 | Tummy-control/anti-slip, moisture-wicking, shaping/compression | Seller-stated benefits | Prefer visible demonstrations; avoid guaranteed outcomes. |
 | 7/8, full length, capri; XS–4X options | Page offers these options | Confirm exact hero variant and eligible in-stock variants before creative production. |

@@ -1,6 +1,6 @@
 # Celeste ad workflow setup
 
-Start with **CELESTE-BRIEF.docx** (editable in Word) or **CELESTE-BRIEF.md**. Known facts are prefilled and open items say TO CONFIRM. The requested offer is Buy 1 Get 1 Free; final price and terms remain open.
+Start with **CELESTE-BRIEF.docx** (editable in Word) or **CELESTE-BRIEF.md**. Known facts are prefilled and open items say TO CONFIRM. The requested offer is Buy 1 Get 1 Free. Customers may mix sizes/colors; shipping is free at $75 or more; no additional discounts apply. The two-pair price and remaining eligibility details are still open.
 
 - `WORKFLOW.md`: guide understanding, six formats, Celeste process, installation and technical notes.
 - `REVIEW-RESEARCH.md`: complete page-selection coverage, audience findings and evidence limits.

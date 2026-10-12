@@ -27,11 +27,11 @@ Prepared October 12, 2026 from the guide's eight-section client brief. Fill only
 | Customer pays for two pairs | TO CONFIRM: $_____ total before shipping/tax |
 | Current page price | Observed $49.95 for one pair; this is not confirmation of future BOGO pricing |
 | Eligibility / quantity | TO CONFIRM: eligible lengths, colors, sizes, quantity limits; free item value rule |
-| Mix and match | TO CONFIRM: may the two pairs have different sizes, colors or lengths? |
+| Mix and match | User-confirmed: customers may mix sizes and colors. Mixing lengths remains TO CONFIRM |
 | Checkout mechanism | TO CONFIRM: automatic offer or code, and selection steps |
 | Offer dates / availability | TO CONFIRM; no deadline or scarcity invented |
-| Stacking | TO CONFIRM: can coupons or other promotions combine with BOGO? |
-| Shipping / extra charges | TO CONFIRM for BOGO. Current page: free standard shipping over $75; shipping below threshold and tax not established here |
+| Stacking | User-confirmed: no additional discounts available for this product beyond the planned BOGO offer |
+| Shipping / extra charges | User-confirmed: free shipping on orders of $75 or more, including exactly $75. Shipping below threshold and tax remain TO CONFIRM |
 | Delivery timing | TO CONFIRM: normal handling/transit promise and covered markets; page's date estimate is transient |
 | Average order value | TO CONFIRM / Unknown |
 | Product specifications | Observed seller claims: side pockets, high waist, four-way stretch, 68% nylon / 32% elastane; 7/8, full length and capri options |
