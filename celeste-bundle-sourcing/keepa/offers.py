@@ -134,33 +134,44 @@ _SIZE_ALIASES = {
     "SMALL": "S", "S": "S",
     "MEDIUM": "M", "M": "M",
     "LARGE": "L", "L": "L",
-    "X-LARGE": "XL", "XLARGE": "XL", "EXTRA LARGE": "XL", "XL": "XL", "1X": "XL",
+    "X-LARGE": "XL", "XLARGE": "XL", "EXTRA LARGE": "XL", "XL": "XL",
 }
+
+# Plus sizes are matched so they are consumed rather than partially matched --
+# "XX-LARGE" must not leave an "X-LARGE" behind -- but they map to nothing,
+# because the brief asks for XS-XL and 1X is a different garment block.
+_OUT_OF_SCOPE = ("4X-LARGE", "3X-LARGE", "XXX-LARGE", "XX-LARGE", "XX-SMALL",
+                 "4XL", "3XL", "XXL", "XXS", "4X", "3X", "2X", "1X")
+
+# Longest alternatives first so "X-LARGE" wins over "LARGE", and the plus
+# sizes win over both. Single letters need word boundaries; the multi-character
+# tokens do not, since labels run them together as "Large-X-Large".
+_SIZE_TOKEN_RE = re.compile(
+    "|".join(list(_OUT_OF_SCOPE)
+             + ["X-SMALL", "XSMALL", "EXTRA SMALL", "X-LARGE", "XLARGE",
+                "EXTRA LARGE", "SMALL", "MEDIUM", "LARGE", "XS", "XL",
+                r"\bS\b", r"\bM\b", r"\bL\b"]))
 
 
 def normalise_sizes(raw):
-    """Size label to the core sizes it covers.
+    """Size label to the core XS-XL sizes it covers.
 
-    Grouped labels are the norm in this price band: "Small-Medium" genuinely
-    covers S and M, so it counts for both. Plus sizes beyond XL are dropped,
-    since the brief asks for XS-XL.
+    Grouped labels are the norm in this price band, and they genuinely cover
+    every size named: "Small-Medium" is S and M, "Large-X-Large" is L and XL.
+    Scanning for size tokens rather than splitting on separators is what makes
+    the second case work -- splitting "LARGE-X-LARGE" on its hyphens yields
+    "LARGE", "X", "LARGE" and silently loses the XL.
     """
     if not raw:
         return set()
     text = str(raw).upper().replace("_", " ").strip()
 
-    # Whole-label match first. "X-LARGE" is one size, not a range: splitting it
-    # on the hyphen would yield "LARGE" and silently record it as L.
-    if text in _SIZE_ALIASES:
-        return {_SIZE_ALIASES[text]}
-
-    # Only then treat separators as a range, for labels like "Small-Medium"
-    # or "L/XL", which genuinely cover both sizes.
     found = set()
-    for part in re.split(r"[/,&]|\s+TO\s+|\s*-\s*", text):
-        part = part.strip()
-        if part in _SIZE_ALIASES:
-            found.add(_SIZE_ALIASES[part])
+    for match in _SIZE_TOKEN_RE.finditer(text):
+        token = match.group(0).strip()
+        mapped = _SIZE_ALIASES.get(token)
+        if mapped:
+            found.add(mapped)
     return found
 
 

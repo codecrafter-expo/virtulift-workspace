@@ -1,5 +1,19 @@
 # Amazon legging supplier search for B2G1F / B3G2F at 85% margin — 12 October 2026
 
+> **CORRECTED 2026-10-12.** The market-depth findings below are WRONG. The query used
+> Keepa's `outOfStockPercentage90_lte`, which filters on the **AMAZON** offer rather than
+> the NEW offer; since Amazon itself stocks almost none of these listings, the filter
+> silently emptied the result set (16,300 matches -> 1). Actual counts of durable women's
+> single leggings: **20** under $4.50, **88** under $5.00, **223** under $5.99, **1,139**
+> under $7.49 — not zero. Packs under $26.97: **3,098**, not 8. See
+> [TUMMY-CONTROL-SUPPLIERS.md](TUMMY-CONTROL-SUPPLIERS.md) for the corrected data.
+>
+> **What still stands:** the margin arithmetic (85% needs <= $5.00/unit on B2G1F and
+> <= $4.4955 on B3G2F, because the offer ships 3 and 5 units while billing 2 and 3), the
+> kidswear trap, and the operational objection to Amazon multipacks. **What does not
+> stand:** "no supplier can reach 85%" was asserted on an empty result set and has not
+> been retested against the corrected query.
+
 Live Keepa data, 90-day durable prices, in-stock listings only. ~900 API tokens spent.
 
 ## Verdict

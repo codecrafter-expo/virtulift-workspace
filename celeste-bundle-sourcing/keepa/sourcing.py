@@ -56,7 +56,7 @@ def build_selection(args):
         "current_NEW_lte": cap_cents,
         "current_NEW_gte": 100,          # drop $0/$1 data errors and accessories
         # Chronically out-of-stock sizes are not a supply chain.
-        "outOfStockPercentage90_lte": int(round(args.oos_max)),
+        "outOfStockPercentage90_NEW_lte": int(round(args.oos_max)),
         "sort": [["current_SALES", "asc"]],
     }
     if args.max_discount is not None:

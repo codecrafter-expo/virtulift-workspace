@@ -48,7 +48,11 @@ class SelectionTests(unittest.TestCase):
         # The 90-day average must be affordable: this is what rejects clearance.
         self.assertEqual(selection["avg90_NEW_lte"], 1200)
         self.assertEqual(selection["current_NEW_lte"], 1200)
-        self.assertEqual(selection["outOfStockPercentage90_lte"], 20)
+        # Must be the per-type NEW field: the plain outOfStockPercentage90_lte
+        # applies to the AMAZON offer, which is 100% out of stock on nearly
+        # every third-party legging, and silently empties the result set
+        # (16,300 matches -> 1).
+        self.assertEqual(selection["outOfStockPercentage90_NEW_lte"], 20)
         self.assertEqual(selection["deltaPercent90_NEW_lte"], 35)
 
     def test_cap_converts_dollars_to_cents(self):

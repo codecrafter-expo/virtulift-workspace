@@ -121,9 +121,22 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(normalise_sizes("Small-Medium"), {"S", "M"})
         self.assertEqual(normalise_sizes("L/XL"), {"L", "XL"})
 
+    def test_grouped_label_keeps_the_x_in_x_large(self):
+        # Real FULLSOFT and BLUEENJOY labels. Splitting on hyphens yields
+        # LARGE / X / LARGE and loses the XL entirely.
+        self.assertEqual(normalise_sizes("Large-X-Large"), {"L", "XL"})
+        self.assertEqual(normalise_sizes("Small-Medium"), {"S", "M"})
+
     def test_plus_sizes_are_out_of_scope(self):
         self.assertEqual(normalise_sizes("3X"), set())
         self.assertEqual(normalise_sizes("XXL"), set())
+        self.assertEqual(normalise_sizes("1X"), set())
+        self.assertEqual(normalise_sizes("4X-Large"), set())
+
+    def test_plus_label_does_not_leak_an_xl(self):
+        # "XX-Large" contains the substring "X-Large"; it must not count as XL.
+        self.assertEqual(normalise_sizes("XX-Large"), set())
+        self.assertEqual(normalise_sizes("XX-Large-3X-Large"), set())
 
     def test_unparseable_is_empty_not_an_error(self):
         self.assertEqual(normalise_sizes("One Size"), set())

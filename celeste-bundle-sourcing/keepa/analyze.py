@@ -61,7 +61,7 @@ def _selection(keywords, avg_cap_cents, oos_max=MAX_OOS_PCT):
         "avg90_NEW_lte": avg_cap_cents,
         "current_NEW_lte": avg_cap_cents,
         "current_NEW_gte": 150,
-        "outOfStockPercentage90_lte": int(round(oos_max)),
+        "outOfStockPercentage90_NEW_lte": int(round(oos_max)),
         "sort": [["current_SALES", "asc"]],
         "page": 0,
         "perPage": 50,
