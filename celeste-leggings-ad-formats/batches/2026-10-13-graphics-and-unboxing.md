@@ -77,3 +77,54 @@ a test she is willing to lose — the same engine as the original, pointed at th
 |---|---|
 | Graphics on both videos | **0** |
 | Unboxing render, if approved | ~168 |
+
+---
+
+## Unboxing render 1 — job `0bc00576`
+
+**Spend error, recorded so it is not repeated.** This was meant to be a 42-credit draft
+(`--draft=true`, flat rate at any resolution) and went out as the **full 168-credit render**.
+
+Cause: the draft flag was injected by building a modified copy of the script through a
+bash-to-python string, the backslash escaping did not match, and the verification `print` was
+chained into the same command as the `bash` call that fires it. So "draft flag added: False"
+printed *after* the money was already gone. The check could not gate the spend because it was not a
+separate step.
+
+**Rule: verify a cost-changing flag in one call, fire in the next. Never chain a check and a spend.**
+Higgsfield has no cancel command, so a misfire is unrecoverable.
+
+### Result — 1080x1920, 24 fps, 14.05s
+
+One cut detected, at 2.83s (brief: 3.8s). The second cut into the final beat was not taken — the
+overhead runs continuously from 2.83s to the end, which is acceptable since the brief allows the
+final beat to continue in the same angle.
+
+**The structural goal is met: the legging is the focal point.** From 2.83s it fills the frame and
+never leaves it, laid flat on the rug with hands working on it — the product occupies the frame the
+way the bag did in the source.
+
+Landed:
+- Selfie hook in the lived-in room: bookshelf, sofa, plant, open box, frontal daylight, no window
+  in frame, filming arm out of shot.
+- She lifts the folded legging out of the box beside her face.
+- Overhead rig change with the garment flat and centred.
+- The pocket test reads clearly — the plain dark phone goes into the side pocket and stays seated
+  through the rest of the clip.
+- The waistband fold-and-release is visible.
+- One legging throughout, no branding, no on-screen text.
+
+Short of the brief:
+- **The four tests are not cleanly separated.** The phone appears next to the garment from the
+  first overhead frame rather than being introduced at its own beat, and the softness and stretch
+  tests read as hand-smoothing rather than as two distinct proofs.
+- **The stretch/opacity test does not land** — the thigh panel is never pulled wide and taut
+  against the light, which was the beat carrying the loudest objection in the category.
+
+### If re-rendered
+
+Treat the four tests the way the four-outfit video's stage 2 was fixed: the fix there was not more
+words, it was **more frames plus an action the object is required for**. Give each test its own
+timecoded sub-shot with an END STATE, and keep the phone out of frame until its beat
+(`the phone is not in shot until 7.4s`), so each proof has to be staged separately rather than
+blurring into continuous smoothing.
