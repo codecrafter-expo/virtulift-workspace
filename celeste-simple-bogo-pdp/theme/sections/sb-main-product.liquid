@@ -140,41 +140,6 @@
 {%- endcomment -%}
 {%- capture colours_json -%}
   [
-  {%- comment -%}
-    EVERY COLOUR CARRIES ITS OWN PHOTOGRAPHS.
-
-    The gallery used to fill slides 2..n from p.media by POSITION - media[1],
-    media[2], media[3] - which is the top of the product's media list and
-    therefore the Black shoot, whatever colour the shopper had picked. Orange
-    leggings, three black photos behind them.
-
-    The photographs exist. This product carries 235 images laid out as 29
-    consecutive per-colour runs of 8 (Black has 11), and the only one of each
-    run attached to its variants is the first - so Shopify knows the hero and
-    nothing downstream knows the other seven.
-
-    So the run is recovered here: a colour's hero image marks where its run
-    begins, and the next colour's hero marks where it ends. hero_key holds
-    every colour's hero id, including colours this page does not sell, because
-    it is the NEXT hero of any colour that closes the current run.
-
-    If an id is ever missing - a colour with no variant image - that colour
-    simply falls back to its single image, which is where this started.
-  {%- endcomment -%}
-  {%- assign hero_key = '|' -%}
-  {%- assign hero_seen = '|' -%}
-  {%- for v in p.variants -%}
-    {%- assign hcn = v.options[ci] -%}
-    {%- assign hprobe = '|' | append: hcn | append: '|' -%}
-    {%- unless hero_seen contains hprobe -%}
-      {%- if v.image != blank -%}
-        {%- assign hero_seen = hero_seen | append: hcn | append: '|' -%}
-        {%- assign hero_key = hero_key | append: v.image.id | append: '|' -%}
-      {%- endif -%}
-    {%- endunless -%}
-  {%- endfor -%}
-  {%- assign slide_max = section.blocks.size | default: 4 -%}
-
   {%- assign shown = 0 -%}
   {%- for cname in colour_values -%}
     {%- assign vimg = blank -%}
@@ -187,23 +152,9 @@
     {%- assign hex = hexmap[cname] -%}
     {%- assign shown = shown | plus: 1 -%}
     {%- unless shown == 1 -%},{%- endunless -%}
-    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}, "images": [
-      {%- assign in_run = false -%}
-      {%- assign taken = 0 -%}
-      {%- for im in p.images -%}
-        {%- assign iprobe = '|' | append: im.id | append: '|' -%}
-        {%- if vimg != blank and im.id == vimg.id -%}
-          {%- assign in_run = true -%}
-        {%- elsif in_run and hero_key contains iprobe -%}
-          {%- break -%}
-        {%- endif -%}
-        {%- if in_run and taken < slide_max -%}
-          {%- unless taken == 0 -%},{%- endunless -%}
-          {%- assign taken = taken | plus: 1 -%}
-          {{ im | image_url: width: 1200 | json }}
-        {%- endif -%}
-      {%- endfor -%}
-    ]}
+    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }},
+     "images": {% render 'sb-responsive-gallery', color: cname, as_json: true %},
+     "mobileImages": {% render 'sb-responsive-gallery', color: cname, mobile: true, as_json: true %}}
   {%- endfor -%}
   ]
 {%- endcapture -%}
@@ -257,6 +208,8 @@
           assign shape = p.featured_image | default: p.media[0].preview_image
         -%}
         <div class="sb-gal__stage"{% if shape != blank %} style="--sb-shot: {{ shape.width }} / {{ shape.height }}"{% endif %}>
+
+
           <div class="sb-gal__stamp" data-sb-stamp aria-hidden="true">
             <i>{{ section.settings.stamp_small | escape }}</i>
             <b>{{ section.settings.stamp_line1 | escape }}</b>
@@ -275,15 +228,19 @@
                   assign shot = p.media[forloop.index0].preview_image
                 endif
               -%}
+              {%- capture desktop_src -%}{%- render 'sb-responsive-gallery', color: default_colour, index: forloop.index0 -%}{%- endcapture -%}
+              {%- capture mobile_src -%}{%- render 'sb-responsive-gallery', color: default_colour, mobile: true, index: forloop.index0 -%}{%- endcapture -%}
+              {%- if desktop_src == blank -%}{%- assign desktop_src = shot | image_url: width: 1200 -%}{%- endif -%}
               <div class="sb-gal__slide" {{ block.shopify_attributes }}>
-                {%- if shot != blank -%}
-                  <img
-                    {% if block.settings.use_variant_image %}data-sb-hero-img{% endif %}
-                    src="{{ shot | image_url: width: 1200 }}"
-                    alt="{{ block.settings.label | escape }} — {{ title_text | escape }}"
-                    width="1200" height="1200"
+                <picture>
+                  <source media="(max-width: 989px)" data-sb-mobile-source srcset="{{ mobile_src | default: desktop_src | escape }}">
+                  <img {% if forloop.first %}data-sb-hero-img{% endif %}
+                    data-sb-gallery-index="{{ forloop.index0 }}"
+                    src="{{ desktop_src | escape }}"
+                    alt="{{ title_text | escape }} — {{ default_colour | escape }} — {{ block.settings.label | escape }}"
+                    width="1164" height="1351"
                     {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
-                {%- endif -%}
+                </picture>
               </div>
             {%- endfor -%}
           </div>
@@ -567,8 +524,8 @@
       "name": "BOGO · Product",
       "blocks": [
         { "type": "shot", "settings": { "label": "The legging", "use_variant_image": true } },
-        { "type": "shot", "settings": { "label": "Flat tummy" } },
         { "type": "shot", "settings": { "label": "Pockets" } },
+        { "type": "shot", "settings": { "label": "Flat tummy" } },
         { "type": "shot", "settings": { "label": "Fit" } }
       ]
     }

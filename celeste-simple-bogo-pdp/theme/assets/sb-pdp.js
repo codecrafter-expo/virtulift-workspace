@@ -196,9 +196,14 @@
     slides.forEach(function (img, i) {
       var src = imgs[i] || imgs[imgs.length - 1];
       if (!src) return;
-      var want = px(src, 1200);
+      var mobile = img.parentElement.querySelector('[data-sb-mobile-source]');
+      var mobileSrc = c.mobileImages && c.mobileImages[i];
+      if (mobile && mobile.getAttribute('srcset') !== (mobileSrc || src)) {
+        mobile.setAttribute('srcset', mobileSrc || src);
+      }
+      var want = src;
       if (img.getAttribute('src') !== want) img.src = want;
-      img.alt = CFG.productTitle + ' - ' + c.name;
+      img.alt = CFG.productTitle + ' - ' + c.name + ' - ' + ['The legging', 'A slimming look', 'Flat tummy and support', 'No roll, no slip'][i];
     });
   }
 
