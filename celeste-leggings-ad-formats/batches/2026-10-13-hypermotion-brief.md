@@ -191,3 +191,27 @@ either. Put it on the page and it becomes the strongest available hook card.
 
 Both failed silently-ish and were caught only by sampling frames afterwards. Always verify by
 extracting one frame inside each card window.
+
+### Weight revision
+
+The first pass set every hero line in one light serif weight with a 2px rule — it read as elegant
+but had no impact at thumbnail size, which is where these are judged.
+
+Revised so the **payload word carries the weight**:
+
+| Card | Lead-in (regular) | Payload (bold + underlined) |
+|---|---|---|
+| title | — | **BREAK THEM.** |
+| stretch | KEEPS ITS | **SHAPE.** |
+| pocket | HOLDS YOUR | **PHONE.** |
+| waistband | STAYS | **UP.** |
+| offer | BUY 1, GET 1 | **FREE.** |
+
+Mechanically: Constantia regular for the lead-in, Constantia **Bold** for the payload, rendered as
+runs on one baseline so the weights sit together; the rule is 5–7px (was 2) and spans only the bold
+word, so the underline points at the claim rather than decorating the whole line.
+
+**The offer is now the largest element in the film.** It moved out of a small pill at the bottom and
+into the black space the prompt reserves in the upper third: "BUY 1, GET 1 / **FREE.**" at 104px
+with a 7px rule, and a solid white pill beneath carrying "58% OFF · 2 PAIRS $49.95" at 34px. The
+opening pill was also enlarged to 36px.
