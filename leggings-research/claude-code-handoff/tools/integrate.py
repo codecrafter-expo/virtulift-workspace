@@ -73,8 +73,11 @@ def collect():
     sources = []
     lanes = [os.path.join(WORK, 'agent-%s' % a) for a in ['A', 'B', 'C']]
     lanes += [os.path.join(WORK, 'wave2', a) for a in ['A', 'B', 'C', 'D', 'E']]
+    lanes += [os.path.join(WORK, 'wave3', a) for a in list('ABCDEFGHIJKLMNOPQRSTUVWXYZ')]
+    lanes += [os.path.join(WORK, 'wave3', 'S%03d' % i) for i in range(1, 251)]
     for lane in lanes:
-        agent = ('wave2-' if os.sep + 'wave2' + os.sep in lane else '') + os.path.basename(lane)
+        pref = 'wave2-' if os.sep + 'wave2' + os.sep in lane else ('wave3-' if os.sep + 'wave3' + os.sep in lane else '')
+        agent = pref + os.path.basename(lane)
         p = os.path.join(lane, 'classifications.json')
         d = load_json(p)
         if not d:
@@ -109,7 +112,8 @@ def unit_map():
     idx = load_json(os.path.join(WORK, 'index.json'))
     m = {u['code']: u for u in idx['units']}
     for extra_path in [os.path.join(COORD, 'backfill-index.json'),
-                       os.path.join(WORK, 'wave2', 'index.json')]:
+                       os.path.join(WORK, 'wave2', 'index.json'),
+                       os.path.join(WORK, 'wave3', 'index.json')]:
         extra = load_json(extra_path, {'units': []}) or {'units': []}
         for u in extra.get('units', []):
             m[u['code']] = u

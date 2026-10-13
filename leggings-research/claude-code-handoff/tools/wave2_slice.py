@@ -8,10 +8,14 @@ import json, os, collections, argparse
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-W2 = os.path.join(ROOT, 'work', 'wave2')
+import os as _o
+W2 = os.path.join(ROOT, 'work', _o.environ.get('WAVE_DIR', 'wave2'))
 
 
-def sheets_for(units, sdir, cols=5, rows=4, tile=380):
+def sheets_for(units, sdir, cols=None, rows=None, tile=None):
+    cols = cols or int(_o.environ.get('SHEET_COLS', 5))
+    rows = rows or int(_o.environ.get('SHEET_ROWS', 4))
+    tile = tile or int(_o.environ.get('SHEET_TILE', 380))
     try:
         font = ImageFont.truetype('arial.ttf', 26); small = ImageFont.truetype('arial.ttf', 20)
     except Exception:
@@ -57,7 +61,8 @@ def main():
     per_brand = collections.OrderedDict()
     for u in units:
         per_brand.setdefault(u['brand'] or '?', []).append(u)
-    keys = [chr(ord('A') + i) for i in range(a.workers)]
+    keys = ([chr(ord('A') + i) for i in range(a.workers)] if a.workers <= 26
+            else ['S%03d' % (i + 1) for i in range(a.workers)])
     buckets = dict((k, []) for k in keys)
     for brand, rows in sorted(per_brand.items(), key=lambda kv: -len(kv[1])):
         tgt = min(keys, key=lambda k: len(buckets[k]))
