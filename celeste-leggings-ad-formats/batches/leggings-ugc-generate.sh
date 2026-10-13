@@ -59,23 +59,23 @@ CHARACTER
 WOMAN — late twenties, model-tier, relaxed confident walk, chin level, small closed-mouth smile, one glance to the lens per stage, no posing; she moves like someone who dressed once this morning and has not thought about her clothes since.
 
 ACTING TASKS
-PILATES: rises from a deep squat beside a reformer, walks two steps to camera, stops, one slow full 360 so the back of the legging is seen, small smile.
-ERRANDS: walks down the path to camera, one hand brushing the waistband, stops, small nod.
-WORK: walks to camera past the olive tree, coat swinging open, stops one step short.
-DINNER: walks to camera past the bar while it holds its ground, until the legging fills the frame.
+0-4s PILATES: rises from a deep squat beside a reformer, walks two steps to camera, stops, one slow full 360 so the back of the legging is seen, small smile.
+4-7.2s ERRANDS: steps off the back of the car, pulls the open sherpa closed across her chest against the cold and lets it fall open again, settles the crossbody strap on her shoulder, walks to camera, stops, small nod.
+7.2-10.2s WORK: walks to camera past the olive tree, coat swinging open, stops one step short.
+10.2-13s DINNER: walks to camera past the bar while it holds its ground, until the legging fills the frame.
 
 ACTION TIMING
-0-4.5s — SHOT 1 — PILATES, handheld: frame one is an EXTREME MACRO of the waistband V-seam and the top edge of the side pocket, filling the frame edge to edge, very shallow depth of field, the knit texture and flatlock stitching readable, her hand soft and out of focus in the lower foreground; across 0-3s the camera pulls straight back in one smooth continuous move revealing her hips, her torso, then her full length as she rises from the squat and walks toward it; she stops, turns one slow full 360, small smile. END STATE: full-length frontal, waistband flat, reformers and window behind her.
-4.5-7.2s — SHOT 2 — ERRANDS, handheld: hard cut; full-length, she walks down the brick path toward camera in the <<<image_2>>> cream sherpa and white tee, the open car and hedge behind her, stops, nods. END STATE: full-length frontal one step from camera, waistband flat, phone seated in the side pocket.
-7.2-10s — SHOT 3 — WORK, handheld: hard cut; full-length, she walks toward camera across the office concrete in the <<<image_3>>> charcoal coat and black knit, glass partition and olive tree behind, the coat swinging open to keep the legging fully visible, stops. END STATE: full-length frontal, coat open, legging visible head to ankle.
-10-13s — SHOT 4 — DINNER, handheld: hard cut; full-length, she walks toward camera past the lit bar in the <<<image_4>>> blazer and camisole, amber pendants above; she grows in frame until the last second is the LEGGING and blazer hem filling it. END STATE: legging close, blazer hem and waistband visible, the knit catching the warm light.
+0-4s — SHOT 1 — PILATES, handheld: frame one is an EXTREME MACRO of the waistband V-seam and the top edge of the side pocket, filling the frame edge to edge, very shallow depth of field, the knit texture and flatlock stitching readable, her hand soft and out of focus in the lower foreground; across 0-3s the camera pulls straight back in one smooth continuous move revealing her hips, her torso, then her full length as she rises from the squat and walks toward it; she stops, turns one slow full 360, small smile. END STATE: full-length frontal, waistband flat, reformers and window behind her.
+4-7.2s — SHOT 2 — ERRANDS, handheld: hard cut; frame one is the cream borg sherpa of <<<image_2>>> already filling the left of frame as she turns from the open car tailgate, the white tee beneath it and the tan crossbody strap across her chest; she pulls the sherpa closed against the cold and lets it fall open again, settles the strap, then walks down the brick path toward camera in white chunky trainers, the hedge behind her, stops, nods. END STATE: full-length frontal one step from camera, sherpa open over the white tee, waistband flat, phone seated in the side pocket.
+7.2-10.2s — SHOT 3 — WORK, handheld: hard cut; full-length, she walks toward camera across the office concrete in the <<<image_3>>> charcoal coat and black knit, glass partition and olive tree behind, the coat swinging open to keep the legging fully visible, stops. END STATE: full-length frontal, coat open, legging visible head to ankle.
+10.2-13s — SHOT 4 — DINNER, handheld: hard cut; full-length, she walks toward camera past the lit bar in the <<<image_4>>> blazer and camisole, amber pendants above; she grows in frame until the last second is the LEGGING and blazer hem filling it. END STATE: legging close, blazer hem and waistband visible, the knit catching the warm light.
 
 AUDIO
 [Sound design] Room tone per stage: bare feet and a reformer carriage rolling; outdoor air and footsteps on paving; office hum and heels on concrete; restaurant murmur, glassware and heels on timber. No dialogue, no music, no subtitles.
 
 HOLD FOR THE FULL TIMELINE
 <<<image_1>>>-<<<image_4>>> same face, <<<image_5>>> same legging, at every distance.
-Four different top layers, one per stage, in order; the black legging is WORN in ALL FOUR stages, unchanged, waistband flat and never rolling.
+Four different top layers, one per stage, in order, each appearing in its own stage ONLY: the pilates crop tank and grip socks never appear outdoors, and the errands sherpa, white tee, trainers and crossbody appear in stage 2 and nowhere else. The black legging is WORN in ALL FOUR stages, unchanged, waistband flat and never rolling.
 Frame one is the macro waistband detail; the camera pulls straight back across 0-3s and never drifts sideways.
 The phone stays seated in the right side pocket; no phone in her hands.
 One location per stage, the specified action sequence only; hard cuts between locations.

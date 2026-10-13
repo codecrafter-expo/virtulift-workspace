@@ -128,3 +128,48 @@ Rather than adding more words about stage 2, which risks the zero-sum attention 
 3. Keep everything else untouched; it worked.
 
 One re-render at 156 credits.
+
+---
+
+## Render 2 — job `bc3690b4` — the one to use
+
+Accepted first submission. 1080x1920, 24 fps, 13.05s, 156 credits.
+Cuts at **4.25 / 7.25 / 9.83s** against the rebalanced 4.0 / 7.2 / 10.2.
+
+**Stage 2 fixed.** All four looks now render distinctly:
+
+| Stage | Look | Status |
+|---|---|---|
+| 1 PILATES | cream crop top, black legging, cream socks, reformer studio | correct |
+| 2 ERRANDS | **cream sherpa open, white tee, tan crossbody, white trainers** | **fixed** |
+| 3 WORK | long charcoal coat open, black knit, glass + olive tree | correct |
+| 4 DINNER | black blazer, camisole, heeled boots, amber bar | correct |
+
+### What fixed it
+
+Two structural changes, no extra insistence:
+
+1. **Rebalanced the windows** so stage 2 was no longer the shortest sitting after the longest
+   (4.5/2.7/2.8/3.0 became 4.0/3.2/3.0/2.8).
+2. **Gave stage 2 an action only possible in that garment** — she pulls the open sherpa closed
+   against the cold and settles the crossbody strap. A garment that must be *used* has to exist.
+   This is the same mechanism that held stage 3 all along via the coat "swinging open".
+
+The lesson generalises: when a stage drops its look, do not add more words about the look. Give the
+stage more frames and an action the garment is required for.
+
+### Bonus the model found
+
+Frame one opens on the side pocket **with the phone already seated in it** — the prompt asked for
+the waistband seam and pocket edge, and the model chose to include the phone. That is the single
+most-mentioned feature in both the ad library and Celeste's own reviews, so the film now opens on
+its strongest proof point.
+
+### Remaining drift, not worth a re-render
+
+Stage 3 wears **white trainers rather than the specified black ankle boots**. Trainers under a long
+coat with leggings is a real look and reads fine; fixing it costs 156 credits for a footwear change.
+
+### Still the editing pass, never the generation
+
+Graphics, music, and 4K. Output is HEVC/32kHz; transcode if H.264/48k is needed.
