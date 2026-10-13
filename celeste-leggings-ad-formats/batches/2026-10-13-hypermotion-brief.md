@@ -132,3 +132,62 @@ separation is the whole control — keep it.
 All three are prompt fixes, not model limitations. Worth one more 45-credit draft to confirm them
 before committing 180 to the full render — the branded phone alone would make the finished film
 unusable.
+
+---
+
+## Text plate — approved 2026-10-13, 0 credits
+
+Built from the BOGO preview theme's own wording so the ad and its destination say the same thing.
+Scripts: `make-hypermotion-cards.py` (plates) and `apply-hypermotion-cards.sh` (timed composite).
+
+### Reading the landing page correctly
+
+First read of the destination was **wrong** — `curl -L` without a cookie jar drops the
+`preview_theme_id` on the redirect and silently serves the LIVE theme. That produced a false report
+that the page offered B2G1F at $59.95 with no BOGO copy.
+
+**Always fetch a preview theme with `-c`/`-b` cookie jar and confirm which theme you got:**
+
+```bash
+curl -sL -A "$UA" -c jar.txt -b jar.txt -o page.html "<url>?preview_theme_id=<id>&view=<view>"
+grep -oE 'Shopify\.theme\s*=\s*\{[^}]{0,160}' page.html   # must show the expected id + role
+```
+
+The real preview (`SIMPLE BOGO PDP - from live Oct 12`, id 146337497139, unpublished) says:
+
+> **BUY 1, GET 1 FREE · 58% OFF** · Pair 1 $49.95, Pair 2 $59.95 · "You save $69.95"
+> "Pay $49.95 and you get 2 pairs, shipped free. Same colour, or pick a different colour for the
+> free pair." · "Flat tummy. Stays up. Holds your phone." · "4.6 stars from 10,837 reviews" ·
+> "79% say it fits true to size." · Free returns 30 days · CTA **ADD 2 PAIRS TO BAG**
+
+So B1G1F and $24.98/pair were right; **compare-at is $59.95, not $59.99**.
+
+### The cards
+
+| Beat | Window | Kicker | Hero | Source |
+|---|---|---|---|---|
+| drop | 0.3-2.3s | WE TRIED TO | **BREAK THEM.** + `BUY 1, GET 1 FREE` pill | sets up the trial |
+| backlit stretch | 3.4-4.85s | PULLED TO ITS LIMIT | **KEEPS ITS SHAPE.** | review: "They keep their shape all day." |
+| pocket | 4.9-6.8s | A POCKET ON EACH SIDE | **HOLDS YOUR / PHONE.** | page: "Holds your phone — A pocket on each side." |
+| water | — | — | *(clean)* | — |
+| waistband | 9.6-12.3s | NO PULLING THEM UP | **STAYS UP.** | page: "Stays up — No pulling them up all day." |
+| six colours | 12.6-15s | SAME COLOUR, OR PICK ANOTHER | **THE 2ND IS FREE.** + `58% OFF · 2 PAIRS $49.95` | the FAQ, verbatim |
+
+Persistent top label: **ULTRASCULPT™ KNIT**, matching the source's always-on "PREMIUM LEATHER".
+
+**The water beat is deliberately left clean.** The landing page makes no washing or fade claim, so
+there is nothing to support a card, and a card-free beat gives the splash its moment.
+
+**"SQUAT PROOF." was dropped** even though it is the loudest objection in the category — 26 ad-library
+mentions, 461 review keyword hits. The landing page does not claim it anywhere, so the ad cannot
+either. Put it on the page and it becomes the strongest available hook card.
+
+### Two ffmpeg traps hit while building this
+
+1. **A PNG input needs `-loop 1`.** Without it the still is one frame at t=0, the timed `fade`
+   filters never fire, and the composite renders with no text at all and no error.
+2. **With `-loop 1` the stills are infinite**, so every `overlay` needs `shortest=1` or the encode
+   never terminates.
+
+Both failed silently-ish and were caught only by sampling frames afterwards. Always verify by
+extracting one frame inside each card window.
