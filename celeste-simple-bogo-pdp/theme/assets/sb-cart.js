@@ -134,15 +134,21 @@
     };
   }
 
-  /* Pair 1 above pair 2, within each set, in the order the sets were added.
-     Shopify returns cart lines in its own order - on the first run the free
-     pair came back above the one being paid for - and a shopper can buy more
-     than one set, so sorting the whole list by pair number would interleave
-     them. Lines with no set token keep their place. */
+  /* Pair 1 above pair 2, within each set, in the order the sets were added, and
+     anything added from the upsell card last of all.
+
+     Shopify returns cart lines in its own order and makes no promises about it:
+     on the first run the free pair came back above the one being paid for, and
+     the tank came back above both of them. The brief draws pair 1, then the
+     free pair, then the tank, so the order is imposed here rather than trusted.
+     A shopper can also buy more than one set, which is why the sets are grouped
+     before being sorted - sorting the whole list by pair number would interleave
+     them. Lines that are neither ours nor an add-on keep their place. */
   function ordered(rows) {
     var out = [];
     var done = {};
     rows.forEach(function (r) {
+      if (r.addon) return;
       if (!r.set) { out.push(r); return; }
       if (done[r.set]) return;
       done[r.set] = true;
@@ -151,7 +157,7 @@
             .sort(function (a, b) { return (a.pair || '9') > (b.pair || '9') ? 1 : -1; })
       );
     });
-    return out;
+    return out.concat(rows.filter(function (r) { return r.addon; }));
   }
 
   function totals(rows) {
@@ -165,10 +171,52 @@
 
   /* -------------------------------------------------------------- upsell */
 
-  /* Resolve which tank goes with the leggings already in the bag: same colour
-     when that colour exists on the tank, same size always, and the configured
-     fallback colour otherwise - the tank carries 20 colours against the
-     legging's 29, so an exact match is not always on the table. */
+  /* COLOUR MATCHING.
+
+     The tank carries 20 colourways against the legging's 29, and only 13 of the
+     names are shared - Majolica Blue, the colour this page opens on, is not one
+     of them. Falling back to a flat default meant a shopper who picked a navy
+     legging was offered a black tank, which is not what "match your leggings"
+     promises.
+
+     So: the exact colour when the tank has it, and otherwise the CLOSEST colour
+     it does have, compared on the swatch hexes both products now carry in
+     custom.pdp_swatch_hex_map. Distance is the low-cost approximation of
+     perceptual difference (a red-mean weighted euclidean) rather than a flat
+     RGB one, which would call a dark navy and a dark olive the same.
+
+     Measured against the live maps: Majolica Blue -> Mood Indigo, Vallarta Blue
+     -> Swim Cap, Tibetan Red -> Evening Red, Deep Woodland Green -> June Bug. */
+  function toRgb(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length !== 6) return null;
+    var n = parseInt(h, 16);
+    return isNaN(n) ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function colourDistance(a, b) {
+    var x = toRgb(a), y = toRgb(b);
+    if (!x || !y) return Infinity;
+    var rm = (x[0] + y[0]) / 2;
+    var dr = x[0] - y[0], dg = x[1] - y[1], db = x[2] - y[2];
+    return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
+  }
+
+  function nearestUpsellColour(sourceColour) {
+    var from = (CFG.sourceHex || {})[sourceColour];
+    var map = UP.hex || {};
+    if (!from) return null;
+    var best = null, bestD = Infinity;
+    Object.keys(map).forEach(function (name) {
+      var d = colourDistance(from, map[name]);
+      if (d < bestD) { bestD = d; best = name; }
+    });
+    return best;
+  }
+
+  /* Resolve which tank goes with the leggings already in the bag: the same
+     colour when it exists, the nearest colour when it does not, and the same
+     size throughout. Sellable variants are preferred at every step. */
   function pickUpsell(rows) {
     if (!UP.enabled || !UP.variants || !UP.variants.length) return null;
     if (rows.some(function (r) { return r.addon; })) return null;
@@ -189,13 +237,21 @@
     });
 
     var pool = UP.variants;
-    var exact = pool.filter(function (v) { return v.color === want.color && v.size === want.size; });
-    if (exact.length) return exact[0];
-    var fb = pool.filter(function (v) { return v.color === UP.fallbackColor && v.size === want.size; });
-    if (fb.length) return fb[0];
-    var anySize = pool.filter(function (v) { return v.size === want.size; });
-    if (anySize.length) return anySize[0];
-    return pool[0];
+    // A sellable variant beats an exact one that cannot be added.
+    var best = function (list) {
+      if (!list.length) return null;
+      return list.filter(function (v) { return v.available; })[0] || list[0];
+    };
+    var byColourAndSize = function (colour) {
+      return best(pool.filter(function (v) { return v.color === colour && v.size === want.size; }));
+    };
+
+    return byColourAndSize(want.color)
+      || byColourAndSize(nearestUpsellColour(want.color))
+      || byColourAndSize(UP.fallbackColor)
+      || best(pool.filter(function (v) { return v.size === want.size; }))
+      || best(pool)
+      || pool[0];
   }
 
   /* --------------------------------------------------------------- paint */
