@@ -1,0 +1,516 @@
+{%- comment -%}
+  SIMPLE BOGO PDP - 3 of 9: the first screen.
+  Pages 2, 3 and 4 of UltraSculpt-PDP-simple-BOGO.pdf: the photo with the
+  stamp, the deal box, the colour row with its free-pair link, size and
+  length, and one button.
+
+  WHERE THE NUMBERS COME FROM. Nothing in the deal box is typed in. Pair 1 is
+  the variant's price, pair 2 and the strike-through are its compare-at price,
+  and the saving and the percentage are the difference. The brief's own
+  arithmetic - $49.95 + $59.95 free, $119.90 was, $69.95 saved, 58% off - falls
+  out of the live variant on its own, and goes on being right if the price ever
+  moves. assets/sb-pdp.js repeats the same three lines of maths on the client
+  so the box follows the colour and size the shopper picks.
+
+  The option indices are looked up by NAME rather than assumed to be
+  option1/2/3. This product is Color / Length / Size, which is not the order
+  the brief presents them in, and re-ordering options in the admin is a
+  one-click operation that would otherwise silently swap the dropdowns.
+{%- endcomment -%}
+
+{%- liquid
+  assign p = section.settings.product | default: product
+
+  assign ci = 0
+  assign li = 0
+  assign si = 0
+  for o in p.options_with_values
+    assign n = o.name | downcase
+    case n
+      when 'color', 'colour'
+        assign ci = forloop.index0
+      when 'length'
+        assign li = forloop.index0
+      when 'size'
+        assign si = forloop.index0
+    endcase
+  endfor
+
+  comment
+    WHICH COLOURS THIS PAGE SELLS.
+    An explicit list, in the order it is written, so the row leads with the
+    colour that actually sells. Everything downstream reads this: the swatches,
+    the colour list handed to the script, and the variant pool the dropdowns and
+    the Add button resolve against - so a colour left off the list cannot be
+    reached from this page at all, not merely hidden from the row.
+    Left empty, every colour the storefront serves is offered.
+  endcomment
+  assign allow_key = ''
+  assign allow_list = section.settings.colours_allowed | split: ','
+  for a in allow_list
+    assign a_trim = a | strip
+    if a_trim != blank
+      assign allow_key = allow_key | append: '|' | append: a_trim | append: '|'
+    endif
+  endfor
+
+  comment
+    THE COLOUR ROW IS BUILT FROM THE VARIANTS, NOT FROM THE OPTION.
+    Shopify stops at 250 variants on the storefront, in Liquid and at
+    /products/<handle>.js alike. This product has 29 colours x 2 lengths x 5
+    sizes = 290, so the option's own value list names colours that no variant
+    on this page can resolve - Woodsmoke and Buckskin today - and four more
+    colours arrive with only one of their two lengths. Reading the colours off
+    the variants means the row only ever offers what can actually be added, and
+    assets/sb-pdp.js narrows the two dropdowns to the combinations that exist
+    for whichever colour is chosen. See README.md: the fix at source is fewer
+    variants on the product.
+  endcomment
+  assign colour_csv = ''
+  assign colour_seen = '|'
+  for v in p.variants
+    assign cn = v.options[ci]
+    assign probe = '|' | append: cn | append: '|'
+    unless colour_seen contains probe
+      assign colour_seen = colour_seen | append: cn | append: '|'
+      assign colour_csv = colour_csv | append: cn | append: '|'
+    endunless
+  endfor
+
+  comment
+    With a list set, the row follows ITS order rather than the product's, so the
+    best seller leads. A name on the list that no variant backs is dropped
+    rather than drawn as a swatch that resolves to nothing.
+  endcomment
+  if allow_key != blank
+    assign allowed_csv = ''
+    for a in allow_list
+      assign a_trim = a | strip
+      assign probe = '|' | append: a_trim | append: '|'
+      if a_trim != blank and colour_seen contains probe
+        assign allowed_csv = allowed_csv | append: a_trim | append: '|'
+      endif
+    endfor
+    assign colour_csv = allowed_csv
+  endif
+  assign colour_values = colour_csv | split: '|'
+
+  assign length_values = p.options_with_values[li].values
+  assign size_values   = p.options_with_values[si].values
+
+  assign hexmap = p.metafields.custom.pdp_swatch_hex_map.value
+
+  assign rating = section.settings.rating | default: p.metafields.custom.pdp_rating.value | default: 4.6
+  assign review_count = section.settings.review_count | default: p.metafields.custom.pdp_review_count.value | default: 0
+
+  assign ref = p.selected_or_first_available_variant
+  assign unit = ref.price
+  assign cmp = ref.compare_at_price | default: ref.price
+  if cmp < unit
+    assign cmp = unit
+  endif
+  assign pairs = section.settings.pairs | default: 2
+  assign compare_total = cmp | times: pairs
+  assign saved = compare_total | minus: unit
+  assign pct = 0
+  if compare_total > 0
+    assign pct = saved | times: 100.0 | divided_by: compare_total | round
+  endif
+
+  assign default_colour = section.settings.default_colour
+  unless colour_values contains default_colour
+    assign default_colour = ref.options[ci]
+  endunless
+  unless colour_values contains default_colour
+    assign default_colour = colour_values[0]
+  endunless
+
+  assign default_length = section.settings.default_length
+  unless length_values contains default_length
+    assign default_length = length_values[0]
+  endunless
+
+  assign title_text = section.settings.title_override | default: p.title
+-%}
+
+{%- comment -%}
+  One entry per colour the storefront can actually sell, carrying the hex for
+  the swatch and the first photo in that colour - which the hero and both
+  deal-box thumbnails read.
+{%- endcomment -%}
+{%- capture colours_json -%}
+  [
+  {%- assign shown = 0 -%}
+  {%- for cname in colour_values -%}
+    {%- assign vimg = blank -%}
+    {%- for v in p.variants -%}
+      {%- if v.options[ci] == cname -%}
+        {%- assign vimg = v.image | default: p.featured_image -%}
+        {%- break -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {%- assign hex = hexmap[cname] -%}
+    {%- assign shown = shown | plus: 1 -%}
+    {%- unless shown == 1 -%},{%- endunless -%}
+    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}}
+  {%- endfor -%}
+  ]
+{%- endcapture -%}
+
+{%- capture variants_json -%}
+  [
+  {%- assign n = 0 -%}
+  {%- for v in p.variants -%}
+    {%- assign probe = '|' | append: v.options[ci] | append: '|' -%}
+    {%- if allow_key == blank or allow_key contains probe -%}
+      {%- assign n = n | plus: 1 -%}
+      {%- unless n == 1 -%},{%- endunless -%}
+      {"id": {{ v.id }}, "color": {{ v.options[ci] | json }}, "length": {{ v.options[li] | json }}, "size": {{ v.options[si] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": {{ v.available | json }}}
+    {%- endif -%}
+  {%- endfor -%}
+  ]
+{%- endcapture -%}
+
+<div class="sb-main" data-sb-pdp>
+  <script type="application/json" data-sb-pdp-config>
+    {
+      "moneyFormat": {{ shop.money_format | json }},
+      "productTitle": {{ title_text | json }},
+      "colors": {{ colours_json | strip_newlines | strip }},
+      "variants": {{ variants_json | strip_newlines | strip }},
+      "sizes": {{ size_values | json }},
+      "lengths": {{ length_values | json }},
+      "defaultColor": {{ default_colour | json }},
+      "defaultLength": {{ default_length | json }},
+      "sizePlaceholder": {{ section.settings.size_placeholder | json }},
+      "offer": { "pairs": {{ pairs }}, "code": {{ section.settings.offer_code | default: 'b1g1f' | json }} },
+      "strings": {
+        "off": {{ section.settings.off_word | default: 'OFF' | json }},
+        "save": {{ section.settings.save_word | default: 'SAVE' | json }},
+        "different_colour": {{ section.settings.link_different | json }},
+        "same_colour": {{ section.settings.link_same | json }},
+        "need_size": {{ section.settings.err_size | json }},
+        "sold_out": {{ section.settings.err_sold_out | json }},
+        "unavailable": {{ section.settings.err_unavailable | json }},
+        "error": {{ section.settings.err_generic | json }}
+      }
+    }
+  </script>
+
+  <div class="sb-wrap">
+    <div class="sb-main__grid">
+
+      {%- comment -%} ---------------------------------------- the photo {%- endcomment -%}
+      <div class="sb-gal">
+        {%- liquid
+          assign shape = p.featured_image | default: p.media[0].preview_image
+        -%}
+        <div class="sb-gal__stage"{% if shape != blank %} style="--sb-shot: {{ shape.width }} / {{ shape.height }}"{% endif %}>
+          <div class="sb-gal__stamp" data-sb-stamp aria-hidden="true">
+            <i>{{ section.settings.stamp_small | escape }}</i>
+            <b>{{ section.settings.stamp_line1 | escape }}</b>
+            <b>{{ section.settings.stamp_line2 | escape }}</b>
+          </div>
+
+          <div class="sb-gal__track" data-sb-track>
+            {%- for block in section.blocks -%}
+              {%- liquid
+                assign shot = blank
+                if block.settings.use_variant_image
+                  assign shot = ref.image | default: p.featured_image
+                elsif block.settings.image != blank
+                  assign shot = block.settings.image
+                else
+                  assign shot = p.media[forloop.index0].preview_image
+                endif
+              -%}
+              <div class="sb-gal__slide" {{ block.shopify_attributes }}>
+                {%- if shot != blank -%}
+                  <img
+                    {% if block.settings.use_variant_image %}data-sb-hero-img{% endif %}
+                    src="{{ shot | image_url: width: 1200 }}"
+                    alt="{{ block.settings.label | escape }} — {{ title_text | escape }}"
+                    width="1200" height="1200"
+                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+                {%- endif -%}
+              </div>
+            {%- endfor -%}
+          </div>
+
+          {%- comment -%} The dots ride inside the bed, along its bottom edge, as drawn. {%- endcomment -%}
+          <div class="sb-gal__dots" role="tablist" aria-label="Product photos">
+            {%- for block in section.blocks -%}
+              <button type="button" class="sb-gal__dot{% if forloop.first %} is-on{% endif %}" data-sb-dot
+                      aria-label="{{ block.settings.label | escape }}"></button>
+            {%- endfor -%}
+          </div>
+
+          <button type="button" class="sb-gal__next" data-sb-next aria-label="Next photo">
+            <svg viewBox="0 0 10 16" fill="none" aria-hidden="true"><path d="m1.5 1 7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="sb-gal__tabs" role="tablist">
+          {%- for block in section.blocks -%}
+            <button type="button" class="sb-gal__tab{% if forloop.first %} is-on{% endif %}" data-sb-tab
+                    role="tab" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">
+              {{- block.settings.label | escape -}}
+            </button>
+          {%- endfor -%}
+        </div>
+      </div>
+
+      {%- comment -%} ---------------------------------------- the buy box {%- endcomment -%}
+      <div class="sb-buy">
+
+        <div class="sb-rate">
+          <span class="sb-rate__stars" aria-hidden="true">
+            {%- for i in (1..5) -%}
+              <svg viewBox="0 0 20 19" fill="currentColor"><path d="M10 0l2.9 6.2 6.6.9-4.8 4.7 1.2 6.8L10 15.4 4.1 18.6l1.2-6.8L.5 7.1l6.6-.9L10 0Z"/></svg>
+            {%- endfor -%}
+          </span>
+          <span class="sb-rate__n">{{ rating }}</span>
+          <a class="sb-rate__link" href="#sb-reviews">
+            {%- render 'sb-number', value: review_count %} {{ section.settings.reviews_word | escape -}}
+          </a>
+        </div>
+
+        {%- comment -%} U+2122 is already a raised glyph; the brief sets it inline at the heading size. {%- endcomment -%}
+        <h1 class="sb-title">{{ title_text | escape }}</h1>
+        <p class="sb-sub">{{ section.settings.subtitle | escape }}</p>
+
+        {%- comment -%} ------------------------------------- the deal box {%- endcomment -%}
+        <div class="sb-deal">
+          <div class="sb-deal__top">
+            <span class="sb-deal__name">{{ section.settings.offer_name | escape }}</span>
+            <span class="sb-deal__off" data-sb-off>{{ pct }}% {{ section.settings.off_word | escape }}</span>
+          </div>
+
+          <div class="sb-deal__body">
+            <div class="sb-deal__pairs">
+              <div class="sb-pair">
+                <img class="sb-pair__img" data-sb-p1-img src="{{ ref.image | default: p.featured_image | image_url: width: 120 }}" alt="" width="34" height="46">
+                <div class="sb-pair__txt">
+                  <p class="sb-pair__lab">{{ section.settings.pair_one | escape }}</p>
+                  <p class="sb-pair__now" data-sb-p1-now>{{ unit | money }}</p>
+                </div>
+              </div>
+
+              <span class="sb-deal__plus" aria-hidden="true">+</span>
+
+              <div class="sb-pair sb-pair--free">
+                <img class="sb-pair__img" data-sb-p2-img src="{{ ref.image | default: p.featured_image | image_url: width: 120 }}" alt="" width="34" height="46">
+                <div class="sb-pair__txt">
+                  <p class="sb-pair__lab">
+                    {{ section.settings.pair_two | escape }}
+                    <s class="sb-pair__was" data-sb-p2-was>{{ cmp | money }}</s>
+                  </p>
+                  <p class="sb-pair__now">{{ section.settings.free_word | escape }}</p>
+                </div>
+              </div>
+            </div>
+
+            {%- comment -%} Desktop summary. {%- endcomment -%}
+            <div class="sb-deal__sum">
+              <div>
+                <p class="sb-deal__terms">
+                  {{ section.settings.pay_for | escape }} · <b>{{ section.settings.ships_free | escape }}</b>
+                </p>
+                <p class="sb-deal__price">
+                  <span class="sb-deal__now" data-sb-deal-now>{{ unit | money }}</span>
+                  <s class="sb-deal__was" data-sb-deal-was>{{ compare_total | money }}</s>
+                </p>
+              </div>
+              <div class="sb-deal__save">
+                <i>{{ section.settings.you_save | escape }}</i>
+                <b data-sb-deal-save>{{ saved | money }}</b>
+              </div>
+            </div>
+
+            {%- comment -%} Phone summary - one line, per page 3 of the brief. {%- endcomment -%}
+            <div class="sb-deal__sum--sm">
+              <p class="sb-deal__inline">
+                <b data-sb-sum-now>{{ unit | money }}</b>
+                <span>{{ section.settings.for_two | escape }} · <em>{{ section.settings.ships_free | escape }}</em></span>
+              </p>
+              <span class="sb-deal__chip" data-sb-sum-save>{{ section.settings.save_word | escape }} {{ saved | money }}</span>
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%} -------------------------------------- 1. the colour {%- endcomment -%}
+        <div class="sb-step">
+          <div class="sb-step__head">
+            <p class="sb-step__lab">
+              {%- comment -%}
+                Two wordings, as the brief has them: "1. Pick a colour:" on desktop,
+                "1. Colour:" on a phone - measured at 157px of ink against the long
+                form's 271px, which is what lets the label and the free-pair link
+                share one line at 390px.
+              {%- endcomment -%}
+              <span class="sb-only-lg">{{ section.settings.step_one | escape }}</span><span class="sb-only-sm">{{ section.settings.step_one_sm | default: section.settings.step_one | escape }}</span>
+              <span data-sb-color-name>{{ default_colour | escape }}</span>
+            </p>
+            <button type="button" class="sb-step__link" data-sb-free-toggle>{{ section.settings.link_different | escape }}</button>
+          </div>
+
+          <div class="sb-sw">
+            {%- for cname in colour_values -%}
+              {%- assign hex = hexmap[cname] -%}
+                <button type="button" class="sb-sw__btn{% if cname == default_colour %} is-on{% endif %}"
+                        data-sb-swatch="{{ cname | escape }}"
+                        aria-pressed="{% if cname == default_colour %}true{% else %}false{% endif %}"
+                        title="{{ cname | escape }}"
+                        style="background:{% if hex %}{{ hex }}{% else %}#D9D9D9{% endif %}">
+                  <span class="sb-sr">{{ cname | escape }}</span>
+                </button>
+            {%- endfor -%}
+          </div>
+
+          <div class="sb-free" data-sb-free-block hidden>
+            <p class="sb-free__lab">
+              {{ section.settings.free_pair_label | escape }} <span data-sb-free-name>{{ default_colour | escape }}</span>
+            </p>
+            <div class="sb-sw sb-sw--free">
+              {%- for cname in colour_values -%}
+                {%- assign hex = hexmap[cname] -%}
+                  <button type="button" class="sb-sw__btn{% if cname == default_colour %} is-on{% endif %}"
+                          data-sb-free-swatch="{{ cname | escape }}"
+                          aria-pressed="{% if cname == default_colour %}true{% else %}false{% endif %}"
+                          title="{{ cname | escape }}"
+                          style="background:{% if hex %}{{ hex }}{% else %}#D9D9D9{% endif %}">
+                    <span class="sb-sr">{{ cname | escape }}</span>
+                  </button>
+              {%- endfor -%}
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%} ------------------------------- 2. the size and length {%- endcomment -%}
+        <div class="sb-step">
+          <p class="sb-step__lab">
+            <span class="sb-only-lg">{{ section.settings.step_two | escape }}</span><span class="sb-only-sm">{{ section.settings.step_two_sm | default: section.settings.step_two | escape }}</span>
+            <em>{{ section.settings.step_two_hint | escape }}</em>
+          </p>
+          <div class="sb-selects">
+            <select class="sb-select" data-sb-size aria-label="{{ section.settings.size_placeholder | escape }}">
+              <option value="">{{ section.settings.size_placeholder | escape }}</option>
+              {%- for s in size_values -%}
+                <option value="{{ s | escape }}">{{ s | escape }}</option>
+              {%- endfor -%}
+            </select>
+            <select class="sb-select" data-sb-length aria-label="{{ p.options_with_values[li].name | escape }}">
+              {%- for l in length_values -%}
+                <option value="{{ l | escape }}"{% if l == default_length %} selected{% endif %}>{{ l | downcase | escape }}</option>
+              {%- endfor -%}
+            </select>
+          </div>
+        </div>
+
+        <button type="button" class="sb-atc" data-sb-atc>
+          <span class="sb-atc__lg">{{ section.settings.cta_long | escape }}</span><span class="sb-atc__sm">{{ section.settings.cta_short | escape }}</span>
+          · <span data-sb-atc-price>{{ unit | money }}</span>
+        </button>
+
+        <p class="sb-err" data-sb-err role="alert"></p>
+        <p class="sb-reassure">{{ section.settings.reassurance | escape }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ 'sb-pdp.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "BOGO · Product",
+  "tag": "div",
+  "class": "sb-page",
+  "max_blocks": 8,
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "info": "Leave empty on a product template to use the product being viewed." },
+
+    { "type": "header", "content": "The stamp on the photo" },
+    { "type": "text", "id": "stamp_small", "label": "Small line", "default": "BUY 1" },
+    { "type": "text", "id": "stamp_line1", "label": "Big line 1", "default": "GET 1" },
+    { "type": "text", "id": "stamp_line2", "label": "Big line 2", "default": "FREE" },
+
+    { "type": "header", "content": "Title and rating" },
+    { "type": "text", "id": "title_override", "label": "Title", "default": "UltraSculpt™ Pocket Legging",
+      "info": "Leave empty to use the product title." },
+    { "type": "text", "id": "subtitle", "label": "One line under the title", "default": "Flat tummy. Stays up. Holds your phone." },
+    { "type": "text", "id": "rating", "label": "Rating", "info": "Leave empty to read the product's pdp_rating metafield." },
+    { "type": "text", "id": "review_count", "label": "Review count", "info": "Leave empty to read the product's pdp_review_count metafield." },
+    { "type": "text", "id": "reviews_word", "label": "Word after the count", "default": "reviews" },
+
+    { "type": "header", "content": "The deal box" },
+    { "type": "text", "id": "offer_name", "label": "Offer name", "default": "BUY 1, GET 1 FREE" },
+    { "type": "range", "id": "pairs", "label": "Pairs in the offer", "min": 2, "max": 6, "step": 1, "default": 2,
+      "info": "How many pairs the shopper leaves with. The was-price, the saving and the percentage are all this number times the compare-at price, so they stay correct on their own." },
+    { "type": "text", "id": "offer_code", "label": "Offer tag written onto the cart lines", "default": "b1g1f",
+      "info": "Stored as the hidden _sb_offer line property, so orders on this offer can be told apart later." },
+    { "type": "text", "id": "off_word", "label": "Word after the percentage", "default": "OFF" },
+    { "type": "text", "id": "pair_one", "label": "Pair 1 label", "default": "Pair 1" },
+    { "type": "text", "id": "pair_two", "label": "Pair 2 label", "default": "Pair 2" },
+    { "type": "text", "id": "free_word", "label": "Free word", "default": "FREE" },
+    { "type": "text", "id": "pay_for", "label": "Terms line (desktop)", "default": "You pay for 2 pairs" },
+    { "type": "text", "id": "ships_free", "label": "Shipping phrase", "default": "free shipping" },
+    { "type": "text", "id": "you_save", "label": "Saving label", "default": "You save" },
+    { "type": "text", "id": "for_two", "label": "Terms line (phone)", "default": "for 2" },
+    { "type": "text", "id": "save_word", "label": "Saving label (phone)", "default": "SAVE" },
+
+    { "type": "header", "content": "Colour" },
+    { "type": "text", "id": "step_one", "label": "Colour label", "default": "1. Pick a colour:" },
+    { "type": "text", "id": "step_one_sm", "label": "Colour label on a phone", "default": "1. Colour:" },
+    { "type": "text", "id": "default_colour", "label": "Colour selected on arrival", "default": "Black" },
+    { "type": "textarea", "id": "colours_allowed", "label": "Colours this page sells",
+      "default": "Black, Carbon, Hot Fudge, Mood Indigo, Volcanic Ash, Aura Orange",
+      "info": "Comma-separated, in the order they should appear - the first one leads the row. A colour left off cannot be reached from this page at all, not just hidden. Leave empty to offer every colour the product has. These six are the all-time best sellers: 209 of 252 units ordered." },
+    { "type": "text", "id": "link_different", "label": "Link: open the free-pair colours", "default": "Different colour for the free pair?" },
+    { "type": "text", "id": "link_same", "label": "Link: close it again", "default": "Same colour for both" },
+    { "type": "text", "id": "free_pair_label", "label": "Free-pair colour label", "default": "Free pair colour:" },
+
+    { "type": "header", "content": "Size and length" },
+    { "type": "text", "id": "step_two", "label": "Size label", "default": "2. Pick your size and length:" },
+    { "type": "text", "id": "step_two_sm", "label": "Size label on a phone", "default": "2. Size and length:" },
+    { "type": "text", "id": "step_two_hint", "label": "Hint", "default": "get your normal size" },
+    { "type": "text", "id": "size_placeholder", "label": "Size placeholder", "default": "Choose your size" },
+    { "type": "text", "id": "default_length", "label": "Length selected on arrival", "default": "7/8 Length" },
+
+    { "type": "header", "content": "The button" },
+    { "type": "text", "id": "cta_long", "label": "Button (desktop)", "default": "ADD 2 PAIRS TO BAG" },
+    { "type": "text", "id": "cta_short", "label": "Button (phone)", "default": "ADD 2 PAIRS" },
+    { "type": "text", "id": "reassurance", "label": "Line under the button", "default": "Free shipping. Free returns for 30 days." },
+
+    { "type": "header", "content": "Messages" },
+    { "type": "text", "id": "err_size", "label": "No size chosen", "default": "Choose your size first." },
+    { "type": "text", "id": "err_sold_out", "label": "Sold out", "default": "That size is sold out in this colour." },
+    { "type": "text", "id": "err_unavailable", "label": "No such combination", "default": "That combination is not available." },
+    { "type": "text", "id": "err_generic", "label": "Anything else", "default": "Could not add to bag. Please try again." }
+  ],
+  "blocks": [
+    {
+      "type": "shot",
+      "name": "Photo",
+      "settings": [
+        { "type": "text", "id": "label", "label": "Tab label", "default": "The legging" },
+        { "type": "checkbox", "id": "use_variant_image", "label": "Follow the chosen colour", "default": false,
+          "info": "On for the first photo: it swaps to the colour the shopper picks. Off for the feature shots." },
+        { "type": "image_picker", "id": "image", "label": "Photo",
+          "info": "Left empty, this falls back to the product's own media in order." }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "BOGO · Product",
+      "blocks": [
+        { "type": "shot", "settings": { "label": "The legging", "use_variant_image": true } },
+        { "type": "shot", "settings": { "label": "Flat tummy" } },
+        { "type": "shot", "settings": { "label": "Pockets" } },
+        { "type": "shot", "settings": { "label": "Fit" } }
+      ]
+    }
+  ]
+}
+{% endschema %}
