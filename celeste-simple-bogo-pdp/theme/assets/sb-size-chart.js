@@ -46,7 +46,9 @@
     prodTable: root.querySelector('[data-sb-sc-prod-table]'),
     prodNote: root.querySelector('[data-sb-sc-prod-note]'),
     modelTitle: root.querySelector('[data-sb-sc-model-title]'),
-    model: root.querySelector('[data-sb-sc-model]')
+    model: root.querySelector('[data-sb-sc-model]'),
+    cmp: root.querySelector('[data-sb-sc-compare-layer]'),
+    cmpImg: root.querySelector('[data-sb-sc-compare-img]')
   };
 
   var state = {
@@ -191,6 +193,22 @@
     buildModel();
   }
 
+  /* ------------------------------------------- the length comparison */
+
+  /* The picture is the same one the packs page shows, and it answers the one
+     question the inseam column raises. Its src waits in data-src so that a
+     sheet nobody opens costs nobody a download. */
+  function openCompare() {
+    if (!el.cmp) return;
+    var img = el.cmpImg;
+    if (img && !img.getAttribute('src')) img.src = img.getAttribute('data-src') || '';
+    el.cmp.hidden = false;
+  }
+
+  function shutCompare() {
+    if (el.cmp) el.cmp.hidden = true;
+  }
+
   /* ------------------------------------------------------- open / shut */
 
   /* Arrive pointed at what has already been chosen on the page: the shopper's
@@ -220,6 +238,7 @@
   }
 
   function shut() {
+    shutCompare();
     root.classList.remove('is-in');
     document.documentElement.style.overflow = '';
     setTimeout(function () {
@@ -244,11 +263,17 @@
     if (u) { state.unit = u.getAttribute('data-sb-sc-unit'); paint(); return; }
     var l = e.target.closest('[data-sb-sc-length]');
     if (l) { state.length = l.getAttribute('data-sb-sc-length'); paint(); return; }
+    if (e.target.closest('[data-sb-sc-compare]')) { openCompare(); return; }
+    if (e.target.closest('[data-sb-sc-compare-close]')) { shutCompare(); return; }
     if (e.target.closest('[data-sb-sc-close]') || e.target.closest('[data-sb-sc-veil]')) shut();
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && root.classList.contains('is-open')) shut();
+    if (e.key !== 'Escape' || !root.classList.contains('is-open')) return;
+    // Escape closes the picture first, and the chart only once it is gone -
+    // otherwise one key takes two steps and the shopper loses their place.
+    if (el.cmp && !el.cmp.hidden) { shutCompare(); return; }
+    shut();
   });
 
   /* Keep tab inside the sheet while it is up. */

@@ -12,6 +12,7 @@ guard is here rather than in the operator's memory.
 Credentials come from Claude Code/halara-pipeline/.env:
 SHOPIFY_SHOP, SHOPIFY_ADMIN_TOKEN, SHOPIFY_API_VERSION.
 """
+import base64
 import json
 import os
 import pathlib
@@ -39,6 +40,10 @@ ENV = next((p for p in ENV_CANDIDATES if p and p.exists()), ENV_CANDIDATES[1])
 # and asset it references already exists by the time it lands. Pushed first,
 # a half-finished push would leave the suffix live against missing files.
 LAST = "layout/theme.liquid"
+
+# Uploaded as base64 rather than read as text.
+BINARY_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".ico",
+                   ".woff", ".woff2", ".ttf", ".eot", ".otf", ".mp4", ".pdf"}
 
 
 def env():
@@ -127,12 +132,23 @@ def main():
 
     print("theme %s  %s  %r" % (theme_id, theme["role"], theme["name"]))
     for rel, p in todo:
-        body = p.read_text(encoding="utf-8")
+        # An image is sent base64 as `attachment`; everything else as `value`.
+        # Reading a .jpg as UTF-8 text does not fail cleanly, it mangles the
+        # bytes and uploads a corrupt file, so the branch is on the extension.
+        binary = p.suffix.lower() in BINARY_SUFFIXES
+        if binary:
+            raw = p.read_bytes()
+            asset = {"key": rel, "attachment": base64.b64encode(raw).decode("ascii")}
+            size = len(raw)
+        else:
+            body = p.read_text(encoding="utf-8")
+            asset = {"key": rel, "value": body}
+            size = len(body.encode("utf-8"))
         if dry:
-            print("  would write %-46s %6d bytes" % (rel, len(body.encode("utf-8"))))
+            print("  would write %-46s %6d bytes%s" % (rel, size, "  (binary)" if binary else ""))
             continue
-        call("PUT", "/themes/%d/assets.json" % theme_id, {"asset": {"key": rel, "value": body}})
-        print("  wrote       %-46s %6d bytes" % (rel, len(body.encode("utf-8"))))
+        call("PUT", "/themes/%d/assets.json" % theme_id, {"asset": asset})
+        print("  wrote       %-46s %6d bytes%s" % (rel, size, "  (binary)" if binary else ""))
 
     if not dry:
         print("\npreview: https://%s/products/%s?preview_theme_id=%d"

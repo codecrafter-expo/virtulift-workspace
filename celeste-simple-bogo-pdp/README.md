@@ -36,12 +36,30 @@ https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95?prev
 | `theme/assets/sb-pdp.{css,js}` | The page |
 | `theme/assets/sb-cart.{css,js}` | The bag |
 | `theme/layout/theme.liquid` | Six gated edits — see below |
+| `theme/sections/sb-size-chart.liquid` | The size chart, down to Model Fit |
+| `theme/assets/sb-size-chart.{css,js}` | …and its behaviour; it must never scroll |
+| `theme/snippets/sb-size-chart-data.liquid` | Its numbers — **generated**, see below |
 | `tools/patch_layout.py` | Regenerates those edits from a fresh pull |
 | `tools/push.py` | Pushes `theme/` to a theme; refuses the published one |
+| `tools/size_chart.py` | Builds the chart data; can push it to the live metafield |
+| `tools/add_xxl_variants.py` | Adds XXL and reorders it inside the 250 cap |
+| `tools/tank_pricing.py` | Holds every tank variant at the brief's $19.95 |
+| `tools/build_length_image.py` | Rebuilds `sb-length-compare.jpg` — **not committed** |
 
 ```bash
 python tools/push.py 146337497139          # push everything
 python tools/push.py 146337497139 --dry    # list what would change
+```
+
+**Two files in `theme/` are generated, and one of them is not in git.**
+`sb-size-chart-data.liquid` is built from the live metafield by
+`tools/size_chart.py --build`. `theme/assets/sb-length-compare.jpg` is a raster
+image, which this repo deliberately does not track (see `.gitignore` — images are
+excluded because they are regenerable, and this one is). Run this once after a
+fresh clone, before pushing, or the size chart's "Compare lengths" opens nothing:
+
+```bash
+python tools/build_length_image.py --apply
 ```
 
 ## How the offer is wired
@@ -114,12 +132,23 @@ refuses to apply twice and names any anchor it cannot find exactly once.
 
 ## Shopify's 250-variant cap
 
-The product has 29 colours × 2 lengths × 5 sizes = **290 variants**; the storefront
-stops serving at 250, in Liquid and at `/products/<handle>.js` alike. So:
+The product carries **286 variants**; the storefront stops serving at 250, in Liquid
+and at `/products/<handle>.js` alike. It is a hard cap and the page cannot see past it.
 
-* **Woodsmoke** and **Buckskin** are invisible to any storefront page, this one included.
-* **Majolica Blue, Tibetan Red, Iceberg Green** arrive 7/8-only and **Fusion Coral**
-  full-length-only.
+As of the XXL addition (`tools/add_xxl_variants.py`), 24 colours are fully buyable and
+these are not:
+
+* **Kashmir, Iceberg Green, Woodsmoke, Buckskin** — invisible to any storefront page,
+  this one included.
+* **Pink Power** — partly cut.
+
+It is zero-sum. Every variant added at the head costs one at the tail, which is why the
+XXL tool prints the before/after reach and why it adds XXL only for the colours this
+page actually sells. The fix at source is fewer variants on the product — splitting
+length into its own product, as the `pdp_length_links` metafield already anticipates.
+
+New variants also **append**, so anything added lands past 250 and is unreachable until
+it is reordered up. That is what `--reorder` is for, and it is not optional.
 
 This build does not pretend otherwise: the colour row is built from the variants that
 exist rather than from the option's value list, and the two dropdowns are rebuilt for
