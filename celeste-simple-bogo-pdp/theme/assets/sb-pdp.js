@@ -413,6 +413,21 @@
     b.addEventListener('click', function () { document.dispatchEvent(new CustomEvent('sb:cart:open')); });
   });
 
+  /* The colour row scrolls sideways on a phone, and the colour chosen on arrival
+     can sit well past the right edge - Majolica Blue is the twelfth of 27. Bring
+     it into view once, by setting scrollLeft directly rather than with
+     scrollIntoView, which would also scroll the page away from the top. */
+  function revealChosenSwatch() {
+    [['[data-sb-swatch]', 'sb-sw'], ['[data-sb-free-swatch]', 'sb-sw--free']].forEach(function (pair) {
+      var btn = root.querySelector(pair[0] + '.is-on');
+      if (!btn) return;
+      var row = btn.parentElement;
+      if (!row || row.scrollWidth <= row.clientWidth) return;
+      row.scrollLeft = Math.max(0, btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2);
+    });
+  }
+
   rebuildSelects();
   paint();
+  revealChosenSwatch();
 })();
