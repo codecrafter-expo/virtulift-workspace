@@ -144,3 +144,55 @@ Changed only where the product demands it:
 - The AIRPORT close ends on the waistband and pocket rather than on a bag and jacket.
 
 CTA and any offer plate are added in the edit, per the source — the generation stays clean.
+
+---
+
+## Render — 2026-10-12
+
+**Model:** `kling_o3_image_reference` (Kling 3.0 Omni), pro, 10s, 9:16, all four references.
+**Output:** 1080x1920, 24 fps, H.264, 10.04s, AAC. **20 credits.**
+
+Seedance 1.5 was costed first at 4.8 credits and is **not usable for this prompt** — it takes only
+`start_image`/`end_image`, not an `image_references` array. The models that accept a reference set
+are `seedance_2_0` (54 credits at 720p/12s), `seedance_2_5` and `kling_o3_image_reference`. Kling
+Omni at pro/10s was the cheapest that takes all four. Note `std` mode errors on cost; only `pro`
+returned a price.
+
+Max duration on this route is 10s, so the stage timings were rescaled from the 13s original at the
+same proportions (55 / 15 / 30): 0-5.5 / 5.5-6.95 / 6.95-10.
+
+### What held
+
+- Same face across all three stages; no drift between looks.
+- The legging is constant and correct in every stage — waistband, side pocket, seams, length.
+- All three locations read as specified: mid-century living room, pale-sage locker room, departures
+  hall with blue screens and blurred travellers.
+- Three outfits change exactly as the references define; nothing mixes.
+- Props stayed plain and unbranded. No text, no logos, no watermarks.
+
+### What the model did not follow
+
+1. **Stage proportions were ignored.** Cuts landed at **3.00s and 6.38s** — near-even thirds —
+   against the specified 5.5 / 6.95. The 55/15/30 weighting did not survive; GYM got ~3.4s instead
+   of ~1.5s, at HOME's expense.
+2. **Frame 0 is not the product.** The brief opens on "the LEGGING filling the frame at her hip";
+   the render opens on a full-length frontal. The close-on-product opening was dropped at both
+   ends — the AIRPORT stage also never tightens to the waistband and pocket.
+3. **The phone is in her hand, not the pocket.** PHYSICS and the HOLD block both pin it seated in
+   the side pocket; the render has her carrying it in the gym and airport stages.
+4. The HOME 360 degree turn is not clearly present in the sampled frames.
+
+### If re-rendering
+
+The timing and opening-frame failures are the ones worth paying to fix, and both are structural
+rather than wording problems. Two routes:
+
+- Use Kling Omni's **`multi_shots: true` with a `multi_prompt` array** — one entry per stage. That
+  is the native way to pin three shots with their own durations, instead of asking one prompt to
+  partition its own timeline.
+- Or render the opening product close-up as its own short clip and cut it on in the edit, which is
+  cheaper than re-rolling the whole thing.
+
+Pinning the phone into the pocket is likely a reference problem, not a prompt one: image_3 shows it
+in the pocket, but the other two looks do not show a phone at all, so there is nothing holding it
+there for two-thirds of the film.
