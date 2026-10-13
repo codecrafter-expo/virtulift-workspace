@@ -1,0 +1,240 @@
+/* ==========================================================================
+   SIMPLE BOGO PDP  -  assets/sb-size-chart.css
+
+   The size chart, ported from the live PDP and cut to end at Model Fit.
+
+   THE WHOLE POINT OF THIS FILE IS THAT IT DOES NOT SCROLL. Everything - both
+   tables at six sizes, both notes, and the model card - is on screen the
+   moment it opens. The three levers are the row height, the type scale and the
+   padding, and all three hang off custom properties at the top so a short
+   phone can step the whole sheet down in one place instead of in forty rules.
+
+   Measured budget at 390x659, the realistic iPhone Safari viewport:
+     head 38 + controls 36 + body 21/180/22 + product 21/180/22 + model 21/54
+     + panel padding 24  =  619 of 659.
+   Each tier below is set so the same sum clears its own viewport.
+
+   Tokens are redeclared on .sb-sc rather than inherited from #sb-page, because
+   the dialog renders at the end of <body>, outside that wrapper - same reason
+   as sb-cart.css.
+   ========================================================================== */
+
+.sb-sc {
+  --sb-green: #244317;
+  --sb-ink: #1F1F1F;
+  --sb-muted: #6A6A6A;
+  --sb-line: #E2E2E2;
+  --sb-head-bg: #F5F4F1;
+  --sb-head: var(--font-heading, 'Jost', 'Figtree', 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  --sb-body: var(--font-body, 'Karla', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+
+  /* the three levers */
+  --r: 26px;      /* table row height */
+  --fs: 11.5px;   /* table type */
+  --pad: 14px;    /* panel side padding */
+  --gap: 7px;     /* space above each heading */
+
+  position: fixed; inset: 0; z-index: 2147483100;
+  display: none; font-family: var(--sb-body); color: var(--sb-ink);
+}
+.sb-sc.is-open { display: block; }
+.sb-sc *, .sb-sc *::before, .sb-sc *::after { box-sizing: border-box; }
+
+/* Zero-specificity resets - `.sb-sc p` would score (0,1,1) and beat every
+   component class in this file at (0,1,0), which is how the bag lost its
+   margins the first time. */
+:where(.sb-sc) :where(img) { display: block; max-width: 100%; }
+:where(.sb-sc) :where(p, h2, h3, table) { margin: 0; }
+:where(.sb-sc) :where(button) { font: inherit; color: inherit; }
+
+.sb-sc__veil {
+  position: absolute; inset: 0; width: 100%; padding: 0; border: 0; cursor: pointer;
+  background: rgba(20, 20, 20, .5); opacity: 0; transition: opacity .2s ease;
+}
+.sb-sc.is-in .sb-sc__veil { opacity: 1; }
+
+/* A sheet that rises from the bottom on a phone and a centred card on desktop.
+   100dvh, not 100vh: on iOS Safari vh counts the collapsed toolbar, so a vh
+   sheet is taller than the screen and the last row hides behind the chrome -
+   which is exactly the failure this chart is meant not to have. */
+.sb-sc__panel {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 100dvh; background: #fff;
+  display: flex; flex-direction: column;
+  padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom, 0px));
+  border-radius: 14px 14px 0 0;
+  transform: translateY(100%); transition: transform .24s cubic-bezier(.33, 1, .68, 1);
+}
+.sb-sc.is-in .sb-sc__panel { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sb-sc__panel, .sb-sc__veil { transition: none; }
+}
+
+/* ------------------------------------------------------------------ head */
+.sb-sc__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sb-sc__title {
+  font-family: var(--sb-head); font-size: 17px; font-weight: 700; letter-spacing: -.01em;
+  padding-bottom: 4px; border-bottom: 2px solid var(--sb-ink);
+}
+.sb-sc button.sb-sc__x {
+  width: 30px; height: 30px; min-width: 0; min-height: 0; margin: 0 -6px 0 0; flex: none;
+  background: none; border: 0; cursor: pointer; font-size: 24px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* --------------------------------------------------------- the controls */
+.sb-sc__ctl {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  margin-top: 9px; flex-wrap: nowrap; min-width: 0;
+}
+/* ELEMENT + CLASS, AND min-height: 0.
+
+   The theme's own base stylesheet styles bare `select` and `button` - a
+   min-height around 4.5rem, a full width and its own border radius - and those
+   rules out-measure a plain class. Written as `.sb-sc__country` this select
+   rendered 100px tall and full width, which pushed the unit and length pills
+   clean off the right of the sheet. Same trap the Add button fell into; same
+   fix, stated here rather than rediscovered. */
+.sb-sc select.sb-sc__country {
+  -webkit-appearance: none; appearance: none; flex: none;
+  width: auto; min-width: 0; max-width: 118px; min-height: 0; margin: 0; line-height: normal;
+  height: 28px; padding: 0 24px 0 10px; border: 1px solid #CFCFCF; border-radius: 99px;
+  background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231F1F1F' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center/9px 6px;
+  font-family: var(--sb-body); font-size: 11px; font-weight: 700; color: var(--sb-ink);
+}
+/* The pill pairs. One track, the selected pill filled green - as the live
+   chart draws IN/CM. */
+.sb-sc__pills {
+  display: flex; flex: none; border-radius: 99px; background: #EFEFEF; padding: 2px;
+}
+.sb-sc button.sb-sc__pill {
+  border: 0; border-radius: 99px; cursor: pointer; background: none;
+  width: auto; min-width: 0; min-height: 0; margin: 0; line-height: 1;
+  height: 24px; padding: 0 11px; white-space: nowrap;
+  font-family: var(--sb-body); font-size: 11px; font-weight: 700; color: var(--sb-ink);
+}
+.sb-sc button.sb-sc__pill.is-on { background: var(--sb-green); color: #fff; }
+/* The length pair is the one that can be squeezed - it holds the longest
+   words and it is last in the row. */
+.sb-sc__pills--len { min-width: 0; }
+.sb-sc__pills--len .sb-sc__pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ------------------------------------------------------------------ body */
+.sb-sc__body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  /* A safety valve, not a plan: at every size this is built for the content
+     fits and this never scrolls. Below them, scrolling beats clipping. */
+}
+.sb-sc__h {
+  font-family: var(--sb-head); font-size: 13px; font-weight: 700;
+  margin-top: calc(var(--gap) + 5px);
+}
+.sb-sc__h:first-child { margin-top: var(--gap); }
+.sb-sc__note { font-size: 10.5px; line-height: 1.3; color: var(--sb-muted); margin-top: 5px; }
+
+/* ---------------------------------------------------------------- tables */
+/* table-layout:fixed with no min-width: the live chart floored its table at
+   620px inside an overflow-x wrapper, so a 390px screen hid the Hip column
+   behind a sideways drag nobody discovers. Fixed layout divides the width it
+   is given, which is the width of the sheet. */
+.sb-sc__t {
+  width: 100%; table-layout: fixed; border-collapse: collapse;
+  margin-top: 6px; font-size: var(--fs);
+}
+.sb-sc__t th, .sb-sc__t td {
+  border: 1px solid var(--sb-line); text-align: center; padding: 0 3px;
+  height: var(--r); line-height: 1.15; overflow-wrap: anywhere;
+}
+.sb-sc__t thead th {
+  background: var(--sb-head-bg); font-family: var(--sb-head); font-weight: 700;
+  font-size: calc(var(--fs) - .5px);
+}
+.sb-sc__t tbody th { font-weight: 700; }
+/* THE LAST ROW KEEPS ITS BOTTOM RULE.
+
+   The theme carries `tbody tr:last-child th, tbody tr:last-child td
+   { border-block-end: 0 }` - a reasonable default for a prose table, wrong for
+   a grid, and it out-measures `.sb-sc__t td` because :last-child counts as a
+   class: (0,1,2) against (0,1,1). The visible symptom was XXL, the row this
+   change added, sitting open at the bottom of both tables with no line under
+   it. Same longhand is restated here at (0,3,3). */
+.sb-sc .sb-sc__t tbody tr:last-child th,
+.sb-sc .sb-sc__t tbody tr:last-child td { border-block-end: 1px solid var(--sb-line); }
+.sb-sc__t tbody tr.is-on td, .sb-sc__t tbody tr.is-on th {
+  background: #F2F6EF; box-shadow: inset 0 0 0 1px var(--sb-green);
+}
+
+/* ------------------------------------------------------------- model fit */
+.sb-sc__model {
+  display: flex; align-items: center; gap: 11px; margin-top: 6px;
+  border: 1px solid var(--sb-line); border-radius: 9px; padding: 8px 11px;
+}
+.sb-sc__model img {
+  width: 42px; height: 42px; flex: none; border-radius: 50%; object-fit: cover;
+  background: var(--sb-head-bg);
+}
+.sb-sc__model-t { font-family: var(--sb-head); font-size: 13px; font-weight: 700; }
+.sb-sc__model-d { font-size: 11px; color: var(--sb-muted); margin-top: 2px; }
+.sb-sc__model-d b { font-weight: 700; color: var(--sb-ink); }
+.sb-sc__model-d span + span { margin-left: 9px; }
+
+/* =========================================================== short phones
+   Same content, stepped down. 700 covers the common 659/640 Safari viewports;
+   610 covers a small phone with chrome, where the sheet is otherwise 40px
+   taller than the screen. */
+@media (max-height: 700px) {
+  .sb-sc { --r: 23px; --fs: 11px; --gap: 5px; }
+  .sb-sc__panel { padding-top: 8px; }
+  .sb-sc__title { font-size: 16px; }
+  .sb-sc__h { font-size: 12.5px; }
+  .sb-sc__ctl { margin-top: 7px; }
+  .sb-sc__model img { width: 38px; height: 38px; }
+}
+@media (max-height: 610px) {
+  .sb-sc { --r: 20px; --fs: 10.5px; --gap: 4px; --pad: 12px; }
+  .sb-sc__title { font-size: 15px; }
+  .sb-sc__h { font-size: 12px; margin-top: calc(var(--gap) + 3px); }
+  .sb-sc__note { font-size: 10px; margin-top: 3px; }
+  .sb-sc__t { margin-top: 4px; }
+  .sb-sc select.sb-sc__country, .sb-sc button.sb-sc__pill { height: 24px; font-size: 10.5px; }
+  .sb-sc__pills { padding: 1px; }
+  .sb-sc__model { padding: 6px 9px; gap: 9px; }
+  .sb-sc__model img { width: 34px; height: 34px; }
+  .sb-sc__model-t { font-size: 12px; }
+  .sb-sc__model-d { font-size: 10.5px; }
+}
+
+/* ================================================================ desktop
+   A centred card. There is room here for everything at full size, so the
+   short-phone tiers are undone rather than inherited. */
+@media (min-width: 750px) {
+  /* 28, not 30: at 30 the sheet came to 768px against a 760 cap and scrolled
+     by 8 - the one size where it did. */
+  .sb-sc { --r: 28px; --fs: 12.5px; --pad: 26px; --gap: 8px; }
+  .sb-sc__panel {
+    left: 50%; right: auto; bottom: auto; top: 50%;
+    transform: translate(-50%, -48%); opacity: 0;
+    width: min(560px, calc(100vw - 48px)); max-height: min(94dvh, 820px);
+    border-radius: 14px; padding: 16px var(--pad) 18px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .sb-sc.is-in .sb-sc__panel { transform: translate(-50%, -50%); opacity: 1; }
+  .sb-sc__title { font-size: 21px; }
+  .sb-sc__h { font-size: 15px; }
+  .sb-sc__note { font-size: 12px; }
+  .sb-sc select.sb-sc__country, .sb-sc button.sb-sc__pill { height: 32px; font-size: 12.5px; }
+  .sb-sc select.sb-sc__country { max-width: 150px; }
+  .sb-sc button.sb-sc__pill { padding: 0 14px; }
+  .sb-sc__model img { width: 52px; height: 52px; }
+  .sb-sc__model-t { font-size: 15px; }
+  .sb-sc__model-d { font-size: 12.5px; }
+}
+
+/* ------------------------------------------------- the trigger on the PDP */
+.sb-sc-open {
+  background: none; border: 0; padding: 0; cursor: pointer; flex: none;
+  color: var(--sb-green, #244317); font-size: 12px; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+@media (min-width: 990px) { .sb-sc-open { font-size: 12.5px; } }

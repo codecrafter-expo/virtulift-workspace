@@ -140,6 +140,41 @@
 {%- endcomment -%}
 {%- capture colours_json -%}
   [
+  {%- comment -%}
+    EVERY COLOUR CARRIES ITS OWN PHOTOGRAPHS.
+
+    The gallery used to fill slides 2..n from p.media by POSITION - media[1],
+    media[2], media[3] - which is the top of the product's media list and
+    therefore the Black shoot, whatever colour the shopper had picked. Orange
+    leggings, three black photos behind them.
+
+    The photographs exist. This product carries 235 images laid out as 29
+    consecutive per-colour runs of 8 (Black has 11), and the only one of each
+    run attached to its variants is the first - so Shopify knows the hero and
+    nothing downstream knows the other seven.
+
+    So the run is recovered here: a colour's hero image marks where its run
+    begins, and the next colour's hero marks where it ends. hero_key holds
+    every colour's hero id, including colours this page does not sell, because
+    it is the NEXT hero of any colour that closes the current run.
+
+    If an id is ever missing - a colour with no variant image - that colour
+    simply falls back to its single image, which is where this started.
+  {%- endcomment -%}
+  {%- assign hero_key = '|' -%}
+  {%- assign hero_seen = '|' -%}
+  {%- for v in p.variants -%}
+    {%- assign hcn = v.options[ci] -%}
+    {%- assign hprobe = '|' | append: hcn | append: '|' -%}
+    {%- unless hero_seen contains hprobe -%}
+      {%- if v.image != blank -%}
+        {%- assign hero_seen = hero_seen | append: hcn | append: '|' -%}
+        {%- assign hero_key = hero_key | append: v.image.id | append: '|' -%}
+      {%- endif -%}
+    {%- endunless -%}
+  {%- endfor -%}
+  {%- assign slide_max = section.blocks.size | default: 4 -%}
+
   {%- assign shown = 0 -%}
   {%- for cname in colour_values -%}
     {%- assign vimg = blank -%}
@@ -152,7 +187,23 @@
     {%- assign hex = hexmap[cname] -%}
     {%- assign shown = shown | plus: 1 -%}
     {%- unless shown == 1 -%},{%- endunless -%}
-    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}}
+    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}, "images": [
+      {%- assign in_run = false -%}
+      {%- assign taken = 0 -%}
+      {%- for im in p.images -%}
+        {%- assign iprobe = '|' | append: im.id | append: '|' -%}
+        {%- if vimg != blank and im.id == vimg.id -%}
+          {%- assign in_run = true -%}
+        {%- elsif in_run and hero_key contains iprobe -%}
+          {%- break -%}
+        {%- endif -%}
+        {%- if in_run and taken < slide_max -%}
+          {%- unless taken == 0 -%},{%- endunless -%}
+          {%- assign taken = taken | plus: 1 -%}
+          {{ im | image_url: width: 1200 | json }}
+        {%- endif -%}
+      {%- endfor -%}
+    ]}
   {%- endfor -%}
   ]
 {%- endcapture -%}
@@ -389,10 +440,18 @@
 
         {%- comment -%} ------------------------------- 2. the size and length {%- endcomment -%}
         <div class="sb-step">
-          <p class="sb-step__lab">
-            <span class="sb-only-lg">{{ section.settings.step_two | escape }}</span><span class="sb-only-sm">{{ section.settings.step_two_sm | default: section.settings.step_two | escape }}</span>
-            <em>{{ section.settings.step_two_hint | escape }}</em>
-          </p>
+          {%- comment -%}
+            The size-chart link sits on the label's line, the way the free-pair
+            link does on step 1 - it is the one place a shopper looks for it and
+            it costs the first screen nothing.
+          {%- endcomment -%}
+          <div class="sb-step__head">
+            <p class="sb-step__lab">
+              <span class="sb-only-lg">{{ section.settings.step_two | escape }}</span><span class="sb-only-sm">{{ section.settings.step_two_sm | default: section.settings.step_two | escape }}</span>
+              <em>{{ section.settings.step_two_hint | escape }}</em>
+            </p>
+            <button type="button" class="sb-sc-open" data-sb-size-chart>{{ section.settings.size_chart_label | escape }}</button>
+          </div>
           <div class="sb-selects">
             <select class="sb-select" data-sb-size aria-label="{{ section.settings.size_placeholder | escape }}">
               <option value="">{{ section.settings.size_placeholder | escape }}</option>
@@ -475,6 +534,7 @@
     { "type": "text", "id": "step_two", "label": "Size label", "default": "2. Pick your size and length:" },
     { "type": "text", "id": "step_two_sm", "label": "Size label on a phone", "default": "2. Size and length:" },
     { "type": "text", "id": "step_two_hint", "label": "Hint", "default": "get your normal size" },
+    { "type": "text", "id": "size_chart_label", "label": "Link: open the size chart", "default": "Size chart" },
     { "type": "text", "id": "size_placeholder", "label": "Size placeholder", "default": "Choose your size" },
     { "type": "text", "id": "default_length", "label": "Length selected on arrival", "default": "7/8 Length" },
 

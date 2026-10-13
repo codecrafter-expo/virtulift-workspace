@@ -177,6 +177,31 @@
     };
   }
 
+  /* THE WHOLE GALLERY FOLLOWS THE COLOUR, NOT JUST THE FIRST FRAME.
+
+     Only the hero used to change. Slides 2..n were baked into the markup from
+     the top of the product's media list, so every colour showed the same three
+     black photographs behind its own hero. Each colour now arrives with its
+     own run of images (see the note in the section) and all of the slides are
+     repainted together.
+
+     A colour with a shorter run than there are slides repeats its last frame
+     rather than leaving an empty one - and a colour with no run at all falls
+     back to its single image, which is what the page did before. */
+  function paintGallery(c) {
+    if (!el.track) return;
+    var imgs = (c.images && c.images.length) ? c.images : (c.image ? [c.image] : []);
+    if (!imgs.length) return;
+    var slides = el.track.querySelectorAll('.sb-gal__slide img');
+    slides.forEach(function (img, i) {
+      var src = imgs[i] || imgs[imgs.length - 1];
+      if (!src) return;
+      var want = px(src, 1200);
+      if (img.getAttribute('src') !== want) img.src = want;
+      img.alt = CFG.productTitle + ' - ' + c.name;
+    });
+  }
+
   /* --------------------------------------------------------------- paint */
 
   function paint() {
@@ -184,10 +209,7 @@
     var c1 = colorOf(state.color);
     var c2 = colorOf(state.freeColor || state.color);
 
-    if (el.heroImg && c1.image) {
-      el.heroImg.src = px(c1.image, 1200);
-      el.heroImg.alt = CFG.productTitle + ' - ' + c1.name;
-    }
+    paintGallery(c1);
     if (el.p1img && c1.image) el.p1img.src = px(c1.image, 120);
     if (el.p2img && c2.image) el.p2img.src = px(c2.image, 120);
 
