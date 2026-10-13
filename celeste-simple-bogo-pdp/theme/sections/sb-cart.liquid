@@ -48,6 +48,7 @@
   <script type="application/json" data-sb-cart-config>
     {
       "moneyFormat": {{ shop.money_format | json }},
+      "freeShippingThreshold": {{ section.settings.free_shipping_threshold | times: 100 | round }},
       "checkoutUrl": {{ '/checkout' | json }},
       "sourceHex": {{ product.metafields.custom.pdp_swatch_hex_map.value | json }},
       "pricingMode": {{ section.settings.pricing_mode | default: 'offer' | json }},
@@ -74,6 +75,8 @@
         "title": {{ section.settings.title | json }},
         "saved_prefix": {{ section.settings.saved_prefix | json }},
         "saved_suffix": {{ section.settings.saved_suffix | json }},
+        "shipping_free": {{ section.settings.shipping_value | json }},
+        "shipping_else": {{ section.settings.shipping_value_else | json }},
         "pair_one": {{ section.settings.pair_one | json }},
         "offer_tag": {{ section.settings.offer_tag | json }},
         "free": {{ section.settings.free_word | json }},
@@ -102,9 +105,13 @@
     <div class="sb-cart__scroll" data-sb-lines></div>
 
     <div class="sb-cart__foot" data-sb-foot hidden>
-      <div class="sb-cart__row sb-cart__row--free">
+      {%- comment -%}
+        The row is green and reads FREE only when the bag has earned it - see
+        the note on qualifiesForFreeShipping in sb-cart.js.
+      {%- endcomment -%}
+      <div class="sb-cart__row sb-cart__row--free" data-sb-ship-row>
         <span>{{ section.settings.shipping_label | escape }}</span>
-        <b>{{ section.settings.shipping_value | escape }}</b>
+        <b data-sb-ship>{{ section.settings.shipping_value | escape }}</b>
       </div>
       <div class="sb-cart__row sb-cart__row--save">
         <span>{{ section.settings.saved_label | escape }}</span>
@@ -158,6 +165,11 @@
     { "type": "header", "content": "Totals" },
     { "type": "text", "id": "shipping_label", "label": "Shipping row", "default": "Shipping" },
     { "type": "text", "id": "shipping_value", "label": "Shipping value", "default": "FREE" },
+    { "type": "text", "id": "shipping_value_else", "label": "Shipping value when it is not free",
+      "default": "Calculated at checkout",
+      "info": "Shown when the bag holds no Buy 1 Get 1 Free pair and is under the threshold below - a bag with only the tank in it, for instance." },
+    { "type": "number", "id": "free_shipping_threshold", "label": "Free shipping over", "default": 75,
+      "info": "In dollars, for a bag that is NOT carrying the offer. The store's rate table is the thing that actually charges; this only decides what the bag says. 0 means never." },
     { "type": "text", "id": "saved_label", "label": "Saving row", "default": "You saved" },
     { "type": "text", "id": "total_label", "label": "Total row", "default": "Total" },
     { "type": "text", "id": "checkout", "label": "Checkout button", "default": "CHECKOUT" },

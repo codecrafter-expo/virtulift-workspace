@@ -44,6 +44,8 @@
     saved: root.querySelector('[data-sb-saved]'),
     total: root.querySelector('[data-sb-total]'),
     go: root.querySelector('[data-sb-go]'),
+    ship: root.querySelector('[data-sb-ship]'),
+    shipRow: root.querySelector('[data-sb-ship-row]'),
     err: root.querySelector('[data-sb-cart-err]')
   };
 
@@ -162,6 +164,26 @@
       );
     });
     return out.concat(rows.filter(function (r) { return r.addon; }));
+  }
+
+  /* WHO ACTUALLY GETS FREE SHIPPING.
+
+     The brief's bag says "you saved $69.95 and shipping is free" because the
+     bag it draws is holding the offer - two pairs for $49.95, shipped free.
+     That is a promise about THIS offer, not about any bag.
+
+     Removing the pairs and leaving the tank behind is now a reachable state,
+     and there the panel was still saying shipping is free on an $19.95 bag,
+     which the store's rate table does not do. So the claim is tied to the
+     thing that earns it: an offer line in the bag, or a total over the
+     threshold the store does give free shipping at.
+
+     The rate table at checkout is what actually charges. This only decides
+     what the bag is allowed to say, which is why it must not say more. */
+  function qualifiesForFreeShipping(rows, total) {
+    if (rows.some(function (r) { return r.set; })) return true;
+    var t = CFG.freeShippingThreshold || 0;
+    return t > 0 && total >= t;
   }
 
   function totals(rows) {
@@ -285,11 +307,21 @@
 
     el.title.textContent = (S.title || 'Your bag') + ' (' + (cart.item_count || 0) + ')';
 
+    var freeShip = qualifiesForFreeShipping(rows, t.total);
+
+    if (el.ship) el.ship.textContent = freeShip
+      ? (S.shipping_free || 'FREE')
+      : (S.shipping_else || 'Calculated at checkout');
+    if (el.shipRow) el.shipRow.classList.toggle('sb-cart__row--free', freeShip);
+
     if (t.saved > 0) {
       el.won.hidden = false;
-      // The whole claim is bold in the mock; only the trailing clause is not.
+      // The whole claim is bold in the mock; only the trailing clause is not -
+      // and the trailing clause is the one about shipping, so it is dropped
+      // rather than reworded when the bag has not earned it.
       el.wonText.innerHTML = '<b>' + esc(S.saved_prefix || 'Nice! You saved') + ' ' +
-        money(t.saved) + '</b> ' + esc(S.saved_suffix || 'and shipping is free.');
+        money(t.saved) + '</b>' +
+        (freeShip ? ' ' + esc(S.saved_suffix || 'and shipping is free.') : '');
     } else {
       el.won.hidden = true;
     }
