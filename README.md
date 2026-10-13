@@ -19,6 +19,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `celeste-checkout-functions` | Checkout UI extensions + Function activation |
 | `celeste-qty-break` | PDP quantity-break (B2G1F) form shaping |
 | `celeste-shipping-function` | Shipping rate function |
+| `celeste-simple-bogo-pdp` | Buy 1 Get 1 Free PDP + bag, built to the simple-BOGO brief |
 | `celeste-price-endings` | Sale `.95` / non-sale `.99` rule across variants |
 | `celeste-product-renames` | Title + handle rename pass, with rollback map |
 | `celeste-track-order` | Order-tracking page sections |

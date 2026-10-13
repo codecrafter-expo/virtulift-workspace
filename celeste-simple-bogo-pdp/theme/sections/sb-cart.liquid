@@ -1,0 +1,163 @@
+{%- comment -%}
+  SIMPLE BOGO PDP - 9 of 9: the bag.
+  Pages 5 and 6 of the brief. It comes in from the right on desktop and fills
+  the screen on a phone, and it says three things: what was saved and that
+  shipping is free, that pair 2 is FREE, and that one tap adds the matching
+  tank.
+
+  THE UPSELL MATCHES THE LEGGING. Every variant of the tank is published into
+  the config below with its colour, size, price and compare-at, and
+  assets/sb-cart.js picks the one whose colour and size match what is already
+  in the bag. The tank carries 20 colours against the legging's 29, so an
+  exact match is not always available - hence fallback_colour, which is what
+  the card falls back to rather than showing nothing.
+
+  PRICING MODE. 'offer' renders the offer as the brief draws it: pair 2 at
+  zero, the saving and the total computed from the compare-at prices carried
+  on each line. 'cart' renders what Shopify will actually charge, taken from
+  the cart's own total. The two agree once a Buy 1 Get 1 Free discount exists
+  on the store, and the setting exists so this panel can never quietly be the
+  only place a number is true.
+{%- endcomment -%}
+
+{%- liquid
+  assign up = section.settings.upsell_product
+  assign ui = 0
+  assign usi = 0
+  for o in up.options_with_values
+    assign n = o.name | downcase
+    case n
+      when 'color', 'colour'
+        assign ui = forloop.index0
+      when 'size'
+        assign usi = forloop.index0
+    endcase
+  endfor
+-%}
+
+{%- capture upsell_variants -%}
+  [
+  {%- for v in up.variants -%}
+    {%- unless forloop.first -%},{%- endunless -%}
+    {"id": {{ v.id }}, "color": {{ v.options[ui] | json }}, "size": {{ v.options[usi] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": {{ v.available | json }}, "image": {{ v.image | default: up.featured_image | image_url: width: 300 | json }}}
+  {%- endfor -%}
+  ]
+{%- endcapture -%}
+
+<div class="sb-cart" data-sb-cart aria-hidden="true">
+  <script type="application/json" data-sb-cart-config>
+    {
+      "moneyFormat": {{ shop.money_format | json }},
+      "checkoutUrl": {{ '/checkout' | json }},
+      "pricingMode": {{ section.settings.pricing_mode | default: 'offer' | json }},
+      "upsell": {
+        "enabled": {% if up != blank and section.settings.upsell_on %}true{% else %}false{% endif %},
+        "title": {{ up.title | default: '' | json }},
+        "excludeProductId": {{ up.id | default: 0 }},
+        "fallbackColor": {{ section.settings.upsell_fallback_colour | json }},
+        "kicker": {{ section.settings.upsell_kicker | json }},
+        "in_label": {{ section.settings.upsell_in | json }},
+        "size_label": {{ section.settings.upsell_size | json }},
+        "cta": {{ section.settings.upsell_cta | json }},
+        "variants": {% if up != blank %}{{ upsell_variants | strip_newlines | strip }}{% else %}[]{% endif %}
+      },
+      "strings": {
+        "title": {{ section.settings.title | json }},
+        "saved_prefix": {{ section.settings.saved_prefix | json }},
+        "saved_suffix": {{ section.settings.saved_suffix | json }},
+        "pair_one": {{ section.settings.pair_one | json }},
+        "offer_tag": {{ section.settings.offer_tag | json }},
+        "free": {{ section.settings.free_word | json }},
+        "remove": {{ section.settings.remove | json }},
+        "checkout": {{ section.settings.checkout | json }},
+        "empty": {{ section.settings.empty | json }},
+        "error": {{ section.settings.error | json }}
+      }
+    }
+  </script>
+
+  <button type="button" class="sb-cart__veil" data-sb-veil tabindex="-1" aria-label="{{ section.settings.close_label | escape }}"></button>
+
+  <div class="sb-cart__panel" data-sb-panel role="dialog" aria-modal="true" aria-label="{{ section.settings.title | escape }}">
+    <div class="sb-cart__head">
+      <h2 class="sb-cart__title" data-sb-cart-title>{{ section.settings.title | escape }}</h2>
+      <button type="button" class="sb-cart__x" data-sb-close aria-label="{{ section.settings.close_label | escape }}">&times;</button>
+    </div>
+
+    <p class="sb-cart__won" data-sb-won hidden>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8.6 6 12.5 14 3.9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-sb-won-text></span>
+    </p>
+
+    <div class="sb-cart__scroll" data-sb-lines></div>
+
+    <div class="sb-cart__foot" data-sb-foot hidden>
+      <div class="sb-cart__row sb-cart__row--free">
+        <span>{{ section.settings.shipping_label | escape }}</span>
+        <b>{{ section.settings.shipping_value | escape }}</b>
+      </div>
+      <div class="sb-cart__row sb-cart__row--save">
+        <span>{{ section.settings.saved_label | escape }}</span>
+        <b data-sb-saved>—</b>
+      </div>
+      <div class="sb-cart__tot">
+        <span>{{ section.settings.total_label | escape }}</span>
+        <b data-sb-total>—</b>
+      </div>
+      <button type="button" class="sb-cart__go" data-sb-go>{{ section.settings.checkout | escape }}</button>
+      <p class="sb-cart__err" data-sb-cart-err role="alert"></p>
+      <p class="sb-cart__fine">{{ section.settings.fine_print | escape }}</p>
+    </div>
+  </div>
+</div>
+
+<script src="{{ 'sb-cart.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "BOGO · Bag",
+  "tag": "div",
+  "class": "sb-page",
+  "settings": [
+    {
+      "type": "select", "id": "pricing_mode", "label": "What the bag shows", "default": "offer",
+      "options": [
+        { "value": "offer", "label": "The offer as designed (pair 2 at zero)" },
+        { "value": "cart", "label": "What Shopify will charge" }
+      ],
+      "info": "The two agree once a Buy 1 Get 1 Free discount is live on the store. Until then 'the offer as designed' shows the brief's numbers and 'what Shopify will charge' shows the real ones."
+    },
+
+    { "type": "header", "content": "Wording" },
+    { "type": "text", "id": "title", "label": "Panel title", "default": "Your bag" },
+    { "type": "text", "id": "close_label", "label": "Close button label", "default": "Close your bag" },
+    { "type": "text", "id": "saved_prefix", "label": "Confirmation, before the amount", "default": "Nice! You saved" },
+    { "type": "text", "id": "saved_suffix", "label": "Confirmation, after the amount", "default": "and shipping is free." },
+    { "type": "text", "id": "pair_one", "label": "First pair label", "default": "Pair 1" },
+    { "type": "text", "id": "offer_tag", "label": "Tag on the free pair", "default": "BUY 1, GET 1 FREE" },
+    { "type": "text", "id": "free_word", "label": "Free word", "default": "FREE" },
+    { "type": "text", "id": "remove", "label": "Remove link", "default": "Remove" },
+    { "type": "text", "id": "empty", "label": "Empty bag", "default": "Your bag is empty." },
+    { "type": "text", "id": "error", "label": "Something went wrong", "default": "Something went wrong. Please try again." },
+
+    { "type": "header", "content": "Totals" },
+    { "type": "text", "id": "shipping_label", "label": "Shipping row", "default": "Shipping" },
+    { "type": "text", "id": "shipping_value", "label": "Shipping value", "default": "FREE" },
+    { "type": "text", "id": "saved_label", "label": "Saving row", "default": "You saved" },
+    { "type": "text", "id": "total_label", "label": "Total row", "default": "Total" },
+    { "type": "text", "id": "checkout", "label": "Checkout button", "default": "CHECKOUT" },
+    { "type": "text", "id": "fine_print", "label": "Line under the button", "default": "Free returns for 30 days." },
+
+    { "type": "header", "content": "The matching tank" },
+    { "type": "checkbox", "id": "upsell_on", "label": "Offer the matching tank", "default": true },
+    { "type": "product", "id": "upsell_product", "label": "Tank" },
+    { "type": "text", "id": "upsell_kicker", "label": "Kicker", "default": "MATCH YOUR LEGGINGS" },
+    { "type": "text", "id": "upsell_in", "label": "Before the colour", "default": "In" },
+    { "type": "text", "id": "upsell_size", "label": "Before the size", "default": "size" },
+    { "type": "text", "id": "upsell_cta", "label": "Add button", "default": "+ ADD" },
+    { "type": "text", "id": "upsell_fallback_colour", "label": "Colour to fall back to", "default": "Black",
+      "info": "Used when the tank does not come in the colour of the leggings in the bag." }
+  ],
+  "presets": [{ "name": "BOGO · Bag" }]
+}
+{% endschema %}

@@ -1,0 +1,31 @@
+{%- comment -%}
+  Group a whole number with commas: 10837 -> 10,837.
+
+  The brief writes the review count that way in all three places it appears,
+  and Liquid has no number-format filter - `money_without_currency` would do it
+  but only by pretending a review count is a price, which breaks the moment the
+  shop's currency formats thousands with a dot or a space.
+
+  Handles up to 999,999,999, which is eight orders of magnitude more than any
+  review count will ever need.
+
+    {%- render 'sb-number', value: 10837 -%}
+{%- endcomment -%}
+{%- liquid
+  assign n = value | plus: 0 | round
+
+  if n >= 1000000
+    assign a = n | divided_by: 1000000
+    assign b = n | modulo: 1000000 | divided_by: 1000 | prepend: '00' | slice: -3, 3
+    assign c = n | modulo: 1000 | prepend: '00' | slice: -3, 3
+    assign out = a | append: ',' | append: b | append: ',' | append: c
+  elsif n >= 1000
+    assign a = n | divided_by: 1000
+    assign b = n | modulo: 1000 | prepend: '00' | slice: -3, 3
+    assign out = a | append: ',' | append: b
+  else
+    assign out = n | append: ''
+  endif
+
+  echo out
+-%}

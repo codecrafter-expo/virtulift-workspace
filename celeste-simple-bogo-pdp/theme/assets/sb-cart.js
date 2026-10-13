@@ -1,0 +1,376 @@
+/* ==========================================================================
+   SIMPLE BOGO PDP  -  assets/sb-cart.js
+   The bag from pages 5 and 6 of the brief.
+
+   It is driven entirely by /cart.js plus the four line properties the PDP
+   writes when it adds (_sb_pair, _sb_free, _sb_cmp, _sb_addon), so the panel
+   can say "Pair 2 is FREE" and show a was-price without a second round trip
+   and without a per-product lookup table living in here.
+
+   The page talks to it through document events only - sb:cart:open and
+   sb:cart:changed - so sections/sb-main-product.liquid has no load-order
+   dependency on this file.
+   ========================================================================== */
+(function () {
+  'use strict';
+  if (window.SBCart) return;
+
+  var root = document.querySelector('[data-sb-cart]');
+  if (!root) return;
+
+  var cfgEl = root.querySelector('[data-sb-cart-config]');
+  var CFG = {};
+  try { CFG = JSON.parse(cfgEl.textContent); } catch (e) { CFG = {}; }
+
+  var S = CFG.strings || {};
+  var UP = CFG.upsell || {};
+  var MONEY = CFG.moneyFormat || '${{amount}}';
+  // 'offer' renders the offer as designed (pair 2 at 0). 'cart' renders what
+  // Shopify will actually charge. See the section schema for which is set.
+  var MODE = CFG.pricingMode === 'cart' ? 'cart' : 'offer';
+
+  var el = {
+    panel: root.querySelector('[data-sb-panel]'),
+    veil: root.querySelector('[data-sb-veil]'),
+    close: root.querySelector('[data-sb-close]'),
+    title: root.querySelector('[data-sb-cart-title]'),
+    won: root.querySelector('[data-sb-won]'),
+    wonText: root.querySelector('[data-sb-won-text]'),
+    scroll: root.querySelector('[data-sb-lines]'),
+    foot: root.querySelector('[data-sb-foot]'),
+    saved: root.querySelector('[data-sb-saved]'),
+    total: root.querySelector('[data-sb-total]'),
+    go: root.querySelector('[data-sb-go]'),
+    err: root.querySelector('[data-sb-cart-err]')
+  };
+
+  var cart = null;
+  var busy = false;
+  var lastFocus = null;
+
+  /* ------------------------------------------------------------ helpers */
+
+  function money(cents) {
+    var n = (Math.round(cents) / 100).toFixed(2);
+    var parts = n.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var amount = parts.join('.');
+    return MONEY.replace(/\{\{\s*amount[^}]*\}\}/, amount);
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // "UltraSculpt(TM) ..." - the trademark is typeset as a superscript in the
+  // brief, so it is lifted out of the title string rather than left inline.
+  function titleHtml(s) {
+    return esc(s).replace(/™/g, '<sup>™</sup>');
+  }
+
+  function img(src, w) {
+    if (!src) return '';
+    return src.indexOf('cdn.shopify.com') === -1 ? src
+      : src.replace(/(\.(?:png|jpe?g|webp|gif))(\?|$)/i, '_' + w + 'x$1$2');
+  }
+
+  function prop(item, name) {
+    var p = item.properties || {};
+    return p[name] == null ? '' : String(p[name]);
+  }
+
+  /* The brief writes the variant as "Majolica Blue - Size S - 7/8 length":
+     colour plain, size prefixed, length lower-cased. */
+  function variantLine(item) {
+    var ov = item.options_with_values;
+    if (!ov || !ov.length) return esc(item.variant_title || '');
+    var out = [];
+    var byName = {};
+    ov.forEach(function (o) { byName[String(o.name).toLowerCase()] = o.value; });
+    if (byName.color) out.push(byName.color);
+    else if (byName.colour) out.push(byName.colour);
+    if (byName.size) out.push('Size ' + byName.size);
+    if (byName.length) out.push(String(byName.length).toLowerCase());
+    if (!out.length) return esc(item.variant_title || '');
+    return esc(out.join(' · '));
+  }
+
+  /* -------------------------------------------------------------- totals */
+
+  function read(item) {
+    var qty = item.quantity || 1;
+    var free = MODE === 'offer' && prop(item, '_sb_free') === '1';
+    var cmp = parseInt(prop(item, '_sb_cmp'), 10);
+    if (!cmp || cmp < item.original_price) cmp = item.original_price;
+    return {
+      item: item,
+      qty: qty,
+      free: free,
+      pair: prop(item, '_sb_pair'),
+      set: prop(item, '_sb_set'),
+      name: prop(item, '_sb_name') || item.product_title,
+      addon: prop(item, '_sb_addon') === '1',
+      compare: cmp * qty,
+      effective: free ? 0 : item.final_price * qty
+    };
+  }
+
+  /* Pair 1 above pair 2, within each set, in the order the sets were added.
+     Shopify returns cart lines in its own order - on the first run the free
+     pair came back above the one being paid for - and a shopper can buy more
+     than one set, so sorting the whole list by pair number would interleave
+     them. Lines with no set token keep their place. */
+  function ordered(rows) {
+    var out = [];
+    var done = {};
+    rows.forEach(function (r) {
+      if (!r.set) { out.push(r); return; }
+      if (done[r.set]) return;
+      done[r.set] = true;
+      out = out.concat(
+        rows.filter(function (x) { return x.set === r.set; })
+            .sort(function (a, b) { return (a.pair || '9') > (b.pair || '9') ? 1 : -1; })
+      );
+    });
+    return out;
+  }
+
+  function totals(rows) {
+    var compare = 0, sum = 0;
+    rows.forEach(function (r) { compare += r.compare; sum += r.effective; });
+    // In 'cart' mode the cart's own total is authoritative: it already carries
+    // every automatic discount and Function result, which per-line prices do not.
+    if (MODE === 'cart') sum = cart.total_price;
+    return { compare: compare, total: sum, saved: Math.max(0, compare - sum) };
+  }
+
+  /* -------------------------------------------------------------- upsell */
+
+  /* Resolve which tank goes with the leggings already in the bag: same colour
+     when that colour exists on the tank, same size always, and the configured
+     fallback colour otherwise - the tank carries 20 colours against the
+     legging's 29, so an exact match is not always on the table. */
+  function pickUpsell(rows) {
+    if (!UP.enabled || !UP.variants || !UP.variants.length) return null;
+    if (rows.some(function (r) { return r.addon; })) return null;
+
+    var lead = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].item.product_id === UP.excludeProductId) continue;
+      if (rows[i].pair === '1') { lead = rows[i]; break; }
+      if (!lead) lead = rows[i];
+    }
+    if (!lead) return null;
+
+    var want = { color: '', size: '' };
+    (lead.item.options_with_values || []).forEach(function (o) {
+      var n = String(o.name).toLowerCase();
+      if (n === 'color' || n === 'colour') want.color = o.value;
+      if (n === 'size') want.size = o.value;
+    });
+
+    var pool = UP.variants;
+    var exact = pool.filter(function (v) { return v.color === want.color && v.size === want.size; });
+    if (exact.length) return exact[0];
+    var fb = pool.filter(function (v) { return v.color === UP.fallbackColor && v.size === want.size; });
+    if (fb.length) return fb[0];
+    var anySize = pool.filter(function (v) { return v.size === want.size; });
+    if (anySize.length) return anySize[0];
+    return pool[0];
+  }
+
+  /* --------------------------------------------------------------- paint */
+
+  function paint() {
+    if (!cart) return;
+    var rows = ordered((cart.items || []).map(read));
+    var t = totals(rows);
+
+    el.title.textContent = (S.title || 'Your bag') + ' (' + (cart.item_count || 0) + ')';
+
+    if (t.saved > 0) {
+      el.won.hidden = false;
+      el.wonText.innerHTML = (S.saved_prefix || 'Nice! You saved') .replace(/</g, '&lt;') +
+        ' <b>' + money(t.saved) + '</b> ' + esc(S.saved_suffix || 'and shipping is free.');
+    } else {
+      el.won.hidden = true;
+    }
+
+    if (!rows.length) {
+      el.scroll.innerHTML = '<p class="sb-cart__empty">' + esc(S.empty || 'Your bag is empty.') + '</p>';
+      el.foot.hidden = true;
+      return;
+    }
+    el.foot.hidden = false;
+
+    var html = rows.map(lineHtml).join('');
+    var up = pickUpsell(rows);
+    if (up) html += upsellHtml(up);
+    el.scroll.innerHTML = html;
+
+    el.saved.textContent = money(t.saved);
+    el.total.textContent = money(t.total);
+    el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);
+  }
+
+  function lineHtml(r) {
+    var it = r.item;
+    var right = r.free
+      ? '<s class="sb-line__was">' + money(r.compare / r.qty) + '</s>' +
+        '<b class="sb-line__now sb-line__now--free">' + esc(S.free || 'FREE') + '</b>'
+      : (r.compare > r.effective
+          ? '<s class="sb-line__was">' + money(r.compare / r.qty) + '</s>' : '') +
+        '<b class="sb-line__now">' + money(r.effective) + '</b>';
+
+    var under = '';
+    if (r.free) {
+      under = '<span class="sb-line__tag">' + esc(S.offer_tag || 'BUY 1, GET 1 FREE') + '</span>';
+    } else if (r.pair === '1') {
+      under = '<p class="sb-line__pair">' + esc(S.pair_one || 'Pair 1') + '</p>';
+    } else {
+      under = '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+        esc(S.remove || 'Remove') + '</button>';
+    }
+
+    return '' +
+      '<div class="sb-line' + (r.free ? ' sb-line--free' : '') + '">' +
+        (it.image ? '<img class="sb-line__img" src="' + esc(img(it.image, 180)) + '" alt="" loading="lazy" width="62" height="78">' : '') +
+        '<div class="sb-line__mid">' +
+          '<p class="sb-line__t">' + titleHtml(r.name) + '</p>' +
+          '<p class="sb-line__v">' + variantLine(it) + '</p>' +
+          under +
+        '</div>' +
+        '<div class="sb-line__right">' + right + '</div>' +
+      '</div>';
+  }
+
+  function upsellHtml(v) {
+    var was = v.compare > v.price ? '<s>' + money(v.compare) + '</s>' : '';
+    return '' +
+      '<div class="sb-up">' +
+        '<p class="sb-up__k">' + esc(UP.kicker || 'Match your leggings') + '</p>' +
+        '<div class="sb-up__row">' +
+          (v.image ? '<img class="sb-up__img" src="' + esc(img(v.image, 160)) + '" alt="" loading="lazy" width="54" height="54">' : '') +
+          '<div class="sb-up__mid">' +
+            '<p class="sb-up__t">' + titleHtml(UP.title) + '</p>' +
+            '<p class="sb-up__v">' + esc((UP.in_label || 'In') + ' ' + v.color + ', ' + (UP.size_label || 'size') + ' ' + v.size) + '</p>' +
+            '<p class="sb-up__p"><b>' + money(v.price) + '</b> ' + was + '</p>' +
+          '</div>' +
+          '<button type="button" class="sb-up__add" data-sb-add-upsell="' + v.id + '" data-sb-cmp="' + v.compare + '">' +
+            esc(UP.cta || '+ ADD') + '</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ----------------------------------------------------------- cart I/O */
+
+  function fail(e) {
+    el.err.textContent = (e && e.message) ? e.message : String(e || S.error || 'Something went wrong.');
+  }
+
+  function refresh() {
+    return fetch(window.Shopify && Shopify.routes && Shopify.routes.root
+        ? Shopify.routes.root + 'cart.js' : '/cart.js', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) { cart = c; paint(); document.dispatchEvent(new CustomEvent('sb:cart:painted', { detail: { cart: c } })); return c; })
+      .catch(fail);
+  }
+
+  function change(key, qty) {
+    if (busy) return;
+    busy = true;
+    el.err.textContent = '';
+    fetch('/cart/change.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ id: key, quantity: qty })
+    })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
+      .then(function (c) { cart = c; paint(); })
+      .catch(fail)
+      .then(function () { busy = false; });
+  }
+
+  function addUpsell(btn) {
+    if (busy) return;
+    busy = true;
+    btn.setAttribute('aria-busy', 'true');
+    el.err.textContent = '';
+    fetch('/cart/add.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        items: [{
+          id: parseInt(btn.getAttribute('data-sb-add-upsell'), 10),
+          quantity: 1,
+          properties: { _sb_addon: '1', _sb_cmp: btn.getAttribute('data-sb-cmp') }
+        }]
+      })
+    })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
+      .then(refresh)
+      .catch(fail)
+      .then(function () { busy = false; btn.removeAttribute('aria-busy'); });
+  }
+
+  /* ----------------------------------------------------------- open/shut */
+
+  function open() {
+    lastFocus = document.activeElement;
+    root.classList.add('is-open');
+    // Two frames: the panel must be laid out at translateX(100%) before the
+    // class that animates it to 0 lands, or the browser skips the transition.
+    requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.add('is-in'); }); });
+    document.documentElement.style.overflow = 'hidden';
+    el.close.focus();
+    refresh();
+  }
+
+  function shut() {
+    root.classList.remove('is-in');
+    document.documentElement.style.overflow = '';
+    setTimeout(function () { root.classList.remove('is-open'); }, 260);
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  /* -------------------------------------------------------------- wiring */
+
+  el.veil.addEventListener('click', shut);
+  el.close.addEventListener('click', shut);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && root.classList.contains('is-open')) shut();
+  });
+
+  // Focus stays inside the panel while it is open.
+  el.panel.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    var f = el.panel.querySelectorAll('button, [href], select, input, [tabindex]:not([tabindex="-1"])');
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  el.scroll.addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-sb-remove]');
+    if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }
+    var add = e.target.closest('[data-sb-add-upsell]');
+    if (add) addUpsell(add);
+  });
+
+  el.go.addEventListener('click', function () {
+    el.go.setAttribute('aria-busy', 'true');
+    window.location.href = CFG.checkoutUrl || '/checkout';
+  });
+
+  document.addEventListener('sb:cart:open', open);
+  document.addEventListener('sb:cart:changed', function () { refresh(); });
+
+  window.SBCart = { open: open, close: shut, refresh: refresh, money: money };
+
+  // Paint once on load so the header count and the panel are correct for a
+  // shopper arriving with a bag already filled.
+  refresh();
+})();

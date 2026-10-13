@@ -1,0 +1,88 @@
+{%- comment -%}
+  SIMPLE BOGO PDP - 8 of 9: the bar that keeps the button in reach.
+  Pages 3 and 4 of the brief. One component, two readings, because the brief
+  draws two:
+
+    phone    2 pairs for $49.95 / "2nd pair free · ships free"   [ADD 2 PAIRS]
+    desktop  [BUY 1, GET 1 FREE] 2 pairs for $49.95  "You save $69.95 · Ships
+             free"                              [ADD 2 PAIRS TO BAG]
+
+  Both are in the markup and CSS decides which is on screen, so there is no
+  width-sniffing in script and no flash of the wrong one.
+
+  It appears when the real Add button leaves the screen - assets/sb-pdp.js
+  watches that button with an IntersectionObserver - and its button runs the
+  same add, so the page has one add path rather than two.
+
+  Only the money is written from script: [data-sb-sticky-money] is the price
+  and [data-sb-sticky-saved] the saving, both off the variant the shopper
+  chose. Every word around them is editable here.
+{%- endcomment -%}
+
+{%- liquid
+  assign p = section.settings.product | default: product
+  assign ref = p.selected_or_first_available_variant
+  assign unit = ref.price
+  assign cmp = ref.compare_at_price | default: ref.price
+  if cmp < unit
+    assign cmp = unit
+  endif
+  assign pairs = section.settings.pairs | default: 2
+  assign saved = cmp | times: pairs | minus: unit
+-%}
+
+<div class="sb-sticky" data-sb-sticky>
+  <div class="sb-sticky__in">
+    <div class="sb-sticky__facts">
+      <span class="sb-sticky__pill">{{ section.settings.pill | escape }}</span>
+
+      <div class="sb-sticky__stack">
+        <p class="sb-sticky__l1">
+          {{ section.settings.price_prefix | escape }} <span data-sb-sticky-money>{{ unit | money }}</span>
+        </p>
+
+        <p class="sb-sticky__l2 sb-sticky__l2--sm">
+          <b>{{ section.settings.free_line | escape }}</b> · <em>{{ section.settings.ship_line | escape }}</em>
+        </p>
+
+        <p class="sb-sticky__l2 sb-sticky__l2--lg">
+          <em>
+            {{- section.settings.save_prefix | escape }}
+            <span data-sb-sticky-saved>{{ saved | money }}</span> ·
+            {{ section.settings.ship_line_long | escape -}}
+          </em>
+        </p>
+      </div>
+    </div>
+
+    <button type="button" class="sb-sticky__btn" data-sb-sticky-btn>
+      <span class="sb-sticky__cta--lg">{{ section.settings.cta | escape }}</span><span class="sb-sticky__cta--sm">{{ section.settings.cta_short | escape }}</span>
+    </button>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "BOGO · Sticky bar",
+  "tag": "div",
+  "class": "sb-page",
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "info": "Leave empty on a product template to use the product being viewed." },
+    { "type": "range", "id": "pairs", "label": "Pairs in the offer", "min": 2, "max": 6, "step": 1, "default": 2,
+      "info": "Match the product section. The saving is this number times the compare-at price, less what the shopper pays." },
+    { "type": "text", "id": "pill", "label": "Offer pill (desktop only)", "default": "BUY 1, GET 1 FREE" },
+    { "type": "text", "id": "price_prefix", "label": "Before the price", "default": "2 pairs for" },
+
+    { "type": "header", "content": "Second line" },
+    { "type": "text", "id": "free_line", "label": "Offer line (phone)", "default": "2nd pair free" },
+    { "type": "text", "id": "ship_line", "label": "Shipping (phone)", "default": "ships free" },
+    { "type": "text", "id": "save_prefix", "label": "Before the saving (desktop)", "default": "You save" },
+    { "type": "text", "id": "ship_line_long", "label": "Shipping (desktop)", "default": "Ships free" },
+
+    { "type": "header", "content": "The button" },
+    { "type": "text", "id": "cta", "label": "Button (desktop)", "default": "ADD 2 PAIRS TO BAG" },
+    { "type": "text", "id": "cta_short", "label": "Button (phone)", "default": "ADD 2 PAIRS" }
+  ],
+  "presets": [{ "name": "BOGO · Sticky bar" }]
+}
+{% endschema %}

@@ -1,0 +1,78 @@
+{%- comment -%}
+  SIMPLE BOGO PDP - 5 of 9: the reviews block.
+  Page 4 of the brief: a heading built from the rating and the count, the
+  true-to-size line, and three quotes.
+
+  The heading and the fit line read the product's own pdp_rating and
+  pdp_review_count metafields unless a setting overrides them, so the number
+  here and the number beside the stars in the buy box are the same number and
+  cannot drift apart. The quotes are blocks, which is what makes swapping the
+  three placeholders for real review text an edit in the theme editor rather
+  than a code change.
+{%- endcomment -%}
+
+{%- liquid
+  assign p = section.settings.product | default: product
+  assign rating = section.settings.rating | default: p.metafields.custom.pdp_rating.value | default: 4.6
+  assign count = section.settings.review_count | default: p.metafields.custom.pdp_review_count.value | default: 0
+-%}
+
+<section class="sb-sect" id="sb-reviews">
+  <div class="sb-wrap">
+    <h2 class="sb-sect__h">
+      {{- rating }} {{ section.settings.stars_word | escape }} {% render 'sb-number', value: count %} {{ section.settings.reviews_word | escape -}}
+    </h2>
+    {%- if section.settings.fit_line != blank -%}
+      <p class="sb-sect__sub">{{ section.settings.fit_line | escape }}</p>
+    {%- endif -%}
+
+    <div class="sb-revs">
+      {%- for block in section.blocks -%}
+        <figure class="sb-rev" {{ block.shopify_attributes }}>
+          <blockquote class="sb-rev__q">&ldquo;{{ block.settings.quote | escape }}&rdquo;</blockquote>
+          <figcaption class="sb-rev__w">
+            {{- block.settings.name | escape }}{% if block.settings.detail != blank %} · {{ block.settings.detail | escape }}{% endif -%}
+          </figcaption>
+        </figure>
+      {%- endfor -%}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "BOGO · Reviews",
+  "tag": "div",
+  "class": "sb-page",
+  "max_blocks": 9,
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "info": "Leave empty on a product template to use the product being viewed." },
+    { "type": "text", "id": "rating", "label": "Rating", "info": "Leave empty to read the product's pdp_rating metafield." },
+    { "type": "text", "id": "review_count", "label": "Review count", "info": "Leave empty to read the product's pdp_review_count metafield." },
+    { "type": "text", "id": "stars_word", "label": "Word after the rating", "default": "stars from" },
+    { "type": "text", "id": "reviews_word", "label": "Word after the count", "default": "reviews" },
+    { "type": "text", "id": "fit_line", "label": "Line under the heading", "default": "79% say it fits true to size." }
+  ],
+  "blocks": [
+    {
+      "type": "quote",
+      "name": "Quote",
+      "settings": [
+        { "type": "text", "id": "quote", "label": "Quote", "default": "The side pockets actually hold my phone." },
+        { "type": "text", "id": "name", "label": "Name", "default": "Soraya W." },
+        { "type": "text", "id": "detail", "label": "Detail", "default": "5'3\"" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "BOGO · Reviews",
+      "blocks": [
+        { "type": "quote", "settings": { "quote": "The side pockets actually hold my phone.", "name": "Soraya W.", "detail": "5'3\"" } },
+        { "type": "quote", "settings": { "quote": "Got three compliments the first day I wore them.", "name": "Priya L.", "detail": "5'0\"" } },
+        { "type": "quote", "settings": { "quote": "They keep their shape all day.", "name": "Vanessa G.", "detail": "5'2\"" } }
+      ]
+    }
+  ]
+}
+{% endschema %}
