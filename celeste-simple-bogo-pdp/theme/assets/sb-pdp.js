@@ -53,7 +53,9 @@
     swatches: root.querySelectorAll('[data-sb-swatch]'),
     freeToggle: root.querySelector('[data-sb-free-toggle]'),
     freeBlock: root.querySelector('[data-sb-free-block]'),
-    freeName: root.querySelector('[data-sb-free-name]'),
+    // Two of these on a phone: the panel's own heading and the step label that
+    // replaces "1. Colour:" while the free pair is being picked.
+    freeName: root.querySelectorAll('[data-sb-free-name]'),
     freeSwatches: root.querySelectorAll('[data-sb-free-swatch]'),
 
     size: root.querySelector('[data-sb-size]'),
@@ -199,7 +201,7 @@
     if (el.sumSave) el.sumSave.textContent = (S.save || 'SAVE') + ' ' + money(p.saved);
 
     if (el.colorName) el.colorName.textContent = state.color;
-    if (el.freeName) el.freeName.textContent = state.freeColor || state.color;
+    el.freeName.forEach(function (n) { n.textContent = state.freeColor || state.color; });
 
     el.swatches.forEach(function (b) {
       b.classList.toggle('is-on', b.getAttribute('data-sb-swatch') === state.color);
@@ -220,9 +222,36 @@
 
   /* -------------------------------------------------------------- gallery */
 
+  /* A SLIDE IS NO LONGER THE WIDTH OF THE TRACK.
+
+     On a phone the slides are square tiles at 45% of the track, so stepping by
+     clientWidth would jump two and a bit of them at a time and the dots would
+     report the wrong one. Both are measured off the first slide instead, which
+     on desktop is still exactly the track width - so this is the same arithmetic
+     it always was there. */
+  function slideW() {
+    var first = el.track && el.track.firstElementChild;
+    var w = first ? first.getBoundingClientRect().width : 0;
+    return w > 1 ? w : (el.track ? el.track.clientWidth : 1);
+  }
+
+  function maxScroll() {
+    return el.track ? Math.max(0, el.track.scrollWidth - el.track.clientWidth) : 0;
+  }
+
+  /* With two and a bit tiles on screen the last one can never reach the left
+     edge, so the final dot would never light. At the end of the run the index
+     is the last slide by definition, whatever the arithmetic says. */
+  function indexAt(x) {
+    var m = maxScroll();
+    var last = Math.max(0, (el.dots.length || 1) - 1);
+    if (m > 0 && x >= m - 1) return last;
+    return Math.min(last, Math.round(x / slideW()));
+  }
+
   function slideTo(i) {
     if (!el.track) return;
-    el.track.scrollTo({ left: el.track.clientWidth * i, behavior: 'smooth' });
+    el.track.scrollTo({ left: Math.min(slideW() * i, maxScroll()), behavior: 'smooth' });
     mark(i);
   }
 
@@ -239,7 +268,7 @@
     el.track.addEventListener('scroll', function () {
       clearTimeout(tick);
       tick = setTimeout(function () {
-        mark(Math.round(el.track.scrollLeft / Math.max(1, el.track.clientWidth)));
+        mark(indexAt(el.track.scrollLeft));
       }, 90);
     }, { passive: true });
   }
@@ -247,7 +276,7 @@
   el.dots.forEach(function (d, n) { d.addEventListener('click', function () { slideTo(n); }); });
   if (el.next) {
     el.next.addEventListener('click', function () {
-      var n = Math.round(el.track.scrollLeft / Math.max(1, el.track.clientWidth));
+      var n = indexAt(el.track.scrollLeft);
       slideTo((n + 1) % Math.max(1, el.dots.length || 1));
     });
   }
@@ -280,6 +309,11 @@
         ? (S.same_colour || 'Same colour for both')
         : (S.different_colour || 'Different colour for the free pair?');
       el.freeBlock.hidden = !open;
+      /* The second row of circles costs about 44px, which a short phone does not
+         have spare. The flag lets the stylesheet take those 44px back out of the
+         layout around it for as long as the row is open - see the note at the
+         foot of the phone tier. Scoped there, so desktop never sees it. */
+      root.classList.toggle('is-free-open', open);
       paint();
     });
   }

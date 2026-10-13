@@ -48,6 +48,10 @@
   };
 
   var cart = null;
+  /* The rows of the bag as last painted. lineHtml is a map callback and so sees
+     one row at a time, but it has to know whether THIS pair has a free twin
+     before it offers to remove them together. */
+  var rowsNow = [];
   var busy = false;
   var lastFocus = null;
 
@@ -276,6 +280,7 @@
   function paint() {
     if (!cart) return;
     var rows = ordered((cart.items || []).map(read));
+    rowsNow = rows;
     var t = totals(rows);
 
     el.title.textContent = (S.title || 'Your bag') + ' (' + (cart.item_count || 0) + ')';
@@ -315,11 +320,30 @@
           ? '<s class="sb-line__was">' + money(r.compare / r.qty) + '</s>' : '') +
         '<b class="sb-line__now">' + money(r.effective) + '</b>';
 
+    /* WHAT CAN BE TAKEN OUT, AND WHAT GOES WITH IT.
+
+       The free pair is not a second purchase, it is the bonus attached to the
+       first one - so it carries no control of its own and the paid line's
+       button takes the pair away together. Offering "remove" on the free line
+       instead would let a shopper end up paying the full $49.95 for ONE pair,
+       which is the same money for half the goods: a trap, not a choice.
+
+       Everything else - the tank, anything a shopper arrived with - removes
+       itself alone. A paid pair with no set recorded falls back to the same,
+       because there is then nothing to take with it. */
     var under = '';
     if (r.free) {
       under = '<span class="sb-line__tag">' + esc(S.offer_tag || 'BUY 1, GET 1 FREE') + '</span>';
     } else if (r.pair === '1') {
-      under = '<p class="sb-line__pair">' + esc(S.pair_one || 'Pair 1') + '</p>';
+      var twin = r.set && rowsNow.some(function (x) { return x.set === r.set && x.free; });
+      under = '<div class="sb-line__meta">' +
+        '<span class="sb-line__pair">' + esc(S.pair_one || 'Pair 1') + '</span>' +
+        (twin
+          ? '<button type="button" class="sb-line__rm" data-sb-remove-set="' + esc(r.set) + '">' +
+              esc(S.remove_set || 'Remove both pairs') + '</button>'
+          : '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+              esc(S.remove || 'Remove') + '</button>') +
+        '</div>';
     } else {
       under = '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
         esc(S.remove || 'Remove') + '</button>';
@@ -416,6 +440,33 @@
       .then(function () { busy = false; });
   }
 
+  /* Take a whole set out in ONE request.
+
+     Two calls to /cart/change.js would repaint an incoherent bag in between -
+     a free pair with nothing paid for above it, priced at zero - and if the
+     second call failed that is where the shopper would be left. /cart/update.js
+     takes a map of line keys and applies them together. */
+  function removeSet(set) {
+    if (busy || !cart) return;
+    var updates = {};
+    var n = 0;
+    (cart.items || []).forEach(function (i) {
+      if (prop(i, '_sb_set') === set) { updates[i.key] = 0; n++; }
+    });
+    if (!n) return;
+    busy = true;
+    el.err.textContent = '';
+    fetch('/cart/update.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ updates: updates })
+    })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
+      .then(function (c) { cart = c; paint(); })
+      .catch(fail)
+      .then(function () { busy = false; });
+  }
+
   function addUpsell(btn) {
     if (busy) return;
     busy = true;
@@ -477,6 +528,8 @@
   });
 
   el.scroll.addEventListener('click', function (e) {
+    var rmSet = e.target.closest('[data-sb-remove-set]');
+    if (rmSet) { removeSet(rmSet.getAttribute('data-sb-remove-set')); return; }
     var rm = e.target.closest('[data-sb-remove]');
     if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }
     var add = e.target.closest('[data-sb-add-upsell]');
