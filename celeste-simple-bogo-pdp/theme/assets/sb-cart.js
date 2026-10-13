@@ -181,12 +181,14 @@
 
      So: the exact colour when the tank has it, and otherwise the CLOSEST colour
      it does have, compared on the swatch hexes both products now carry in
-     custom.pdp_swatch_hex_map. Distance is the low-cost approximation of
-     perceptual difference (a red-mean weighted euclidean) rather than a flat
-     RGB one, which would call a dark navy and a dark olive the same.
+     custom.pdp_swatch_hex_map.
 
-     Measured against the live maps: Majolica Blue -> Mood Indigo, Vallarta Blue
-     -> Swim Cap, Tibetan Red -> Evening Red, Deep Woodland Green -> June Bug. */
+     DISTANCE IS MEASURED IN CIELAB, NOT RGB. A weighted RGB distance is cheaper
+     but it is dominated by lightness, and this palette is mostly dark: it put
+     Hot Fudge, a deep brown, against Night's Purple rather than Dawn Brown,
+     because both are dark and that outweighed one being brown and the other
+     purple. Lab separates lightness from the two colour axes, which is the
+     whole point of it, and the arithmetic is a dozen lines. */
   function toRgb(hex) {
     var h = String(hex || '').replace('#', '');
     if (h.length !== 6) return null;
@@ -194,12 +196,27 @@
     return isNaN(n) ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
+  /* sRGB -> linear -> XYZ (D65) -> L*a*b*. */
+  function toLab(hex) {
+    var c = toRgb(hex);
+    if (!c) return null;
+    var lin = c.map(function (v) {
+      v /= 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    var x = (lin[0] * 0.4124 + lin[1] * 0.3576 + lin[2] * 0.1805) / 0.95047;
+    var y = (lin[0] * 0.2126 + lin[1] * 0.7152 + lin[2] * 0.0722);
+    var z = (lin[0] * 0.0193 + lin[1] * 0.1192 + lin[2] * 0.9505) / 1.08883;
+    var f = function (t) { return t > 0.008856 ? Math.pow(t, 1 / 3) : (7.787 * t) + 16 / 116; };
+    var fx = f(x), fy = f(y), fz = f(z);
+    return [(116 * fy) - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+
   function colourDistance(a, b) {
-    var x = toRgb(a), y = toRgb(b);
+    var x = toLab(a), y = toLab(b);
     if (!x || !y) return Infinity;
-    var rm = (x[0] + y[0]) / 2;
-    var dr = x[0] - y[0], dg = x[1] - y[1], db = x[2] - y[2];
-    return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
+    var dl = x[0] - y[0], da = x[1] - y[1], db = x[2] - y[2];
+    return Math.sqrt(dl * dl + da * da + db * db);
   }
 
   function nearestUpsellColour(sourceColour) {

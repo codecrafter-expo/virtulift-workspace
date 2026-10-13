@@ -16,8 +16,21 @@ variant photographs rather than typed in, because the bag needs to pick the
 closest tank colour to the legging the shopper chose and only 13 of the legging's
 29 colours exist on the tank by name.
 
+WHY --untrack EXISTS. Setting CONTINUE did not stick: something put all 99
+variants back to DENY within an hour, and Shopify's product event log does not
+record it, so which app did it cannot be proved from here. Shopify also has no
+API to revoke an installed app's scopes - they are granted at install and only
+change by uninstalling - so the permission itself cannot be taken away from
+code. --untrack is the durable answer available to us: with inventoryItem.tracked
+false, Shopify stops consulting inventory for these variants at all, so they are
+always purchasable no matter what any sync writes to quantity OR to policy. The
+cost is that the tank then carries no stock count. For a dropshipped line sitting
+at 0 and -1 with overselling wanted anyway, that count was not doing any work.
+
     python tools/tank_availability.py              # show what would change
-    python tools/tank_availability.py --apply      # make the change
+    python tools/tank_availability.py --apply      # DENY -> CONTINUE, + swatch hexes
+    python tools/tank_availability.py --untrack    # stop tracking inventory (immune to syncs)
+    python tools/tank_availability.py --track      # start tracking again
     python tools/tank_availability.py --revert     # put every variant back to DENY
 """
 import json
@@ -86,6 +99,15 @@ def gql(query, variables=None):
             raise SystemExit('HTTP %s: %s' % (ex.code, ex.read().decode('utf-8')[:800]))
     raise SystemExit('out of retries')
 
+
+READ_ITEMS = '''
+query($id: ID!) {
+  product(id: $id) {
+    title
+    variants(first: 250) { nodes { inventoryItem { id tracked } } }
+  }
+}
+'''
 
 READ = """
 query($id: ID!) {
@@ -163,8 +185,36 @@ def sample_hex(url):
     return '#%02X%02X%02X' % (r_, g_, b_)
 
 
+TRACK = '''
+mutation($id: ID!, $input: InventoryItemInput!) {
+  inventoryItemUpdate(id: $id, input: $input) {
+    inventoryItem { id tracked }
+    userErrors { field message }
+  }
+}
+'''
+
+
+def set_tracked(flag):
+    p = gql(READ_ITEMS, {'id': TANK_GID})['product']
+    items = [v['inventoryItem'] for v in p['variants']['nodes'] if v['inventoryItem']['tracked'] != flag]
+    print('%s  tracked -> %s on %d variant(s)' % (p['title'], flag, len(items)))
+    for i, it in enumerate(items, 1):
+        res = gql(TRACK, {'id': it['id'], 'input': {'tracked': flag}})['inventoryItemUpdate']
+        if res['userErrors']:
+            raise SystemExit('userErrors: ' + json.dumps(res['userErrors'], indent=1))
+        if i % 25 == 0:
+            print('  ...%d/%d' % (i, len(items)))
+    after = gql(READ, {'id': TANK_GID})['product']['variants']['nodes']
+    print('done. available now: %d / %d  (tracked=%s)'
+          % (sum(1 for v in after if v['availableForSale']), len(after), flag))
+
+
 def main():
     args = sys.argv[1:]
+    if '--untrack' in args or '--track' in args:
+        set_tracked('--track' in args)
+        return
     hexes_only = '--hexes-only' in args
     apply_ = '--apply' in args or hexes_only
     revert = '--revert' in args

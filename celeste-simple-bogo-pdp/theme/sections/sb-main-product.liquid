@@ -37,6 +37,24 @@
   endfor
 
   comment
+    WHICH COLOURS THIS PAGE SELLS.
+    An explicit list, in the order it is written, so the row leads with the
+    colour that actually sells. Everything downstream reads this: the swatches,
+    the colour list handed to the script, and the variant pool the dropdowns and
+    the Add button resolve against - so a colour left off the list cannot be
+    reached from this page at all, not merely hidden from the row.
+    Left empty, every colour the storefront serves is offered.
+  endcomment
+  assign allow_key = ''
+  assign allow_list = section.settings.colours_allowed | split: ','
+  for a in allow_list
+    assign a_trim = a | strip
+    if a_trim != blank
+      assign allow_key = allow_key | append: '|' | append: a_trim | append: '|'
+    endif
+  endfor
+
+  comment
     THE COLOUR ROW IS BUILT FROM THE VARIANTS, NOT FROM THE OPTION.
     Shopify stops at 250 variants on the storefront, in Liquid and at
     /products/<handle>.js alike. This product has 29 colours x 2 lengths x 5
@@ -58,6 +76,23 @@
       assign colour_csv = colour_csv | append: cn | append: '|'
     endunless
   endfor
+
+  comment
+    With a list set, the row follows ITS order rather than the product's, so the
+    best seller leads. A name on the list that no variant backs is dropped
+    rather than drawn as a swatch that resolves to nothing.
+  endcomment
+  if allow_key != blank
+    assign allowed_csv = ''
+    for a in allow_list
+      assign a_trim = a | strip
+      assign probe = '|' | append: a_trim | append: '|'
+      if a_trim != blank and colour_seen contains probe
+        assign allowed_csv = allowed_csv | append: a_trim | append: '|'
+      endif
+    endfor
+    assign colour_csv = allowed_csv
+  endif
   assign colour_values = colour_csv | split: '|'
 
   assign length_values = p.options_with_values[li].values
@@ -86,6 +121,9 @@
   unless colour_values contains default_colour
     assign default_colour = ref.options[ci]
   endunless
+  unless colour_values contains default_colour
+    assign default_colour = colour_values[0]
+  endunless
 
   assign default_length = section.settings.default_length
   unless length_values contains default_length
@@ -101,32 +139,34 @@
   deal-box thumbnails read.
 {%- endcomment -%}
 {%- capture colours_json -%}
-  {%- assign seen = '|' -%}
-  {%- assign shown = 0 -%}
-  {%- assign limit = section.settings.colour_limit | default: 0 -%}
   [
-  {%- for v in p.variants -%}
-    {%- assign cname = v.options[ci] -%}
-    {%- assign probe = '|' | append: cname | append: '|' -%}
-    {%- unless seen contains probe -%}
-      {%- assign seen = seen | append: cname | append: '|' -%}
-      {%- if limit == 0 or shown < limit -%}
-        {%- assign shown = shown | plus: 1 -%}
+  {%- assign shown = 0 -%}
+  {%- for cname in colour_values -%}
+    {%- assign vimg = blank -%}
+    {%- for v in p.variants -%}
+      {%- if v.options[ci] == cname -%}
         {%- assign vimg = v.image | default: p.featured_image -%}
-        {%- assign hex = hexmap[cname] -%}
-        {%- unless shown == 1 -%},{%- endunless -%}
-        {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}}
+        {%- break -%}
       {%- endif -%}
-    {%- endunless -%}
+    {%- endfor -%}
+    {%- assign hex = hexmap[cname] -%}
+    {%- assign shown = shown | plus: 1 -%}
+    {%- unless shown == 1 -%},{%- endunless -%}
+    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }}}
   {%- endfor -%}
   ]
 {%- endcapture -%}
 
 {%- capture variants_json -%}
   [
+  {%- assign n = 0 -%}
   {%- for v in p.variants -%}
-    {%- unless forloop.first -%},{%- endunless -%}
-    {"id": {{ v.id }}, "color": {{ v.options[ci] | json }}, "length": {{ v.options[li] | json }}, "size": {{ v.options[si] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": {{ v.available | json }}}
+    {%- assign probe = '|' | append: v.options[ci] | append: '|' -%}
+    {%- if allow_key == blank or allow_key contains probe -%}
+      {%- assign n = n | plus: 1 -%}
+      {%- unless n == 1 -%},{%- endunless -%}
+      {"id": {{ v.id }}, "color": {{ v.options[ci] | json }}, "length": {{ v.options[li] | json }}, "size": {{ v.options[si] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": {{ v.available | json }}}
+    {%- endif -%}
   {%- endfor -%}
   ]
 {%- endcapture -%}
@@ -315,12 +355,8 @@
           </div>
 
           <div class="sb-sw">
-            {%- assign limit = section.settings.colour_limit | default: 0 -%}
-            {%- assign n = 0 -%}
             {%- for cname in colour_values -%}
-              {%- if limit == 0 or n < limit -%}
-                {%- assign n = n | plus: 1 -%}
-                {%- assign hex = hexmap[cname] -%}
+              {%- assign hex = hexmap[cname] -%}
                 <button type="button" class="sb-sw__btn{% if cname == default_colour %} is-on{% endif %}"
                         data-sb-swatch="{{ cname | escape }}"
                         aria-pressed="{% if cname == default_colour %}true{% else %}false{% endif %}"
@@ -328,7 +364,6 @@
                         style="background:{% if hex %}{{ hex }}{% else %}#D9D9D9{% endif %}">
                   <span class="sb-sr">{{ cname | escape }}</span>
                 </button>
-              {%- endif -%}
             {%- endfor -%}
           </div>
 
@@ -337,11 +372,8 @@
               {{ section.settings.free_pair_label | escape }} <span data-sb-free-name>{{ default_colour | escape }}</span>
             </p>
             <div class="sb-sw sb-sw--free">
-              {%- assign n2 = 0 -%}
               {%- for cname in colour_values -%}
-                {%- if limit == 0 or n2 < limit -%}
-                  {%- assign n2 = n2 | plus: 1 -%}
-                  {%- assign hex = hexmap[cname] -%}
+                {%- assign hex = hexmap[cname] -%}
                   <button type="button" class="sb-sw__btn{% if cname == default_colour %} is-on{% endif %}"
                           data-sb-free-swatch="{{ cname | escape }}"
                           aria-pressed="{% if cname == default_colour %}true{% else %}false{% endif %}"
@@ -349,7 +381,6 @@
                           style="background:{% if hex %}{{ hex }}{% else %}#D9D9D9{% endif %}">
                     <span class="sb-sr">{{ cname | escape }}</span>
                   </button>
-                {%- endif -%}
               {%- endfor -%}
             </div>
           </div>
@@ -431,9 +462,10 @@
     { "type": "header", "content": "Colour" },
     { "type": "text", "id": "step_one", "label": "Colour label", "default": "1. Pick a colour:" },
     { "type": "text", "id": "step_one_sm", "label": "Colour label on a phone", "default": "1. Colour:" },
-    { "type": "text", "id": "default_colour", "label": "Colour selected on arrival", "default": "Majolica Blue" },
-    { "type": "range", "id": "colour_limit", "label": "Colours shown", "min": 0, "max": 30, "step": 1, "default": 0,
-      "info": "0 shows every colour the product has. The brief draws six." },
+    { "type": "text", "id": "default_colour", "label": "Colour selected on arrival", "default": "Black" },
+    { "type": "textarea", "id": "colours_allowed", "label": "Colours this page sells",
+      "default": "Black, Carbon, Hot Fudge, Mood Indigo, Volcanic Ash, Aura Orange",
+      "info": "Comma-separated, in the order they should appear - the first one leads the row. A colour left off cannot be reached from this page at all, not just hidden. Leave empty to offer every colour the product has. These six are the all-time best sellers: 209 of 252 units ordered." },
     { "type": "text", "id": "link_different", "label": "Link: open the free-pair colours", "default": "Different colour for the free pair?" },
     { "type": "text", "id": "link_same", "label": "Link: close it again", "default": "Same colour for both" },
     { "type": "text", "id": "free_pair_label", "label": "Free-pair colour label", "default": "Free pair colour:" },
