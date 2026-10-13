@@ -78,3 +78,53 @@ in the pocket across all four stages.
 7,801 characters. v6 ran at 6,802; the fourth stage adds a reference, a location, a lighting line,
 an acting task and a shot block. Length has not correlated with the validator failures — a
 6,566-char prompt passed while a 6,462-char one failed — so treat a rejection as flaky and resubmit.
+
+---
+
+## Render 1 — 2026-10-13, job `02caec5c`
+
+Accepted first submission. 1080x1920, 24 fps, **13.05s**, 156 credits.
+
+**Cuts at 4.21s / 7.12s / 9.88s** against the specified 4.5 / 7.2 / 10.0 — four stages, within a
+few tenths. The structural work held.
+
+### Passed
+
+- **Frame one is the extreme macro** of the waistband seam and side-pocket edge at very shallow
+  depth of field, and the camera pulls straight back through hips and torso to full length by ~3s.
+  No lateral drift. This is the hardest thing to get and it landed first time.
+- All four locations rendered as written: reformer studio with chrome rails and raking morning
+  light; brick path with hedge and open car tailgate; open-plan office with glass partition and the
+  olive tree; night bar with amber pendants and bottles behind.
+- The 360 turn is present in stage 1.
+- Legging constant and correct throughout — true black, waistband flat, side pocket visible.
+- Same face across all four stages.
+- Grade shifts per stage as specified: warm and low-key at pilates and dinner, cool and flat at
+  errands and work.
+- Ends on the legging and blazer hem filling frame.
+
+### Failed — one stage
+
+**Stage 2 (ERRANDS) reused stage 1's outfit.** She walks the brick path in the pilates crop tank
+and cream grip socks; the cream sherpa, white tee, white trainers and tan crossbody are all absent.
+
+This is the same failure that hit attempt 2 and attempt 3 of the bag recreation: a stage loses its
+look. Note that the mitigation which fixed it there was already in place here — SHOT 2 names the
+reference inline (`in the <<<image_2>>> cream sherpa and white tee`) — and it still dropped. So
+naming the outfit in the shot line is necessary but not sufficient.
+
+Stages 3 and 4 both changed correctly, so the binding is not broken in general; it failed on the
+stage that is shortest and sits immediately after the long opening.
+
+### Fix to try on a re-render
+
+Rather than adding more words about stage 2, which risks the zero-sum attention problem:
+
+1. **Lengthen stage 2.** It is the shortest at 2.7s and follows a 4.5s opener. Rebalance toward
+   roughly 4.0 / 3.2 / 3.0 / 2.8 so the model has more frames in which to establish the change.
+2. **Give stage 2 an outfit-specific action** — she pulls the sherpa closed against the cold, or
+   shifts the crossbody strap. An action that only works in that outfit forces the garment to
+   exist, the way the coat "swinging open" held stage 3.
+3. Keep everything else untouched; it worked.
+
+One re-render at 156 credits.
