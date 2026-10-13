@@ -2,6 +2,8 @@
 
 Checked October 13, 2026. Amazon US, destination ZIP 10461. Research only; no purchases, supplier mappings, or storefront changes.
 
+> Current sourcing plan: user selected Red for Aura Orange and Green for Carbon on October 13, 2026. See [EXPANDED-COSTS.md](EXPANDED-COSTS.md) for the updated 21-pair table and unresolved Olive/Army Green sourcing. The landing-page facts below are the original snapshot; no storefront change was made.
+
 ## Recommendation: Red, with defined limitations
 
 Red is the best replacement lead verified in this check because a pocket legging is available both as a single and in a black/red two-pack. It keeps a bright accent alongside the existing black, grey, brown, and blue palette. That aesthetic judgment is a recommendation, not proof of an exact fabric shade match.

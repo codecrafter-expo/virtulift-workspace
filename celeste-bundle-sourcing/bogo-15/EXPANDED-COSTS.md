@@ -1,8 +1,17 @@
-# Expanded BOGO costs and Carbon replacement candidates
+# BOGO costs with Red and Green replacements
 
 Checked October 13, 2026. User confirmed Prime with eligible free delivery to ZIP 10461. Dollar totals include $0 eligible Prime shipping and exclude tax; they are product-page observations, not completed checkout quotes. No purchase or storefront change was made.
 
-## Dusty pink and olive/sage green
+## Confirmed color plan — October 13, 2026
+
+The user confirmed **Red replaces Aura Orange** and **Green replaces Carbon** in the sourcing plan. The working green target is **Olive/Army Green**, based on the darker Leafigure shade. Pale CHARMKING Sage is not an equivalent fulfillment option. This updates the research table only; the storefront has not been changed.
+
+Final research palette: **Black, Olive/Army Green, Hot Fudge, Mood Indigo, Volcanic Ash, Red**.
+
+The selected Leafigure Black/Army Green packs were $14.99 including eligible free Prime shipping, before tax, in combined S-M and L-XL sizes at the October 13 check. A matching olive single, green/green selected pack, independent XS–XL coverage, and true 7/8 coverage remain unresolved. These pack observations cannot populate the individual-size table below. No new live price check was performed when applying this palette change.
+
+## Earlier replacement-candidate comparison
+
 
 The two initial suppliers are CHARMKING (seller Charm palace) and Leafigure. White was rejected by the user. These are the two color families investigated; **neither is a verified interchangeable shade across the two suppliers**.
 
@@ -13,7 +22,7 @@ The two initial suppliers are CHARMKING (seller Charm palace) and Leafigure. Whi
 
 Prices above had eligible free Prime delivery displayed for the selected valid offers. Neither family supplies an independently verified XS or 7/8 pocket option in these initial listings. Combined S-M and L-XL labels are not five separately verified sizes. No demand or sales-volume ranking was established.
 
-**Recommendation:** Dusty pink is the better standalone color lead on observed pricing, but use a consistent dusty-pink source or find a genuinely matching pack. Olive is a coherent darker palette option, but do not fulfill it with pale sage. Neither currently meets the original requirement of a matching single and two-pack route across every size and length under $15.98. S-M dusty-pink/pink also exceeds that limit by $0.18.
+**Earlier recommendation (superseded by the user’s Green selection):** Dusty pink was the better standalone color lead on observed pricing, subject to finding a consistent dusty-pink source or a genuinely matching pack. Olive is a coherent darker palette option, but do not fulfill it with pale sage. Neither currently meets the original requirement of a matching single and two-pack route across every size and length under $15.98. S-M dusty-pink/pink also exceeds that limit by $0.18.
 
 Exact selected links:
 
@@ -27,9 +36,9 @@ Exact selected links:
 
 Photo checks were performed on each selected supplier product. The additional Leafigure Black/Green no-featured-offer option switched to a capri presentation and was not accepted as a full-length route. CHARMKING S-M attempted Sage route resolved to B0DJXWSSZZ, visibly Pocket 12 Ruby Red at $6.44; it is excluded from sage costs.
 
-## All 21 current color pairs with Red replacing Orange
+## All 21 planned color pairs with Red and Green replacements
 
-The following is a **conditional price comparison for USAUPUP full-length pocket singles**, not a minimum-cost pack optimization or approval to substitute them for the advertised Celeste product. It uses candidate color families: Hot Fudge -> Brown, Mood Indigo -> Navy Blue, Volcanic Ash -> Grey. Those aliases still need shade/construction/measurement confirmation. Carbon remains pending because the user has not selected a replacement. Price evidence must not be confused with exact product equivalence.
+The following is a **conditional price comparison for USAUPUP full-length pocket singles**, not a minimum-cost pack optimization or approval to substitute them for the advertised Celeste product. It uses candidate color families: Hot Fudge -> Brown, Mood Indigo -> Navy Blue, Volcanic Ash -> Grey. Those aliases still need shade/construction/measurement confirmation. Olive/Army Green replaces Carbon by user direction, but no matching single route has been verified. Price evidence must not be confused with exact product equivalence.
 
 - All 25 size/color cells were considered: 24 have selected child item quotes; Navy Small has no matching featured pocket quote and selecting Navy switched to the no-pocket style.
 - 22 selected child offers explicitly displayed free Prime delivery. Black XL and Navy XS showed delayed delivery without an explicit free Prime delivery message; their delivered totals remain unquoted here.
@@ -42,16 +51,16 @@ The following is a **conditional price comparison for USAUPUP full-length pocket
 | Color pairing | XS | S | M | L | XL |
 |---|---:|---:|---:|---:|---:|
 | Black + Black | $16.16 | $16.16 | $15.98 | $14.36 | -- |
-| Black + Carbon | -- | -- | -- | -- | -- |
+| Black + Olive/Army Green | -- | -- | -- | -- | -- |
 | Black + Hot Fudge | $16.06 | $16.07 | $15.98 | $15.17 | -- |
 | Black + Mood Indigo | -- | -- | $15.97 | $16.16 | -- |
 | Black + Volcanic Ash | $16.07 | $17.06 | $15.98 | $15.17 | -- |
 | Black + Red | $15.27 | $15.27 | $15.18 | $14.37 | -- |
-| Carbon + Carbon | -- | -- | -- | -- | -- |
-| Carbon + Hot Fudge | -- | -- | -- | -- | -- |
-| Carbon + Mood Indigo | -- | -- | -- | -- | -- |
-| Carbon + Volcanic Ash | -- | -- | -- | -- | -- |
-| Carbon + Red | -- | -- | -- | -- | -- |
+| Olive/Army Green + Olive/Army Green | -- | -- | -- | -- | -- |
+| Olive/Army Green + Hot Fudge | -- | -- | -- | -- | -- |
+| Olive/Army Green + Mood Indigo | -- | -- | -- | -- | -- |
+| Olive/Army Green + Volcanic Ash | -- | -- | -- | -- | -- |
+| Olive/Army Green + Red | -- | -- | -- | -- | -- |
 | Hot Fudge + Hot Fudge | $15.96 | $15.98 | $15.98 | $15.98 | $15.96 |
 | Hot Fudge + Mood Indigo | -- | -- | $15.97 | $16.97 | $15.97 |
 | Hot Fudge + Volcanic Ash | $15.97 | $16.97 | $15.98 | $15.98 | $15.97 |
@@ -97,7 +106,7 @@ All are USAUPUP Full Length Two Pockets unless marked unavailable. For a same-co
 | Red | L | $7.19 | Yes | [B0F2DP6KDN](https://www.amazon.com/dp/B0F2DP6KDN) |
 | Red | XL | $7.19 | Yes | [B0F2DW9JY4](https://www.amazon.com/dp/B0F2DW9JY4) |
 
-## Carbon shade and 7/8 research
+## Historical Carbon shade and unresolved 7/8 research
 
 The page's Carbon image has a dark blue-grey tone, while Volcanic Ash is neutral grey. Supplier names need not match; visually comparable shades can be evaluated regardless of name. A single neutral-grey variant must not be assigned to both colors without evidence.
 
