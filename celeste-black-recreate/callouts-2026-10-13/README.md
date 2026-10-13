@@ -1,5 +1,9 @@
 # UltraSculpt callouts for six colors
 
+**Latest:** See [RESPONSIVE-UPDATE.md](RESPONSIVE-UPDATE.md) for the square-mobile /
+portrait-desktop repair and the current Grass Grey Green / Evening Red palette.
+The record below describes the earlier portrait batch.
+
 Prepared for the simple-bogo preview of product 7990595289139, theme 146337497139.
 The available preview colors were read on October 13, 2026 with CelesteQAbot headers:
 Black, Carbon, Hot Fudge, Mood Indigo, Volcanic Ash, and Aura Orange.
