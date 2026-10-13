@@ -393,10 +393,39 @@
 
   /* --------------------------------------------------------- sticky bar */
 
-  if (sticky && el.atc && 'IntersectionObserver' in window) {
-    new IntersectionObserver(function (entries) {
-      sticky.classList.toggle('is-on', !entries[0].isIntersecting);
-    }, { rootMargin: '0px 0px -40px 0px' }).observe(el.atc);
+  /* THE BAR IS FOR A BUTTON YOU HAVE SCROLLED PAST, NOT ONE BELOW THE FOLD.
+
+     "Not intersecting" is true in both directions, and on a phone shorter than
+     the brief's 812 the real button starts below the fold - so the bar came up
+     at page load and covered the two dropdowns and the button itself, which is
+     the one thing on the page it must never hide. The brief agrees: its first
+     screen has no bar, and the bar only appears on the full-page view further
+     down.
+
+     entry.boundingClientRect.bottom < entry.rootBounds.top is the test for
+     "above the viewport", which is the only case the bar is for. The observer
+     fires on both crossings, so scrolling back up hides it again. */
+  if (sticky && el.atc) {
+    /* Geometry is read LIVE, not taken off the observer record.
+       IntersectionObserver batches its records, and on a jump scroll - a tap on
+       a link, a restored position, scrollTo - the rect it hands you is the one
+       from the crossing it noticed, not where the button is now. Measured: the
+       bar came on at the top of the page and went off further down, exactly
+       inverted. A rAF-throttled scroll listener costs nothing and is always
+       current. */
+    var tick = false;
+    var syncSticky = function () {
+      tick = false;
+      sticky.classList.toggle('is-on', el.atc.getBoundingClientRect().bottom < 0);
+    };
+    var onScroll = function () {
+      if (tick) return;
+      tick = true;
+      requestAnimationFrame(syncSticky);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    syncSticky();
   }
 
   /* --------------------------------------------------- header bag count */
@@ -413,17 +442,27 @@
     b.addEventListener('click', function () { document.dispatchEvent(new CustomEvent('sb:cart:open')); });
   });
 
-  /* The colour row scrolls sideways on a phone, and the colour chosen on arrival
-     can sit well past the right edge - Majolica Blue is the twelfth of 27. Bring
-     it into view once, by setting scrollLeft directly rather than with
-     scrollIntoView, which would also scroll the page away from the top. */
+  /* The colour row scrolls sideways on a phone and the colour chosen on arrival
+     can sit well past the right edge - Majolica Blue is the twelfth of 27 - so it
+     is brought into view once on load.
+
+     IT RESTS ON A WHOLE SWATCH. Centring it left a half circle cut off at BOTH
+     edges of the screen, which read as broken rather than as a row you can
+     swipe. Aligning the chosen swatch to the left gutter instead gives the brief's
+     own picture: the selected colour first, with its ring, then the next five
+     across the width - and the cut edge, which is the only thing telling you the
+     row scrolls, falls at the right where it belongs.
+
+     scrollLeft is set directly rather than through scrollIntoView, which would
+     also scroll the page away from the top. */
   function revealChosenSwatch() {
-    [['[data-sb-swatch]', 'sb-sw'], ['[data-sb-free-swatch]', 'sb-sw--free']].forEach(function (pair) {
-      var btn = root.querySelector(pair[0] + '.is-on');
+    ['[data-sb-swatch]', '[data-sb-free-swatch]'].forEach(function (sel) {
+      var btn = root.querySelector(sel + '.is-on');
       if (!btn) return;
       var row = btn.parentElement;
       if (!row || row.scrollWidth <= row.clientWidth) return;
-      row.scrollLeft = Math.max(0, btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2);
+      var pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+      row.scrollLeft = Math.max(0, Math.round(btn.offsetLeft - pad));
     });
   }
 
