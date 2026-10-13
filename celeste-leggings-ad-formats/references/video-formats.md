@@ -601,7 +601,7 @@ higgsfield generate create seedance_2_5 \
   reference images to it (`Model does not accept --image-references`), so references must go
   through `seedance_2_5` directly.
 - `--image`, not `--image-references`, for this model.
-- **`--duration 12` is the maximum.** 13 is rejected.
+- **`--duration 13` works.** An earlier conclusion that 12 was the cap was WRONG: the rejection was the flaky validator below, not a real limit. The Higgsfield UI offers 13s at 156 credits, which confirms it. Use 13 to match the article's 12.78s runtime.
 - **Cost:** 1080p/12s = 144 credits. `--draft=true` = 36 credits at any resolution and is the right
   first pass; `draft_job_id` promotes it.
 - The API intermittently rejects a valid call with *"Unsupported validation rules … could not be
@@ -631,3 +631,33 @@ higgsfield generate create seedance_2_5 \
 Reproduce with `batches/leggings-ugc-generate.sh`; QA any render against the article target with
 `batches/qa-video.sh <video.mp4> <label>`, which prints specs and scene-cut timings and builds a
 10-frame contact sheet.
+
+
+## Three things the generation can never produce
+
+The article's published video is the FINISHED ad. Three of its qualities come from the editing
+pass, not from the model, and chasing them in the prompt only wastes credits:
+
+1. **The on-screen graphics** - "1 BAG, 3 OUTFITS", the "Swipe to shop" button, "-20% OFF TODAY"
+   and the up-arrow. Added in the motion-graphics pass.
+2. **The music bed.** Measured on the published file: a steady -15.9 dB mean with a repeating
+   ~4.5s loop cycling three times. The raw generation returns sparse room tone at about -29 dB,
+   which is what the prompt asks for ("no music"). The music is laid in afterwards.
+3. **4K.** The published file is 2160x3840; `seedance_2_5` tops out at 1080p. Matching it needs a
+   separate upscale (`topaz_video` / `video_upscale`).
+
+Also note the delivered codec differs: the article's file is H.264 with 48 kHz audio, while the
+API returns HEVC with 32 kHz regardless of what the prompt's export line asks for. Transcode in
+post if H.264/48k matters.
+
+## Opening shot - the detail that separates a good render from a matching one
+
+The target does NOT open on a medium shot of the product. It opens in **extreme macro on one piece
+of hardware** - the brass strap clip and the leather immediately around it, filling the frame, with
+the hand soft and out of focus in the lower foreground - and then **pulls straight back in a single
+continuous move over about three seconds**: macro, product and torso, chest-up, full length.
+
+Saying "opens on the PRODUCT close" is not enough; the model reads that as a medium shot and drifts
+sideways. The wording that produced the match names the hardware, says "filling the frame edge to
+edge", and states the move as "pulls STRAIGHT BACK in one continuous unbroken move ... never drifts
+sideways, never orbits, never pushes back in".
