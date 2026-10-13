@@ -572,3 +572,62 @@ verification is unavailable, say so clearly.
 
 **Screen copy for this offer:** `BUY 1 GET 1 FREE` · `2 pairs $49.95 — $24.98 each` ·
 `PICK YOUR COLOUR` / `SHOP NOW`
+
+---
+
+## Validated generation recipe (2026-10-13)
+
+Established by recreating the source article's own bag video frame-for-frame, then transferring the
+settings. Do not substitute the model — it is the single biggest determinant of whether the output
+looks like an ad or like AI slop.
+
+### Settings
+
+```
+higgsfield generate create seedance_2_5 \
+  --prompt "<the block prompt>" \
+  --aspect-ratio 9:16 \
+  --resolution 1080p \
+  --duration 12 \
+  --mode omni_reference \
+  --image <ref1> --image <ref2> --image <ref3> --image <ref4>
+```
+
+- **Model: `seedance_2_5`.** Taken from the article's own "Recreate" button hrefs, which pin the
+  model per prompt: `seedance_2_5` for all six videos, `nano_banana_2` for the bag statics,
+  `imagegen_2_0` for the clothing statics, `openai/gpt-6-astra` for the workflow prompts.
+- **Cinema Studio 4.0** is `cinematic_studio_video_4_0`, a workflow wrapping the same model with
+  camera body / lens / aperture / light / era / genre / pacing controls. The CLI will not pass
+  reference images to it (`Model does not accept --image-references`), so references must go
+  through `seedance_2_5` directly.
+- `--image`, not `--image-references`, for this model.
+- **`--duration 12` is the maximum.** 13 is rejected.
+- **Cost:** 1080p/12s = 144 credits. `--draft=true` = 36 credits at any resolution and is the right
+  first pass; `draft_job_id` promotes it.
+- The API intermittently rejects a valid call with *"Unsupported validation rules … could not be
+  evaluated within the supported limits"*. It is flaky, not a real limit — **just resubmit.** A
+  6,566-char prompt succeeded while a later 6,462-char one failed.
+
+### What each attempt taught
+
+| # | Change | Result |
+|---|---|---|
+| 1 | Article prompt verbatim, real references | Outfits right; product hand-carried instead of shoulder-carried |
+| 2 | Hardened the carry language everywhere | Carry right, but **the outfit stopped changing** — one look in all three stages |
+| 3 | Added an explicit per-stage outfit-order line; carry stated **once** in PHYSICS | Outfits and carry both right; product vanished from the gym stage |
+| 4 | "visible in ALL THREE STAGES" + named the gym accessories in the shot | Product back; gym colour drifted (olive → orange) |
+| 5 | Locked colours with explicit negatives | **Match.** Cuts at 7.00s / 9.04s vs the target's 7.125s / 9.042s |
+
+### The three rules that matter
+
+1. **One explicit outfit-order line** mapping each reference to its stage
+   (`<<<image_1>>> HOME -> <<<image_2>>> GYM -> <<<image_3>>> AIRPORT`). Without it the model
+   reuses one look.
+2. **State each constraint once, in its own block.** Repeating the carry rule in every shot
+   crowded out the outfit rule entirely. Prompt attention is zero-sum.
+3. **Lock colours with negatives** (`DARK OLIVE-GREEN, never orange`). Positive colour words alone
+   drift by the third stage.
+
+Reproduce with `batches/leggings-ugc-generate.sh`; QA any render against the article target with
+`batches/qa-video.sh <video.mp4> <label>`, which prints specs and scene-cut timings and builds a
+10-frame contact sheet.
