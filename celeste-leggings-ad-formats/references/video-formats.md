@@ -661,3 +661,37 @@ Saying "opens on the PRODUCT close" is not enough; the model reads that as a med
 sideways. The wording that produced the match names the hardware, says "filling the frame edge to
 edge", and states the move as "pulls STRAIGHT BACK in one continuous unbroken move ... never drifts
 sideways, never orbits, never pushes back in".
+
+
+---
+
+## Format 4 as built for Celeste — four outfits, 13s
+
+The UGC multi-look is now a **four-stage** film: PILATES -> ERRANDS -> WORK -> DINNER, three hard
+cuts, 13 seconds, one legging worn throughout. Runnable prompt in
+; the brief and the stage map are in
+.
+
+Stage choice is not styling preference. It follows occasion weights read off the leggings ad
+library (768 lifestyle ads, 126 brands) cross-checked against Celeste's 2,602 reviews: gym/squat
+26+20 mentions against 27% of reviews, work 18 against 9.1%, mom/errands/walk 8+3+5, all-day 7+6
+against 11.1%, and the crossover line real ads keep using - "my go-to for both workouts and going
+out" - which is what stage 4 sells.
+
+Five references: four look sheets plus the live PDP legging, so the garment is pinned to the real
+product rather than redrawn per stage.
+
+### The opening shot, stated precisely
+
+The single highest-leverage line in the whole prompt. Name the detail, say it fills the frame, and
+describe the move as a straight retreat:
+
+> frame one is an EXTREME MACRO of the waistband V-seam and the top edge of the side pocket,
+> filling the frame edge to edge, very shallow depth of field, the knit texture and flatlock
+> stitching readable, her hand soft and out of focus in the lower foreground; across 0-3s the
+> camera pulls straight back in one smooth continuous move revealing her hips, her torso, then her
+> full length
+
+"Opens on the product close" is read as a medium shot and the camera drifts sideways instead of
+retreating. That one difference is most of what separated the first leggings render from the
+article's look.

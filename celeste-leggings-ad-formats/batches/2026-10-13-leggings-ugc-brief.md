@@ -1,0 +1,80 @@
+# Leggings UGC multi-look — render brief
+
+Ready to render. Everything that made the article recreation (v6) work is carried over, with the
+three-stage structure extended to four outfits.
+
+## Run it
+
+```bash
+bash celeste-leggings-ad-formats/batches/leggings-ugc-generate.sh
+```
+
+`seedance_2_5` · `omni_reference` · 9:16 · 1080p · **duration 13** · five `--image` references
+→ **~156 credits**.
+
+If it returns *"Unsupported validation rules … supported limits"*, that is the flaky validator.
+**Resubmit unchanged.** Do not trim the prompt in response to it — that misdiagnosis cost a whole
+round last time.
+
+## References
+
+| Token | Sheet | Media id |
+|---|---|---|
+| `<<<image_1>>>` | PILATES look | `bbf8b9b9-515d-4e84-9d59-7db8d9ebb728` |
+| `<<<image_2>>>` | ERRANDS look | `703a1f78-a8fe-436d-ace2-cc352d1f8f3f` |
+| `<<<image_3>>>` | WORK look | `eb12f31f-d987-423f-85a2-aba1cc79f3bc` |
+| `<<<image_4>>>` | DINNER look | `f50770a3-8375-4f9b-88c6-2988310be215` |
+| `<<<image_5>>>` | LEGGING, live PDP hero | `370d9304-4b04-4e0a-ac37-4a59bdaa0d7a` |
+
+## Stage map — 13s, four stages, three hard cuts
+
+| Stage | Window | Location | Why it earns its place |
+|---|---|---|---|
+| 1 PILATES | 0–4.5s | Reformer studio, oak floor, chrome rails, sheer shades, low warm morning light | Gym/squat-proof is the largest signal in both the ad library (26+20 mentions) and Celeste's reviews (27%) |
+| 2 ERRANDS | 4.5–7.2s | Residential brick path, open car tailgate, cold flat daylight | mom / errands / walk / all-day cluster |
+| 3 WORK | 7.2–10s | Open-plan office, pale concrete, glass partition, olive tree | work is the third-largest signal (18 / 9.1%) |
+| 4 DINNER | 10–13s | Restaurant at night, amber pendants, dark timber bar | *"my go-to for both workouts and going out"* — the crossover claim real ads lean on |
+
+Stage 1 is longest because it carries the three-second pull-back.
+
+## The six things that made v6 work, and where each lives now
+
+1. **Extreme macro opening, then one straight pull-back.** "Opens on the product close" is read as a
+   *medium* shot and the camera drifts sideways. The opener now names the detail — the waistband
+   V-seam and the top edge of the side pocket — says "filling the frame edge to edge", and states
+   the move as "PULLS STRAIGHT BACK in one continuous unbroken move … never drifts sideways, never
+   orbits, never pushes back in". In CAMERA and again in ACTION TIMING shot 1.
+2. **An explicit outfit-order line.** Without it the model reuses one look for every stage. Sits
+   directly under ACTIVE REFERENCES.
+3. **Each constraint stated once, in its own block.** Repeating the carry rule in every shot is what
+   made attempt 2 drop the outfit changes entirely. Prompt attention is zero-sum.
+4. **Colour locked with negatives** — "TRUE BLACK matte knit (never charcoal, never navy, never
+   shiny)". Positive colour words alone drift by the third stage.
+5. **Product present in every stage**, stated explicitly as RULE 2 — v3 lost the product from the
+   gym stage without it. Reinforced by the coat "swinging open to keep the legging fully visible".
+6. **A moody, low-key opener.** The target's first stage is dim and warm, not bright and flat.
+
+## Grounding
+
+Settings and the emotional spine come from the leggings ad library (768 lifestyle ads, 126 brands)
+cross-checked against Celeste's 2,602 reviews. The anxiety real ads answer, almost verbatim and
+repeatedly: *"squat proof"*, *"not see-through at all"*, *"no peeks"*, *"didn't have to worry about
+squats and people seeing way too much"*, *"slip-proof fit for any move"*, *"POCKETS (yes)!"*.
+
+That is why the film opens on the waistband and pocket, why stage 1 starts from the bottom of a
+squat, why the waistband is pinned flat in PHYSICS and the HOLD block, and why a phone stays seated
+in the pocket across all four stages.
+
+## Known, and not worth paying to fix
+
+- **Cuts land within a few tenths of their marks**, not exactly on them. Model variance; a re-roll
+  moves them, it does not converge.
+- **1080p is the ceiling.** The article's published file is 4K via a separate upscale.
+- **Output is HEVC / 32 kHz** regardless of the export line. Transcode if H.264/48k matters.
+- **Graphics and music are the editing pass**, never the generation.
+
+## Prompt length
+
+7,801 characters. v6 ran at 6,802; the fourth stage adds a reference, a location, a lighting line,
+an acting task and a shot block. Length has not correlated with the validator failures — a
+6,566-char prompt passed while a 6,462-char one failed — so treat a rejection as flaky and resubmit.
