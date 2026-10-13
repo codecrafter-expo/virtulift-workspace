@@ -196,3 +196,60 @@ rather than wording problems. Two routes:
 Pinning the phone into the pocket is likely a reference problem, not a prompt one: image_3 shows it
 in the pocket, but the other two looks do not show a phone at all, so there is nothing holding it
 there for two-thirds of the film.
+
+---
+
+## The article's actual models — read this before generating anything
+
+The article never states its models in prose, but every prompt block carries a **"Recreate"**
+button whose href pins the model. Extracted from the live page:
+
+| Asset | Model in the Recreate link |
+|---|---|
+| Statics — bag | `nano_banana_2` |
+| Statics — clothing | `imagegen_2_0` |
+| **Every video, all six** | **`seedance_2_5`** |
+| The workflow prompts themselves | `openai/gpt-6-astra` via `/supercomputer` |
+
+The surrounding workflow is **ChatGPT + the Higgsfield plugin + Astra**, with the **Ad Creation
+Skill** attached to the Astra chat — that is what makes it repeatable. The "Recreate" buttons point
+at `/start/agent?recreate=…&model=…`, so the agent runs the generation with the pinned model.
+
+The article's own UGC bag video: **2160x3840, 24 fps, 12.78s**, with its motion graphics
+("1 BAG, 3 OUTFITS", "Swipe to shop", "-20% OFF TODAY") added in the editing pass afterwards.
+
+### Why the first attempt looked like AI slop
+
+It was rendered on **Kling 3.0 Omni**, chosen on cost. Kling ignored the structure: cuts at
+3.00s / 6.38s instead of the specified boundaries, no product-close opening, phone in hand instead
+of the pocket. The prompt was fine; the model was wrong.
+
+### The corrected run
+
+`seedance_2_5`, `mode: omni_reference`, 9:16, duration 12, four image references, `draft: true`
+(36 credits) as a validation pass before committing to full resolution.
+
+Result — the draft follows the brief where Kling did not:
+
+- **Frame 0 is the legging close** at her hip under the open blazer, then the camera travels out to
+  full length. This is the article's own opening move.
+- **Cuts at 6.62s and 9.17s** against the specified 7.125 / 9.0417 — close, and in the right
+  proportions.
+- The HOME 360 degree turn is present.
+- Warm raking daylight on the walnut floor; the grade reads filmic rather than flat studio.
+- All three locations match the brief: white brick and pitched beams, pale-sage lockers with folded
+  towels, terrazzo departures hall with blue screens.
+- Ends on the legging and hoodie hem filling frame.
+
+### Cost shape for Seedance 2.5 (omni_reference, 9:16)
+
+| Config | Credits |
+|---|---|
+| **draft (any resolution)** | **36** |
+| 480p / 12s | 36 |
+| 720p / 12s | 84 |
+| 1080p / 10s | 120 |
+| 1080p / 12s | 144 |
+
+Draft first, always. `draft_job_id` promotes a validated draft to a full render; note that the cost
+probe for that combination errors, so the price is only knowable by running it.
