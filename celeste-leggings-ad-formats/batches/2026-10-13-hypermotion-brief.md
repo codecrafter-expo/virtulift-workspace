@@ -87,3 +87,48 @@ cancel. Check the flag in one call, fire in the next.
 
 If duration 15 is rejected, fall back to 14 and pull the final hero to 11.6-14s; the source film
 itself runs 15.08s, so 15 is reachable on this account.
+
+---
+
+## Draft — job `9fd75886`, 45 credits
+
+**Duration 15 confirmed working.** 15.04s, cuts at 2.17 / 3.38 / 4.83 / 6.79 / 9.33 / 12.38 —
+seven stages, close to the planned boundaries.
+
+Process note: the `--draft=true` flag was built and **verified in a separate call before firing**,
+after the unboxing misfire. The first two attempts to inject it failed (sed escaping), the verify
+caught both, and nothing was charged until the command block was confirmed correct by eye. That
+separation is the whole control — keep it.
+
+### Landed
+
+- **The hook works.** The backlit stretch is the strongest frame in the film: the garment pulled
+  wide by two hands against a blown-white backlight, staying a dead-black silhouette with no
+  translucency. That is the "squat proof / not see-through" claim proven rather than asserted, and
+  it reads instantly at thumbnail size.
+- Drop onto the rotating podium, then the macro on knit and flatlock stitching — the control-area
+  beat carried over intact.
+- **The pocket sequence is better than specified**: a phone drops in, and there is a separate
+  close on the pocket mouth with the handset seated in it. Two readable proofs instead of one.
+- The water deluge collides and throws a splash with the silhouette readable through it.
+- The hand runs flat along the waistband.
+- **The six-colour close lands exactly as designed** — all six on the podium, lit, reflecting in
+  the wet surface, upper third left black for the plates.
+- Near-black pavilion, no equipment in frame, match cuts, consistent product throughout.
+
+### Defects to fix before the full render
+
+1. **A branded phone.** At ~5.0s the handset dropping into the pocket carries a visible fruit
+   emblem. RULE 4 says no logos; the source prompt's own no-brands rule names "no fruit emblem"
+   explicitly and that phrase was dropped when the block was rewritten. **Restore it.**
+2. **Hands appear too early.** Two hands do the stretching at 4.2s; the brief says no hands before
+   9.6s and that the pulling forces arrive unseen out of the darkness. The stretch should be done
+   by invisible force, as the source does with fire and water.
+3. The shake test after the pocket load is not clearly present — the proof that the contents stay
+   seated under motion is only implied.
+
+### Recommendation
+
+All three are prompt fixes, not model limitations. Worth one more 45-credit draft to confirm them
+before committing 180 to the full render — the branded phone alone would make the finished film
+unusable.
