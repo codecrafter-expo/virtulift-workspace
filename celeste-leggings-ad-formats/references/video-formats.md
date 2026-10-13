@@ -669,8 +669,8 @@ sideways, never orbits, never pushes back in".
 
 The UGC multi-look is now a **four-stage** film: PILATES -> ERRANDS -> WORK -> DINNER, three hard
 cuts, 13 seconds, one legging worn throughout. Runnable prompt in
-; the brief and the stage map are in
-.
+`batches/leggings-ugc-generate.sh`; the brief and the stage map are in
+`batches/2026-10-13-leggings-ugc-brief.md`.
 
 Stage choice is not styling preference. It follows occasion weights read off the leggings ad
 library (768 lifestyle ads, 126 brands) cross-checked against Celeste's 2,602 reviews: gym/squat
