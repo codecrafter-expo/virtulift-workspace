@@ -101,9 +101,23 @@
 
   function read(item) {
     var qty = item.quantity || 1;
-    var free = MODE === 'offer' && prop(item, '_sb_free') === '1';
     var cmp = parseInt(prop(item, '_sb_cmp'), 10);
     if (!cmp || cmp < item.original_price) cmp = item.original_price;
+
+    /* What this line costs. In 'cart' mode that is whatever Shopify says after
+       the automatic discount; in 'offer' mode the line the PDP flagged as pair
+       two is zero whether or not a discount exists yet.
+
+       FREE is then read off the PRICE, not off the flag. It matters which way
+       round: Shopify decides for itself which of the two lines to zero, and
+       with both pairs at the same price that need not be the one the page
+       called pair two. Keying the label to the number means the bag always
+       says FREE about the line that is actually free. */
+    var effective = MODE === 'offer' && prop(item, '_sb_free') === '1'
+      ? 0
+      : item.final_price * qty;
+    var free = effective === 0;
+
     return {
       item: item,
       qty: qty,
@@ -113,7 +127,7 @@
       name: prop(item, '_sb_name') || item.product_title,
       addon: prop(item, '_sb_addon') === '1',
       compare: cmp * qty,
-      effective: free ? 0 : item.final_price * qty
+      effective: effective
     };
   }
 

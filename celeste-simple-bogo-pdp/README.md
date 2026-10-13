@@ -85,13 +85,25 @@ refuses to apply twice and names any anchor it cannot find exactly once.
 
 ## Three things in the store's data, not in this build
 
-1. **No Buy-1-Get-1-Free discount exists.** The newest BOGO automatics
-   (`Buy 2, Get 1 Free`, `Buy 3, Get 2 Free`) are EXPIRED, and what is ACTIVE is
-   `Buy 2, Save 10%` / `2-Pack price`. So checkout charges **$99.90** for two pairs,
-   not $49.95. The bag's **"What the bag shows"** setting is the honest switch:
-   *the offer as designed* (default here, matches the brief) or *what Shopify will
-   charge*. They agree the moment a Buy 1 Get 1 Free automatic discount is created —
-   which is an outward-facing change and is the owner's call, not this build's.
+1. ~~No Buy-1-Get-1-Free discount exists.~~ **Done 2026-10-13.** Created
+   `UltraSculpt Pocket Legging - Buy 1, Get 1 Free`
+   (`gid://shopify/DiscountAutomaticNode/1470042931251`), ACTIVE, scoped to this one
+   product — see `tools/create_bogo_discount.py` for why that scope and not the
+   collection the metafield points at. Measured on a real cart:
+
+   | pairs | was | pays | free |
+   | --- | --- | --- | --- |
+   | 1 | $49.95 | $49.95 | — |
+   | 2 | $99.90 | **$49.95** | 1 |
+   | 3 | $149.85 | $99.90 | 1 |
+   | 4 | $199.80 | $99.90 | 2 |
+   | 6 | $299.70 | $149.85 | 3 |
+
+   At six pairs the `6-Pack Bundle` automatic does **not** also apply: this discount
+   sets `combinesWith.productDiscounts: false`, so Shopify takes the better of the two.
+   The bag's **"What the bag shows"** setting is now on *what Shopify will charge* — it
+   reads the live cart, so if this discount is ever paused the page stops claiming
+   $49.95 instead of quietly lying.
 2. **The free-shipping promise.** Live rates since 10/06 are Standard $4.99, free over
    $75. The brief promises free shipping at $49.95. Either a shipping rule follows the
    offer, or the copy does.
