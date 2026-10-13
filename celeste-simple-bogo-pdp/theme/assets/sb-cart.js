@@ -206,8 +206,9 @@
 
     if (t.saved > 0) {
       el.won.hidden = false;
-      el.wonText.innerHTML = (S.saved_prefix || 'Nice! You saved') .replace(/</g, '&lt;') +
-        ' <b>' + money(t.saved) + '</b> ' + esc(S.saved_suffix || 'and shipping is free.');
+      // The whole claim is bold in the mock; only the trailing clause is not.
+      el.wonText.innerHTML = '<b>' + esc(S.saved_prefix || 'Nice! You saved') + ' ' +
+        money(t.saved) + '</b> ' + esc(S.saved_suffix || 'and shipping is free.');
     } else {
       el.won.hidden = true;
     }
@@ -250,7 +251,7 @@
 
     return '' +
       '<div class="sb-line' + (r.free ? ' sb-line--free' : '') + '">' +
-        (it.image ? '<img class="sb-line__img" src="' + esc(img(it.image, 180)) + '" alt="" loading="lazy" width="62" height="78">' : '') +
+        (it.image ? '<img class="sb-line__img" src="' + esc(img(it.image, 180)) + '" alt="" loading="lazy" width="76" height="92">' : '') +
         '<div class="sb-line__mid">' +
           '<p class="sb-line__t">' + titleHtml(r.name) + '</p>' +
           '<p class="sb-line__v">' + variantLine(it) + '</p>' +
