@@ -24,6 +24,9 @@
 
   var S = CFG.strings || {};
   var UP = CFG.upsell || {};
+  // Handles this page refuses to carry. See stripRiders().
+  var BLOCKED = (CFG.blockedHandles || '').split(',').map(function (h) { return h.trim().toLowerCase(); })
+    .filter(Boolean);
   var MONEY = CFG.moneyFormat || '${{amount}}';
   // 'offer' renders the offer as designed (pair 2 at 0). 'cart' renders what
   // Shopify will actually charge. See the section schema for which is set.
@@ -285,10 +288,42 @@
     el.err.textContent = (e && e.message) ? e.message : String(e || S.error || 'Something went wrong.');
   }
 
+  /* NOTHING RIDES ALONG INTO THIS BAG.
+
+     The theme's own cart drawer carries a "default-on" shipping-protection
+     toggle: sections/cart-drawer.liquid listens for any merchandise add and
+     silently posts the $4.95 kaching-cart-toggle variant into the cart unless
+     the shopper has switched it off. This page does not render that drawer -
+     layout/theme.liquid skips the whole footer group for this template - so the
+     listener is not installed and the line does not appear; verified on a clean
+     add through the live storefront, which came back with exactly two lines and
+     a $49.95 total.
+
+     This is the belt to that braces. If a blocked handle ever does turn up -
+     an app, a merchant re-enabling the drawer, a future edit to the layout -
+     it is taken straight back out, but ONLY from a cart this page built (one
+     with an _sb_set line in it). A cart assembled somewhere else is left alone,
+     because there the shopper may well have asked for it. */
+  function stripRiders(c) {
+    if (!BLOCKED.length || !c || !c.items || !c.items.length) return Promise.resolve(c);
+    var ours = c.items.some(function (i) { return prop(i, '_sb_set'); });
+    if (!ours) return Promise.resolve(c);
+    var rider = c.items.filter(function (i) {
+      return BLOCKED.indexOf(String(i.handle || '').toLowerCase()) !== -1;
+    })[0];
+    if (!rider) return Promise.resolve(c);
+    return fetch('/cart/change.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ id: rider.key, quantity: 0 })
+    }).then(function (r) { return r.json(); }).catch(function () { return c; });
+  }
+
   function refresh() {
     return fetch(window.Shopify && Shopify.routes && Shopify.routes.root
         ? Shopify.routes.root + 'cart.js' : '/cart.js', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
+      .then(stripRiders)
       .then(function (c) { cart = c; paint(); document.dispatchEvent(new CustomEvent('sb:cart:painted', { detail: { cart: c } })); return c; })
       .catch(fail);
   }
