@@ -454,18 +454,24 @@
 
   /* --------------------------------------------------------- sticky bar */
 
-  /* THE BAR IS FOR A BUTTON YOU HAVE SCROLLED PAST, NOT ONE BELOW THE FOLD.
+  /* THE BAR IS FOR A BUTTON YOU CANNOT SEE - IN EITHER DIRECTION.
 
-     "Not intersecting" is true in both directions, and on a phone shorter than
-     the brief's 812 the real button starts below the fold - so the bar came up
-     at page load and covered the two dropdowns and the button itself, which is
-     the one thing on the page it must never hide. The brief agrees: its first
-     screen has no bar, and the bar only appears on the full-page view further
-     down.
+     It used to be for one you had scrolled PAST, and only that. The reason was
+     good at the time: the real button sat just below the fold on a short phone,
+     and a bar that appeared at load covered the two dropdowns and the button
+     itself, which is the one thing it must never hide.
 
-     entry.boundingClientRect.bottom < entry.rootBounds.top is the test for
-     "above the viewport", which is the only case the bar is for. The observer
-     fires on both crossings, so scrolling back up hides it again. */
+     The square gallery changes the premise. A full-width square is 390px of a
+     659px screen, so the buy box no longer starts a few pixels below the fold -
+     it starts 200 below it, and there is nothing for the bar to cover and no
+     add control on screen at all until the shopper scrolls. "One tap to add,
+     always reachable" is what the above-the-fold rule was protecting; with the
+     square it is the bar that has to carry it.
+
+     So: visible whenever the real button is not, above or below. When the
+     button IS on screen the bar stays down, which keeps the old guarantee - it
+     never covers the controls - and keeps the brief's first screen clean on any
+     phone tall enough to show the button without one. */
   if (sticky && el.atc) {
     /* Geometry is read LIVE, not taken off the observer record.
        IntersectionObserver batches its records, and on a jump scroll - a tap on
@@ -477,7 +483,10 @@
     var tick = false;
     var syncSticky = function () {
       tick = false;
-      sticky.classList.toggle('is-on', el.atc.getBoundingClientRect().bottom < 0);
+      var r = el.atc.getBoundingClientRect();
+      var h = window.innerHeight || document.documentElement.clientHeight;
+      var offScreen = r.bottom < 0 || r.top > h;
+      sticky.classList.toggle('is-on', offScreen);
     };
     var onScroll = function () {
       if (tick) return;

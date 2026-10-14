@@ -158,14 +158,22 @@ as the `pdp_length_links` metafield already anticipates.
 
 ## Notes
 
-* **"Everything fits on the first screen" does not hold on this product, and cannot.**
-  The brief draws six swatches inside 812px; this legging sells 27 colours, which is
-  four rows of them however small they are. Measured at 375x812 after the phone
-  density pass: the Add button's bottom edge sits at **1303px** with all 27 colours and
-  **1115px** with six. The brief's own answer is already built — page 3 gives the full
-  phone page "a bar at the bottom that keeps the button in reach", and that sticky bar
-  appears the moment the real button scrolls away. Set **Colours shown = 6** on the
-  product section for the brief's exact density.
+* **"Everything fits on the first screen" no longer holds on a phone, by instruction.**
+  It held for a while: with the gallery as a band of square tiles the Add button sat at
+  **652 of 659**. The gallery was then changed, deliberately, to a **square showing one
+  photograph at a time** — a shopper should not see parts of three images and have to
+  swipe for a whole one. A full-width square is 390px of a 659px screen, and the
+  arithmetic does not survive it: announce bar + header + square come to 456px, and the
+  buy box below needs about 385. The Add button now sits at **867 of 659**.
+
+  The two cannot both be had at 390px wide. If the first screen matters more than the
+  square, the lever is section 13 in `sb-pdp.css` — delete it and the tile band returns.
+
+  **The sticky bar carries the guarantee instead.** It used to appear only once you had
+  scrolled *past* the Add button; it now appears whenever that button is off screen in
+  either direction, so there is an add control in reach from the moment the page loads
+  and it still never covers the real one. That is the brief's own answer — page 3 gives
+  the phone page "a bar at the bottom that keeps the button in reach".
 * Review copy (4.6, 10,837, "79% say it fits true to size", three quotes) is rendered
   exactly as the brief specifies, from the product's `pdp_rating` / `pdp_review_count`
   metafields with the quotes as editable blocks. See `celeste-review-counts-unbacked`.
