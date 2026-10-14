@@ -70,7 +70,9 @@ def card(kicker, lines, corner, size=96):
     fr, fb = ImageFont.truetype(SERIF, size), ImageFont.truetype(SERIF_B, size)
     right = corner.endswith("right")
     n = len(lines)
-    y = 250 if corner.startswith("top") else H - 410 - (n - 1) * (size + 18)
+    # Band y 288-1248. The bottom anchor is a fixed 1070 rather than H-410:
+    # measuring from the frame bottom put every bottom card under Reels chrome.
+    y = 310 if corner.startswith("top") else 1070 - (n - 1) * (size + 18)
     track(d, (W - M if right else M, y), kicker, f_k, (255, 255, 255, 245), 4.5, right)
     yy = y + 46
     for runs in lines:
@@ -86,7 +88,7 @@ def toplabel(text="ULTRASCULPT\u2122 KNIT"):
     d = ImageDraw.Draw(im)
     f = ImageFont.truetype(SANS_B, 25)
     tot = sum(d.textlength(c, font=f) + 5 for c in text) - 5
-    track(d, ((W - tot) / 2, 82), text, f, (255, 255, 255, 245), 5)
+    track(d, ((W - tot) / 2, 300), text, f, (255, 255, 255, 245), 5)
     return im
 
 
@@ -110,8 +112,8 @@ def title():
     fb = ImageFont.truetype(SERIF_B, 122)
     k = "WE TRIED TO"
     tot = sum(d.textlength(c, font=f_k) + 5 for c in k) - 5
-    track(d, ((W - tot) / 2, 296), k, f_k, (255, 255, 255, 245), 5)
-    y = 350
+    track(d, ((W - tot) / 2, 372), k, f_k, (255, 255, 255, 245), 5)
+    y = 426
     for runs in ([("BREAK", True, False)], [("THEM.", True, True)]):
         lw = runs_width(d, runs, fr, fb)
         draw_runs(d, (W - lw) / 2, y, runs, fr, fb, rule_w=6)
@@ -129,13 +131,13 @@ def offer():
     fb = ImageFont.truetype(SERIF_B, 104)
     k = "SAME COLOUR, OR PICK ANOTHER"
     tot = sum(d.textlength(c, font=f_k) + 5 for c in k) - 5
-    track(d, ((W - tot) / 2, 286), k, f_k, (255, 255, 255, 245), 5)
-    y = 338
+    track(d, ((W - tot) / 2, 372), k, f_k, (255, 255, 255, 245), 5)
+    y = 426
     for runs in ([("BUY 1, GET 1", False, False)], [("FREE.", True, True)]):
         lw = runs_width(d, runs, fr, fb)
         draw_runs(d, (W - lw) / 2, y, runs, fr, fb, rule_w=7)
         y += 124
-    pill(im, "58% OFF  \u00b7  2 PAIRS $49.95", 660, fs=34)
+    pill(im, "58% OFF  \u00b7  2 PAIRS $49.95", 790, fs=34)
     return im
 
 
