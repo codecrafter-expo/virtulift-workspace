@@ -1,0 +1,13 @@
+# Celeste ad library
+
+Next.js App Router, TypeScript, Tailwind. No database. Source records are imported from the existing local creative sessions by scripts/sync-library.py. Never edit the original research or generated assets through this app.
+
+Match the user's recreation-v2/GALLERY.html layout: warm background, white rounded articles, original and regeneration side by side, original and adapted copy below, prompt disclosure, source and observed runtime. Keep historical offers, missing outputs and review status explicit.
+
+## Vercel
+
+The user explicitly requested a NEW Vercel project and a PREVIEW only. This project is now linked; do not relink. Build locally first, then use vercel deploy --yes --target=preview and verify the returned target. The first deployment of an empty Vercel project can be automatically classified as production despite the preview flag; do not assume the flag alone guarantees preview. The CLI does not support --skip-domain for previews. Never deploy production, promote or alias without explicit user approval. Do not change credentials, teams or environment variables. Never delete projects or unrelated deployments. Never print or persist tokens.
+
+Disable Git-triggered deployment in vercel.json so the required GitHub backup cannot publish a production deployment. Verify deployment target after deployment.
+
+Commit and push finished code in the parent workspace repo. Stage only inspected task files; preserve all other workspace changes. Media stays ignored under the workspace rules and is included directly in preview uploads. JSON records and the importer preserve reproducibility from source assets.

@@ -1,0 +1,140 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import type { Ad, AdCopy, LibraryData } from "./types";
+
+const statusLabels = { review: "Generated · review pending", pending: "Generation pending", attention: "Needs attention" };
+const PAGE_SIZE = 10;
+
+function CopyButton({ text }: { text: string }) {
+  const [message, setMessage] = useState("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setMessage("Copied"); }
+    catch { setMessage("Select the text below to copy"); }
+    setTimeout(() => setMessage(""), 2500);
+  }
+  return <span className="copy-action"><button onClick={copy} disabled={!text}>Copy primary text</button><span role="status">{message}</span></span>;
+}
+
+function CopySection({ title, copy, adapted = false }: { title: string; copy: AdCopy; adapted?: boolean }) {
+  return <section className="copy-section"><h3>{title}</h3>
+    {adapted && copy.primary && <CopyButton text={copy.primary} />}
+    {copy.primary ? <pre>{copy.primary}</pre> : <p className="unavailable">{adapted ? "Companion ad copy has not been supplied by the regeneration session yet." : "Not supplied by source"}</p>}
+    <b>Headline</b>{copy.headline ? <pre>{copy.headline}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
+    <b>{adapted ? "Description / offer line" : "Description"}</b>{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
+  </section>;
+}
+
+function Media({ src, alt, pending = false }: { src: string | null; alt: string; pending?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <div className="placeholder"><span aria-hidden="true">{pending ? "◌" : "□"}</span><strong>{failed ? "Image unavailable" : pending ? "Regeneration pending" : "Source image unavailable"}</strong><p>{pending ? "The original is saved. Its Celeste version will appear after the next import of completed session assets." : "Use the original source link below to view this reference."}</p></div>;
+  return <a className="image-link" href={src} target="_blank" rel="noreferrer" title="Open full-size image"><Image src={src} alt={alt} width={1200} height={1200} sizes="(max-width: 700px) 100vw, 610px" loading="lazy" onError={() => setFailed(true)} /></a>;
+}
+
+function AdArticle({ ad, number }: { ad: Ad; number: number }) {
+  const [versionIndex, setVersionIndex] = useState(Math.max(0, ad.versions.length - 1));
+  const [cardIndex, setCardIndex] = useState(-1);
+  const version = ad.versions[versionIndex];
+  const card = cardIndex >= 0 ? ad.cards[cardIndex] : undefined;
+  const original = card ? card.original : ad.original;
+  const generated = card ? card.generated : version?.image || null;
+  const emptyCopy: AdCopy = { primary: "", headline: "", description: "" };
+
+  return <article id={ad.id}>
+    <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span></div>
+    <h2>{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}</h2>
+    <div className="ad-meta"><span><strong>{ad.days ?? "Unknown"}</strong> {ad.days == null ? "runtime" : "observed days"}</span><span>{ad.cards.length ? `Carousel · ${ad.cards.length} cards` : "Static image"}</span>{ad.rank && <span>Source rank {ad.rank}</span>}<a href={`#${ad.id}`} aria-label={`Link to ${ad.id}`}>#{ad.id}</a></div>
+    <div className="version-row"><span>{ad.batch}</span>{ad.versions.length > 0 && <label>Celeste version <select value={versionIndex} onChange={e => { setVersionIndex(Number(e.target.value)); setCardIndex(-1); }}>{ad.versions.map((v, i) => <option value={i} key={v.id}>{v.label}</option>)}</select></label>}</div>
+    {version?.archived && <p className="archive-note">Archived offer: this version preserves the October 10 FALLSALE copy. It is not the current offer.</p>}
+    {ad.cards.length > 0 && <div className="carousel-nav" aria-label={`Carousel cards for ${ad.id}`}><button aria-pressed={cardIndex === -1} onClick={() => setCardIndex(-1)}>Overview</button>{ad.cards.map((c, i) => <button key={c.id} aria-pressed={cardIndex === i} onClick={() => setCardIndex(i)}>Card {i + 1}{c.generated ? " · generated" : ""}</button>)}</div>}
+    <div className="pair">
+      <figure><figcaption>Original reference {original && <a href={original} download>Download original</a>}</figcaption><Media src={original} alt={`Original ${ad.brand} ad ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} /></figure>
+      <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending /></figure>
+    </div>
+    {card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
+    <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p>
+    <div className="pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={version?.copy || emptyCopy} adapted /></div>
+    <details><summary>Edit prompt</summary><p>{version?.promptNote || "No generation prompt is saved for this selection yet."}</p>{version?.prompt && <pre>{version.prompt}</pre>}</details>
+    <details><summary>Source and session details</summary><dl className="source-details"><dt>Session</dt><dd>{ad.session}</dd><dt>Source ID</dt><dd>{ad.sourceId || "Not supplied"}</dd><dt>Started</dt><dd>{ad.started || "Not supplied"}</dd><dt>Source status at capture</dt><dd>{ad.sourceLive === null ? "Not supplied" : ad.sourceLive ? "Active when captured" : "Inactive when captured"}</dd><dt>Draft notes</dt><dd>{version?.note || ad.note}</dd></dl></details>
+    <p className="source-line">{ad.sourceUrl && <><a href={ad.sourceUrl} target="_blank" rel="noreferrer">Foreplay source ↗</a> · </>}{ad.days ?? "Unknown"} observed days; longevity is a proxy, not verified profitability.</p>
+  </article>;
+}
+
+export default function Library({ data }: { data: LibraryData }) {
+  const [query, setQuery] = useState("");
+  const [format, setFormat] = useState("all");
+  const [brand, setBrand] = useState("all");
+  const [batch, setBatch] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("session");
+  const [page, setPage] = useState(1);
+  const [pendingAnchor, setPendingAnchor] = useState("");
+  const formats = [...new Set(data.ads.map(a => a.format))].sort();
+  const brands = [...new Set(data.ads.map(a => a.brand))].sort();
+  const batches = [...new Set(data.ads.map(a => a.batch))];
+  const generatedCount = data.ads.filter(a => a.versions.some(v => v.image) || a.cards.some(c => c.generated)).length;
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    const result = data.ads.filter(a => (format === "all" || a.format === format) && (brand === "all" || a.brand === brand) && (batch === "all" || a.batch === batch) && (status === "all" || a.status === status) && (!q || [a.id, a.brand, a.title, a.format, a.originalCopy.primary, a.originalCopy.headline, ...a.versions.map(v => `${v.copy.primary} ${v.copy.headline}`)].join(" ").toLocaleLowerCase().includes(q)));
+    if (sort === "longest") result.sort((a, b) => (b.days ?? -1) - (a.days ?? -1));
+    if (sort === "shortest") result.sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
+    if (sort === "brand") result.sort((a, b) => a.brand.localeCompare(b.brand));
+    return result;
+  }, [data.ads, query, format, brand, batch, status, sort]);
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    function jump() {
+      let id = decodeURIComponent(window.location.hash.slice(1));
+      if (/^ad-\d+$/.test(id)) id = `fb-${id.slice(3).padStart(2, "0")}`;
+      const index = data.ads.findIndex(a => a.id === id);
+      if (index < 0) return;
+      setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session");
+      setPage(Math.floor(index / PAGE_SIZE) + 1); setPendingAnchor(id);
+    }
+    jump(); window.addEventListener("hashchange", jump);
+    return () => window.removeEventListener("hashchange", jump);
+  }, [data.ads]);
+  useEffect(() => {
+    if (!pendingAnchor) return;
+    const el = document.getElementById(pendingAnchor);
+    if (el) { el.scrollIntoView({ block: "start" }); setPendingAnchor(""); }
+  }, [visible, pendingAnchor]);
+
+  function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session"); setPage(1); }
+  function exportCopy() {
+    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
+    const blob = new Blob([`# Celeste creative review library\n\n${data.notice}\nSnapshot: ${data.syncedAt}\n\n${text}`], {type: "text/markdown;charset=utf-8"});
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function changePage(value: number) { setPage(value); document.getElementById("results")?.scrollIntoView({behavior:"smooth"}); }
+
+  return <main>
+    <a className="skip-link" href="#results">Skip to ads</a>
+    <header><div className="masthead"><a href="#" onClick={reset} className="wordmark">CELESTE L’AMOUR</a><span>CREATIVE LIBRARY <span className="preview-tag">PREVIEW</span></span></div>
+      <p className="eyebrow mt-8">Originals → Celeste recreations</p><h1>Your ads, side by side.</h1>
+      <p className="intro">Original layouts beside the generated UltraSculpt edits. Source copy, observed runtime, and every saved version — together in one review library.</p>
+      <nav aria-label="Library actions"><button onClick={exportCopy}>↓ Download copy document</button><a href="#session-notes">Session notes</a><span className="snapshot">Snapshot {new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}).format(new Date(data.syncedAt))} ET</span></nav>
+    </header>
+    <section className="stats" aria-label="Library overview"><div><strong>{data.ads.length}</strong><span>Original ads</span></div><div><strong>{generatedCount}</strong><span>With generated drafts</span></div><div><strong>{data.ads.length - generatedCount}</strong><span>Awaiting first image</span></div><div><strong>{formats.length}</strong><span>Creative formats</span></div></section>
+    <div className="review-banner"><b>Internal creative review</b><p>{data.notice} Archived offer versions are labeled separately.</p></div>
+    <section className="filters" aria-label="Search and filter ads"><label className="search-label"><span>Search the library</span><input type="search" placeholder="Search brand, ad ID, format or copy…" value={query} onChange={e => {setQuery(e.target.value);setPage(1);}} /></label>
+      <div className="filter-grid">
+        <label>Format<select value={format} onChange={e => {setFormat(e.target.value);setPage(1);}}><option value="all">All formats</option>{formats.map(f => <option key={f}>{f}</option>)}</select></label>
+        <label>Brand<select value={brand} onChange={e => {setBrand(e.target.value);setPage(1);}}><option value="all">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label>Session batch<select value={batch} onChange={e => {setBatch(e.target.value);setPage(1);}}><option value="all">All batches</option>{batches.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label>Status<select value={status} onChange={e => {setStatus(e.target.value);setPage(1);}}><option value="all">All statuses</option>{Object.entries(statusLabels).map(([v, l]) => <option value={v} key={v}>{l}</option>)}</select></label>
+        <label>Sort by<select value={sort} onChange={e => {setSort(e.target.value);setPage(1);}}><option value="session">Session order</option><option value="longest">Longest runtime</option><option value="shortest">Shortest runtime</option><option value="brand">Brand A–Z</option></select></label>
+      </div>
+    </section>
+    <div id="results" className="results-bar"><p role="status">{filtered.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} of ${filtered.length} ads` : "No matching ads"}</p><button className="text-button" onClick={reset}>Reset filters</button></div>
+    {visible.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={(currentPage - 1) * PAGE_SIZE + i + 1} />)}
+    {!visible.length && <div className="empty-state"><h2>No ads match these filters.</h2><p>Try a different brand, format, or search term.</p><button onClick={reset}>Show all ads</button></div>}
+    {pages > 1 && <nav className="pagination" aria-label="Pagination"><button disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>← Previous</button><span>Page {currentPage} of {pages}</span><button disabled={currentPage === pages} onClick={() => changePage(currentPage + 1)}>Next →</button></nav>}
+    <footer id="session-notes"><h2>From your regeneration sessions</h2><p>This snapshot combines the 30-ad offer refresh, the earlier 15-ad FALLSALE gallery, and the top-three-per-format selections. Revisions are grouped under their original ad. It does not update automatically as other chats generate new images.</p><p><b>Runtime means observed ad longevity in days.</b> These static ads have no video playback duration. Source activity is a recorded snapshot, not a live campaign check.</p><details><summary>Selection gaps from the source sessions</summary><ul>{data.shortfalls.map(s => <li key={s.name}>{s.name}: {s.selected}/{s.requested} references — {s.reason}.</li>)}</ul></details><p className="footer-credit">CELESTE L’AMOUR · CREATIVE REVIEW · NO CAMPAIGNS PUBLISHED</p></footer>
+  </main>;
+}
