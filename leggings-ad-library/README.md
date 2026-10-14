@@ -35,7 +35,8 @@ every minute and refreshes its embedded library when an update is available.
 Run `python scripts/test-auto-sync-foreplay.py` for the runner's regression checks.
 Scheduling requires the local computer and Codex scheduler to be available.
 Never deploy without the complete
-`img/`, `live/`, `workflow/`, and generated `foreplay/` assets present.
+`img/`, `live/`, `workflow/`, and generated `foreplay/` assets present -
+`scripts/preflight-deploy.py` enforces this.
 
 Before this integration, the local shell, all JavaScript and CSS, and all five
 site datasets were compared byte-for-byte with production and matched.
@@ -140,9 +141,23 @@ the browser is caching `styles.css` — use a fresh port.
 ## Deploying
 
 ```bash
-vercel deploy --prod
+python scripts/preflight-deploy.py && vercel deploy --prod
 ```
+
+**Always run the preflight.** A Vercel deployment replaces the entire file set, so deploying
+from a tree that is missing `img/`, `live/`, `workflow/` or the generated `foreplay/` deletes
+those ~8,500 files from production. The media is gitignored, which means **every `git worktree`
+copy of this repo looks complete to git and is missing all of it** - that is the trap the
+preflight exists to catch. It checks the Vercel project link, the code and data files, and the
+media counts, then exits non-zero listing anything missing. `auto-sync-foreplay.py` calls the
+same check before it touches the network, so the automated path is covered too.
+
+Deploy from the checkout that holds the media, not from a worktree.
 
 Production is a **public URL**, so treat a deploy as publishing and get approval first.
 `vercel.json` sets `git.deploymentEnabled: false`, so pushing to GitHub does not deploy.
 Use `vercel deploy` without `--prod` for a preview URL.
+
+`vercel.json` also sends `X-Robots-Tag: noindex, nofollow, noarchive` for the Foreplay
+snapshot. It lists `/foreplay`, `/foreplay/` and `/foreplay/:path*` separately because the
+`:path*` pattern alone does not match the bare directory URL - only `/foreplay/index.html`.

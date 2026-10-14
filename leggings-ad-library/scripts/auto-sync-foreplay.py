@@ -10,6 +10,15 @@ import subprocess
 import sys
 import urllib.request
 
+def _preflight():
+    """Load the hyphenated sibling guard and return its list of problems."""
+    import importlib.util
+    path = Path(__file__).resolve().parent / 'preflight-deploy.py'
+    spec = importlib.util.spec_from_file_location('preflight_deploy', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.check(deep=False)
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / 'celeste-ad-library'
 STATE = ROOT / '.audit/foreplay-sync-state.json'
@@ -92,6 +101,10 @@ def lock():
 def main():
     if read(ROOT / '.vercel/project.json', {}).get('projectId') != PROJECT:
         raise RuntimeError('Destination project link changed; never relink automatically.')
+    problems = _preflight()
+    if problems:
+        raise RuntimeError('Tree is not deployable; a deploy would delete production files. '
+                           + '; '.join(problems))
     with lock():
         before = fingerprint()
         state = read(STATE, {})
