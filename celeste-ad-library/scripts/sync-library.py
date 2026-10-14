@@ -100,7 +100,7 @@ for j in read(top / 'selection.json', []):
                     matching_records.append((record_file.stat().st_mtime_ns, candidate))
             record = max(matching_records, key=lambda item: item[0])[1] if matching_records else {}
             adapted = record.get('adapted_copy') or {}
-            versions.append({'id': suffix or 'initial', 'label': label, 'image': image, 'copy': copy_data(adapted.get('primary'), adapted.get('headline'), adapted.get('description')), 'prompt': record.get('prompt', ''), 'promptNote': 'Saved generation record. Missing companion copy is marked below.', 'note': 'Internal mockup. Source claims, endorsements, deadlines or results are not verified Celeste evidence.', 'archived': False})
+            versions.append({'id': suffix or 'initial', 'label': label, 'image': image, 'copy': copy_data(adapted.get('primary'), adapted.get('headline'), adapted.get('description')), 'prompt': record.get('prompt', ''), 'promptNote': 'Saved generation record. Missing companion copy is marked below.', 'note': record.get('note') or 'Internal mockup. Source claims, endorsements, deadlines or results are not verified Celeste evidence.', 'archived': False})
     card_items = []
     for c in cards:
         if c['parent'] != key:
