@@ -84,8 +84,12 @@ REF = {
     "box": {"name": "Packaging — branded box", "img": R + "ref-box-branded.jpg",
             "role": "closed and open, CL monogram and CELESTE L'AMOUR"},
     "cblack": {"name": "Colourway — Black", "img": R + "ref-colour-black.jpg", "role": "folded, front and back"},
-    "cred": {"name": "Colourway — Tibetan Red", "img": R + "ref-colour-red.jpg", "role": "folded, front and back"},
-    "calmond": {"name": "Colourway — Almond Milk", "img": R + "ref-colour-almond.jpg", "role": "folded, front and back"},
+    "cred": {"name": "Colourway — Tibetan Red", "img": R + "ref-colour-red.jpg", "role": "folded, front and back — NOT offered on the page"},
+    "calmond": {"name": "Colourway — Almond Milk", "img": R + "ref-colour-almond.jpg", "role": "folded, front and back — NOT offered on the page"},
+    "photofudge": {"name": "Hot Fudge — real product photo", "img": R + "ref-colour-hotfudge.jpg", "role": "pins the colour; a name alone rendered as white"},
+    "photosage": {"name": "Grass Grey Green — real photo", "img": R + "ref-colour-sage.jpg", "role": "pins the colour"},
+    "photocarbon": {"name": "Carbon — real photo", "img": R + "ref-colour-carbon.jpg", "role": "pins the colour; photographs navy, not grey"},
+    "photoevered": {"name": "Evening Red — real photo", "img": R + "ref-colour-evered.jpg", "role": "pins the colour"},
     "o_home": {"name": "Look sheet — home", "img": R + "ref-oct12-home.jpg", "role": "outfit and location"},
     "o_gym": {"name": "Look sheet — gym", "img": R + "ref-oct12-gym.jpg", "role": "outfit and location"},
     "o_trav": {"name": "Look sheet — travel", "img": R + "ref-oct12-travel.jpg", "role": "outfit and location"},
@@ -171,18 +175,22 @@ ITEMS = [
   "title": "Mirror selfie", "kind": "image",
   "meta": "9:16 · nano_banana_2 · 2 credits",
   "asset": R + "static-selfie.jpg",
-  "refs": ["model_real", "flat"], "prompt": inline(statA, "### B  MIRROR SELFIE"),
+  "refs": ["model_real", "flat", "photofudge"], "prompt": inline(statA, "### B  MIRROR SELFIE"),
   "note": "The source sells a boyfriend/girlfriend joke, which does not transfer. "
           "“I want them in every color” is a real five-star review, so the WARNING hook is "
-          "built on that rather than invented — and two colourways carry the pick-your-colour idea."},
+          "built on that rather than invented. Rebuilt on Black + Hot Fudge after a first version "
+          "showed Almond Milk — which the variant payload reports in stock but the page does not "
+          "offer. The colour is now pinned by its real product photograph."},
  {"id": "static-stack", "group": "Static — article layouts", "n": 11,
   "title": "Folded stack", "kind": "image",
   "meta": "9:16 · nano_banana_2 · 2 credits",
   "asset": R + "static-stack.jpg",
-  "refs": ["cblack", "cred", "calmond", "flat"], "prompt": inline(statA, "### C  FOLDED STACK"),
+  "refs": ["flat", "photosage", "photocarbon", "photoevered", "photofudge"], "prompt": inline(statA, "### C  FOLDED STACK"),
   "note": "Four colourways on sand-beige with the source’s forest-green and burgundy type. "
           "A first pass rendered the folded pairs as SHORTS — naming the folded-over ankle cuffs "
-          "and banning cropped lengths outright is what fixed it."},
+          "and banning cropped lengths outright fixed that. Rebuilt again on Grass Grey Green, "
+          "Carbon, Evening Red and Hot Fudge, the only four of the page’s six that read apart "
+          "when stacked. All six are mid-to-dark, so this has no light tone to ladder against."},
 
  # ---------------------------------------------------------------- STATIC, three formats
  {"id": "static-callout", "group": "Static — the three formats", "n": 12,
@@ -205,9 +213,11 @@ ITEMS = [
   "title": "Type 3 — Offer card", "kind": "image",
   "meta": "9:16 · nano_banana_2 · 2 credits",
   "asset": R + "static-offer.jpg",
-  "refs": ["flat"], "prompt": inline(stat3, "### 3  OFFER CARD"),
+  "refs": ["flat", "photofudge"], "prompt": inline(stat3, "### 3  OFFER CARD"),
   "note": "Reason to buy, the deal and the next step in one image. Two colourways stand together "
-          "because the offer is “same colour, or pick a different one for the free pair”."},
+          "because the offer is “same colour, or pick a different one for the free pair”. "
+          "This card had shipped with “Was $59.99 each”; the compare-at is $59.95, confirmed in "
+          "the variant data and on the rendered page."},
 
  # ---------------------------------------------------------------- STATIC, 12 Oct
  {"id": "oct12-callout-pockets", "group": "Static — 12 Oct batch", "n": 15,

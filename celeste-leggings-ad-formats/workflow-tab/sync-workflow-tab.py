@@ -53,9 +53,19 @@ def patch(path, pairs):
     if not os.path.exists(p):
         report.append("MISSING  " + path)
         return
+    import re
     s = orig = io.open(p, encoding="utf-8").read()
+    # Compare against a copy with the cache-busting stamps stripped. Without
+    # this the stamp defeats the "already present" check - the file says
+    # workflow.js?v=abc123 while the check looks for a bare workflow.js - and
+    # every run re-inserts the tags. Three copies accumulated before it showed.
+    bare = re.sub(r"\?v=[0-9a-f]+", "", s)
     for anchor, new, name in pairs:
-        if new.strip() in s or (name == "route" and ROUTE_NEW in s):
+        # The route list grows as other tabs are added, so match on our own
+        # entry rather than on the exact line, which another tab will change.
+        done = (new.strip() in s or new.strip() in bare
+                or (name == "route" and "'workflow'" in s))
+        if done:
             report.append("already  %s / %s" % (path, name))
             continue
         if anchor not in s:
