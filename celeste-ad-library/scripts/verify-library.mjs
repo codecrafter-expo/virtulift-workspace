@@ -23,4 +23,8 @@ const fanka = data.ads.find(a => a.id === 'fb-05');
 assert.ok(fanka.versions.find(v => v.id === 'oct10')?.prompt.includes('LINE GRAPHICS'), 'User-specified Fanka revision retained');
 assert.ok(data.ads.find(a => a.id === '17-01-W1154').status === 'attention', 'Known mismatch remains unfinished');
 assert.ok(data.ads.filter(a => a.cards.length).length > 0, 'Carousel card sequences imported');
+for (const ad of data.ads.filter(a => a.cards.some(c => !c.generated))) {
+  assert.equal(ad.status, 'attention', `Incomplete carousel is not marked complete: ${ad.id}`);
+  assert.ok(ad.note.includes('Carousel incomplete:'), `Missing carousel cards are explained: ${ad.id}`);
+}
 console.log(`PASS: ${data.ads.length} unique ads; all source links, runtimes, media paths, historical versions and known review flags verified.`);

@@ -78,6 +78,8 @@ for j in read(refresh / 'review-manifest.json', []):
 
 top = BASE / 'top3-static-2026-10-13'
 status = read(top / 'STATUS.json', {})
+quality = read(top / 'quality-review.json', {})
+missing_keys = set(status.get('missing_image_keys', []))
 blocked = set(status.get('generation_blocked_ads', []))
 cards = read(top / 'cards.json', [])
 for j in read(top / 'selection.json', []):
@@ -116,6 +118,15 @@ for j in read(top / 'selection.json', []):
     if key == '17-01-W1154':
         note = 'Known model/layout mismatch in the draft; correction was rejected. This ad remains unfinished.'
         state = 'attention'
+    missing = [c['id'] for c in card_items if not c['generated']]
+    if key in missing_keys or missing:
+        state = 'attention'
+        note = (f"Carousel incomplete: {len(card_items)-len(missing)}/{len(card_items)} cards generated. Missing: {', '.join(missing)}. " if card_items else 'No finished regeneration is available. ')
+        note += 'The saved session records generator rejections or a network failure; this is not waiting for owner review.'
+    issues = [issue for issue in quality.get('issues', []) if issue.get('parent') == key]
+    if issues:
+        state = 'attention'
+        note += ' Quality review: ' + ' '.join(issue['key'] + ': ' + issue['note'] for issue in issues)
     ads.append({'id': key, 'brand': s['brand'], 'format': j['format_name'], 'title': j.get('selection_notes', {}).get('distinct_approach') or s.get('why') or j['format_name'], 'batch': 'Top 3 per format', 'sourceId': s.get('code', ''), 'sourceUrl': s.get('foreplay', ''), 'days': s.get('days'), 'started': s.get('started'), 'sourceLive': s.get('live'), 'original': media(top / 'originals' / (key + '.webp')), 'originalCopy': copy_data(s.get('primary_text'), s.get('headline'), s.get('link_description')), 'versions': versions, 'cards': card_items, 'rank': j.get('dashboard_rank'), 'note': note, 'status': state, 'session': 'Regenerate top ads by format', 'sessionId': '01a13795-d295-74c1-b23d-f8519b9d372a'})
 
 data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json'], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
