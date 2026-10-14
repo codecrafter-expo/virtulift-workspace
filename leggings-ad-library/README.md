@@ -158,6 +158,9 @@ Production is a **public URL**, so treat a deploy as publishing and get approval
 `vercel.json` sets `git.deploymentEnabled: false`, so pushing to GitHub does not deploy.
 Use `vercel deploy` without `--prod` for a preview URL.
 
-`vercel.json` also sends `X-Robots-Tag: noindex, nofollow, noarchive` for the Foreplay
-snapshot. It lists `/foreplay`, `/foreplay/` and `/foreplay/:path*` separately because the
-`:path*` pattern alone does not match the bare directory URL - only `/foreplay/index.html`.
+`vercel.json` sends `X-Robots-Tag: noindex, nofollow, noarchive` for the Foreplay snapshot
+via the single `/foreplay/:path*` rule. Verified against production on 2026-10-14: that one
+rule covers `/foreplay`, `/foreplay/`, `/foreplay/index.html` and any path beneath it, and
+nothing outside `/foreplay` receives the header. If a request appears to be missing the
+header, check `X-Vercel-Cache` before changing the config - a stale edge-cached response is
+the likelier explanation.
