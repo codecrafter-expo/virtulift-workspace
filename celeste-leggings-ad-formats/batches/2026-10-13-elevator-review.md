@@ -133,7 +133,9 @@ hip to ankle.
   The model already renders this one itself — composite only if the full render
   drops it.
 
-## Cost
+## Cost, measured
 
-Full render at 1080p/15s ≈ 180 credits. A revised draft first ≈ 45. Graphics are
-free. Balance at the time of writing: 435.
+Draft at 15s: **45 credits**. Full render at 1080p/15s: **240 credits** — not the
+180 I first quoted, which I had scaled from a 13s render's 168. It does not
+scale that way; price the 15s full render at 240. Six nano_banana_2 look sheets:
+12. Graphics compositing: free.

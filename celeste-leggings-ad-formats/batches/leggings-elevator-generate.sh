@@ -5,7 +5,7 @@
 #   model      seedance_2_5
 #   mode       omni_reference
 #   flag       --image            NOT --image-references
-#   duration   15                 1080p 9:16  ->  ~180 credits
+#   duration   15                 1080p 9:16  ->  240 credits (measured)
 #                                 --draft=true  ->  ~45 credits
 #
 # Flaky validator: on "Unsupported validation rules ... supported limits", RESUBMIT unchanged.
