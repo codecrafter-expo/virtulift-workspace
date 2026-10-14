@@ -1,0 +1,138 @@
+# leggings-ad-library
+
+Source for the Vercel project **`leggings-ad-library`** → https://leggings-ad-library.vercel.app
+
+A static SPA (no build step): plain HTML, CSS and JS served as-is.
+
+## Foreplay Static Winners
+
+The navigation route `#/foreplay-static-winners` embeds a same-origin static export
+at `/foreplay/`. It includes the complete Celeste creative review interface, its
+98 original records, 89 ads with drafts, 338 original media files, revisions,
+carousel cards, filters, copy downloads, and explicit blocked-generation labels.
+Nine ads still have no generated image; this integration does not generate or approve ads.
+
+Rebuild this snapshot from the sibling `celeste-ad-library` before deploying:
+
+```powershell
+python scripts/build-foreplay.py
+```
+
+Requires the sibling project's installed Node dependencies and Python Pillow.
+The exporter works in ignored `.foreplay-build/`, preserving the source preview.
+It copies original media unchanged and generates WebP previews for faster display.
+`data/foreplay-import.json` records the source timestamp and original file hashes.
+The generated `foreplay/` directory stays out of Git but is included in Vercel uploads.
+The source preview's automatic refresh does not deploy this destination; rerun the
+export and deploy to refresh this snapshot. Never deploy without the complete
+`img/`, `live/`, `workflow/`, and generated `foreplay/` assets present.
+
+Before this integration, the local shell, all JavaScript and CSS, and all five
+site datasets were compared byte-for-byte with production and matched.
+Production before this change: `dpl_3e5dVQiWhpxbfLhvkVgh6qZfsetq` (rollback target).
+The owner explicitly authorized adding and deploying this tab on 2026-10-14.
+
+```
+index.html      shell + nav
+app.js          Dashboard / Library / Favorites  (competitor ad library, 4,017 ads)
+live.js         Live ad data tab                 (our own Meta account, 585 ads)
+styles.css      all styles; the live tab's block is at the bottom
+data/
+  ads.json      4,017 competitor ads             (Foreplay-sourced)
+  top10.json    per-format recommended picks
+  meta.json     format + brand counts
+  live-ads.json our Meta ad account, built by the pull scripts below
+img/thumb/*     7,169 competitor thumbnails
+img/full/*      181 full-size competitor images
+live/poster/*   345 poster frames for our ads    (webp, 270px wide)
+live/clip/*     61 hover preview clips           (mp4, 300px wide, 4s, muted)
+```
+
+## Where this source came from — read before deploying
+
+**This tree was reconstructed on 2026-10-14 by mirroring the live deployment**, because no
+local source could be found on this machine (searched the whole user profile for
+`app.js`, `ads.json`, `top10.json` — nothing). Everything under `img/` and the three
+original `data/*.json` files were downloaded from the production URL; `index.html`,
+`app.js` and `styles.css` were downloaded and then patched to add the Live ad data tab.
+
+Two consequences:
+
+1. **If the real source exists somewhere else** (another machine, a private repo), this
+   folder is a fork of it. Deploying from here would overwrite whatever that source last
+   shipped, and a later deploy from the original would delete the Live ad data tab. Find
+   and reconcile the original before treating this as canonical.
+2. A Vercel deployment replaces the entire file set, so every one of the 7,350 images has
+   to stay in this folder. Do not prune `img/` to save space.
+
+## The Live ad data tab
+
+Adds a fourth tab after Favorites showing every ad our own Meta account has run
+(`act_1197919442286046`, 585 ads, 2025-12-15 → 2026-10-10, $11,443.69 spend, 105 purchases).
+
+- **Soft metrics pane (left)** — cost efficiency (CPM, CPC, cost/LPV, cost/ATC) and
+  attention (CTR, thumbstop, hold, thruplay, engagement). 35 columns, 14 shown by default.
+- **Hard metrics pane (right)** — ROAS, purchases, revenue, CPA, AOV and the funnel.
+  16 columns, 11 shown by default.
+- The two panes are fixed-height scrollers whose **vertical scroll is mirrored in JS**, so a
+  row reads across both at once. Horizontal scroll stays independent per pane. Both panes
+  use a hard 64px row height — if you change the identity cell, keep the heights equal or
+  the panes drift apart as you scroll.
+- **Hover a creative to play it.** The `<video>` is created on `mouseover` and destroyed on
+  `mouseout`, so 585 rows do not load 585 videos. Click any creative for the full clip,
+  the ad copy and an Instagram link.
+- Column visibility persists per pane in `localStorage` under `legads.livecols.v1`.
+  "Reset columns" restores the defaults.
+- Sort with "Sort by best" on either pane, or click any column header.
+
+### Rebuilding `data/live-ads.json`
+
+The pull scripts live in the session scratchpad, not here. In order:
+
+1. `pull_life.py` — lifetime ad-level insights + creative metadata from the Graph API.
+2. `pull_daily.py` — per-day rows in monthly chunks (one request for the whole span 500s).
+3. `build.py` — merges them, derives every rate, maps each ad to a local source file.
+4. `media.py` — posters + hover clips, deduped by source (64 unique files → 61 clips).
+5. `emit.py` — percentile scores and the final JSON.
+
+Credentials come from `BrandSearch-pipeline/.env` (`META_ACCESS_TOKEN`,
+`META_AD_ACCOUNT_ID`). All five scripts are read-only against the ad account.
+
+Local sources for the hover clips:
+`Downloads/Facebook Creatives/`, `Downloads/UGC Creative Angles/`, and
+`BrandSearch-pipeline/Making Creatives/analysis/halara_meta_ads_2026-09/videos/<tiktok_id>.mp4`.
+The ad name maps to the filename; `WK3-CA-06 | 7601616411261275447` resolves by its TikTok id.
+239 of 585 ads get a clip (67% of spend); the rest fall back to the Meta thumbnail because
+the Graph **video node returns `(#10) Application does not have permission`** with this token.
+
+## Reading the numbers
+
+Meta Graph API, 7-day click / 1-day view attribution, account time zone America/Chicago.
+
+- **Add-to-cart is inflated** in this account by duplicate Meta senders and internal
+  (Bronx) traffic. It is a relative signal between ads, never an absolute count.
+- **Purchases are FB-pixel.** The CAPI duplication defect measured 1.07, not 1.6x, over
+  Aug 27 – Sep 10, so no haircut is applied.
+- **Thumbstop is 3-second views ÷ impressions.** It is not `video_play_actions`, which sits
+  near 95% on every video because it counts autoplay starts.
+- Rates are left blank below the volume floor rather than computed on a tiny denominator.
+  Scores need ≥800 impressions (soft) or ≥$50 spend (hard).
+
+## Running locally
+
+```bash
+python -m http.server 8781
+```
+
+Then open http://127.0.0.1:8781/#/livedata. There is no build step. If styles look stale,
+the browser is caching `styles.css` — use a fresh port.
+
+## Deploying
+
+```bash
+vercel deploy --prod
+```
+
+Production is a **public URL**, so treat a deploy as publishing and get approval first.
+`vercel.json` sets `git.deploymentEnabled: false`, so pushing to GitHub does not deploy.
+Use `vercel deploy` without `--prod` for a preview URL.
