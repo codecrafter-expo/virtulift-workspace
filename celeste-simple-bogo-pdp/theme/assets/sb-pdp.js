@@ -30,6 +30,9 @@
     length: CFG.defaultLength || (CFG.lengths[0] || '')
   };
 
+  // Both color choices are exposed on first entry; they remain independent.
+  state.freeColor = state.color;
+
   var el = {
     stamp: root.querySelector('[data-sb-stamp]'),
     track: root.querySelector('[data-sb-track]'),
@@ -177,35 +180,76 @@
     };
   }
 
-  /* THE WHOLE GALLERY FOLLOWS THE COLOUR, NOT JUST THE FIRST FRAME.
 
-     Only the hero used to change. Slides 2..n were baked into the markup from
-     the top of the product's media list, so every colour showed the same three
-     black photographs behind its own hero. Each colour now arrives with its
-     own run of images (see the note in the section) and all of the slides are
-     repainted together.
-
-     A colour with a shorter run than there are slides repeats its last frame
-     rather than leaving an empty one - and a colour with no run at all falls
-     back to its single image, which is what the page did before. */
+  // Each color owns its full gallery; size/free-pair changes keep the current slide.
+  var galleryColor = null;
+  var galleryIndex = 0;
   function paintGallery(c) {
-    if (!el.track) return;
-    var imgs = (c.images && c.images.length) ? c.images : (c.image ? [c.image] : []);
+    if (!el.track || galleryColor === c.name) return;
+    var imgs = c.images && c.images.length ? c.images : (c.image ? [c.image] : []);
     if (!imgs.length) return;
-    var slides = el.track.querySelectorAll('.sb-gal__slide img');
-    slides.forEach(function (img, i) {
-      var src = imgs[i] || imgs[imgs.length - 1];
-      if (!src) return;
-      var mobile = img.parentElement.querySelector('[data-sb-mobile-source]');
-      var mobileSrc = c.mobileImages && c.mobileImages[i];
-      if (mobile && mobile.getAttribute('srcset') !== (mobileSrc || src)) {
-        mobile.setAttribute('srcset', mobileSrc || src);
-      }
-      var want = src;
-      if (img.getAttribute('src') !== want) img.src = want;
-      img.alt = CFG.productTitle + ' - ' + c.name + ' - ' + ['The legging', 'A slimming look', 'Flat tummy and support', 'No roll, no slip'][i];
+    var dots = root.querySelector('.sb-gal__dots');
+    var tabs = root.querySelector('.sb-gal__tabs');
+    var fragment = document.createDocumentFragment();
+    dots.replaceChildren();
+    tabs.replaceChildren();
+    imgs.forEach(function (src, i) {
+      var label = c.labels && c.labels[i] || 'Product photo ' + (i + 1);
+      var slide = document.createElement('div');
+      slide.className = 'sb-gal__slide';
+      slide.setAttribute('role', 'group');
+      slide.setAttribute('aria-label', (i + 1) + ' of ' + imgs.length);
+      var picture = document.createElement('picture');
+      var mobile = document.createElement('source');
+      mobile.media = '(max-width: 989px)';
+      mobile.setAttribute('data-sb-mobile-source', '');
+      mobile.srcset = c.mobileImages && c.mobileImages[i] || src;
+      var img = document.createElement('img');
+      img.src = src;
+      img.alt = CFG.productTitle + ' - ' + c.name + ' - ' + label;
+      img.width = 1164;
+      img.height = 1351;
+      img.setAttribute('data-sb-gallery-index', i);
+      if (i === 0) {
+        img.setAttribute('data-sb-hero-img', '');
+        img.fetchPriority = 'high';
+      } else img.loading = 'lazy';
+      picture.append(mobile, img);
+      slide.append(picture);
+      fragment.append(slide);
+      var dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'sb-gal__dot';
+      dot.setAttribute('data-sb-dot', i);
+      dot.setAttribute('aria-label', label + ', photo ' + (i + 1) + ' of ' + imgs.length);
+      dot.addEventListener('click', function () { slideTo(i); });
+      dots.append(dot);
+      var tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'sb-gal__tab';
+      tab.setAttribute('data-sb-tab', i);
+      tab.setAttribute('aria-label', label + ', photo ' + (i + 1) + ' of ' + imgs.length);
+      tab.addEventListener('click', function () { slideTo(i); });
+      var thumb = document.createElement('img');
+      thumb.src = px(src, 160);
+      thumb.alt = '';
+      thumb.width = 64;
+      thumb.height = 74;
+      thumb.loading = 'lazy';
+      tab.append(thumb);
+      tabs.append(tab);
     });
+    el.track.replaceChildren(fragment);
+    el.heroImg = el.track.querySelector('[data-sb-hero-img]');
+    el.dots = dots.querySelectorAll('[data-sb-dot]');
+    el.tabs = tabs.querySelectorAll('[data-sb-tab]');
+    galleryColor = c.name;
+    galleryIndex = 0;
+    clearTimeout(tick);
+    el.track.scrollTo({ left: 0, behavior: 'instant' });
+    mark(0);
   }
+
 
   /* --------------------------------------------------------------- paint */
 
@@ -249,13 +293,7 @@
 
   /* -------------------------------------------------------------- gallery */
 
-  /* A SLIDE IS NO LONGER THE WIDTH OF THE TRACK.
-
-     On a phone the slides are square tiles at 45% of the track, so stepping by
-     clientWidth would jump two and a bit of them at a time and the dots would
-     report the wrong one. Both are measured off the first slide instead, which
-     on desktop is still exactly the track width - so this is the same arithmetic
-     it always was there. */
+  /* Every slide fills the visible gallery frame. */
   function slideW() {
     var first = el.track && el.track.firstElementChild;
     var w = first ? first.getBoundingClientRect().width : 0;
@@ -266,9 +304,7 @@
     return el.track ? Math.max(0, el.track.scrollWidth - el.track.clientWidth) : 0;
   }
 
-  /* With two and a bit tiles on screen the last one can never reach the left
-     edge, so the final dot would never light. At the end of the run the index
-     is the last slide by definition, whatever the arithmetic says. */
+  /* Clamp the final frame to account for fractional browser widths. */
   function indexAt(x) {
     var m = maxScroll();
     var last = Math.max(0, (el.dots.length || 1) - 1);
@@ -283,10 +319,11 @@
   }
 
   function mark(i) {
-    el.dots.forEach(function (d, n) { d.classList.toggle('is-on', n === i); });
+    galleryIndex = i;
+    el.dots.forEach(function (d, n) { d.classList.toggle('is-on', n === i); d.setAttribute('aria-pressed', n === i ? 'true' : 'false'); });
     el.tabs.forEach(function (t, n) {
       t.classList.toggle('is-on', n === i);
-      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.setAttribute('aria-pressed', n === i ? 'true' : 'false');
     });
   }
 
@@ -306,6 +343,18 @@
       var n = indexAt(el.track.scrollLeft);
       slideTo((n + 1) % Math.max(1, el.dots.length || 1));
     });
+  }
+
+  // Retain the active photo across orientation and mobile/desktop changes.
+  if (el.track && window.ResizeObserver) {
+    var galleryWidth = el.track.clientWidth;
+    new ResizeObserver(function () {
+      var width = el.track.clientWidth;
+      if (width === galleryWidth) return;
+      galleryWidth = width;
+      clearTimeout(tick);
+      el.track.scrollTo({ left: Math.min(slideW() * galleryIndex, maxScroll()), behavior: 'instant' });
+    }).observe(el.track);
   }
 
   /* --------------------------------------------------------------- picker */
@@ -336,6 +385,7 @@
         ? (S.same_colour || 'Same colour for both')
         : (S.different_colour || 'Different colour for the free pair?');
       el.freeBlock.hidden = !open;
+      el.freeToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       /* The second row of circles costs about 44px, which a short phone does not
          have spare. The flag lets the stylesheet take those 44px back out of the
          layout around it for as long as the row is open - see the note at the

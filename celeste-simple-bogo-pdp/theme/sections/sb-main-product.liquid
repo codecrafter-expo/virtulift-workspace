@@ -152,9 +152,10 @@
     {%- assign hex = hexmap[cname] -%}
     {%- assign shown = shown | plus: 1 -%}
     {%- unless shown == 1 -%},{%- endunless -%}
-    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {{ vimg | image_url: width: 1200 | json }},
+    {"name": {{ cname | json }}, "hex": {{ hex | default: '' | json }}, "image": {% capture corrected_hero %}{% render 'sb-responsive-gallery', color: cname, index: 0 %}{% endcapture %}{{ corrected_hero | json }},
      "images": {% render 'sb-responsive-gallery', color: cname, as_json: true %},
-     "mobileImages": {% render 'sb-responsive-gallery', color: cname, mobile: true, as_json: true %}}
+     "mobileImages": {% render 'sb-responsive-gallery', color: cname, mobile: true, as_json: true %},
+     "labels": {% render 'sb-responsive-gallery', color: cname, as_labels: true %}}
   {%- endfor -%}
   ]
 {%- endcapture -%}
@@ -173,7 +174,7 @@
   ]
 {%- endcapture -%}
 
-<div class="sb-main" data-sb-pdp>
+<div class="sb-main is-free-open" data-sb-pdp>
   <script type="application/json" data-sb-pdp-config>
     {
       "moneyFormat": {{ shop.money_format | json }},
@@ -203,66 +204,41 @@
     <div class="sb-main__grid">
 
       {%- comment -%} ---------------------------------------- the photo {%- endcomment -%}
-      <div class="sb-gal">
-        {%- liquid
-          assign shape = p.featured_image | default: p.media[0].preview_image
-        -%}
-        <div class="sb-gal__stage"{% if shape != blank %} style="--sb-shot: {{ shape.width }} / {{ shape.height }}"{% endif %}>
-
-
-          <div class="sb-gal__stamp" data-sb-stamp aria-hidden="true">
-            <i>{{ section.settings.stamp_small | escape }}</i>
-            <b>{{ section.settings.stamp_line1 | escape }}</b>
-            <b>{{ section.settings.stamp_line2 | escape }}</b>
-          </div>
-
+      <div class="sb-gal" role="region" aria-label="Product photo gallery">
+        {%- capture gallery_count -%}{%- render 'sb-responsive-gallery', color: default_colour, as_count: true -%}{%- endcapture -%}
+        {%- assign gallery_last = gallery_count | plus: 0 | minus: 1 -%}
+        <div class="sb-gal__stage">
           <div class="sb-gal__track" data-sb-track>
-            {%- for block in section.blocks -%}
-              {%- liquid
-                assign shot = blank
-                if block.settings.use_variant_image
-                  assign shot = ref.image | default: p.featured_image
-                elsif block.settings.image != blank
-                  assign shot = block.settings.image
-                else
-                  assign shot = p.media[forloop.index0].preview_image
-                endif
-              -%}
-              {%- capture desktop_src -%}{%- render 'sb-responsive-gallery', color: default_colour, index: forloop.index0 -%}{%- endcapture -%}
-              {%- capture mobile_src -%}{%- render 'sb-responsive-gallery', color: default_colour, mobile: true, index: forloop.index0 -%}{%- endcapture -%}
-              {%- if desktop_src == blank -%}{%- assign desktop_src = shot | image_url: width: 1200 -%}{%- endif -%}
-              <div class="sb-gal__slide" {{ block.shopify_attributes }}>
+            {%- for gallery_i in (0..gallery_last) -%}
+              {%- capture desktop_src -%}{%- render 'sb-responsive-gallery', color: default_colour, index: gallery_i -%}{%- endcapture -%}
+              {%- capture mobile_src -%}{%- render 'sb-responsive-gallery', color: default_colour, mobile: true, index: gallery_i -%}{%- endcapture -%}
+              {%- capture photo_label -%}{%- render 'sb-responsive-gallery', color: default_colour, label: true, index: gallery_i -%}{%- endcapture -%}
+              <div class="sb-gal__slide" role="group" aria-label="{{ forloop.index }} of {{ gallery_count }}">
                 <picture>
-                  <source media="(max-width: 989px)" data-sb-mobile-source srcset="{{ mobile_src | default: desktop_src | escape }}">
-                  <img {% if forloop.first %}data-sb-hero-img{% endif %}
-                    data-sb-gallery-index="{{ forloop.index0 }}"
-                    src="{{ desktop_src | escape }}"
-                    alt="{{ title_text | escape }} — {{ default_colour | escape }} — {{ block.settings.label | escape }}"
-                    width="1164" height="1351"
-                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+                  <source media="(max-width: 989px)" data-sb-mobile-source srcset="{{ mobile_src | escape }}">
+                  <img {% if forloop.first %}data-sb-hero-img{% endif %} data-sb-gallery-index="{{ gallery_i }}"
+                    src="{{ desktop_src | escape }}" alt="{{ title_text | escape }} - {{ default_colour | escape }} - {{ photo_label | escape }}"
+                    width="1164" height="1351" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
                 </picture>
               </div>
             {%- endfor -%}
           </div>
-
-          {%- comment -%} The dots ride inside the bed, along its bottom edge, as drawn. {%- endcomment -%}
-          <div class="sb-gal__dots" role="tablist" aria-label="Product photos">
-            {%- for block in section.blocks -%}
-              <button type="button" class="sb-gal__dot{% if forloop.first %} is-on{% endif %}" data-sb-dot
-                      aria-label="{{ block.settings.label | escape }}"></button>
+          <div class="sb-gal__dots" role="group" aria-label="Choose product photo">
+            {%- for gallery_i in (0..gallery_last) -%}
+              <button type="button" class="sb-gal__dot{% if forloop.first %} is-on{% endif %}" data-sb-dot="{{ gallery_i }}"
+                aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}" aria-label="Photo {{ forloop.index }} of {{ gallery_count }}"></button>
             {%- endfor -%}
           </div>
-
           <button type="button" class="sb-gal__next" data-sb-next aria-label="Next photo">
             <svg viewBox="0 0 10 16" fill="none" aria-hidden="true"><path d="m1.5 1 7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
-
-        <div class="sb-gal__tabs" role="tablist">
-          {%- for block in section.blocks -%}
-            <button type="button" class="sb-gal__tab{% if forloop.first %} is-on{% endif %}" data-sb-tab
-                    role="tab" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">
-              {{- block.settings.label | escape -}}
+        <div class="sb-gal__tabs" role="group" aria-label="Choose product photo">
+          {%- for gallery_i in (0..gallery_last) -%}
+            {%- capture thumb_src -%}{%- render 'sb-responsive-gallery', color: default_colour, index: gallery_i -%}{%- endcapture -%}
+            <button type="button" class="sb-gal__tab{% if forloop.first %} is-on{% endif %}" data-sb-tab="{{ gallery_i }}"
+              aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}" aria-label="Photo {{ forloop.index }} of {{ gallery_count }}">
+              <img src="{{ thumb_src | escape }}" alt="" width="64" height="74" loading="lazy">
             </button>
           {%- endfor -%}
         </div>
@@ -322,7 +298,7 @@
             <div class="sb-deal__sum">
               <div>
                 <p class="sb-deal__terms">
-                  {{ section.settings.pay_for | escape }} · <b>{{ section.settings.ships_free | escape }}</b>
+                  {{ section.settings.pay_for | escape }} &middot; <b>{{ section.settings.ships_free | escape }}</b>
                 </p>
                 <p class="sb-deal__price">
                   <span class="sb-deal__now" data-sb-deal-now>{{ unit | money }}</span>
@@ -339,7 +315,7 @@
             <div class="sb-deal__sum--sm">
               <p class="sb-deal__inline">
                 <b data-sb-sum-now>{{ unit | money }}</b>
-                <span>{{ section.settings.for_two | escape }} · <em>{{ section.settings.ships_free | escape }}</em></span>
+                <span>{{ section.settings.for_two | escape }} &middot; <em>{{ section.settings.ships_free | escape }}</em></span>
               </p>
               <span class="sb-deal__chip" data-sb-sum-save>{{ section.settings.save_word | escape }} {{ saved | money }}</span>
             </div>
@@ -360,7 +336,7 @@
               <span class="sb-only-lg">{{ section.settings.step_one | escape }}</span><span class="sb-only-sm">{{ section.settings.step_one_sm | default: section.settings.step_one | escape }}</span>
               <span data-sb-color-name>{{ default_colour | escape }}</span>
             </p>
-            <button type="button" class="sb-step__link" data-sb-free-toggle>{{ section.settings.link_different | escape }}</button>
+            <button type="button" class="sb-step__link" data-sb-free-toggle aria-expanded="true" aria-controls="sb-free-{{ section.id }}">{{ section.settings.link_same | escape }}</button>
           </div>
 
           <div class="sb-sw">
@@ -376,7 +352,7 @@
             {%- endfor -%}
           </div>
 
-          <div class="sb-free" data-sb-free-block hidden>
+          <div class="sb-free is-open" id="sb-free-{{ section.id }}" data-sb-free-block>
             <p class="sb-free__lab">
               {{ section.settings.free_pair_label | escape }} <span data-sb-free-name>{{ default_colour | escape }}</span>
             </p>
@@ -426,7 +402,7 @@
 
         <button type="button" class="sb-atc" data-sb-atc>
           <span class="sb-atc__lg">{{ section.settings.cta_long | escape }}</span><span class="sb-atc__sm">{{ section.settings.cta_short | escape }}</span>
-          · <span data-sb-atc-price>{{ unit | money }}</span>
+          &middot; <span data-sb-atc-price>{{ unit | money }}</span>
         </button>
 
         <p class="sb-err" data-sb-err role="alert"></p>
