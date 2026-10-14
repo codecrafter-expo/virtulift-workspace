@@ -6,6 +6,7 @@ import html
 import json
 import re
 import shutil
+import os
 
 APP = Path(__file__).resolve().parents[1]
 DESKTOP = APP.parent
@@ -28,7 +29,9 @@ def media(path):
     if not path.is_file():
         return None
     relative = path.relative_to(DESKTOP).as_posix()
-    name = hashlib.sha256(relative.encode()).hexdigest()[:16] + path.suffix.lower()
+    with path.open('rb') as handle:
+        content_hash = hashlib.file_digest(handle, 'sha256').hexdigest()
+    name = hashlib.sha256((relative + content_hash).encode()).hexdigest()[:20] + path.suffix.lower()
     target = MEDIA / name
     if not target.exists() or target.stat().st_mtime_ns != path.stat().st_mtime_ns or target.stat().st_size != path.stat().st_size:
         shutil.copy2(path, target)
@@ -37,6 +40,9 @@ def media(path):
 
 def copy_data(primary='', headline='', description=''):
     return {'primary': plain(primary), 'headline': plain(headline), 'description': plain(description)}
+
+def revisions(folder, key, exclude_cards=True):
+    return sorted((p for p in folder.glob(key + '*') if p.suffix.lower() in ['.png', '.jpg', '.jpeg', '.webp'] and (p.stem == key or p.stem.startswith(key + '-')) and (not exclude_cards or '-card-' not in p.stem)), key=lambda p: (p.stat().st_mtime_ns, p.name))
 
 ads = []
 refresh = BASE / 'offer-refresh-2026-10-13'
@@ -52,9 +58,16 @@ for j in read(refresh / 'review-manifest.json', []):
         versions.append({'id': 'oct10', 'label': 'Oct 10 · FALLSALE archive', 'image': media(historic_root / old['image']), 'copy': copy_data(old.get('adapted_primary'), old.get('adapted_headline'), old.get('adapted_description')), 'prompt': old.get('prompt', ''), 'promptNote': old.get('prompt_note', ''), 'note': old.get('change_note', ''), 'archived': True})
     record_files = sorted((refresh / 'generation-records').glob(j['key'] + '*.json'), key=lambda p: p.stat().st_mtime)
     record = read(record_files[-1], {}) if record_files else {}
-    output = media(refresh / j['output']) if j.get('output') else None
+    output_file = refresh / (j.get('output') or job.get('output') or ('images/' + j['key'] + '.png'))
+    output = media(output_file)
     ac = j.get('adapted_copy', {})
     versions.append({'id': 'oct13', 'label': 'Oct 13 · Offer refresh', 'image': output, 'copy': copy_data(ac.get('primary'), ac.get('headline'), ac.get('description')), 'prompt': record.get('prompt') or job.get('prompt', ''), 'promptNote': 'Saved session prompt. The selected asset remains a review draft.', 'note': j.get('note', ''), 'archived': False})
+    for extra in revisions(refresh / 'images', j['key']):
+        if extra.resolve() == output_file.resolve():
+            continue
+        saved = read(refresh / 'generation-records' / (extra.stem + '.json'), {})
+        extra_copy = saved.get('adapted_copy') or {}
+        versions.append({'id': extra.stem, 'label': extra.stem[len(j['key']):].lstrip('-').replace('-', ' ').capitalize() or 'Saved revision', 'image': media(extra), 'copy': copy_data(extra_copy.get('primary'), extra_copy.get('headline'), extra_copy.get('description')), 'prompt': saved.get('prompt', ''), 'promptNote': 'Saved revision record. Companion copy is shown only when supplied with this revision.', 'note': 'Review draft; not approved for publication.', 'archived': False})
     oc = j.get('original_copy', {})
     raw = s.get('source_ad', {})
     started = s.get('started_utc')
@@ -70,19 +83,23 @@ cards = read(top / 'cards.json', [])
 for j in read(top / 'selection.json', []):
     key, s = j['key'], j['source']
     versions = []
-    for suffix, label in [('', 'Initial draft'), ('-exact-claims', 'Exact-claims mockup'), ('-english', 'English revision'), ('-corrected', 'Corrected draft')]:
-        image = media(top / 'images' / (key + suffix + '.png'))
+    for image_file in revisions(top / 'images', key):
+        suffix = image_file.stem[len(key):]
+        label = {'': 'Initial draft', '-exact-claims': 'Exact-claims mockup', '-english': 'English revision', '-corrected': 'Corrected draft'}.get(suffix, suffix.lstrip('-').replace('-', ' ').capitalize() or 'Saved revision')
+        image = media(image_file)
         if image:
             record = read(top / 'records' / (key + suffix + '.json'), {})
             if not record:
                 record = read(top / 'records' / (key + '.json'), {})
-            versions.append({'id': suffix or 'initial', 'label': label, 'image': image, 'copy': copy_data(), 'prompt': record.get('prompt', ''), 'promptNote': 'Saved generation record; companion copy has not been supplied in this batch.', 'note': 'Internal mockup. Source claims, endorsements, deadlines or results are not verified Celeste evidence.', 'archived': False})
+            adapted = record.get('adapted_copy') or {}
+            versions.append({'id': suffix or 'initial', 'label': label, 'image': image, 'copy': copy_data(adapted.get('primary'), adapted.get('headline'), adapted.get('description')), 'prompt': record.get('prompt', ''), 'promptNote': 'Saved generation record. Missing companion copy is marked below.', 'note': 'Internal mockup. Source claims, endorsements, deadlines or results are not verified Celeste evidence.', 'archived': False})
     card_items = []
     for c in cards:
         if c['parent'] != key:
             continue
         cs = c.get('source', {})
-        ci = media(top / 'images' / (c['key'] + '.png'))
+        card_revisions = revisions(top / 'images', c['key'], exclude_cards=False)
+        ci = media(card_revisions[-1]) if card_revisions else None
         card_items.append({'id': c['key'], 'original': media(Path(c['original'])), 'generated': ci, 'headline': plain(cs.get('headline') or cs.get('title')), 'description': plain(cs.get('description') or cs.get('link_description'))})
     has_output = bool(versions) or any(c['generated'] for c in card_items)
     note = 'Generation and final quality review are separate; these assets are review drafts.'
@@ -97,7 +114,22 @@ for j in read(top / 'selection.json', []):
 
 data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json'], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
 (APP / 'data').mkdir(exist_ok=True)
-(APP / 'data/library.json').write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
-(APP / 'data/media-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
 assert len({a['id'] for a in ads}) == len(ads), 'Duplicate ad IDs'
+previous = read(APP / 'data/library.json', {})
+if {k: v for k, v in previous.items() if k != 'syncedAt'} == {k: v for k, v in data.items() if k != 'syncedAt'}:
+    data['syncedAt'] = previous['syncedAt']
+for name, payload in [('library.json', data), ('media-manifest.json', manifest)]:
+    destination = APP / 'data' / name
+    encoded = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
+    if destination.exists() and destination.read_text(encoding='utf-8') == encoded:
+        continue
+    temporary = destination.with_suffix('.tmp')
+    temporary.write_text(encoded, encoding='utf-8', newline='\n')
+    os.replace(temporary, destination)
+# Remove only obsolete importer-created copies; original session assets are untouched.
+media_root = MEDIA.resolve()
+assert media_root == (APP / 'public/media').resolve()
+for cached in MEDIA.iterdir():
+    if cached.is_file() and not cached.is_symlink() and cached.resolve().parent == media_root and re.fullmatch(r'[a-f0-9]{16,20}\.(png|jpg|jpeg|webp)', cached.name) and cached.name not in manifest:
+        cached.unlink()
 print(json.dumps({'ads': len(ads), 'with_generated_image': sum(bool(a['versions']) and any(v['image'] for v in a['versions']) or any(c['generated'] for c in a['cards']) for a in ads), 'media_files': len(manifest), 'media_mb': round(sum((MEDIA / n).stat().st_size for n in manifest) / 1024**2, 1)}))

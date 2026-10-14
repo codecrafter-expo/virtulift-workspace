@@ -11,3 +11,7 @@ The user explicitly requested a NEW Vercel project and a PREVIEW only. This proj
 Disable Git-triggered deployment in vercel.json so the required GitHub backup cannot publish a production deployment. Verify deployment target after deployment.
 
 Commit and push finished code in the parent workspace repo. Stage only inspected task files; preserve all other workspace changes. Media stays ignored under the workspace rules and is included directly in preview uploads. JSON records and the importer preserve reproducibility from source assets.
+
+## Scheduled refresh
+
+Use scripts/auto-sync.py for unattended refreshes. The owner requested automatic updates from Codex regeneration sessions. Read sessions and source manifests to discover new saved batches, adding a source adapter when provenance is clear. Never publish raw conversations, alter source media, generate new ads, or message another task. Preserve original-to-regeneration associations, all previous revisions and review flags. Run the sync tests after changing the runner. Unknown or ambiguous associations must stay unpublished until resolved. No-change runs should stay quiet. Only the exact preview alias recorded as owner-authorized in auto-sync.json may be updated, after independent Preview verification; null means no alias permission has been granted.
