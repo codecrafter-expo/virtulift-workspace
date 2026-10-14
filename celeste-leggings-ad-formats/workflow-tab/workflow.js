@@ -82,6 +82,93 @@ function itemBlock(it, i) {
   </article>`;
 }
 
+/* ---------- gallery ----------
+   A horizontal strip of every item. Videos autoplay MUTED, because no browser
+   will autoplay with sound; each tile carries its own speaker button so sound
+   is always a deliberate click. Only tiles actually on screen play — an
+   IntersectionObserver starts and stops them — so eight videos never decode at
+   once just because they exist in the DOM. */
+
+function tile(it, i) {
+  const media = it.kind === 'video'
+    ? `<video src="${esc(it.asset)}" poster="${esc(it.poster || '')}"
+              muted loop playsinline preload="metadata" data-gi="${i}"></video>
+       <button class="wf-gal-sound" data-sound="${i}" aria-label="Unmute" title="Unmute">
+         <span class="off">🔇</span><span class="on">🔊</span>
+       </button>`
+    : `<img src="${esc(it.asset)}" alt="${esc(it.title)}" loading="lazy">`;
+  return `<figure class="wf-gal-tile${it.kind === 'video' ? ' is-video' : ''}"
+            data-jump="wf-${esc(it.id)}">
+    <div class="wf-gal-media">${media}</div>
+    <figcaption><b>${it.n}. ${esc(it.title)}</b></figcaption>
+  </figure>`;
+}
+
+function galleryBlock(items) {
+  return `<section class="wf-gal">
+    <div class="wf-gal-head">
+      <span class="wf-label">All ${items.length} renders</span>
+      <span class="wf-gal-hint">Tap a tile to jump to it · 🔇 to turn sound on</span>
+      <div class="wf-gal-nav">
+        <button class="wf-gal-btn" data-dir="-1" aria-label="Scroll left">‹</button>
+        <button class="wf-gal-btn" data-dir="1" aria-label="Scroll right">›</button>
+      </div>
+    </div>
+    <div class="wf-gal-strip" id="wfGal">${items.map(tile).join('')}</div>
+  </section>`;
+}
+
+function wireGallery() {
+  const strip = $('#wfGal');
+  if (!strip) return;
+  const vids = $$('video[data-gi]', strip);
+
+  // play only what is on screen
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        const v = e.target;
+        if (e.isIntersecting) { const p = v.play(); if (p) p.catch(() => {}); }
+        else { v.pause(); if (!v.muted) { v.muted = true; syncSound(); } }
+      });
+    }, { root: strip, threshold: 0.45 });
+    vids.forEach(v => io.observe(v));
+  } else {
+    vids.forEach(v => { const p = v.play(); if (p) p.catch(() => {}); });
+  }
+
+  function syncSound() {
+    $$('.wf-gal-sound', strip).forEach(b => {
+      const v = vids.find(x => x.dataset.gi === b.dataset.sound);
+      b.classList.toggle('live', v && !v.muted);
+    });
+  }
+
+  // one tile with sound at a time
+  $$('.wf-gal-sound', strip).forEach(btn => {
+    btn.onclick = ev => {
+      ev.stopPropagation();
+      const v = vids.find(x => x.dataset.gi === btn.dataset.sound);
+      if (!v) return;
+      const turningOn = v.muted;
+      vids.forEach(x => { x.muted = true; });
+      if (turningOn) { v.muted = false; const p = v.play(); if (p) p.catch(() => {}); }
+      syncSound();
+    };
+  });
+
+  $$('.wf-gal-tile', strip).forEach(t => {
+    t.onclick = () => {
+      const el = document.getElementById(t.dataset.jump);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  });
+
+  $$('.wf-gal-btn').forEach(b => {
+    b.onclick = () => strip.scrollBy({ left: b.dataset.dir * strip.clientWidth * 0.8, behavior: 'smooth' });
+  });
+}
+
 /* ---------- paint ---------- */
 
 function paint() {
@@ -114,6 +201,8 @@ function paint() {
     <p class="wf-source">${esc(m.source)}</p>
   </section>
 
+  ${galleryBlock(items)}
+
   <nav class="wf-jump">
     ${groups.map(g => `<a href="#wf-${esc(g.items[0].id)}">${esc(g.name)}</a>`).join('')}
   </nav>
@@ -141,10 +230,14 @@ function paint() {
     };
   });
 
-  // one video at a time
+  wireGallery();
+
+  // one video at a time in the body, and starting one silences the gallery
   $$('.wf-video video').forEach(v => {
     v.addEventListener('play', () => {
       $$('.wf-video video').forEach(o => { if (o !== v) o.pause(); });
+      $$('#wfGal video').forEach(g => { g.muted = true; });
+      $$('.wf-gal-sound').forEach(b => b.classList.remove('live'));
     });
   });
 }
