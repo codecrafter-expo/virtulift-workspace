@@ -88,9 +88,14 @@ for j in read(top / 'selection.json', []):
         label = {'': 'Initial draft', '-exact-claims': 'Exact-claims mockup', '-english': 'English revision', '-corrected': 'Corrected draft'}.get(suffix, suffix.lstrip('-').replace('-', ' ').capitalize() or 'Saved revision')
         image = media(image_file)
         if image:
-            record = read(top / 'records' / (key + suffix + '.json'), {})
-            if not record:
-                record = read(top / 'records' / (key + '.json'), {})
+            # A dated record can refer to an image saved under its original name.
+            matching_records = []
+            for record_file in (top / 'records').glob(key + '*.json'):
+                candidate = read(record_file, {})
+                saved_image = candidate.get('image') or candidate.get('output')
+                if (isinstance(saved_image, str) and Path(saved_image).name == image_file.name) or (not saved_image and record_file.stem == image_file.stem):
+                    matching_records.append((record_file.stat().st_mtime_ns, candidate))
+            record = max(matching_records, key=lambda item: item[0])[1] if matching_records else {}
             adapted = record.get('adapted_copy') or {}
             versions.append({'id': suffix or 'initial', 'label': label, 'image': image, 'copy': copy_data(adapted.get('primary'), adapted.get('headline'), adapted.get('description')), 'prompt': record.get('prompt', ''), 'promptNote': 'Saved generation record. Missing companion copy is marked below.', 'note': 'Internal mockup. Source claims, endorsements, deadlines or results are not verified Celeste evidence.', 'archived': False})
     card_items = []
