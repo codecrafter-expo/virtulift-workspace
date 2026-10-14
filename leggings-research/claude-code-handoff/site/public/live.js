@@ -509,6 +509,18 @@ document.addEventListener('keydown', e => {
   closeCinema(); closeCols();
 });
 
+/* ---------- full-bleed only while this tab is open ----------
+   The shell caps every view at .wrap{max-width:1360px}. This table wants every
+   pixel, so the cap is lifted via a body class instead of editing .wrap, which
+   would also widen Dashboard, Library and Favorites. Driven off the hash so
+   app.js needs no change and the class is dropped the moment you navigate away. */
+function syncMode() {
+  const v = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
+  document.body.classList.toggle('live-mode', v === 'livedata');
+}
+window.addEventListener('hashchange', syncMode);
+syncMode();
+
 /* ---------- public API used by app.js ---------- */
 if (!visible) visible = loadCols();
 window.LiveData = {
