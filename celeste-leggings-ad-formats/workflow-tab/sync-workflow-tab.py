@@ -86,6 +86,32 @@ patch("app.js", [
     (SEARCH_OLD, SEARCH_NEW, "search guard"),
 ])
 
+
+# Cache-bust. Vercel serves these with caching and the filenames never change,
+# so without a version stamp a returning visitor keeps running the old script -
+# which is exactly what happened after the first gallery deploy: the server had
+# the new file and the browser ran the cached one. The stamp is a content hash,
+# so it only changes when the file does.
+def stamp():
+    import hashlib
+    import re
+    idx = os.path.join(APP, "index.html")
+    if not os.path.exists(idx):
+        return
+    s = orig = io.open(idx, encoding="utf-8").read()
+    for f in ("workflow.js", "workflow.css"):
+        p = os.path.join(APP, f)
+        if not os.path.exists(p):
+            continue
+        h = hashlib.sha1(io.open(p, "rb").read()).hexdigest()[:8]
+        s = re.sub(re.escape(f) + r"(\?v=[0-9a-f]+)?", f + "?v=" + h, s)
+        report.append("stamped  %s?v=%s" % (f, h))
+    if s != orig and not CHECK:
+        io.open(idx, "w", encoding="utf-8", newline="\n").write(s)
+
+
+stamp()
+
 print(("CHECK ONLY\n" if CHECK else "") + "\n".join("  " + r for r in report))
 bad = [r for r in report if r.startswith(("MISSING", "ANCHOR MISSING"))]
 print("\n%d problem(s)" % len(bad) if bad else "\nall integration points OK")

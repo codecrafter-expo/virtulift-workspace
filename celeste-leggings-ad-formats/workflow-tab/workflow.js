@@ -92,7 +92,7 @@ function itemBlock(it, i) {
 function tile(it, i) {
   const media = it.kind === 'video'
     ? `<video src="${esc(it.asset)}" poster="${esc(it.poster || '')}"
-              muted loop playsinline preload="metadata" data-gi="${i}"></video>
+              autoplay muted loop playsinline preload="metadata" data-gi="${i}"></video>
        <button class="wf-gal-sound" data-sound="${i}" aria-label="Unmute" title="Unmute">
          <span class="off">🔇</span><span class="on">🔊</span>
        </button>`
@@ -123,7 +123,11 @@ function wireGallery() {
   if (!strip) return;
   const vids = $$('video[data-gi]', strip);
 
-  // play only what is on screen
+  // The `autoplay` attribute is what actually starts them — it survives layout
+  // timing, which a bare IntersectionObserver does not: observed before the
+  // strip has laid out, every tile reports not-intersecting once and, since
+  // nobody scrolls a strip they can already see, the callback never runs again.
+  // The observer is an optimisation on top, pausing tiles scrolled out of view.
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(entries => {
       entries.forEach(e => {
@@ -131,11 +135,11 @@ function wireGallery() {
         if (e.isIntersecting) { const p = v.play(); if (p) p.catch(() => {}); }
         else { v.pause(); if (!v.muted) { v.muted = true; syncSound(); } }
       });
-    }, { root: strip, threshold: 0.45 });
-    vids.forEach(v => io.observe(v));
-  } else {
-    vids.forEach(v => { const p = v.play(); if (p) p.catch(() => {}); });
+    }, { root: strip, threshold: 0.3 });
+    // observe after layout, so the first evaluation sees real boxes
+    requestAnimationFrame(() => requestAnimationFrame(() => vids.forEach(v => io.observe(v))));
   }
+  vids.forEach(v => { const p = v.play(); if (p) p.catch(() => {}); });
 
   function syncSound() {
     $$('.wf-gal-sound', strip).forEach(b => {
