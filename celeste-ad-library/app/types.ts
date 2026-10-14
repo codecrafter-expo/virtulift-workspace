@@ -1,6 +1,6 @@
 export type AdCopy = { primary: string; headline: string; description: string };
 export type Version = { id: string; label: string; image: string | null; copy: AdCopy; prompt: string; promptNote: string; note: string; archived: boolean };
-export type Card = { id: string; original: string | null; generated: string | null; headline: string; description: string };
+export type Card = { id: string; original: string | null; generated: string | null; versions: { id: string; label: string; image: string | null }[]; headline: string; description: string };
 export type Ad = {
   id: string; brand: string; format: string; title: string; batch: string;
   sourceId: string; sourceUrl: string; days: number | null; started: string | null;

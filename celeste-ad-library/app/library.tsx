@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import type { Ad, AdCopy, LibraryData } from "./types";
 
-const statusLabels = { review: "Generated · review pending", pending: "Generation pending", attention: "Needs attention" };
+const statusLabels = { review: "Generated · quality check pending", pending: "Generation pending", attention: "Correction needed" };
 const PAGE_SIZE = 10;
 
 function CopyButton({ text }: { text: string }) {
@@ -35,20 +35,23 @@ function Media({ src, alt, pending = false }: { src: string | null; alt: string;
 
 function AdArticle({ ad, number }: { ad: Ad; number: number }) {
   const [versionIndex, setVersionIndex] = useState(Math.max(0, ad.versions.length - 1));
-  const [cardIndex, setCardIndex] = useState(-1);
+  const [cardIndex, setCardIndex] = useState(() => ad.cards.length ? Math.max(0, ad.cards.findIndex(c => c.generated)) : -1);
+  const [cardVersionId, setCardVersionId] = useState("");
   const version = ad.versions[versionIndex];
   const card = cardIndex >= 0 ? ad.cards[cardIndex] : undefined;
   const original = card ? card.original : ad.original;
-  const generated = card ? card.generated : version?.image || null;
+  const generated = card ? card.versions.find(v => v.id === cardVersionId)?.image || card.generated : version?.image || null;
+  const generatedCards = ad.cards.filter(c => c.generated).length;
   const emptyCopy: AdCopy = { primary: "", headline: "", description: "" };
 
   return <article id={ad.id}>
     <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span></div>
     <h2>{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}</h2>
-    <div className="ad-meta"><span><strong>{ad.days ?? "Unknown"}</strong> {ad.days == null ? "runtime" : "observed days"}</span><span>{ad.cards.length ? `Carousel · ${ad.cards.length} cards` : "Static image"}</span>{ad.rank && <span>Source rank {ad.rank}</span>}<a href={`#${ad.id}`} aria-label={`Link to ${ad.id}`}>#{ad.id}</a></div>
+    <div className="ad-meta"><span><strong>{ad.days ?? "Unknown"}</strong> {ad.days == null ? "runtime" : "observed days"}</span><span>{ad.cards.length ? `Carousel · ${generatedCards}/${ad.cards.length} cards generated` : "Static image"}</span>{ad.rank && <span>Source rank {ad.rank}</span>}<a href={`#${ad.id}`} aria-label={`Link to ${ad.id}`}>#{ad.id}</a></div>
     <div className="version-row"><span>{ad.batch}</span>{ad.versions.length > 0 && <label>Celeste version <select value={versionIndex} onChange={e => { setVersionIndex(Number(e.target.value)); setCardIndex(-1); }}>{ad.versions.map((v, i) => <option value={i} key={v.id}>{v.label}</option>)}</select></label>}</div>
     {version?.archived && <p className="archive-note">Archived offer: this version preserves the October 10 FALLSALE copy. It is not the current offer.</p>}
-    {ad.cards.length > 0 && <div className="carousel-nav" aria-label={`Carousel cards for ${ad.id}`}><button aria-pressed={cardIndex === -1} onClick={() => setCardIndex(-1)}>Overview</button>{ad.cards.map((c, i) => <button key={c.id} aria-pressed={cardIndex === i} onClick={() => setCardIndex(i)}>Card {i + 1}{c.generated ? " · generated" : ""}</button>)}</div>}
+    {ad.cards.length > 0 && <div className="carousel-nav" aria-label={`Carousel cards for ${ad.id}`}>{ad.versions.some(v => v.image) && <button aria-pressed={cardIndex === -1} onClick={() => setCardIndex(-1)}>Overview</button>}{ad.cards.map((c, i) => <button key={c.id} aria-pressed={cardIndex === i} onClick={() => { setCardIndex(i); setCardVersionId(""); }}>Card {i + 1}{c.generated ? " · generated" : " · pending"}</button>)}</div>}
+    {card && card.versions.length > 1 && <label>Card version <select value={cardVersionId || card.versions[card.versions.length - 1].id} onChange={e => setCardVersionId(e.target.value)}>{card.versions.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>}
     <div className="pair">
       <figure><figcaption>Original reference {original && <a href={original} download>Download original</a>}</figcaption><Media src={original} alt={`Original ${ad.brand} ad ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} /></figure>
       <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending /></figure>
@@ -121,7 +124,7 @@ export default function Library({ data }: { data: LibraryData }) {
       <nav aria-label="Library actions"><button onClick={exportCopy}>↓ Download copy document</button><a href="#session-notes">Session notes</a><span className="snapshot">Snapshot {new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}).format(new Date(data.syncedAt))} ET</span></nav>
     </header>
     <section className="stats" aria-label="Library overview"><div><strong>{data.ads.length}</strong><span>Original ads</span></div><div><strong>{generatedCount}</strong><span>With generated drafts</span></div><div><strong>{data.ads.length - generatedCount}</strong><span>Awaiting first image</span></div><div><strong>{formats.length}</strong><span>Creative formats</span></div></section>
-    <div className="review-banner"><b>Internal creative review</b><p>{data.notice} Archived offer versions are labeled separately.</p></div>
+    <div className="review-banner"><b>Internal creative review</b><p>{data.notice} Archived offer versions are labeled separately.</p><p>Quality checks are handled by Codex. “Quality check pending” does not require action from you. Your approval is needed before an ad is published or launched.</p></div>
     <section className="filters" aria-label="Search and filter ads"><label className="search-label"><span>Search the library</span><input type="search" placeholder="Search brand, ad ID, format or copy…" value={query} onChange={e => {setQuery(e.target.value);setPage(1);}} /></label>
       <div className="filter-grid">
         <label>Format<select value={format} onChange={e => {setFormat(e.target.value);setPage(1);}}><option value="all">All formats</option>{formats.map(f => <option key={f}>{f}</option>)}</select></label>

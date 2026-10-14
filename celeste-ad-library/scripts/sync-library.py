@@ -104,8 +104,9 @@ for j in read(top / 'selection.json', []):
             continue
         cs = c.get('source', {})
         card_revisions = revisions(top / 'images', c['key'], exclude_cards=False)
-        ci = media(card_revisions[-1]) if card_revisions else None
-        card_items.append({'id': c['key'], 'original': media(Path(c['original'])), 'generated': ci, 'headline': plain(cs.get('headline') or cs.get('title')), 'description': plain(cs.get('description') or cs.get('link_description'))})
+        saved_versions = [{'id': path.stem, 'label': path.stem[len(c['key']):].lstrip('-').replace('-', ' ').capitalize() or 'Initial draft', 'image': media(path)} for path in card_revisions]
+        ci = saved_versions[-1]['image'] if saved_versions else None
+        card_items.append({'id': c['key'], 'original': media(Path(c['original'])), 'generated': ci, 'versions': saved_versions, 'headline': plain(cs.get('headline') or cs.get('title')), 'description': plain(cs.get('description') or cs.get('link_description'))})
     has_output = bool(versions) or any(c['generated'] for c in card_items)
     note = 'Generation and final quality review are separate; these assets are review drafts.'
     state = 'review' if has_output else 'pending'

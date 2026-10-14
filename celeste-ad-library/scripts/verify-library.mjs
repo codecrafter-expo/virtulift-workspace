@@ -10,7 +10,7 @@ for (const ad of data.ads) {
   assert.ok(ad.sourceUrl.startsWith('https://app.foreplay.co/'), `Source URL: ${ad.id}`);
   assert.ok(Number.isFinite(ad.days) && ad.days >= 0, `Observed runtime: ${ad.id}`);
   assert.ok(ad.original, `Original media: ${ad.id}`);
-  for (const media of [ad.original, ...ad.versions.map(v => v.image), ...ad.cards.flatMap(c => [c.original, c.generated])].filter(Boolean)) {
+  for (const media of [ad.original, ...ad.versions.map(v => v.image), ...ad.cards.flatMap(c => [c.original, c.generated, ...c.versions.map(v => v.image)])].filter(Boolean)) {
     assert.ok(media.startsWith('/media/'), 'Media stays within public assets');
     assert.ok(fs.existsSync(path.join(root, 'public', media)), `Media exists: ${media}`);
     assert.ok(manifest[path.basename(media)], `Media has provenance: ${media}`);
