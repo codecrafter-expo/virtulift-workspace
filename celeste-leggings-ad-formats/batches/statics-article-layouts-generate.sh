@@ -27,6 +27,7 @@ MODEL=d151e571-636d-43c7-8247-d8c2fc370fa3   # model v3, phone-real
 BLACK=34d196b7-3af4-41c9-898e-67b1bdc4d622   # folded black
 RED=dc13b5f3-8393-41d7-b7da-95fc24ccc368     # folded Tibetan Red
 ALMOND=3451570e-54c9-4702-ad06-673c8e3b868d  # folded Almond Milk
+ALMONDREF=113ea2a1-abb9-442c-bb98-e5d96eda3213 # Almond Milk, the real product photo
 
 ONLY="${1:-}"
 
@@ -61,7 +62,7 @@ gen_b () {
   higgsfield generate create nano_banana_2 \
     --prompt "Create a finished 1080 x 1920 vertical 9:16 activewear advertising image built around a photorealistic, candid mirror selfie of TWO young adult women wearing high-waisted training leggings. Fill the entire canvas with the photograph, with no border.
 
-Frame them closely from their cropped heads at the top down to their ankles at the bottom, so the leggings dominate the composition; no shoes fully visible. The woman on the left wears TRUE BLACK leggings; the woman on the right wears PALE WARM ALMOND-CREAM leggings. Both pairs have a wide flat sandwich waistband with a shallow centre-front V-seam, a side pocket on each thigh and streamlined shaping seams, and both wear a simple fitted cropped top in a matching tone that ends above the waistband so the whole waistband reads. Their builds are strong, curvy and athletic.
+Frame them closely from their cropped heads at the top down to their ankles at the bottom, so the leggings dominate the composition; no shoes fully visible. The woman on the left wears TRUE BLACK leggings; the woman on the right wears PALE WARM BUTTER-CREAM leggings in the Almond Milk colourway shown in the attached colour reference - a soft warm ecru with a yellow-cream undertone, clearly a colour and NOT white: never pure white, never optic white, never grey-white, never ivory-white. Both pairs have a wide flat sandwich waistband with a shallow centre-front V-seam, a side pocket on each thigh and streamlined shaping seams, and both wear a simple fitted cropped top in a matching tone - black on the left, the same warm butter-cream on the right - that ends above the waistband so the whole waistband reads. Their builds are strong, curvy and athletic.
 
 The woman on the right holds a dark smartphone vertically in front of her face near the upper centre-right, covering most of it while one eye remains visible; her fingers wrap naturally across the phone. The woman on the left stands close beside her, one hand relaxed at her side, her face mostly cropped out at the top edge. Use soft window daylight, muted neutral colours, authentic skin and fabric texture, a pale grey interior wall behind them.
 
@@ -75,7 +76,7 @@ Use warm ivory for all headline words except EVERY, which must be bright acid li
 
 Render the exact headline, offer and punctuation clearly, with no additional advertising copy, no branding and no watermarks." \
     --aspect-ratio 9:16 \
-    --image "$MODEL" --image "$FLAT" 2>&1 | tail -2
+    --image "$MODEL" --image "$FLAT" --image "$ALMONDREF" 2>&1 | tail -2
   echo
 }
 
