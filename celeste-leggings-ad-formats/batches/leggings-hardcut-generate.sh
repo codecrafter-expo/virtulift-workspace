@@ -30,8 +30,8 @@
 set -u
 export PATH="$PATH:/c/Users/keita/AppData/Roaming/npm"
 
-R1=REPLACE_MODEL      # image_1  MODEL   3-panel: front / back / face, full outfit
-R2=REPLACE_PRODUCT    # image_2  LEGGING 4-panel: front flat / back flat / waistband / pocket
+R1=b6a00364-6151-4e4e-90f0-b8869f7b7316   # image_1  MODEL   3-panel: front / back / face, full outfit
+R2=cd1e4c6e-d45f-4e65-b667-34a054955c2a   # image_2  LEGGING 4-panel: front flat / back flat / waistband / pocket
 
 read -r -d '' PROMPT <<'EOF'
 ACTIVE REFERENCES
