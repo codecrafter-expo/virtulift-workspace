@@ -14,12 +14,12 @@ set -u
 export PATH="$PATH:/c/Users/keita/AppData/Roaming/npm"
 
 # Six look sheets, generated from the six brand archetypes. Fill these in.
-R1=REPLACE_GYM          # image_1  GYM SET        black legging + black bra
-R2=REPLACE_STREET       # image_2  CITY STREET    almond legging + tonal rib top
-R3=REPLACE_TONAL        # image_3  WEIGHTS ROOM   mocha legging + matching bra
-R4=REPLACE_ROOFTOP      # image_4  ROOFTOP        black legging + oversized hoodie
-R5=REPLACE_CASUAL       # image_5  ELEVATED CASUAL carbon legging + open shirt
-R6=REPLACE_STUDIO       # image_6  STUDIO         indigo legging + long-sleeve
+R1=17006b03-a8fa-4d3e-ba5f-9833daab06e9   # image_1  GYM SET         Black + black bra
+R2=1997bc1d-e483-4ee6-9769-66899ca617bc   # image_2  CITY STREET     Almond Milk + tonal rib
+R3=c643b0e3-c0d3-4ea3-8a63-fa013e3fba55   # image_3  WEIGHTS ROOM    Hot Fudge + matching bra
+R4=776bf4a0-da32-405a-8ae9-0ba0ace03308   # image_4  ROOFTOP         Tibetan Red + black hoodie
+R5=b563e6e8-fa4b-4893-8cff-756d86010b66   # image_5  ELEVATED CASUAL Carbon + cream open shirt
+R6=320bb2a3-c6a0-4558-9737-b9c9f3e3a54a   # image_6  STUDIO          Mood Indigo + long-sleeve
 R7=370d9304-4b04-4e0a-ac37-4a59bdaa0d7a   # image_7  LEGGING cut, live PDP hero
 
 read -r -d '' PROMPT <<'EOF'
@@ -27,11 +27,11 @@ ACTIVE REFERENCES
 <<<image_1>>> = GYM SET: black legging, matching black sports bra, white chunky trainers, hair in a high ponytail.
 <<<image_2>>> = CITY STREET: almond-cream legging, tonal ribbed fitted top, slim black heeled sandals, small shoulder bag.
 <<<image_3>>> = WEIGHTS ROOM: mocha-brown legging, matching mocha sports bra, white trainers, long low ponytail.
-<<<image_4>>> = ROOFTOP: black legging, oversized black hoodie worn loose, black chunky trainers.
+<<<image_4>>> = ROOFTOP: brick-red legging, oversized black hoodie worn loose, black chunky trainers.
 <<<image_5>>> = ELEVATED CASUAL: charcoal legging, cream open shirt over a plain white top, white low-top trainers.
-<<<image_6>>> = STUDIO: deep indigo legging, matching indigo long-sleeve top, cream grip socks, no shoes. This reference also defines the heroine's face and hairstyle throughout.
+<<<image_6>>> = STUDIO: deep indigo legging, matching indigo long-sleeve top, cream grip socks, no shoes. This reference also defines the heroine's face.
 <<<image_7>>> = LEGGING: defines the cut only — wide flat sandwich waistband with a shallow front V-seam, a side pocket on each thigh, shaping seams, flatlock stitching, full length to the ankle. The cut is identical in all six looks; only the colour changes.
-All six images show ONE woman. Preserve each complete outfit exactly. Reference-sheet panels are not the scene.
+All six images show ONE woman: the same face, the same copper-red hair colour, the same fair complexion and light freckles, the same slim build. Her FACE is identical in every frame; her hairstyle follows whichever look is on screen. Preserve each complete outfit exactly. Reference-sheet panels are not the scene.
 Outfit order: <<<image_1>>> (0-2s) → <<<image_2>>> (2.6-4.2s) → <<<image_3>>> (4.8-6.4s) → <<<image_4>>> (7-8.6s) → <<<image_5>>> (9.2-10.8s) → <<<image_6>>> (11.4-15s).
 
 STYLE
@@ -41,7 +41,7 @@ LIGHTING
 Warm practicals along the cabin ceiling edge and a soft frontal daylight-balanced key fixed to the camera side, so the light on the heroine is identical in every frame regardless of what passes in the foreground. Passing landings carry their own ambient light — cool on gym rubber, daylight on the street, cool on locker metal, warm dusk on the rooftop, warm on pale stone, soft and even in the studio — touching the doorway edges only, never her face or clothes. Shaft gaps between landings are near-black with faint vertical rail highlights.
 
 COLOR
-Brushed steel and warm cabin light as the constant bed. The six legging colours are the saturated sequence: black, almond cream, mocha brown, black, charcoal, deep indigo. Landing surroundings shift gym grey → daylight street → cool locker metal → dusk rooftop → warm stone → pale studio. Neutral grade, no bloom.
+Brushed steel and warm cabin light as the constant bed. The six legging colours are the saturated sequence: black, almond cream, mocha brown, brick red, charcoal, deep indigo - six different colours, none repeated. Landing surroundings shift gym grey → daylight street → cool locker metal → dusk rooftop → warm stone → pale studio. Neutral grade, no bloom.
 
 CAMERA
 15 seconds, 11 stages; five hidden cuts inside full occlusions at 2-2.6s, 4.2-4.8s, 6.4-7s, 8.6-9.2s and 10.8-11.4s, no visible cuts. 180 degree shutter. One camera, rigidly mounted to the cabin frame just outside the doorway on the landing side, level, 54 degree FOV, lens height 1.1 m, 4.5 m from the heroine; it travels with the cabin, so the heroine and cabin interior stay anchored at the same size, head position and centre through the entire timeline. Locked: no push, zoom, tilt or angle change.
@@ -54,8 +54,8 @@ Constant upward speed of the passing structures with sharp edges and correct par
 
 RULES
 1. Exactly one person, the <<<image_6>>> heroine, in every frame, 0-15s. She is inside the cabin until 12.6s.
-2. Look windows as in Outfit order. Each look is complete from its first uncovered frame — legging, top, footwear and accessories together — and nothing from a previous look remains: the black bra and high ponytail exist only 0-2s; the heeled sandals and shoulder bag only 2.6-4.2s; the mocha set only 4.8-6.4s; the oversized hoodie only 7-8.6s; the cream open shirt only 9.2-10.8s; the grip socks only from 11.4s.
-3. THE LEGGING CUT IS THE CONSTANT: <<<image_7>>> in all six looks — same wide flat waistband, same side pocket on each thigh, same shaping seams, same full length. ONLY THE COLOUR CHANGES. Never a different cut, never a crop, never a flare.
+2. Look windows as in Outfit order. Each look is complete from its first uncovered frame — legging, top, footwear and accessories together — and nothing from a previous look remains: the black bra and high ponytail exist only 0-2s; the heeled sandals and shoulder bag only 2.6-4.2s; the mocha set only 4.8-6.4s; the brick-red legging and oversized hoodie only 7-8.6s; the cream open shirt only 9.2-10.8s; the grip socks only from 11.4s.
+3. THE LEGGING CUT IS THE CONSTANT: <<<image_7>>> in all six looks — same wide flat waistband, same side pocket on each thigh, same shaping seams, same full length. ONLY THE COLOUR CHANGES, and every look is a different colour. Never a different cut, never a crop, never a flare.
 4. Six distinct stances, one per look, each fully established before its slab clears: 0-2s weight on one leg, hands relaxed; 2.6-4.2s upright and square, one hand on the bag strap; 4.8-6.4s one hip set, arms loose; 7-8.6s hands in the hoodie pocket; 9.2-10.8s one hand holding the open shirt edge; 11.4-12.6s squared and ready to step out. Screen position, scale and head position identical across all six.
 5. The waistband and at least one side pocket are visible and readable in every uncovered frame; bags on the shoulder or in the hand, never across the torso.
 6. Landing sequence, one per look: grey gym rubber and racked plates (0-2s), daylight street with pale paving (2.6-4.2s), cool locker metal (4.8-6.4s), dusk rooftop with a low city skyline (7-8.6s), warm pale stone lobby (9.2-10.8s), soft pale studio with a rolled mat (final, 11.4-15s). Doors fully open throughout. Everything plain and unbranded: no logos, no wordmarks, no signage, no printed graphics, and no waistband logo or care-tag text on the legging.
@@ -99,7 +99,7 @@ The pale studio landing continues upward → decelerates smoothly → stops with
 HOLD FOR THE FULL TIMELINE
 One heroine with <<<image_6>>> identity throughout; exactly one person in the film.
 Six looks in order, each unchanged while visible, accessories and footwear exclusive to their look.
-The <<<image_7>>> legging CUT is identical in all six — same waistband, same side pockets, same seams, same full length — and ONLY THE COLOUR CHANGES: black, almond cream, mocha, black, charcoal, indigo.
+The <<<image_7>>> legging CUT is identical in all six — same waistband, same side pockets, same seams, same full length — and ONLY THE COLOUR CHANGES: black, almond cream, mocha, brick red, charcoal, indigo - six different colours.
 Six distinct stances, each in place before its slab clears.
 Foreground floors move upward; heroine, cabin and camera stay anchored and centred until the exit.
 Outfit changes only while a slab fully covers her; on screen nothing on her body ever transforms.
@@ -109,12 +109,23 @@ Everything plain and unbranded; no waistband logo, no care-tag text; caption onl
 Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709, square pixels, with AAC audio at 48 kHz and no clipping.
 EOF
 
-echo "prompt chars: ${#PROMPT}"
+DRAFT="${DRAFT:-true}"
+GO="${GO:-0}"
+echo "prompt chars : ${#PROMPT}"
+echo "duration     : 15"
+echo "draft        : $DRAFT"
+echo "references   : 7"
+if [ "$GO" != "1" ]; then
+  echo
+  echo "DRY RUN - nothing submitted. Re-run with GO=1 to fire."
+  exit 0
+fi
+
 higgsfield generate create seedance_2_5 \
   --prompt "$PROMPT" \
   --aspect-ratio 9:16 \
   --resolution 1080p \
   --duration 15 \
-  --mode omni_reference \
+  --mode omni_reference --draft="$DRAFT" \
   --image "$R1" --image "$R2" --image "$R3" \
   --image "$R4" --image "$R5" --image "$R6" --image "$R7" 2>&1 | tail -3
