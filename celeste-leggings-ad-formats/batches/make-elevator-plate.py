@@ -48,8 +48,9 @@ LIME = (211, 237, 102, 255)
 WHITE = (255, 255, 255, 255)
 
 HERO_GAP = 11          # px between hero cap bottom and the next cap top
-SCRIM_FULL = 0.205     # scrim holds full strength to here
-SCRIM_END = 0.335      # then fades to nothing by here
+SCRIM_START = 0.152    # scrim fades in at the band top
+SCRIM_FULL = 0.200     # scrim holds full strength from here
+SCRIM_END = 0.645      # and is gone before the band ends
 SCRIM_A = 150
 
 
@@ -84,10 +85,20 @@ def cap_baseline(f, cap_top):
 def scrim():
     s = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(s)
-    full, end = SCRIM_FULL * H, SCRIM_END * H
-    d.rectangle([0, 0, W, full], fill=(0, 0, 0, SCRIM_A))
-    for y in range(int(full), int(end)):
-        a = int(SCRIM_A * (1 - (y - full) / (end - full)) ** 1.4)
+    # The scrim is confined to the safe band as well. It is background
+    # treatment, but a full-width dark bar across the top 15% sits under Meta's
+    # profile chrome and reads as a mistake.
+    start, full, end = SCRIM_START * H, SCRIM_FULL * H, SCRIM_END * H
+    for y in range(int(start), int(full)):
+        # clamp: int(start) floors below start, and a negative base to a
+        # fractional power is complex, not a number
+        t = max(0.0, (y - start) / (full - start))
+        a = int(SCRIM_A * t ** 0.8)
+        d.line([(0, y), (W, y)], fill=(0, 0, 0, a))
+    d.rectangle([0, full, W, end * 0.72], fill=(0, 0, 0, SCRIM_A))
+    tail0, tail1 = end * 0.72, end
+    for y in range(int(tail0), int(tail1)):
+        a = int(SCRIM_A * (1 - (y - tail0) / (tail1 - tail0)) ** 1.4)
         d.line([(0, y), (W, y)], fill=(0, 0, 0, a))
     return s
 
@@ -99,8 +110,8 @@ def build(face):
     f_lead = font_for_cap(path, 20)
     f_offer = font_for_cap(path, 56)
 
-    y_label = int(0.030 * H)
-    y_hero1 = int(0.058 * H)
+    y_label = int(0.165 * H)
+    y_hero1 = int(0.193 * H)
     y_hero2 = y_hero1 + cap_h(f_hero) + HERO_GAP
     y_lead = y_hero2 + cap_h(f_hero) + 42
     y_offer = y_lead + cap_h(f_lead) + 30

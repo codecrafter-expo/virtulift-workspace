@@ -70,12 +70,12 @@ f_attr = font_for_cap(REG, 23)
 f_cta = font_for_cap(BOLD, 21)
 
 ROWS = [
-    ("LOOKING FOR LEGGINGS", f_hook, 0.600, CREAM),
-    ("WITH REAL POCKETS?", f_hook, 0.633, CREAM),
-    ("BUY ONE PAIR AND GET", f_lead, 0.700, CREAM),
-    ("ONE FREE", f_offer, 0.727, LIME),
-    ("True to size.", f_attr, 0.810, CREAM),
-    ("SHOP NOW", f_cta, 0.844, CREAM),
+    ("LOOKING FOR LEGGINGS", f_hook, 0.370, CREAM),
+    ("WITH REAL POCKETS?", f_hook, 0.403, CREAM),
+    ("BUY ONE PAIR AND GET", f_lead, 0.470, CREAM),
+    ("ONE FREE", f_offer, 0.497, LIME),
+    ("True to size.", f_attr, 0.580, CREAM),
+    ("SHOP NOW", f_cta, 0.614, CREAM),
 ]
 
 ink = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -87,7 +87,7 @@ for text, f, top, fill in ROWS:
 # oak here, so the glyphs also get a blurred backing of their own.
 scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 sd = ImageDraw.Draw(scrim)
-y0, y1 = int(0.50 * H), H
+y0, y1 = int(0.300 * H), int(0.645 * H)
 for y in range(y0, y1):
     sd.line([(0, y), (W, y)], fill=(0, 0, 0, int(150 * ((y - y0) / (y1 - y0)) ** 0.7)))
 

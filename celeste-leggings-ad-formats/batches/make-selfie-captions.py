@@ -75,9 +75,9 @@ os.makedirs(out, exist_ok=True)
 
 for name, lines in HEADERS.items():
     def fn(d, lines=lines):
-        centred(d, lines[0], F_HEAD, int(0.088 * H), WHITE)
-        centred(d, lines[1], F_HEAD, int(0.133 * H), WHITE)
-        centred(d, EMOJI_ROW, F_EMOJI, int(0.176 * H), WHITE, emoji=True)
+        centred(d, lines[0], F_HEAD, int(0.165 * H), WHITE)
+        centred(d, lines[1], F_HEAD, int(0.210 * H), WHITE)
+        centred(d, EMOJI_ROW, F_EMOJI, int(0.253 * H), WHITE, emoji=True)
     shadowed(fn).save(os.path.join(out, name + ".png"))
     print("%-12s %s / %s" % (name, lines[0], lines[1]))
 
@@ -104,7 +104,7 @@ for name, text in SUBS:
     lines = wrap(text, F_SUB)
 
     def fn(d, lines=lines):
-        top = int(0.740 * H) - (len(lines) - 1) * 76
+        top = int(0.560 * H) - (len(lines) - 1) * 76
         for i, ln in enumerate(lines):
             centred(d, ln, F_SUB, top + i * 76, YELLOW)
     im = shadowed(fn)

@@ -17,7 +17,7 @@ W, H = 1080, 1920
 BOLD = "C:/Windows/Fonts/arialbd.ttf"
 
 HEADLINE = "1 LEGGING, 4 OUTFITS"
-PILL_TEXT = "Swipe to shop"
+PILL_TEXT = "Shop now"
 OFFER = "BUY 1 GET 1 FREE"
 
 out = sys.argv[1]
@@ -44,20 +44,20 @@ def centre(text, font, cy, fill, shadow=True):
 
 
 # headline
-centre(HEADLINE, f_head, 245, (255, 255, 255, 255))
+centre(HEADLINE, f_head, 330, (255, 255, 255, 255))
 
 # pill — sized to its text, centred, matching the article's proportions
 pb = d.textbbox((0, 0), PILL_TEXT, font=f_pill)
 pw, ph = pb[2] - pb[0], pb[3] - pb[1]
 pad_x, pad_y = 56, 32
 rw, rh = pw + pad_x * 2, ph + pad_y * 2
-rx0, ry0 = (W - rw) // 2, 1365 - rh // 2
+rx0, ry0 = (W - rw) // 2, 1070 - rh // 2
 d.rounded_rectangle([rx0, ry0, rx0 + rw, ry0 + rh], radius=22, fill=(255, 255, 255, 242))
 d.text(((W - pw) // 2 - pb[0], ry0 + pad_y - pb[1]), PILL_TEXT, font=f_pill,
        fill=(17, 17, 17, 255))
 
 # offer line
-centre(OFFER, f_offer, 1483, (255, 255, 255, 255))
+centre(OFFER, f_offer, 1168, (255, 255, 255, 255))
 
 im.save(out)
 print("wrote", out, im.size)

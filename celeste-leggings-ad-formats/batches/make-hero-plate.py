@@ -63,10 +63,12 @@ def build(placement):
     f_sub = font_for_cap(BOLD, 26)
     f_cta = font_for_cap(BOLD, 23)
 
-    if placement == "low":            # the jersey's own geometry
-        tops = [0.650, 0.732, 0.808, 0.842]
+    # Both placements now sit inside the safe band y 288-1248. The source
+    # jersey ad puts its block at 0.650-0.854, which is under Reels chrome.
+    if placement == "low":            # the jersey's geometry, lifted into the band
+        tops = [0.430, 0.512, 0.588, 0.622]
     else:                             # same block, lifted clear of the legs
-        tops = [0.045, 0.127, 0.203, 0.237]
+        tops = [0.165, 0.247, 0.323, 0.357]
 
     rows = [("BUY 1", f_hero, tops[0], CREAM),
             ("GET 1 FREE", f_hero, tops[1], LIME),
@@ -83,7 +85,7 @@ def build(placement):
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(scrim)
     if placement == "low":
-        y0, y1 = int(0.56 * H), H
+        y0, y1 = int(0.34 * H), int(0.70 * H)
         for y in range(y0, y1):
             sd.line([(0, y), (W, y)], fill=(0, 0, 0, int(140 * ((y - y0) / (y1 - y0)) ** 0.7)))
     else:
