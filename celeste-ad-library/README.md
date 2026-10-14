@@ -1,5 +1,9 @@
 # Celeste creative review library
 
+Availability audit (October 14): all 338 imported original and generated image assets decoded successfully through the authenticated Vercel image renderer. All 173 generated source files also matched the deployment inventory. The library contains 89 of 98 ads with generated edits; nine source compositions remain blocked. See `availability-audit.json` for the exact missing slots. Existing-image availability is separate from generation completion and final creative approval.
+
+Run `python scripts/audit-live-media.py --authenticated` to check a protected preview using the installed Vercel CLI account. An unauthenticated login response is an audit access limitation, not a broken image. The script saves its detailed results under `.sync/` and never changes access settings.
+
 Next.js App Router + TypeScript + Tailwind. No database. The layout follows the owner's `features-benefits-test/recreation-v2/GALLERY.html` reference: paired original/recreated images, original/adapted copy, edit prompts and source runtime.
 
 ## Run

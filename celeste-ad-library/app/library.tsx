@@ -26,10 +26,10 @@ function CopySection({ title, copy, adapted = false }: { title: string; copy: Ad
   </section>;
 }
 
-function Media({ src, alt, pending = false }: { src: string | null; alt: string; pending?: boolean }) {
+function Media({ src, alt, pending = false, blocked = false }: { src: string | null; alt: string; pending?: boolean; blocked?: boolean }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  if (!src || failed) return <div className="placeholder"><span aria-hidden="true">{pending ? "◌" : "□"}</span><strong>{failed ? "Image unavailable" : pending ? "Regeneration pending" : "Source image unavailable"}</strong><p>{pending ? "The original is saved. Its Celeste version will appear after the next import of completed session assets." : "Use the original source link below to view this reference."}</p></div>;
+  if (!src || failed) return <div className="placeholder"><span aria-hidden="true">{pending && !blocked ? "◌" : "□"}</span><strong>{failed ? "Image unavailable" : blocked ? "Generation blocked" : pending ? "Regeneration pending" : "Source image unavailable"}</strong><p>{failed ? "This image failed to load. Use its download link to open the saved file." : blocked ? "The generator rejected this recreation. No finished UltraSculpt image exists for this slot; reloading or waiting for sync will not complete it." : pending ? "The original is saved. Its Celeste version will appear after the next import of completed session assets." : "Use the original source link below to view this reference."}</p></div>;
   return <a className="image-link" href={src} target="_blank" rel="noreferrer" title="Open full-size image"><Image src={src} alt={alt} width={1200} height={1200} sizes="(max-width: 700px) 100vw, 610px" loading="lazy" onError={() => setFailed(true)} /></a>;
 }
 
@@ -54,7 +54,7 @@ function AdArticle({ ad, number }: { ad: Ad; number: number }) {
     {card && card.versions.length > 1 && <label>Card version <select value={cardVersionId || card.versions[card.versions.length - 1].id} onChange={e => setCardVersionId(e.target.value)}>{card.versions.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>}
     <div className="pair">
       <figure><figcaption>Original reference {original && <a href={original} download>Download original</a>}</figcaption><Media src={original} alt={`Original ${ad.brand} ad ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} /></figure>
-      <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending /></figure>
+      <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending blocked={!generated && ad.status === "attention"} /></figure>
     </div>
     {card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
     <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p>
