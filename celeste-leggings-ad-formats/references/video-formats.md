@@ -602,8 +602,26 @@ higgsfield generate create seedance_2_5 \
   through `seedance_2_5` directly.
 - `--image`, not `--image-references`, for this model.
 - **`--duration 13` works.** An earlier conclusion that 12 was the cap was WRONG: the rejection was the flaky validator below, not a real limit. The Higgsfield UI offers 13s at 156 credits, which confirms it. Use 13 to match the article's 12.78s runtime.
-- **Cost:** 1080p/12s = 144 credits. `--draft=true` = 36 credits at any resolution and is the right
-  first pass; `draft_job_id` promotes it.
+- **Cost — ASK, never estimate.** Two recorded figures here have been wrong: 1080p/12s was
+  written as 144 (it is 192), and a 15s full render was quoted at 180 from scaling a 13s
+  figure (it is 240, and that is what we paid). Credits do not scale linearly from another
+  duration. Query it:
+
+  ```
+  higgsfield generate cost seedance_2_5 --prompt "cost probe" --duration <N>     --resolution 1080p --aspect-ratio 9:16 --mode omni_reference --draft=<bool> --image <id>
+  ```
+
+  `cost` needs BOTH a `--prompt` and, in `omni_reference`, at least one `--image`, or it
+  errors on the missing param rather than returning a price.
+
+  Verified 2026-10-14, 1080p 9:16 omni_reference:
+
+  | duration | `--draft=true` | full |
+  |---|---|---|
+  | 12s | 36 | **192** |
+  | 15s | 45 | **240** |
+
+  `nano_banana_2` reference sheet: 2 credits. Draft is always the right first pass.
 - The API intermittently rejects a valid call with *"Unsupported validation rules … could not be
   evaluated within the supported limits"*. It is flaky, not a real limit — **just resubmit.** A
   6,566-char prompt succeeded while a later 6,462-char one failed.
