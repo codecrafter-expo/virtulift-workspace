@@ -26,7 +26,7 @@
 set -u
 export PATH="$PATH:/c/Users/keita/AppData/Roaming/npm"
 
-R1=d0a3e0e2-79f0-41cf-bac8-58be00b131ea   # image_1  PACKAGING   closed + open
+R1=9c136b75-cd5c-4c81-b16d-6c3f59ee1ea3   # image_1  PACKAGING   branded, closed + open
 R2=34d196b7-3af4-41c9-898e-67b1bdc4d622   # image_2  BLACK       folded, front + back
 R3=dc13b5f3-8393-41d7-b7da-95fc24ccc368   # image_3  TIBETAN RED folded, front + back
 R4=3451570e-54c9-4702-ad06-673c8e3b868d   # image_4  ALMOND MILK folded, front + back
@@ -34,7 +34,7 @@ R5=cd1e4c6e-d45f-4e65-b667-34a054955c2a   # image_5  waistband + pocket detail
 
 read -r -d '' PROMPT <<'EOF'
 ACTIVE REFERENCES
-<<<image_1>>> = the packaging only: warm ivory rigid apparel box, closed in one panel and open and empty with its lid hinged upright in the other, ivory interior, pale ivory tissue, a tone-on-tone blind deboss on the lid. Both panels show the SAME box. Packaging identity only; the film's box holds the three garments below.
+<<<image_1>>> = the packaging only: warm ivory rigid apparel box, closed in one panel and open and empty with its lid hinged upright in the other, ivory interior, pale ivory tissue. It carries the brand mark exactly as the reference draws it - a flowing calligraphic C with an L rising through it and a small heart where the strokes cross, in warm greige-taupe, with CELESTE L'AMOUR letterspaced beneath it - on the lid and again inside the upright lid. Reproduce that mark and that wording exactly, never redrawn, never re-lettered, never misspelled. Both panels show the SAME box. Packaging identity only; the film's box holds the three garments below.
 <<<image_2>>> = one pair of TRUE BLACK high-waisted full-length leggings, folded into a flat rectangle; its sheet shows the front and the back of the SAME folded garment side by side.
 <<<image_3>>> = one pair of DEEP WARM BRICK-RED leggings, folded the same way; front and back of the SAME garment.
 <<<image_4>>> = one pair of PALE WARM ALMOND-CREAM leggings, folded the same way; front and back of the SAME garment.
@@ -42,7 +42,7 @@ ACTIVE REFERENCES
 Reference backgrounds and sheet layouts are not the scene. Exactly these three garments appear, unaltered. All three are the same size, the same cut and the same full ankle length; only the colour differs.
 
 STYLE
-A young woman's home unboxing recorded on a phone in her left hand: first-person desk view, casual, the camera breathing with her body. A warm, tidy desk in daylight. Natural skin on the hand, real board grain, tissue crinkle, true garment colours. Phone look: everything in focus front to back, phone contrast, mild highlight clipping, no cinematic blur and no grade. Normal speed, hard cuts with short editorial jumps.
+A young woman's home unboxing recorded on a phone in her left hand: first-person desk view, casual, the camera breathing with her body. A warm, tidy desk in daylight. REAL SKIN ON THE HAND: visible pores and fine creases across the knuckles, natural nail shape with no gloss, faint veins on the back of the hand, slight unevenness in tone, the small natural asymmetry of a real hand. No smoothing, no airbrushing, no waxy or plastic finish; exactly five fingers, correctly jointed, in every frame. REAL FABRIC: the knit shows its fibre and a matte surface that catches the light unevenly across folds and creases, never a flat painted-on colour, with soft fold shadows and slight surface fuzz. Real board grain and tissue crinkle, true garment colours. Phone look: everything in focus front to back, phone contrast, mild highlight clipping, no cinematic blur and no grade. Normal speed, hard cuts with short editorial jumps.
 
 VOICE
 A young woman, warm bright mid-range around 200 Hz with a lively 170-260 Hz range, fast and articulate, about 4.5 syllables per second, phrases running together with breath-pauses only. Anticipation, small delight, then explaining. Close phone microphone in this room: present, a short desk-and-wall reflection, light phone level control. One voice, same energy in every line. No accent affectation, no announcer delivery, no sing-song.
@@ -71,7 +71,7 @@ RULES
 4. Layout continuity follows the tabletop map; the dressing never moves.
 5. Fingers stay clear of the waistband seam and the pocket openings; grips land on the waistband edge, the hem and the folded corners.
 6. Word-to-touch sync at 5-8s: the fingertip is on the BLACK pair when "black" is spoken, on the BRICK-RED when "red" is spoken, on the ALMOND-CREAM when "almond" is spoken — the touch and the word land on the same beat.
-7. No readable text, logos, printed labels, care tags or brand marks anywhere in the image, including on the garments and the box. Lower-left desktop clear from 0-15s for the caption added in editing.
+7. The ONLY branding anywhere in the image is the <<<image_1>>> mark and the words CELESTE L'AMOUR on the box lid and inside the lid, spelled exactly that way. No readable text, logos, printed labels, care tags or brand marks anywhere else - not on the garments, not on the dressing, not on the walls. Lower-left desktop clear from 0-15s for the caption added in editing.
 8. The brand in the voiceover is pronounced /suh-LEST/ — two syllables, stress on the second, like "celeste".
 
 ACTING TASKS
@@ -105,7 +105,7 @@ First frame, editorial jump: the box sits empty at far-right with its lid uprigh
 
 HOLD FOR THE FULL TIMELINE
 One right hand; the face and body never enter the frame.
-One <<<image_1>>> box; exactly three pairs of leggings — black, brick-red, almond-cream — as in their references; the almond stays cream and the red stays brick.
+One <<<image_1>>> box carrying its mark and CELESTE L'AMOUR correctly spelled; exactly three pairs of leggings — black, brick-red, almond-cream — as in their references; the almond stays cream and the red stays brick.
 Every pair carries the <<<image_5>>> waistband V-seam and side pockets in every frame; the camera never closer than 0.5 m to a garment.
 Held leggings hang as a long narrow column from the waistband — both legs falling straight and close, ankle cuffs swinging — never spread flat and never draped like a shirt; they are set down and tidied by hand in the same take, no cut.
 The tabletop map and the dressing hold across the three cuts; plain white wall, bare wood floor, unbranded dressing, no pictures, no text.

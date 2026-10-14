@@ -5,7 +5,7 @@
 #   model      seedance_2_5
 #   mode       omni_reference
 #   flag       --image            NOT --image-references
-#   duration   15                 1080p 9:16  ->  ~180 credits
+#   duration   15                 1080p 9:16  ->  240 credits (queried, not estimated)
 #                                 --draft=true  ->  ~45 credits  (VERIFY THE FLAG LANDED FIRST)
 #
 # Flaky validator: on "Unsupported validation rules ... supported limits", RESUBMIT unchanged.
@@ -45,7 +45,7 @@ RULES
 1. The legging is <<<image_1>>> in every frame, 0-12.6s: same cut, waistband, pockets, seams and full length; true black; no branding, no waistband logo, no care-tag text.
 2. THE CONTROL AREA (text-defined): a section of the outer thigh panel beside the recognisable side seam — the same knit colour, surface and matte finish as the rest of <<<image_1>>>. Shown clean at 1.2-1.8s as the reference state of the fabric. After the deluge it still matches it exactly, and stays so to 12.6s.
 3. THE POCKET INTERIOR (text-defined): a plain smooth lining in one neutral tone with one visible inner seam; shown at 11-12.6s, dry — no wet spots, no drops.
-4. THE CONTENTS (text-defined): a plain dark phone in a plain matte case and a small plain keyring. Nothing carries a logo, label, print or text. Both visible in one look at 11-12.6s, both dry; nothing is lifted or handled.
+4. THE CONTENTS (text-defined): a plain dark phone in a plain matte case and a small plain keyring. The phone is COMPLETELY UNBRANDED - no fruit emblem, no logo, no wordmark, no engraved mark, no camera array resembling any real handset, no text on the case: a featureless dark slab with softly rounded corners. The keyring carries no fob, no tag and no lettering. Nothing carries a logo, label, print or text. Both visible in one look at 11-12.6s, both dry; nothing is lifted or handled.
 5. State carries from stage to stage: pristine to 1.8s; stretched and released by 4.6s with the shape fully recovered; loaded from 4.6s and the contents stay in the pocket; wet from 7s with water sheeting off; from 9.6s the garment hangs clean, dry and unchanged to 12.6s.
 6. Water never enters the pocket; the lining and the contents stay dry.
 7. Only one adult hand in a neutral dark sleeve enters, from 9.6s, to steady the waistband and open the pocket mouth. No face, no body, ever. Real adult hands, five fingers each; hands never block the pocket opening and never touch the contents. From 12.6s no hands anywhere in frame.
@@ -98,11 +98,22 @@ No on-screen text, no captions, no logos, no watermarks.
 Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive, Rec.709, square pixels, with AAC audio at 48 kHz and no clipping.
 EOF
 
-echo "prompt chars: ${#PROMPT}"
+DRAFT="${DRAFT:-true}"
+GO="${GO:-0}"
+echo "prompt chars : ${#PROMPT}"
+echo "duration     : 15"
+echo "draft        : $DRAFT   (15s: draft 45 credits, full 240)"
+echo "references   : 2"
+if [ "$GO" != "1" ]; then
+  echo
+  echo "DRY RUN - nothing submitted. Re-run with GO=1 to fire."
+  exit 0
+fi
+
 higgsfield generate create seedance_2_5 \
   --prompt "$PROMPT" \
   --aspect-ratio 9:16 \
   --resolution 1080p \
   --duration 15 \
-  --mode omni_reference \
+  --mode omni_reference --draft="$DRAFT" \
   --image "$R1" --image "$R2" 2>&1 | tail -3
