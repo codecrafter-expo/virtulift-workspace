@@ -23,8 +23,18 @@ The exporter works in ignored `.foreplay-build/`, preserving the source preview.
 It copies original media unchanged and generates WebP previews for faster display.
 `data/foreplay-import.json` records the source timestamp and original file hashes.
 The generated `foreplay/` directory stays out of Git but is included in Vercel uploads.
-The source preview's automatic refresh does not deploy this destination; rerun the
-export and deploy to refresh this snapshot. Never deploy without the complete
+The source library's existing 15-minute heartbeat now invokes
+`python scripts/auto-sync-foreplay.py` from this directory after updating the source.
+The owner authorized these automatic production updates on October 14, 2026.
+Unchanged snapshots do not rebuild or deploy. Failed destination updates remain
+pending and retry even when the source preview is already current. The runner checks
+the linked project, preserves the live site's other files, detects concurrent
+changes, verifies all imported media and the production alias, then records success
+in ignored `.audit/foreplay-sync-state.json`. The open tab checks for new snapshots
+every minute and refreshes its embedded library when an update is available.
+Run `python scripts/test-auto-sync-foreplay.py` for the runner's regression checks.
+Scheduling requires the local computer and Codex scheduler to be available.
+Never deploy without the complete
 `img/`, `live/`, `workflow/`, and generated `foreplay/` assets present.
 
 Before this integration, the local shell, all JavaScript and CSS, and all five

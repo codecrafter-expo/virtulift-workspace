@@ -47,7 +47,7 @@ def source_paths(settings):
             if p.suffix.lower() in ['.json', '.png', '.jpg', '.jpeg', '.webp']:
                 paths.append(p)
     paths += list((APP / 'app').rglob('*.tsx')) + list((APP / 'app').rglob('*.css')) + list((APP / 'scripts').glob('*.*'))
-    paths += [APP / n for n in ['package.json', 'package-lock.json', 'next.config.ts', 'vercel.json', 'auto-sync.json']]
+    paths += [APP / n for n in ['package.json', 'package-lock.json', 'next.config.ts', 'vercel.json', 'auto-sync.json', 'copy-policy.json']]
     return paths
 
 def unknown_sources(settings):
@@ -117,7 +117,8 @@ def main():
         if unknown:
             print(json.dumps({'status': 'new_source_needs_adapter', 'manifests': unknown})); return
         if before == state.get('sourceFingerprint'):
-            print(json.dumps({'status': 'unchanged', 'previewUrl': state.get('previewUrl'), 'libraryUrl': state.get('libraryUrl')})); return
+            downstream = sync_foreplay(settings, check='--check' in sys.argv)
+            print(json.dumps({'status': downstream.get('status', 'unchanged'), 'previewUrl': state.get('previewUrl'), 'libraryUrl': state.get('libraryUrl'), 'foreplay': downstream})); return
         if '--check' in sys.argv:
             print(json.dumps({'status': 'changes_detected', 'files': len(source_paths(settings))})); return
         if time.time() - newest < settings['quietSeconds']:
@@ -145,7 +146,15 @@ def main():
             library_url = 'https://' + alias
         state = {'sourceFingerprint': before, 'previewUrl': url, 'libraryUrl': library_url, 'deploymentId': deployment['id'], 'adCount': len(data['ads']), 'generatedCount': sum(any(v['image'] for v in a['versions']) or any(c['generated'] for c in a['cards']) for a in data['ads']), 'updatedAt': datetime.now(timezone.utc).isoformat()}
         write_json(STATE_DIR / 'state.json', state)
-        print(json.dumps({'status': 'updated', **state}))
+        downstream = sync_foreplay(settings)
+        print(json.dumps({'status': 'updated', **state, 'foreplay': downstream}))
+
+def sync_foreplay(settings, check=False):
+    if not settings.get('syncForeplayStaticWinners'): return {}
+    args = [sys.executable, str(DESKTOP / 'leggings-ad-library/scripts/auto-sync-foreplay.py')]
+    if check: args.append('--check')
+    output, _ = run(args, timeout=2400)
+    return json.loads(output.strip())
 
 if __name__ == '__main__':
     try: main()

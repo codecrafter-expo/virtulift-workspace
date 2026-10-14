@@ -33,7 +33,7 @@ data = json.loads((SOURCE / 'data/library.json').read_text(encoding='utf-8'))
 (STAGE / 'data/library.json').write_text(json.dumps(remap(data), ensure_ascii=False), encoding='utf-8')
 library = (STAGE / 'app/library.tsx').read_text(encoding='utf-8')
 library = library.replace('<Image src={src}', '<Image src={src.replace("/media/", "/previews/").replace(/\\.[^/.]+$/, ".webp")}')
-library = library.replace('The automatic sync checks saved Codex regeneration outputs every 15 minutes while the local computer and Codex scheduler are available. New images, revisions, and saved copy are checked and built before a fresh preview is deployed. The snapshot time above shows the data included in this version.', 'This tab contains a saved snapshot of the creative review library. The snapshot time above shows the imported version. Newly generated images appear here after this site is rebuilt and deployed.')
+library = library.replace('The automatic sync checks saved Codex regeneration outputs every 15 minutes while the local computer and Codex scheduler are available. New images, revisions, and saved copy are checked and built before a fresh preview is deployed. The snapshot time above shows the data included in this version.', 'This tab refreshes automatically after the original creative library syncs. Checks run every 15 minutes while the local computer and Codex scheduler are available. The snapshot time above shows the latest imported version.')
 (STAGE / 'app/library.tsx').write_text(library, encoding='utf-8')
 (STAGE / 'next.config.ts').write_text('''import type { NextConfig } from "next";
 const config: NextConfig = { output: "export", basePath: "/foreplay", images: { unoptimized: true }, trailingSlash: true };

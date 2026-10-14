@@ -16,7 +16,11 @@ for (const ad of data.ads) {
     assert.ok(manifest[path.basename(media)], `Media has provenance: ${media}`);
   }
   for (const version of ad.versions) {
+    if (!version.archived) for (const field of ['primary', 'headline', 'description']) assert.ok(version.copy[field]?.trim(), `Complete version copy: ${ad.id}/${version.id}/${field}`);
     if (!version.archived) assert.ok(!version.copy.primary.includes('FALLSALE'), `Historical offer excluded from latest copy: ${ad.id}`);
+  }
+  for (const copy of [ad.adaptedCopy, ...ad.cards.flatMap(c => [c.copy, ...c.versions.map(v => v.copy)])]) {
+    for (const field of ['primary', 'headline', 'description']) assert.ok(copy?.[field]?.trim(), `Complete ad and carousel copy: ${ad.id}/${field}`);
   }
 }
 const fanka = data.ads.find(a => a.id === 'fb-05');

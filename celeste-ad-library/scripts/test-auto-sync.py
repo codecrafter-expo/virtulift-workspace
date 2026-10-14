@@ -9,6 +9,12 @@ sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
 class AutoSyncTests(unittest.TestCase):
+    def test_destination_retry_is_checked_even_when_source_is_unchanged(self):
+        from contextlib import nullcontext
+        settings = {'projectId': sync.EXPECTED_PROJECT, 'sourceDirectories': [], 'syncForeplayStaticWinners': True}
+        with patch.object(sync, 'read_json', side_effect=[settings, {'projectId': sync.EXPECTED_PROJECT}, {'sourceFingerprint': 'same'}]), patch.object(sync, 'lock', return_value=nullcontext()), patch.object(sync, 'source_paths', return_value=[]), patch.object(sync, 'fingerprint', return_value=('same', 0)), patch.object(sync, 'unknown_sources', return_value=[]), patch.object(sync, 'sync_foreplay', return_value={'status':'changes_detected'}) as downstream:
+            sync.main(); downstream.assert_called_once()
+
     def test_rejects_production_before_inspection(self):
         with patch.object(sync, 'run') as run:
             with self.assertRaisesRegex(RuntimeError, 'Unexpected Vercel environment'):

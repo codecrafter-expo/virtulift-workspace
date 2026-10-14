@@ -43,6 +43,8 @@ function AdArticle({ ad, number }: { ad: Ad; number: number }) {
   const generated = card ? card.versions.find(v => v.id === cardVersionId)?.image || card.generated : version?.image || null;
   const generatedCards = ad.cards.filter(c => c.generated).length;
   const emptyCopy: AdCopy = { primary: "", headline: "", description: "" };
+  const selectedCardVersion = card?.versions.find(v => v.id === cardVersionId) || card?.versions[card.versions.length - 1];
+  const adaptedCopy = card ? selectedCardVersion?.copy || card.copy || ad.adaptedCopy : version?.copy || ad.adaptedCopy;
 
   return <article id={ad.id}>
     <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span></div>
@@ -58,7 +60,7 @@ function AdArticle({ ad, number }: { ad: Ad; number: number }) {
     </div>
     {card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
     <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p>
-    <div className="pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={version?.copy || emptyCopy} adapted /></div>
+    <div className="pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={adaptedCopy || emptyCopy} adapted /></div>
     <details><summary>Edit prompt</summary><p>{version?.promptNote || "No generation prompt is saved for this selection yet."}</p>{version?.prompt && <pre>{version.prompt}</pre>}</details>
     <details><summary>Source and session details</summary><dl className="source-details"><dt>Session</dt><dd>{ad.session}</dd><dt>Source ID</dt><dd>{ad.sourceId || "Not supplied"}</dd><dt>Started</dt><dd>{ad.started || "Not supplied"}</dd><dt>Source status at capture</dt><dd>{ad.sourceLive === null ? "Not supplied" : ad.sourceLive ? "Active when captured" : "Inactive when captured"}</dd><dt>Draft notes</dt><dd>{version?.note || ad.note}</dd></dl></details>
     <p className="source-line">{ad.sourceUrl && <><a href={ad.sourceUrl} target="_blank" rel="noreferrer">Foreplay source ↗</a> · </>}{ad.days ?? "Unknown"} observed days; longevity is a proxy, not verified profitability.</p>
@@ -110,13 +112,13 @@ export default function Library({ data }: { data: LibraryData }) {
 
   function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session"); setPage(1); }
   function exportCopy() {
-    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
+    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
     const blob = new Blob([`# Celeste creative review library\n\n${data.notice}\nSnapshot: ${data.syncedAt}\n\n${text}`], {type: "text/markdown;charset=utf-8"});
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function changePage(value: number) { setPage(value); document.getElementById("results")?.scrollIntoView({behavior:"smooth"}); }
 
-  return <main>
+  return <main data-library-version={data.syncedAt}>
     <a className="skip-link" href="#results">Skip to ads</a>
     <header><div className="masthead"><a href="#" onClick={reset} className="wordmark">CELESTE L’AMOUR</a><span>CREATIVE LIBRARY <span className="preview-tag">PREVIEW</span></span></div>
       <p className="eyebrow mt-8">Originals → Celeste recreations</p><h1>Your ads, side by side.</h1>

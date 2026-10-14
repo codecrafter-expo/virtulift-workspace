@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import os
+from copy_adaptations import apply as apply_copy_adaptations
 
 APP = Path(__file__).resolve().parents[1]
 DESKTOP = APP.parent
@@ -107,6 +108,9 @@ for j in read(top / 'selection.json', []):
         cs = c.get('source', {})
         card_revisions = revisions(top / 'images', c['key'], exclude_cards=False)
         saved_versions = [{'id': path.stem, 'label': path.stem[len(c['key']):].lstrip('-').replace('-', ' ').capitalize() or 'Initial draft', 'image': media(path)} for path in card_revisions]
+        for saved_version in saved_versions:
+            saved_record = read(top / 'records' / (saved_version['id'] + '.json'), {})
+            saved_version['copy'] = copy_data(**{k: (saved_record.get('adapted_copy') or {}).get(k, '') for k in ('primary', 'headline', 'description')})
         ci = saved_versions[-1]['image'] if saved_versions else None
         card_items.append({'id': c['key'], 'original': media(Path(c['original'])), 'generated': ci, 'versions': saved_versions, 'headline': plain(cs.get('headline') or cs.get('title')), 'description': plain(cs.get('description') or cs.get('link_description'))})
     has_output = bool(versions) or any(c['generated'] for c in card_items)
@@ -134,6 +138,7 @@ for j in read(top / 'selection.json', []):
     ads.append({'id': key, 'brand': s['brand'], 'format': j['format_name'], 'title': j.get('selection_notes', {}).get('distinct_approach') or s.get('why') or j['format_name'], 'batch': 'Top 3 per format', 'sourceId': s.get('code', ''), 'sourceUrl': s.get('foreplay', ''), 'days': s.get('days'), 'started': s.get('started'), 'sourceLive': s.get('live'), 'original': media(top / 'originals' / (key + '.webp')), 'originalCopy': copy_data(s.get('primary_text'), s.get('headline'), s.get('link_description')), 'versions': versions, 'cards': card_items, 'rank': j.get('dashboard_rank'), 'note': note, 'status': state, 'session': 'Regenerate top ads by format', 'sessionId': '01a13795-d295-74c1-b23d-f8519b9d372a'})
 
 data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json'], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
+apply_copy_adaptations(ads, read(APP / 'copy-policy.json'))
 (APP / 'data').mkdir(exist_ok=True)
 assert len({a['id'] for a in ads}) == len(ads), 'Duplicate ad IDs'
 previous = read(APP / 'data/library.json', {})

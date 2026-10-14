@@ -14,4 +14,14 @@ Commit and push finished code in the parent workspace repo. Stage only inspected
 
 ## Scheduled refresh
 
+On October 14, 2026 the owner additionally authorized automatic publication of the
+Foreplay Static Winners tab to the existing `leggings-ad-library` production site.
+`scripts/auto-sync.py` invokes that sibling's guarded `scripts/auto-sync-foreplay.py`
+after a successful source refresh, and retries it even when the source is unchanged.
+This permission applies only to that destination and that imported tab; this source
+project remains Preview only. Preserve the destination's other tabs and assets.
+The owner also requested complete companion copy. Use `copy-policy.json` to fill
+missing primary text, headline and description; preserve saved copy, original text,
+historical offers, and review flags. Run the copy and sync regression tests.
+
 Use scripts/auto-sync.py for unattended refreshes. The owner requested automatic updates from Codex regeneration sessions. Read sessions and source manifests to discover new saved batches, adding a source adapter when provenance is clear. Never publish raw conversations, alter source media, generate new ads, or message another task. Preserve original-to-regeneration associations, all previous revisions and review flags. Run the sync tests after changing the runner. Unknown or ambiguous associations must stay unpublished until resolved. No-change runs should stay quiet. Only the exact preview alias recorded as owner-authorized in auto-sync.json may be updated, after independent Preview verification; null means no alias permission has been granted.

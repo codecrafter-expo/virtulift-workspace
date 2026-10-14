@@ -1,10 +1,10 @@
 export type AdCopy = { primary: string; headline: string; description: string };
 export type Version = { id: string; label: string; image: string | null; copy: AdCopy; prompt: string; promptNote: string; note: string; archived: boolean };
-export type Card = { id: string; original: string | null; generated: string | null; versions: { id: string; label: string; image: string | null }[]; headline: string; description: string };
+export type Card = { id: string; original: string | null; generated: string | null; copy: AdCopy; versions: { id: string; label: string; image: string | null; copy: AdCopy }[]; headline: string; description: string };
 export type Ad = {
   id: string; brand: string; format: string; title: string; batch: string;
   sourceId: string; sourceUrl: string; days: number | null; started: string | null;
-  sourceLive: boolean | null; original: string | null; originalCopy: AdCopy;
+  sourceLive: boolean | null; original: string | null; originalCopy: AdCopy; adaptedCopy: AdCopy;
   versions: Version[]; cards: Card[]; rank: number | null; note: string;
   status: "review" | "pending" | "attention"; session: string; sessionId: string;
 };

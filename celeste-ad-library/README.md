@@ -25,6 +25,22 @@ The Codex heartbeat checks saved regeneration outputs every 15 minutes while the
 
 ## Automatic refresh
 
+The same runner now automatically refreshes the Foreplay Static Winners tab at
+https://leggings-ad-library.vercel.app/#/foreplay-static-winners after source sync.
+The source remains Preview only; the owner separately authorized that destination's
+production updates. A failed destination refresh is retried on the next run even
+when the source did not change. The destination rejects mismatches in existing
+non-Foreplay files, verifies source stability and uploaded hashes, and records
+success only after the production alias resolves to the verified deployment.
+
+`copy-policy.json` supplies reviewed product/offer wording and 60 specific creative
+angles for missing copy. Existing nonempty copy and archived offers are retained;
+every ad, current revision, carousel card and card revision gets complete primary
+text, headline and description. Newly added records get the policy's default angle.
+The store offer was verified on October 14, 2026; revise this policy when it changes.
+The UI displays the selected card revision's copy and includes ad-level adaptation
+in the copy-document export. `test-copy-adaptations.py` checks copy preservation.
+
 `npm run sync:check` reports changes without building or deploying. `npm run sync:auto` fingerprints configured sources, waits for files to settle, imports saved revisions, validates records, builds locally and deploys to the existing Vercel project. It independently inspects the Preview target before recording success. A process lock prevents overlapping runs. Unchanged sources skip builds and deployments. New manifests require an adapter rather than guessing associations; the scheduled Codex task handles that review. An unexpected drop in the ad count stops deployment for review. Failures leave the previous preview available.
 
 Configuration is in `auto-sync.json`. Local deployment state and locks live in ignored `.sync/`; no credentials are stored there. The current preview URL is recorded in `.sync/state.json`. The owner authorized the stable preview URL https://celeste-creative-library-preview-virtulift.vercel.app on October 14, 2026. Every successful refresh points this address only at the independently verified Preview deployment. Reload the current library URL to see a newer deployment; an old deployment-specific URL remains a historical snapshot. Run `python scripts/test-auto-sync.py` to exercise deployment and no-change guards.
