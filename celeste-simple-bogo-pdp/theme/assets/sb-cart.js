@@ -523,18 +523,26 @@
 
   /* ----------------------------------------------------------- open/shut */
 
+  /* On /cart this section is not a drawer, it is the page. It opens itself,
+     stays open, and must not lock the document's scroll - there is nothing
+     behind it to stop scrolling. */
+  var asPage = root.hasAttribute('data-sb-cart-page');
+
   function open() {
     lastFocus = document.activeElement;
     root.classList.add('is-open');
     // Two frames: the panel must be laid out at translateX(100%) before the
     // class that animates it to 0 lands, or the browser skips the transition.
     requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.add('is-in'); }); });
-    document.documentElement.style.overflow = 'hidden';
-    el.close.focus();
+    if (!asPage) {
+      document.documentElement.style.overflow = 'hidden';
+      if (el.close) el.close.focus();
+    }
     refresh();
   }
 
   function shut() {
+    if (asPage) return;          // nothing to shut back to
     root.classList.remove('is-in');
     document.documentElement.style.overflow = '';
     setTimeout(function () { root.classList.remove('is-open'); }, 260);
@@ -543,8 +551,13 @@
 
   /* -------------------------------------------------------------- wiring */
 
-  el.veil.addEventListener('click', shut);
-  el.close.addEventListener('click', shut);
+  /* Both are absent on /cart, where the bag is the page: there is no veil to
+     click through and the close cross is a "keep shopping" link instead. Bound
+     unguarded, the missing one threw here and took the rest of this file's
+     boot with it - including the first refresh(), so the page rendered an
+     empty bag. */
+  if (el.veil) el.veil.addEventListener('click', shut);
+  if (el.close) el.close.addEventListener('click', shut);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && root.classList.contains('is-open')) shut();
   });
@@ -579,6 +592,11 @@
   window.SBCart = { open: open, close: shut, refresh: refresh, money: money };
 
   // Paint once on load so the header count and the panel are correct for a
-  // shopper arriving with a bag already filled.
+  // shopper arriving with a bag already filled. On /cart the same call also
+  // opens it, because there it is the page itself.
+  if (asPage) {
+    root.classList.add('is-open', 'is-in');
+    root.setAttribute('aria-hidden', 'false');
+  }
   refresh();
 })();

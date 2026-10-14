@@ -21,7 +21,20 @@
 {%- endcomment -%}
 
 {%- liquid
+  comment
+    THE TANK BY HANDLE WHEN THE PICKER IS EMPTY.
+
+    On the product template this section is configured in the template JSON and
+    the picker is set. Rendered from the layout for /cart it is a STATIC
+    section, which gets the schema's defaults - and a product picker has no
+    default, so `up` came back blank and the whole upsell went with it: no
+    card, no variants, enabled false. The handle below is the same product, so
+    both renders resolve to it.
+  endcomment
   assign up = section.settings.upsell_product
+  if up == blank
+    assign up = all_products[section.settings.upsell_handle]
+  endif
   assign ui = 0
   assign usi = 0
   for o in up.options_with_values
@@ -44,7 +57,16 @@
   ]
 {%- endcapture -%}
 
-<div class="sb-cart" data-sb-cart aria-hidden="true">
+{%- comment -%}
+  Rendered two ways. On the product page it is a drawer that slides in after an
+  add. On /cart it IS the page, so it carries sb-cart--page: open from the
+  start, no veil, and the close control becomes a way back to the product
+  rather than a way to dismiss the only thing on screen.
+{%- endcomment -%}
+{%- assign sb_as_page = false -%}
+{%- if template.name == 'cart' -%}{%- assign sb_as_page = true -%}{%- endif -%}
+<div class="sb-cart{% if sb_as_page %} sb-cart--page{% endif %}"
+     data-sb-cart{% if sb_as_page %} data-sb-cart-page{% endif %} aria-hidden="true">
   <script type="application/json" data-sb-cart-config>
     {
       "moneyFormat": {{ shop.money_format | json }},
@@ -94,7 +116,22 @@
   <div class="sb-cart__panel" data-sb-panel role="dialog" aria-modal="true" aria-label="{{ section.settings.title | escape }}">
     <div class="sb-cart__head">
       <h2 class="sb-cart__title" data-sb-cart-title>{{ section.settings.title | escape }}</h2>
-      <button type="button" class="sb-cart__x" data-sb-close aria-label="{{ section.settings.close_label | escape }}">&times;</button>
+      {%- if sb_as_page -%}
+        {%- liquid
+          assign back_to = section.settings.back_url
+          if back_to == blank
+            assign back_product = all_products[section.settings.back_handle]
+            if back_product != blank
+              assign back_to = back_product.url
+            else
+              assign back_to = '/'
+            endif
+          endif
+        -%}
+        <a class="sb-cart__back" href="{{ back_to }}">{{ section.settings.back_label | escape }}</a>
+      {%- else -%}
+        <button type="button" class="sb-cart__x" data-sb-close aria-label="{{ section.settings.close_label | escape }}">&times;</button>
+      {%- endif -%}
     </div>
 
     <p class="sb-cart__won" data-sb-won hidden>
@@ -157,6 +194,12 @@
     { "type": "text", "id": "offer_tag", "label": "Tag on the free pair", "default": "BUY 1, GET 1 FREE" },
     { "type": "text", "id": "free_word", "label": "Free word", "default": "FREE" },
     { "type": "text", "id": "remove", "label": "Remove link", "default": "Remove" },
+    { "type": "header", "content": "When the bag IS the page (/cart)" },
+    { "type": "text", "id": "back_label", "label": "Link back", "default": "Keep shopping" },
+    { "type": "url", "id": "back_url", "label": "Link back goes to",
+      "info": "Left empty it falls back to the product below, which is where the shopper came from." },
+    { "type": "text", "id": "back_handle", "label": "...otherwise this product, by handle",
+      "default": "ultrasculpt-everyday-legging-b2g1f-49-95" },
     { "type": "text", "id": "remove_set", "label": "Remove link on a paid pair", "default": "Remove both pairs",
       "info": "The free pair has no remove control of its own - it leaves with the pair it was given against, and this is the label that says so." },
     { "type": "text", "id": "empty", "label": "Empty bag", "default": "Your bag is empty." },
@@ -178,6 +221,8 @@
     { "type": "header", "content": "The matching tank" },
     { "type": "checkbox", "id": "upsell_on", "label": "Offer the matching tank", "default": true },
     { "type": "product", "id": "upsell_product", "label": "Tank" },
+    { "type": "text", "id": "upsell_handle", "label": "Tank, by handle", "default": "ultrasculpt-twist-tank",
+      "info": "Used when the picker above is empty, which is the case wherever this bag is rendered outside its own template - /cart, for one. Keep the two pointing at the same product." },
     { "type": "text", "id": "upsell_kicker", "label": "Kicker", "default": "MATCH YOUR LEGGINGS" },
     { "type": "text", "id": "upsell_in", "label": "Before the colour", "default": "In" },
     { "type": "text", "id": "upsell_size", "label": "Before the size", "default": "size" },

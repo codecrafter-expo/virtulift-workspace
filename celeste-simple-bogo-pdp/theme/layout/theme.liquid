@@ -111,6 +111,36 @@
     {%- endcomment -%}
     {%- assign sb_page = false -%}
     {%- if template.suffix == 'simple-bogo' -%}{%- assign sb_page = true -%}{%- endif -%}
+
+    {%- comment -%}
+      THE CART PAGE BELONGS TO WHOEVER FILLED THE CART.
+
+      Shopify's checkout puts a cart icon in its header, and it points at /cart.
+      A shopper who added on the Simple BOGO page, went to checkout and tapped
+      it landed on the Halara bag instead - a different design, a different item
+      count (it collapses the free pair, so two pairs read as "Your Items (1)"),
+      a "buy $20.10 more for free shipping" line against a page that promises
+      free shipping, and a $4.95 Shipping protection line added on arrival that
+      took the cart from $49.95 to $54.90.
+
+      So when the cart carries a line this template built - the _sb_set property
+      that sections/sb-cart.liquid writes on every add - /cart renders THAT bag
+      instead. hl-bag is not rendered at all, which is what stops the $4.95 line
+      being added: it is hl-bag's own script that adds it.
+
+      Scoped to carts that are ours. Every other cart on the store reaches the
+      Halara bag exactly as before.
+    {%- endcomment -%}
+    {%- assign sb_bag_cart = false -%}
+    {%- if template.name == 'cart' -%}
+      {%- for sb_item in cart.items -%}
+        {%- if sb_item.properties._sb_set != blank -%}
+          {%- assign sb_bag_cart = true -%}
+          {%- break -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- if sb_bag_cart -%}{%- assign sb_page = true -%}{%- endif -%}
     {%- if sb_page -%}
       {%- comment -%} base.css paints <body> lavender; this page is white. {%- endcomment -%}
       <style id="sb-first-paint">body{background:#fff}</style>
@@ -232,7 +262,18 @@
     {%- if hl_layout_header -%}{%- render 'hl-header', announcement: true -%}{%- endif -%}
 
     <main id="MainContent" class="main-content" role="main" tabindex="-1">
-      {{ content_for_layout }}
+      {%- comment -%}
+        On a Simple BOGO cart the page's own section (hl-bag) is replaced rather
+        than hidden: left to render, its script runs and re-adds the $4.95 line
+        this page exists to keep out. content_for_layout is still in this layout,
+        which is all Shopify requires of it - it is simply not the thing being
+        shown on this one page.
+      {%- endcomment -%}
+      {%- if sb_bag_cart -%}
+        {%- section 'sb-cart' -%}
+      {%- else -%}
+        {{ content_for_layout }}
+      {%- endif -%}
     </main>
 
     {%- comment -%}
