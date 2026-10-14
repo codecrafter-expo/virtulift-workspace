@@ -264,6 +264,13 @@ function closeDrawer() { $('#drawer').hidden = true; document.body.style.overflo
 function render() {
   $$('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.view === state.view));
   const app = $('#app');
+  window.__liveActive = state.view === 'livedata';
+  if (state.view === 'livedata') {
+    // the live tab owns its own data file: fetch once, then paint
+    window.LiveData.ensure(changed => { if (changed && state.view === 'livedata') paintLive(); });
+    paintLive();
+    return;
+  }
   app.innerHTML = state.view === 'library' ? viewLibrary()
     : state.view === 'favorites' ? viewFavorites() : viewDashboard();
   if (state.view === 'library') {
@@ -274,6 +281,21 @@ function render() {
   }
   if (state.view === 'favorites') wireFavorites();
   window.scrollTo({ top: 0 });
+}
+
+/* repaint just the live tab, keeping scroll position and the search caret */
+function paintLive() {
+  const app = $('#app');
+  const y = window.scrollY;
+  const active = document.activeElement;
+  const caret = active && active.id === 'lq' ? active.selectionStart : null;
+  app.innerHTML = window.LiveData.html();
+  window.LiveData.wire(paintLive);
+  window.scrollTo({ top: y });
+  if (caret != null) {
+    const q = $('#lq');
+    if (q) { q.focus(); try { q.setSelectionRange(caret, caret); } catch {} }
+  }
 }
 
 /* ---------- favorites drag & drop ---------- */
@@ -384,13 +406,14 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
 $('#search').addEventListener('input', e => {
   state.q = e.target.value.trim();
+  if (state.view === 'livedata') return;   // the live tab has its own search
   if (state.view !== 'library') { location.hash = '#/library'; return; }
   render();
 });
 window.addEventListener('hashchange', route);
 function route() {
   const v = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
-  state.view = ['dashboard', 'library', 'favorites'].includes(v) ? v : 'dashboard';
+  state.view = ['dashboard', 'library', 'favorites', 'livedata'].includes(v) ? v : 'dashboard';
   render();
 }
 
