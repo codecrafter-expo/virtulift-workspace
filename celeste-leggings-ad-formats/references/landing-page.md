@@ -19,6 +19,11 @@ the page is the destination, so the ad's wording, features and reviews should be
 | **Offer** | Buy 1 Get 1 Free — 2 pairs for $49.95, an effective $24.98 each |
 | **Variants** | 100 (11 colours × 2 lengths × 5 sizes) |
 
+> **STALE — see [colourways.md](colourways.md).** The page offers SIX colours, not 11:
+> Black, Hot Fudge, Volcanic Ash, Carbon, Evening Red, Grass Grey Green. The variant
+> payload lists 29 and none of the other 23 are selectable. Sizes run XS-XXL, not XS-XL,
+> and the compare-at is $59.95, not $59.99.
+
 **Colourways (11)** — Black · Dawn Brown · Tibetan Red · Almond Milk · Hot Fudge · Volcanic Ash ·
 Carbon · Deep Woodland Green · Mood Indigo · Chocolate Torte · Night's Purple
 

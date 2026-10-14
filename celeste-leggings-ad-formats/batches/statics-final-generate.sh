@@ -17,7 +17,7 @@ export PATH="$PATH:/c/Users/keita/AppData/Roaming/npm"
 
 LEG=370d9304-4b04-4e0a-ac37-4a59bdaa0d7a     # live PDP hero
 FLAT=cd1e4c6e-d45f-4e65-b667-34a054955c2a    # flat sheet: front/back/waistband/pocket
-ALMONDREF=113ea2a1-abb9-442c-bb98-e5d96eda3213 # Almond Milk, the real product photo
+HOTFUDGE=b4cdb7d2-5f8c-4208-ae44-ec5bd80ddbe3 # Hot Fudge, the real product photo
 
 ONLY="${1:-}"
 
@@ -80,7 +80,7 @@ gen_offer () {
   higgsfield generate create nano_banana_2 \
     --prompt "Vertical 9:16 offer ad, bold minimalist layout on a deep charcoal background with crisp white sans-serif typography in a Helvetica Neue Bold style.
 
-Centre: a studio product photograph of TWO pairs of high-waisted full-length training leggings standing side by side on a pale plinth, one pair true black and one pair PALE WARM BUTTER-CREAM leggings in the Almond Milk colourway shown in the attached colour reference - a soft warm ecru with a yellow-cream undertone, clearly a colour and NOT white: never pure white, never optic white, never grey-white, never ivory-white, both showing the wide flat sandwich waistband with its shallow centre-front V-seam and a side pocket on the thigh, lit softly from above with a gentle shadow beneath.
+Centre: a studio product photograph of TWO pairs of high-waisted full-length training leggings standing side by side on a pale plinth, one pair true black and one pair DEEP DARK CHOCOLATE-BROWN leggings in the Hot Fudge colourway shown in the attached colour reference - a rich cocoa brown with warmth in it, clearly dark: never beige, never tan, never cream, never white, both showing the wide flat sandwich waistband with its shallow centre-front V-seam and a side pocket on the thigh, lit softly from above with a gentle shadow beneath.
 
 Above the product, centred, a small white all-caps line with wide letterspacing: SAME COLOUR OR PICK ANOTHER
 
@@ -96,7 +96,7 @@ Bottom: a full-width white rounded-rectangle button with bold black all-caps tex
 
 Premium e-commerce aesthetic, deep rich blacks, realistic matte knit texture, sharp focus, soft studio lighting. Spell every word and every price exactly as written above. No other text anywhere, no logos, no watermarks." \
     --aspect-ratio 9:16 \
-    --image "$LEG" --image "$FLAT" --image "$ALMONDREF" 2>&1 | tail -2
+    --image "$LEG" --image "$FLAT" --image "$HOTFUDGE" 2>&1 | tail -2
   echo
 }
 
