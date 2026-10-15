@@ -1,6 +1,6 @@
 # Celeste email rebuild
 
-Current review: Welcome Email 1 only, redesigned around Buy 1, Get 1 Free. [Open single-email preview](welcome01-review/REVIEW.html). Saved standalone Klaviyo template: WQ5rri. Nothing activated or sent.
+Current review: Welcome Email 2, centered on product education and color discovery with Buy 1, Get 1 Free. [Open full mobile preview](welcome02-review/REVIEW.html). Saved standalone Klaviyo template: X5psa2. Welcome 01 mobile design was positively reviewed by the user; [its preview remains available](welcome01-review/REVIEW.html), template WQ5rri. Nothing activated or sent.
 
 The earlier bulk package contains 49 saved templates and 9 FINAL draft flows / 32 messages. These remain unapproved earlier designs; the word FINAL in their names does not mean user-approved.
 
