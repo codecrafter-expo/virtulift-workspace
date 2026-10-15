@@ -1,6 +1,6 @@
 # Celeste email rebuild
 
-Current review: Welcome Email 3, revised to the supplied editorial email reference, with a generated lifestyle hero, six-color cutout grid, compact CSV review/photo cards and Buy 1, Get 1 Free. [Open full mobile preview](welcome03-review/REVIEW.html). Saved standalone Klaviyo template: UG8vLe. [Welcome 02 remains available](welcome02-review/REVIEW.html), template X5psa2. Welcome 01 mobile design was positively reviewed by the user; [its preview remains available](welcome01-review/REVIEW.html), template WQ5rri. Nothing activated or sent.
+Current review: Welcome Email 4, focused on fit, product details and choosing two pairs with Buy 1, Get 1 Free. [Open full mobile preview](welcome04-review/REVIEW.html). Saved standalone Klaviyo template: TREbDB. Welcome 03 is accepted by the user and saved as the third email, template UG8vLe; [its preview remains available](welcome03-review/REVIEW.html). [Welcome 02 remains available](welcome02-review/REVIEW.html), template X5psa2. Welcome 01 mobile design was positively reviewed by the user; [its preview remains available](welcome01-review/REVIEW.html), template WQ5rri. Nothing activated or sent.
 
 The earlier bulk package contains 49 saved templates and 9 FINAL draft flows / 32 messages. These remain unapproved earlier designs; the word FINAL in their names does not mean user-approved.
 
