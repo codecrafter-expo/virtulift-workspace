@@ -15,7 +15,7 @@ Impact and Arial Bold are the closest pair installed here.
 Celeste copy, same four-line structure:
   BUY 1 / GET 1 FREE / 2 PAIRS FOR $49.95 / SHOP NOW
 
-usage: make-hero-plate.py <out_dir> [low|high]
+usage: make-hero-plate.py <out_dir> [low|high] [band|orig]
   low   the jersey's own placement, y 0.650-0.854
   high  the same block lifted clear of the legs, for films where the lower
         third is the product
@@ -25,6 +25,8 @@ import os
 import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import placement as placement_table
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -63,12 +65,10 @@ def build(placement):
     f_sub = font_for_cap(BOLD, 26)
     f_cta = font_for_cap(BOLD, 23)
 
-    # Both placements now sit inside the safe band y 288-1248. The source
-    # jersey ad puts its block at 0.650-0.854, which is under Reels chrome.
-    if placement == "low":            # the jersey's geometry, lifted into the band
-        tops = [0.430, 0.512, 0.588, 0.622]
-    else:                             # same block, lifted clear of the legs
-        tops = [0.165, 0.247, 0.323, 0.357]
+    # Coordinates come from placement.py, which holds both the band values and
+    # the originals side by side with the reason they differ.
+    P = placement_table.HERO[PLACE]
+    tops = P["low"] if placement == "low" else P["high"]
 
     rows = [("BUY 1", f_hero, tops[0], CREAM),
             ("GET 1 FREE", f_hero, tops[1], LIME),
@@ -85,7 +85,8 @@ def build(placement):
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(scrim)
     if placement == "low":
-        y0, y1 = int(0.34 * H), int(0.70 * H)
+        s0, s1 = P["scrim_low"]
+        y0, y1 = int(s0 * H), int(s1 * H)
         for y in range(y0, y1):
             sd.line([(0, y), (W, y)], fill=(0, 0, 0, int(140 * ((y - y0) / (y1 - y0)) ** 0.7)))
     else:
@@ -105,11 +106,12 @@ def build(placement):
 
 out = sys.argv[1]
 placement = sys.argv[2] if len(sys.argv) > 2 else "low"
+PLACE = placement_table.mode(sys.argv, 3)
 os.makedirs(out, exist_ok=True)
 plate, bb, rows = build(placement)
 plate.save(os.path.join(out, "hero_plate.png"))
 
-print("placement: %s" % placement)
+print("placement: %s  (%s)" % (placement, PLACE))
 print("line                  cap top   cap bottom   gap")
 for i, (t, f, top, _) in enumerate(rows):
     a, b = int(top * H), int(top * H) + cap_h(f)

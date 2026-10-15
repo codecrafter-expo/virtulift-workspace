@@ -30,13 +30,15 @@ to almost nothing by the offer line, which is the line that matters most), and
 a blurred dark backing on the glyphs themselves, which hugs the letterforms
 instead of darkening the picture.
 
-usage: make-elevator-plate.py <out_dir> [impact|narrow]
+usage: make-elevator-plate.py <out_dir> [impact|narrow] [band|orig]
 """
 import io
 import os
 import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import placement as placement_table
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -88,7 +90,15 @@ def scrim():
     # The scrim is confined to the safe band as well. It is background
     # treatment, but a full-width dark bar across the top 15% sits under Meta's
     # profile chrome and reads as a mistake.
-    start, full, end = SCRIM_START * H, SCRIM_FULL * H, SCRIM_END * H
+    start, full, end = _SC[0], _SC[1] * H, _SC[2] * H
+    if start is None:
+        # orig: the block sits at the very top, so the scrim starts there too
+        d.rectangle([0, 0, W, full], fill=(0, 0, 0, SCRIM_A))
+        for y in range(int(full), int(end)):
+            a = int(SCRIM_A * (1 - (y - full) / (end - full)) ** 1.4)
+            d.line([(0, y), (W, y)], fill=(0, 0, 0, a))
+        return s
+    start = start * H
     for y in range(int(start), int(full)):
         # clamp: int(start) floors below start, and a negative base to a
         # fractional power is complex, not a number
@@ -110,8 +120,8 @@ def build(face):
     f_lead = font_for_cap(path, 20)
     f_offer = font_for_cap(path, 56)
 
-    y_label = int(0.165 * H)
-    y_hero1 = int(0.193 * H)
+    y_label = int(_YL * H)
+    y_hero1 = int(_YH * H)
     y_hero2 = y_hero1 + cap_h(f_hero) + HERO_GAP
     y_lead = y_hero2 + cap_h(f_hero) + 42
     y_offer = y_lead + cap_h(f_lead) + 30
@@ -157,6 +167,8 @@ def build(face):
 
 
 face = sys.argv[2] if len(sys.argv) > 2 else "impact"
+_PL = placement_table.ELEVATOR[placement_table.mode(sys.argv, 3)]
+_YL, _YH, _SC = _PL["y_label"], _PL["y_hero1"], _PL["scrim"]
 outdir = sys.argv[1]
 os.makedirs(outdir, exist_ok=True)
 plates, rows = build(face)

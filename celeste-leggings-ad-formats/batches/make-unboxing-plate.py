@@ -30,6 +30,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import placement as placement_table
+
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
 CONDENSED = "C:/Windows/Fonts/impact.ttf"
@@ -69,13 +71,16 @@ f_offer = font_for_cap(CONDENSED, 112)
 f_attr = font_for_cap(REG, 23)
 f_cta = font_for_cap(BOLD, 21)
 
+_P = placement_table.UNBOXING[placement_table.mode(sys.argv, 2)]
+_R = _P["rows"]
+
 ROWS = [
-    ("LOOKING FOR LEGGINGS", f_hook, 0.370, CREAM),
-    ("WITH REAL POCKETS?", f_hook, 0.403, CREAM),
-    ("BUY ONE PAIR AND GET", f_lead, 0.470, CREAM),
-    ("ONE FREE", f_offer, 0.497, LIME),
-    ("True to size.", f_attr, 0.580, CREAM),
-    ("SHOP NOW", f_cta, 0.614, CREAM),
+    ("LOOKING FOR LEGGINGS", f_hook, _R[0], CREAM),
+    ("WITH REAL POCKETS?", f_hook, _R[1], CREAM),
+    ("BUY ONE PAIR AND GET", f_lead, _R[2], CREAM),
+    ("ONE FREE", f_offer, _R[3], LIME),
+    ("True to size.", f_attr, _R[4], CREAM),
+    ("SHOP NOW", f_cta, _R[5], CREAM),
 ]
 
 ink = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -87,7 +92,8 @@ for text, f, top, fill in ROWS:
 # oak here, so the glyphs also get a blurred backing of their own.
 scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 sd = ImageDraw.Draw(scrim)
-y0, y1 = int(0.300 * H), int(0.645 * H)
+_s0, _s1 = _P["scrim"]
+y0, y1 = int(_s0 * H), int(_s1 * H)
 for y in range(y0, y1):
     sd.line([(0, y), (W, y)], fill=(0, 0, 0, int(150 * ((y - y0) / (y1 - y0)) ** 0.7)))
 
