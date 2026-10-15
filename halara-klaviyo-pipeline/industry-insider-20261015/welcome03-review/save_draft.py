@@ -10,7 +10,14 @@ ROOT=Path(__file__).resolve().parent
 def main():
     c=json.loads((ROOT/'creative.json').read_text(encoding='utf-8'))
     s=session();s.headers['revision']='2026-07-15'
-    existing=[t for t in pages(s,'/templates/') if t['attributes']['name']==c['name']]
+    saved=ROOT/'receipt.json'
+    if saved.exists():
+        tid=json.loads(saved.read_text(encoding='utf-8'))['id']
+        current=get(s,'/templates/'+tid+'/')['data']
+        assert current['attributes']['name']==c['name']
+        existing=[current]
+    else:
+        existing=[t for t in pages(s,'/templates/') if t['attributes']['name']==c['name']]
     if existing:
         tid=existing[0]['id']
         from inventory import BASE

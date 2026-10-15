@@ -1,4 +1,12 @@
-# Welcome 03 — review draft
+# Welcome 03 — editorial revision v2
+
+Current design follows the user's attached SKIMS screenshot: slim header, portrait editorial hero with live overlaid headline, centered featured BOGO offer, dark buttons and section bars, compact review cards, six-color cutout grid, and two-by-two service footer. Full mobile review defaults to 375px, with 390px and 600px controls. Same standalone template **UG8vLe**. No send or flow activation. Previous v1 is recoverable from Git commit `a2540bd`.
+
+Three new generated assets: `assets/editorial-hero.png`, `assets/color-row-1.png`, `assets/color-row-2.png`. Hero and first row use the inspected Hot Fudge product reference; second row is a color-only edit of the first. Exact prompts are in `editorial-prompts.json`; public CDN URLs, upload IDs and hashes are in `editorial-assets.json`. `upload_editorial.py` reuses existing receipts. Generated artwork is illustrative brand imagery, separate from customer proof. The previous folded-pair image is now a small featured product image. Colors are illustrative reconstructions rather than technical photography.
+
+All three CSV quotes, original ratings and attached photos remain unchanged. Photos now display at **88px**; review identity and exact SKU limitations below still apply. Compact live-text wordmarks replace the tall square-logo header/footer. Klaviyo stripped an initial calculated hero height; explicit mobile breakpoints fixed the resulting crop. Final remote HTML and plain text match local files, all four public destination links return 200, and the full browser preview has no horizontal overflow at 375, 390 or 600px. Mobile heights: 2885 / 2909px. Desktop height: 3338px. The saved official Klaviyo image shows only the opening 1000px, not the full mobile email. See `qa.json` and `browser-qa.json`.
+
+## Archived v1 production notes (superseded layout)
 
 Saved standalone Klaviyo template: **UG8vLe**. No flow attachment, activation, or send. Subject: **In their own words.** Primary destination: the user-selected UltraSculpt BOGO page. Two pairs $49.95, with free shipping on this offer. Full mobile review: `REVIEW.html`.
 
