@@ -62,5 +62,5 @@ for path in sorted((SOURCE / 'public/media').iterdir()):
 receipt = {'source': 'celeste-ad-library', 'syncedAt': data.get('syncedAt'), 'ads': len(data['ads']),
            'generatedAds': sum(bool(any(v.get('image') for v in a['versions']) or any(c.get('generated') for c in a['cards'])) for a in data['ads']),
            'media': media}
-(ROOT / 'data/foreplay-import.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
+(ROOT / 'data/foreplay-import.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8', newline='\n')
 print(f"Exported {receipt['ads']} ads, {receipt['generatedAds']} with drafts, {len(media)} original files.")

@@ -1,22 +1,33 @@
-"""Complete companion copy without changing source copy, artwork, or review status."""
+"""Apply reviewed English copy without rewriting originals, media or archived offers."""
+from copy import deepcopy
+import hashlib
+import json
+import unicodedata
+
 FIELDS = ('primary', 'headline', 'description')
 
-def complete(saved, fallback):
-    return {key: (saved or {}).get(key, '').strip() or fallback[key] for key in FIELDS}
+def normalize(text):
+    return unicodedata.normalize('NFKC', text).casefold()
+
+def source_hash(ad):
+    source = {'copy': ad['originalCopy'], 'cards': [
+        {'id': c['id'], 'headline': c.get('headline', ''), 'description': c.get('description', '')}
+        for c in ad['cards']]}
+    return hashlib.sha256(json.dumps(source, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 def apply(ads, policy):
+    if policy.get('schemaVersion') != 2:
+        raise ValueError('Source-faithful copy policy v2 is required')
     for ad in ads:
-        angle = policy['angles'].get(ad['id'], policy['defaultAngle'])
-        fallback = {'primary': angle['primary'] + '\n\n' + policy['offer']['primary'],
-                    'headline': angle['headline'], 'description': policy['offer']['description']}
-        current = next((v.get('copy', {}) for v in reversed(ad['versions']) if not v['archived'] and v.get('copy', {}).get('primary')), {})
-        ad['adaptedCopy'] = complete(current, fallback)
+        entry = policy['adaptations'].get(ad['id'])
+        if not entry or entry['sourceHash'] != source_hash(ad):
+            raise ValueError('English source-copy review required for ' + ad['id'])
+        ad['adaptedCopy'] = deepcopy(entry['copy'])
         for version in ad['versions']:
-            # Historical offers stay intact, including intentionally absent fields.
             if not version['archived']:
-                version['copy'] = complete(version.get('copy'), ad['adaptedCopy'])
+                version['copy'] = deepcopy(entry['copy'])
         for card in ad['cards']:
-            card['copy'] = complete(card.get('copy'), ad['adaptedCopy'])
+            card['copy'] = deepcopy(entry['cards'][card['id']])
             for version in card['versions']:
-                version['copy'] = complete(version.get('copy'), card['copy'])
+                version['copy'] = deepcopy(card['copy'])
     return ads

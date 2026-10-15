@@ -6,6 +6,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data/library.json'), 'utf8'));
 assert.equal(data.ads.length, new Set(data.ads.map(a => a.id)).size, 'Unique original records');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/media-manifest.json'), 'utf8'));
+const policy = JSON.parse(fs.readFileSync(path.join(root, 'copy-policy.json'), 'utf8'));
+function checkCopy(copy, expected, id) {
+  assert.equal(copy.description, policy.credibility.description, `Owner-supplied credibility: ${id}`);
+  assert.deepEqual(copy, expected, `Current copy follows reviewed policy: ${id}`);
+  for (const field of ['primary', 'headline', 'description']) assert.equal(typeof copy[field], 'string', `Copy field: ${id}/${field}`);
+  const offerText = copy.headline.normalize('NFKC').replace(/[💥✨📣☀️🎁]/gu, '').replace(/\s+/g, ' ').trim().replace(/^BESTSELLER IS BACK IN STOCK · /, '');
+  assert.equal(offerText, policy.offer.headline, `Offer-focused headline without product/brand prefixes: ${id}`);
+  const headline = copy.headline.normalize('NFKC').toLowerCase();
+  assert.ok(headline.includes('buy 1, get 1 free') && headline.includes('$49.95') && headline.includes('free shipping'), `Offer in headline: ${id}`);
+  assert.ok(!/\$|£|₹|%\s*off|buy\s*\d|free shipping|discount|coupon/i.test(copy.description.normalize('NFKC')), `No offer in description: ${id}`);
+}
 for (const ad of data.ads) {
   assert.ok(ad.sourceUrl.startsWith('https://app.foreplay.co/'), `Source URL: ${ad.id}`);
   assert.ok(Number.isFinite(ad.days) && ad.days >= 0, `Observed runtime: ${ad.id}`);
@@ -16,11 +27,12 @@ for (const ad of data.ads) {
     assert.ok(manifest[path.basename(media)], `Media has provenance: ${media}`);
   }
   for (const version of ad.versions) {
-    if (!version.archived) for (const field of ['primary', 'headline', 'description']) assert.ok(version.copy[field]?.trim(), `Complete version copy: ${ad.id}/${version.id}/${field}`);
+    if (!version.archived) checkCopy(version.copy, policy.adaptations[ad.id].copy, `${ad.id}/${version.id}`);
     if (!version.archived) assert.ok(!version.copy.primary.includes('FALLSALE'), `Historical offer excluded from latest copy: ${ad.id}`);
   }
-  for (const copy of [ad.adaptedCopy, ...ad.cards.flatMap(c => [c.copy, ...c.versions.map(v => v.copy)])]) {
-    for (const field of ['primary', 'headline', 'description']) assert.ok(copy?.[field]?.trim(), `Complete ad and carousel copy: ${ad.id}/${field}`);
+  checkCopy(ad.adaptedCopy, policy.adaptations[ad.id].copy, ad.id);
+  for (const card of ad.cards) {
+    for (const copy of [card.copy, ...card.versions.map(v => v.copy)]) checkCopy(copy, policy.adaptations[ad.id].cards[card.id], card.id);
   }
 }
 const fanka = data.ads.find(a => a.id === 'fb-05');

@@ -20,8 +20,29 @@ Foreplay Static Winners tab to the existing `leggings-ad-library` production sit
 after a successful source refresh, and retries it even when the source is unchanged.
 This permission applies only to that destination and that imported tab; this source
 project remains Preview only. Preserve the destination's other tabs and assets.
-The owner also requested complete companion copy. Use `copy-policy.json` to fill
-missing primary text, headline and description; preserve saved copy, original text,
-historical offers, and review flags. Run the copy and sync regression tests.
+The owner revised the companion-copy rules on October 14, 2026. Use the reviewed
+per-ad `copy-policy.json` for every current adaptation, revision and carousel card.
+Preserve original wording, emojis, line breaks, spacing and Unicode emphasis as
+closely as possible; translate non-English copy into English. Contextually adapt
+incompatible products, patterns, audiences and offer mechanics to UltraSculpt;
+replace competitor brands with Celeste L’Amour and competitor URLs with the verified
+UltraSculpt product URL in dedicated shopping CTAs; remove raw links embedded
+in hooks or prose where they disrupt reading. Every current headline MUST be offer-focused; default to: `Buy 1, Get 1 Free · 2 pairs $49.95 · Free shipping`.
+Never prefix it with the product, brand, unrelated benefit or testimonial. Preserve
+offer emojis and Unicode bold styling. The owner specifically approved keeping
+`BESTSELLER IS BACK IN STOCK ✨` before the offer for hero-07, and the styled
+`💥 Buy 1, Get 1 Free` approach for fb-09 and similar offer-led headlines.
+These later owner instructions supersede blanket source-headline preservation.
+Descriptions are ONLY credibility or social proof, NEVER offers, prices or shipping.
+Use the owner-supplied product credibility: `4.6★ · 10,837 reviews · 30-day returns`.
+Keep the checkout rating of 4.8 / 22,104 reviews / 500K+ purchases separate from
+the product-specific rating; never blend these counts.
+At the owner's request retain existing source testimonials/proof without adding
+flags. Do not invent new proof. When source primary text is absent, retain the reviewed companion draft and its
+explicit provenance; do not call it source copy. All current descriptions use the
+owner-supplied product credibility above. Original research,
+archived offers, media and existing review flags remain unchanged. New images inherit
+reviewed copy. New or changed source copy requires review and a policy entry before
+publication; do not fall back to old session copy. Run copy and sync regression tests.
 
 Use scripts/auto-sync.py for unattended refreshes. The owner requested automatic updates from Codex regeneration sessions. Read sessions and source manifests to discover new saved batches, adding a source adapter when provenance is clear. Never publish raw conversations, alter source media, generate new ads, or message another task. Preserve original-to-regeneration associations, all previous revisions and review flags. Run the sync tests after changing the runner. Unknown or ambiguous associations must stay unpublished until resolved. No-change runs should stay quiet. Only the exact preview alias recorded as owner-authorized in auto-sync.json may be updated, after independent Preview verification; null means no alias permission has been granted.

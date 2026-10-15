@@ -20,9 +20,9 @@ function CopyButton({ text }: { text: string }) {
 function CopySection({ title, copy, adapted = false }: { title: string; copy: AdCopy; adapted?: boolean }) {
   return <section className="copy-section"><h3>{title}</h3>
     {adapted && copy.primary && <CopyButton text={copy.primary} />}
-    {copy.primary ? <pre>{copy.primary}</pre> : <p className="unavailable">{adapted ? "Companion ad copy has not been supplied by the regeneration session yet." : "Not supplied by source"}</p>}
+    {copy.primary ? <pre>{copy.primary}</pre> : <p className="unavailable">{adapted ? "The original source did not supply primary text." : "Not supplied by source"}</p>}
     <b>Headline</b>{copy.headline ? <pre>{copy.headline}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
-    <b>{adapted ? "Description / offer line" : "Description"}</b>{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
+    <b>{adapted ? "Description / credibility & social proof" : "Description"}</b>{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">{adapted ? "No credibility or social proof supplied for this description." : "Not supplied by source"}</p>}
   </section>;
 }
 
