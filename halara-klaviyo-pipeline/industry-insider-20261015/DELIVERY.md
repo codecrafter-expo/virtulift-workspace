@@ -1,6 +1,8 @@
 # Celeste email rebuild
 
-49 saved templates and 9 FINAL draft flows containing 32 messages. Nothing activated or sent.
+Current review: Welcome Email 1 only, redesigned around Buy 1, Get 1 Free. [Open single-email preview](welcome01-review/REVIEW.html). Saved standalone Klaviyo template: WQ5rri. Nothing activated or sent.
+
+The earlier bulk package contains 49 saved templates and 9 FINAL draft flows / 32 messages. These remain unapproved earlier designs; the word FINAL in their names does not mean user-approved.
 
 [Open visual review](REVIEW.html) · [Research and QA notes](RESEARCH.md)
 
@@ -76,7 +78,7 @@ Find these under Content → Templates → Email: saved, searching `II 2026-10`.
 
 ## Superseded drafts
 
-The nine initial drafts lack FINAL in their names. Automatic approval review blocked their archival pending explicit user authorization. Leave them inactive; use the FINAL links above. Original pre-existing live flows are separate and unchanged.
+The nine initial drafts were archived after explicit user authorization. All nine archived flags were verified, and all nine FINAL draft copies remain unarchived and inactive. Original pre-existing live flows are separate.
 
 | Superseded draft | ID |
 |---|---|
@@ -92,4 +94,4 @@ The nine initial drafts lack FINAL in their names. Automatic approval review blo
 
 ## Before activation
 
-Preview real cart/browse/restock events, confirm WELCOME15 eligibility at checkout, and approve a coordinated replacement of existing flows to avoid duplicate sends. Original live emails still contain the stale FRE100 offer and policy wording identified in RESEARCH.md.
+Review one email at a time. The current Welcome 01 uses the BOGO landing page and no coupon. Earlier drafts still need individual review and offer alignment. Before any activation, preview real event data, verify offer redemption, and approve coordinated replacement to avoid duplicate sends. Original live emails still contain the stale FRE100 offer and policy wording identified in RESEARCH.md.

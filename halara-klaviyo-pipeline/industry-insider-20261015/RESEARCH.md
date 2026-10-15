@@ -46,3 +46,15 @@ Draft launch gate: user reviews designs; test real event preview data for cart, 
 Review the copy, photography and subject lines; preview representative real events inside Klaviyo; confirm WELCOME15 redemption/eligibility at checkout; confirm overlap and audience exclusions; then explicitly approve a cutover. Do not activate these alongside their original flows, which would create duplicate journeys. Birthday/VIP/winback content remains reusable templates because no corresponding active flow triggers existed in this account. SMS was outside the requested email scope and is unchanged.
 
 Original live flows still contain the stale offer/policy wording identified above. Draft creation does not repair those active emails. CODE templates are editable HTML, not native drag-and-drop blocks. No emails were sent.
+
+## Individual review update — 2026-10-15
+
+The user requested one email at a time, with more visual design and substance. Welcome 01 is now the only revised email under active review, saved as standalone template WQ5rri; it is not attached to a flow. Its 11 sections follow the observed apparel welcome structure while using Celeste photography, product facts and brand colors. No claim of competitor conversion performance is made.
+
+The user selected Buy 1, Get 1 Free as the main offer. The exact linked page currently presents two pairs for $49.95 and free shipping, six colors, XS–XXL, and 7/8 or full length. Both pairs share the selected size and length. These offer-specific facts supersede the older generic welcome-coupon approach for this revision. Price, availability and policy facts should be refreshed before sending. No checkout redemption test was performed.
+
+The new draft includes a two-product hero, offer and terms, three shopping steps, three product benefits, six color swatches, a two-card color edit, brand introduction, fit FAQs, closing CTA, service links and compliance footer. It deliberately excludes unsupported review counts, testimonials, urgency and blanket free-return claims. Four public destinations returned HTTP 200 with CelesteQAbot identification. Klaviyo HTML and plain text match the local source; Klaviyo render passed. Web-font stylesheet links are removed by Klaviyo, so the saved design uses email-safe fallback fonts. No cross-client inbox testing or sends occurred.
+
+A scoped Shopify collection sample was saved in welcome01-review/catalog-context.json for later emails, including leggings, shorts, tops, joggers, dresses/skirts and denim. This is not a full catalog inventory.
+
+The nine superseded initial draft flows were archived with explicit user approval; archived flags were read back and verified. Their corrected FINAL copies remain draft and unarchived.
