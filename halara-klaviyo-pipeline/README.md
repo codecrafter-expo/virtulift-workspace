@@ -76,3 +76,7 @@ E1 `Yh2Dzf` · E2 `TYSzBb` · E3 `Y5RSHq` · E4 `UHeSB2`
 
 **9 flows · 32 emails.** Trigger types supported: metric, list, segment, date.
 Add a new flow = drop a `flows/<key>.yaml`, run `make defs`, then `make <target>`.
+
+## Industry Insider rebuild — October 15, 2026
+
+See [the delivery index](industry-insider-20261015/DELIVERY.md) for 49 saved email templates and nine FINAL draft replacement flows. The [visual review](industry-insider-20261015/REVIEW.html), source backups and QA reports are included. Nothing was activated or sent.
