@@ -44,3 +44,18 @@ for (const ad of data.ads.filter(a => a.cards.some(c => !c.generated))) {
   assert.ok(ad.note.includes('Carousel incomplete:'), `Missing carousel cards are explained: ${ad.id}`);
 }
 console.log(`PASS: ${data.ads.length} unique ads; all source links, runtimes, media paths, historical versions and known review flags verified.`);
+
+const variationsPolicy = JSON.parse(fs.readFileSync(path.join(root, 'copy-variations-policy.json'), 'utf8'));
+const byId = new Map(data.ads.map(a => [a.id, a]));
+for (const ad of data.ads) for (const target of [ad, ...ad.cards]) {
+  assert.equal(target.copyVariations.length, 4, `Four other-ad options: ${target.id}`);
+  const selection = target === ad ? variationsPolicy.foreplay[ad.id] : variationsPolicy.foreplay[ad.id].cards[target.id];
+  assert.deepEqual(target.copyVariations.map(v => v.sourceAdId), selection.sourceAds);
+  for (const v of target.copyVariations) {
+    assert.notEqual(v.sourceAdId, ad.id);
+    assert.equal(v.copy.primary, byId.get(v.sourceAdId).adaptedCopy.primary);
+    assert.ok(variationsPolicy.offerHeadlines.includes(v.copy.headline));
+    assert.ok(variationsPolicy.proofDescriptions.includes(v.copy.description));
+  }
+}
+console.log('PASS: all ads and carousel cards have four reviewed, attributable cross-ad variations.');

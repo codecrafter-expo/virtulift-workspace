@@ -12,14 +12,14 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, m =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
-let DATA = null, loading = false, failed = false;
+let DATA = null, COPY = null, loading = false, failed = false;
 
 function ensure(cb) {
   if (DATA || loading) { if (DATA) cb(false); return; }
   loading = true;
-  fetch('data/workflow.json')
-    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(j => { DATA = j; loading = false; cb(true); })
+  const json = url => fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  Promise.all([json('data/workflow.json'), json('data/workflow-copy-variations.json').catch(() => null)])
+    .then(([j, copies]) => { DATA = j; COPY = copies; loading = false; cb(true); })
     .catch(e => { failed = e.message || 'load failed'; loading = false; cb(true); });
 }
 
@@ -79,7 +79,26 @@ function itemBlock(it, i) {
     ${promptBlock(it, i)}
     ${it.note ? `<p class="wf-note">${esc(it.note)}</p>` : ''}
     ${refBlock(it)}
+    ${variationBlock(it, i)}
   </article>`;
+}
+
+function variationBlock(it, i) {
+  const entry = COPY?.items?.[it.id];
+  if (!entry || entry.asset !== it.asset || entry.variations.length !== 5) return `<details class="wf-variations"><summary>Ad Copy Variation</summary><p>Copy options could not be loaded for this render. Reload the page to retry.</p></details>`;
+  const labels = { primary: 'Primary text', headline: 'Headline', description: 'Description / credibility & social proof' };
+  return `<details class="wf-variations"><summary>Ad Copy Variation <span>5 options</span></summary>
+    <p>Five options matched to this render, using copy from Foreplay Static Winners.</p>
+    <p class="wf-variation-focus">Matched to: ${esc(entry.creativeFocus)}.</p>
+    ${entry.variations.map((v, n) => `<section class="wf-copy-option">
+      <h4>Variation ${n + 1}</h4>
+      <p class="wf-copy-source">Copy from <a href="foreplay/#${encodeURIComponent(v.sourceAdId)}" target="_blank" rel="noopener">${esc(v.sourceBrand)} · ${esc(v.sourceAdId)}</a></p>
+      ${Object.entries(labels).map(([field, label]) => `<div class="wf-copy-field">
+        <div class="wf-copy-field-head"><b>${label}</b><button class="wf-variation-copy" data-copy-field="wfvc-${i}-${n}-${field}">Copy ${field === 'primary' ? 'primary text' : field}</button><span role="status"></span></div>
+        <pre id="wfvc-${i}-${n}-${field}">${esc(v.copy[field])}</pre>
+      </div>`).join('')}
+    </section>`).join('')}
+  </details>`;
 }
 
 /* ---------- gallery ----------
@@ -235,6 +254,17 @@ function paint() {
   });
 
   wireGallery();
+
+  $$('.wf-variation-copy').forEach(btn => {
+    btn.onclick = async () => {
+      const status = btn.nextElementSibling;
+      try {
+        await navigator.clipboard.writeText(document.getElementById(btn.dataset.copyField).textContent);
+        status.textContent = 'Copied';
+      } catch { status.textContent = 'Select the text below to copy'; }
+      setTimeout(() => { status.textContent = ''; }, 2500);
+    };
+  });
 
   // one video at a time in the body, and starting one silences the gallery
   $$('.wf-video video').forEach(v => {

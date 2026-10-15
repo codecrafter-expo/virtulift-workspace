@@ -47,7 +47,7 @@ def source_paths(settings):
             if p.suffix.lower() in ['.json', '.png', '.jpg', '.jpeg', '.webp']:
                 paths.append(p)
     paths += list((APP / 'app').rglob('*.tsx')) + list((APP / 'app').rglob('*.css')) + list((APP / 'scripts').glob('*.*'))
-    paths += [APP / n for n in ['package.json', 'package-lock.json', 'next.config.ts', 'vercel.json', 'auto-sync.json', 'copy-policy.json']]
+    paths += [APP / n for n in ['package.json', 'package-lock.json', 'next.config.ts', 'vercel.json', 'auto-sync.json', 'copy-policy.json', 'copy-variations-policy.json']]
     return paths
 
 def unknown_sources(settings):

@@ -1,4 +1,4 @@
-"""Publish only a changed Foreplay snapshot; preserve the live site's other files."""
+"""Publish reviewed Foreplay and workflow copy; preserve every other live file."""
 from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -24,6 +24,7 @@ SOURCE = ROOT.parent / 'celeste-ad-library'
 STATE = ROOT / '.audit/foreplay-sync-state.json'
 PROJECT = 'prj_LNEk8q2cliXekrplIrUTXcxz4kQl'
 HOST = 'leggings-ad-library.vercel.app'
+WORKFLOW_COPY_FILES = ('workflow.js', 'workflow.css', 'data/workflow-copy-variations.json')
 
 def read(path, default=None):
     return json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else default
@@ -43,7 +44,10 @@ def json_output(output):
 
 def fingerprint():
     paths = [SOURCE / 'data/library.json', SOURCE / 'data/media-manifest.json',
-             ROOT / 'scripts/build-foreplay.py', ROOT / 'scripts/auto-sync-foreplay.py', ROOT / 'foreplay.js']
+             ROOT / 'scripts/build-foreplay.py', ROOT / 'scripts/auto-sync-foreplay.py', ROOT / 'foreplay.js',
+             ROOT / 'scripts/build-workflow-copy.py', ROOT / 'data/workflow.json',
+             SOURCE / 'scripts/copy_variations.py', SOURCE / 'copy-variations-policy.json']
+    paths += [ROOT / name for name in WORKFLOW_COPY_FILES if name != 'data/workflow-copy-variations.json']
     paths += sorted((SOURCE / 'app').glob('*'))
     digest = hashlib.sha256()
     for path in paths:
@@ -68,7 +72,7 @@ def flatten(nodes, prefix=''):
     return result
 
 def managed(path):
-    return path.startswith('foreplay/') or path in ('data/foreplay-import.json', 'foreplay.js', 'vercel.json')
+    return path.startswith('foreplay/') or path in ('data/foreplay-import.json', 'foreplay.js', 'vercel.json', *WORKFLOW_COPY_FILES)
 
 def verify_preserved(remote):
     for name, expected in remote.items():
@@ -77,7 +81,7 @@ def verify_preserved(remote):
         if not local.is_relative_to(ROOT) or not local.is_file():
             raise RuntimeError(f'Existing production file is missing locally: {name}')
         if hashlib.sha1(local.read_bytes()).hexdigest() != expected:
-            raise RuntimeError(f'Production and local file differ outside Foreplay: {name}. Reconcile before syncing.')
+            raise RuntimeError(f'Production and local file differ outside Foreplay/workflow copy: {name}. Reconcile before syncing.')
 
 @contextmanager
 def lock():
@@ -116,6 +120,8 @@ def main():
         remote = flatten(json_output(run(['vercel.cmd', 'api', f'/v6/deployments/{live}/files', '--raw'])))
         verify_preserved(remote)
         run(['node', 'scripts/verify-library.mjs'], cwd=SOURCE)
+        run([sys.executable, 'scripts/build-workflow-copy.py'])
+        run([sys.executable, 'scripts/test-copy-variations.py'], cwd=SOURCE)
         run([sys.executable, 'scripts/build-foreplay.py'])
         if fingerprint() != before:
             raise RuntimeError('Source changed during export; retry next scheduled run.')
@@ -140,7 +146,7 @@ def main():
         for name, uid in remote.items():
             if not managed(name) and deployed.get(name) != uid:
                 raise RuntimeError(f'Existing file was not preserved: {name}')
-        for name in ['foreplay/index.html', 'data/foreplay-import.json'] + ['foreplay/media/' + a['file'] for a in receipt['media']]:
+        for name in ['foreplay/index.html', 'data/foreplay-import.json', *WORKFLOW_COPY_FILES] + ['foreplay/media/' + a['file'] for a in receipt['media']]:
             if deployed.get(name) != hashlib.sha1((ROOT / name).read_bytes()).hexdigest():
                 raise RuntimeError(f'Deployed Foreplay file differs: {name}')
         state = {'fingerprint': before, 'deploymentId': actual, 'sourceSyncedAt': receipt['syncedAt'], 'updatedAt': datetime.now(timezone.utc).isoformat(), 'ads': receipt['ads'], 'generatedAds': receipt['generatedAds']}

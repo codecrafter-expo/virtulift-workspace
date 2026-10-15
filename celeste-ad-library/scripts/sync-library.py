@@ -139,6 +139,8 @@ for j in read(top / 'selection.json', []):
 
 data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json'], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
 apply_copy_adaptations(ads, read(APP / 'copy-policy.json'))
+from copy_variations import apply as apply_copy_variations
+apply_copy_variations(ads, read(APP / 'copy-variations-policy.json'))
 (APP / 'data').mkdir(exist_ok=True)
 assert len({a['id'] for a in ads}) == len(ads), 'Duplicate ad IDs'
 previous = read(APP / 'data/library.json', {})

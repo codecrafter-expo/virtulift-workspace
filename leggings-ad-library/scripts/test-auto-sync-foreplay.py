@@ -27,6 +27,10 @@ class ForeplaySyncTests(unittest.TestCase):
         self.assertTrue(sync.managed('foreplay/media/a.png'))
         self.assertFalse(sync.managed('app.js'))
         self.assertFalse(sync.managed('data/live-ads.json'))
+        self.assertFalse(sync.managed('data/workflow.json'))
+        self.assertFalse(sync.managed('workflow/video/hero-12s.mp4'))
+        self.assertFalse(sync.managed('index.html'))
+        for file in sync.WORKFLOW_COPY_FILES: self.assertTrue(sync.managed(file))
         with self.assertRaisesRegex(RuntimeError, 'missing locally'): sync.verify_preserved({'../outside.js':'bad'})
 
 if __name__ == '__main__': unittest.main()

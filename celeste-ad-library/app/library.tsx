@@ -2,28 +2,39 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import type { Ad, AdCopy, LibraryData } from "./types";
+import type { Ad, AdCopy, CopyVariation, LibraryData } from "./types";
 
 const statusLabels = { review: "Generated · quality check pending", pending: "Generation pending", attention: "Correction needed" };
 const PAGE_SIZE = 10;
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label = "Copy primary text" }: { text: string; label?: string }) {
   const [message, setMessage] = useState("");
   async function copy() {
     try { await navigator.clipboard.writeText(text); setMessage("Copied"); }
     catch { setMessage("Select the text below to copy"); }
     setTimeout(() => setMessage(""), 2500);
   }
-  return <span className="copy-action"><button onClick={copy} disabled={!text}>Copy primary text</button><span role="status">{message}</span></span>;
+  return <span className="copy-action"><button onClick={copy} disabled={!text}>{label}</button><span role="status">{message}</span></span>;
 }
 
 function CopySection({ title, copy, adapted = false }: { title: string; copy: AdCopy; adapted?: boolean }) {
   return <section className="copy-section"><h3>{title}</h3>
     {adapted && copy.primary && <CopyButton text={copy.primary} />}
     {copy.primary ? <pre>{copy.primary}</pre> : <p className="unavailable">{adapted ? "The original source did not supply primary text." : "Not supplied by source"}</p>}
-    <b>Headline</b>{copy.headline ? <pre>{copy.headline}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
-    <b>{adapted ? "Description / credibility & social proof" : "Description"}</b>{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">{adapted ? "No credibility or social proof supplied for this description." : "Not supplied by source"}</p>}
+    <b>Headline</b>{adapted && copy.headline && <CopyButton text={copy.headline} label="Copy headline" />}{copy.headline ? <pre>{copy.headline}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
+    <b>{adapted ? "Description / credibility & social proof" : "Description"}</b>{adapted && copy.description && <CopyButton text={copy.description} label="Copy description" />}{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">{adapted ? "No credibility or social proof supplied for this description." : "Not supplied by source"}</p>}
   </section>;
+}
+
+function CopyVariations({ variations, focus }: { variations: CopyVariation[]; focus: string }) {
+  return <details className="copy-variations"><summary>Ad Copy Variation <span>4 additional options</span></summary>
+    <p>The Product + offer adaptation above is option 1. These four options give you five primary texts, headlines, and descriptions to choose from.</p>
+    <p className="variation-focus">Matched to: {focus}.</p>
+    {variations.map((v, i) => <section className="copy-variation" key={v.sourceAdId}>
+      <h3>Variation {i + 2}</h3><p className="variation-source">Copy from <a href={`#${v.sourceAdId}`}>{v.sourceBrand} · {v.sourceAdId}</a></p>
+      <CopySection title="Primary text" copy={v.copy} adapted />
+    </section>)}
+  </details>;
 }
 
 function Media({ src, alt, pending = false, blocked = false }: { src: string | null; alt: string; pending?: boolean; blocked?: boolean }) {
@@ -61,6 +72,7 @@ function AdArticle({ ad, number }: { ad: Ad; number: number }) {
     {card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
     <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p>
     <div className="pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={adaptedCopy || emptyCopy} adapted /></div>
+    <CopyVariations key={card?.id || ad.id} variations={card?.copyVariations || ad.copyVariations} focus={card?.copyVariationFocus || ad.copyVariationFocus} />
     <details><summary>Edit prompt</summary><p>{version?.promptNote || "No generation prompt is saved for this selection yet."}</p>{version?.prompt && <pre>{version.prompt}</pre>}</details>
     <details><summary>Source and session details</summary><dl className="source-details"><dt>Session</dt><dd>{ad.session}</dd><dt>Source ID</dt><dd>{ad.sourceId || "Not supplied"}</dd><dt>Started</dt><dd>{ad.started || "Not supplied"}</dd><dt>Source status at capture</dt><dd>{ad.sourceLive === null ? "Not supplied" : ad.sourceLive ? "Active when captured" : "Inactive when captured"}</dd><dt>Draft notes</dt><dd>{version?.note || ad.note}</dd></dl></details>
     <p className="source-line">{ad.sourceUrl && <><a href={ad.sourceUrl} target="_blank" rel="noreferrer">Foreplay source ↗</a> · </>}{ad.days ?? "Unknown"} observed days; longevity is a proxy, not verified profitability.</p>
@@ -112,7 +124,7 @@ export default function Library({ data }: { data: LibraryData }) {
 
   function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session"); setPage(1); }
   function exportCopy() {
-    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
+    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${[a, ...a.cards].map(item => `## Ad Copy Variation — ${item.id}\n\n${item.copyVariations.map((v, i) => `### Variation ${i + 2} · Source ${v.sourceAdId}\n\n${v.copy.primary}\n\nHeadline: ${v.copy.headline}\nDescription: ${v.copy.description}`).join("\n\n")}`).join("\n\n")}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
     const blob = new Blob([`# Celeste creative review library\n\n${data.notice}\nSnapshot: ${data.syncedAt}\n\n${text}`], {type: "text/markdown;charset=utf-8"});
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
