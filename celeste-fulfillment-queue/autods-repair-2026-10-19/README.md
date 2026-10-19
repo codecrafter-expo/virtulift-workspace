@@ -1,6 +1,23 @@
 # AutoDS repair — 19 October 2026
 
-## Current result: #1167 connected and Pending
+## Current task: Pocket Legging #1189 and #1206 — prepared, not connected
+
+The live product **7988997128243** remains unchanged at its existing URL. Both AutoDS lines remain **Unmonitored**. Their Shopify variant IDs, Pink Power / 7/8 Length / L **44935881916467** and Blackberry Cordial / 7/8 Length / S **44935882178611**, are absent from AutoDS's cached 100 of 200 variants.
+
+A draft backup **8021182611507** has been created and verified: 200 variants, 178 media entries and 49 metafields. Its title, description, options, prices, inventory settings, media assignments, SEO, template, collections and metadata match the original, excluding new IDs/handle/status. Judge.me's newly generated widget metadata was restored to the original value; existing review counts were preserved. The backup is DRAFT and unpublished.
+
+The prepared repair retains the original's first 98 variants plus the two required variants, for 100 total. All seven product lines found across 171 accessible noncancelled orders use retained IDs. Historical read_all_orders scope was not independently verified. The copy would receive the existing live URL; the original would receive the same handle suffixed with `-prior-to-10-19-2026`. **The split and deletion have not been applied.** Specific approval to delete the other 100 original IDs is pending. Their options remain preserved on the draft, but deleted original IDs cannot be restored.
+
+| Order | Amazon candidate | Selected fit | Current state |
+|---|---|---|---|
+| #1206 Blackberry Cordial / S | CRZ YOGA SecretSculpt, Deep Purple, [B07SM44ZVP](https://www.amazon.com/dp/B07SM44ZVP?th=1&psc=1), $32.00 | Small US 4–6, 25-inch inseam, waist 26.5, hip 37 | In stock when checked; close darker purple, side pockets and hidden scrunch verified. Not mapped. |
+| #1189 Pink Power / L | IUGA PowerTight, Pink Power, [B0FTVQ5VY6](https://www.amazon.com/dp/B0FTVQ5VY6?th=1&psc=1), $26.99 | XL, 26.6-inch inseam, waist 31.5–34.5, hips 40–42.5 | In stock when checked; side pockets and hidden scrunch verified. Fit exception pending. Not mapped. |
+
+The ordered Large's chart is waist 31–33.5, hips 40.5–43 and inseam 25 inches. IUGA XL is a closer body-measurement match than IUGA Large, but its inseam is 1.6 inches longer. This exceeds the earlier #1167 fit exception and awaits the user's specific decision. The ordered Small's chart is waist 27–28, hips 36.5–37.5 and inseam 25 inches.
+
+No AutoDS supplier source changes, purchases, manual status changes or support contact occurred for these two lines in this preparation. The live landing page and theme remain untouched. Full evidence and the exact keep/delete lists: [backup and proposed split](pocket-backup-and-plan.json), [progress](pocket-progress.json), [order status check](pocket-orders-before.json). Local PNG evidence: `pocket-pink-iuga-chart.png`, `pocket-pink-iuga-xl.png`, `pocket-purple-crz-size-chart.png`, `pocket-purple-crz-small.png`.
+
+## Previous completed product: #1167 connected and Pending
 
 Verified around 14:45 EDT on 19 October 2026. The merchant approved the closest available Amazon blue. Sunzel Sunzfly **Midnight Blue / 28-inch Inseam / Medium**, child **B0FF1SVWMY**, was selected after checking its color photographs, pockets, hidden scrunch and selected length/size. It is somewhat darker than Vallarta Blue. Amazon showed $29.99 and in stock. Its Medium body chart lists a 29-inch waist and 39-inch hip; the shared chart's generic 25-inch inseam conflicts with the selected 28-inch option, which is also confirmed in the AutoDS supplier selection. This discrepancy is recorded in the order note.
 
