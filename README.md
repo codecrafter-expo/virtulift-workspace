@@ -56,6 +56,12 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `clip-playbook` | Streamer clip accounts |
 | `atkins-doc` | Health-content doc |
 
+## Reference
+
+| Project | What it is |
+| --- | --- |
+| `breakthrough-advertising-study` | Full working notes on Eugene Schwartz's *Breakthrough Advertising* — mass desire, the 5 awareness stages, the 5 sophistication stages, and the 7 copy techniques |
+
 ## Tooling
 
 `Claude Code` (pipelines + env) · `Developer-Related` (architecture notes, harnesses) · `scanner-saas` (Flipiz resale appraiser)
