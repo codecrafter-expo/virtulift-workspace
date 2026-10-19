@@ -1,4 +1,22 @@
-# AutoDS repair attempt — 19 October 2026
+# AutoDS repair — 19 October 2026
+
+## Current result: #1167 connected and Pending
+
+Verified around 14:45 EDT on 19 October 2026. The merchant approved the closest available Amazon blue. Sunzel Sunzfly **Midnight Blue / 28-inch Inseam / Medium**, child **B0FF1SVWMY**, was selected after checking its color photographs, pockets, hidden scrunch and selected length/size. It is somewhat darker than Vallarta Blue. Amazon showed $29.99 and in stock. Its Medium body chart lists a 29-inch waist and 39-inch hip; the shared chart's generic 25-inch inseam conflicts with the selected 28-inch option, which is also confirmed in the AutoDS supplier selection. This discrepancy is recorded in the order note.
+
+The three-row connection returned **Import Successful**. The persisted AutoDS product editor shows exactly three variants, all **IN STOCK**:
+
+| Shopify color, Full Length/M | Amazon child | Supplier selection | Order status |
+|---|---|---|---|
+| Hot Fudge | B0D9RYWVKD | Sunzel Seal Brown, 28-inch, Medium | Pending |
+| Vallarta Blue | B0FF1SVWMY | Sunzel Midnight Blue, 28-inch, Medium | Pending |
+| Pink Power | B0F6LW5V4W | IUGA Hot Pink, Standard, Medium | Pending |
+
+All three existing #1167 order lines automatically changed from Unmonitored to **Pending**, and their Product editors confirm Amazon/United States plus matching Buy Product ID and Buy Variant ID. No purchase or manual fulfillment/status change was submitted. No AutoDS support contact occurred. The import enabled product stock/price monitoring; both were restored to the previously inspected off settings and verified. Auto Order retains its existing on setting.
+
+The live copy **8021032337459** exactly matches its pre-connection Admin snapshot, including its existing handle, 200 variants, 169 media entries, options, prices, settings and metadata. The original keeps the three ordered variant IDs and $39.95 prices at its dated handle. AutoDS did alter the original's vendor apostrophe, media count (169 to 100), and inventory tracking/policy (untracked/CONTINUE to tracked/DENY); those changes did not affect the live copy. Existing Shopify order lines still refer to the three original IDs and remain UNFULFILLED, as expected before purchase. No theme changes were made. Rendered storefront/checkout parity was not re-tested.
+
+Evidence: [completed connection receipt](everyday-connected-2026-10-19.json), [final order statuses](everyday-orders-connected.json), and local screenshot `everyday-three-variants-connected.png`. The remaining six lines on the other four products have not been repaired by this connection. The attempt history below is superseded by this result where it describes #1167 as unresolved.
 
 ## Latest direction and one-product progress
 
@@ -43,7 +61,7 @@ The Orders tab is filtered to the five exact product IDs and Unmonitored status.
 
 | Product ID | Order(s) | Remaining problem |
 |---|---|---|
-| 7989623783475 Everyday Scrunch | #1167, three lines | AutoDS now shows the three retained variants after the approved split. Pink and brown order-source fields corrected; supplier connection and blue source remain unresolved. |
+| 7989623783475 Everyday Scrunch | #1167, three lines | RESOLVED: all three Amazon variants connected, IN STOCK and Pending. |
 | 7989624733747 Sculpt Scrunch Lift | #1186, #1189 | Untracked even though the ordered Carbon and Vallarta variants fall within the first 100. |
 | 7844806524979 Sculpt Scrunch Training | #1187 | Untracked; ordered Carbon/M is already within first 100. |
 | 7988997128243 Sculpt Scrunch Pocket | #1189, #1206 | Required Pink Power and Blackberry Cordial variants are beyond AutoDS's cached 100. |
