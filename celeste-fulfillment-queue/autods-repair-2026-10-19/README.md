@@ -1,5 +1,15 @@
 # AutoDS repair attempt — 19 October 2026
 
+## Latest direction and one-product progress
+
+The merchant now requires **Amazon only**, superseding all earlier Halara fallback instructions below. Work is restricted to one product at a time, currently Everyday Scrunch Legging (7989623783475) and its three lines on #1167.
+
+Two exact Halara order-source links were temporarily saved, then removed immediately when the merchant changed the sourcing rule. Both prior Amazon supplier/US region/ASIN combinations were restored and verified. A third unsaved Halara edit was discarded. Subsequently, the merchant approved the stated small IUGA fit differences. Pink Power / Full Length / M on #1167 now has IUGA Hot Pink / Standard / Medium Amazon child B0F6LW5V4W saved in its order source fields (supplier Amazon, warehouse United States, Buy Product ID and Buy Variant ID). Hot Fudge / Full Length / M now has Sunzel Sunzfly Seal Brown / 28-inch Inseam / Medium, B0D9RYWVKD. Reopening each Product editor confirmed persistence. The Sunzel selected option is 28 inches; its generic chart shows 25 inches for every size, so the note explicitly flags this discrepancy for final supplier-child verification before purchase. All three lines remain Unmonitored because the product connection is unresolved. No Shopify catalog or live page was changed, no purchase made, and no support message sent.
+
+A selected-only connection preview still loaded all 100 cached variants; assigning one supplier variant left Connect disabled. Nothing in that preview was saved. The Pink Power CSV draft targets its missing SKU directly but has not been uploaded; explicit file-upload approval is pending. The IUGA Hot Pink / Standard / Medium child B0F6LW5V4W has a 27.4-inch inseam, 28-30-inch waist and 37-39-inch hips, and the merchant accepted these small fit differences. Blue sourcing remains unresolved. Amazon supplier defaults were inspected read-only: price/stock monitoring off, FBA and automatic ordering on. A connection must not inadvertently submit a purchase. See [current one-product evidence](everyday-amazon-only-progress.json). Local receipts: everyday-pink-power-amazon-saved.png and everyday-hot-fudge-amazon-saved.png.
+
+## Earlier attempt, before the Amazon-only correction
+
 Status: **incomplete**. No supplier connections were saved, no items purchased, and no orders marked fulfilled. No AutoDS support message was sent; the user explicitly declined support contact.
 
 The Orders tab is filtered to the five exact product IDs and Unmonitored status. It shows exactly nine lines; all nine sell-line IDs and existing buy ASINs were rechecked. This is a viewing filter, not a change to order status.
