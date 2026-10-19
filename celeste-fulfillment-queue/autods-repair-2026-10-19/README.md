@@ -2,11 +2,27 @@
 
 ## Latest direction and one-product progress
 
+### Approved three-variant repair applied
+
+The merchant explicitly approved the one-row Pink Power import. It was uploaded and applied. AutoDS first accepted the submission, then failed with **100 Out of 100 Variations Could not be Imported**. The published CSV example confirms the submitted headers and supplier formatting. The one-row import did not bypass the cached-100 mapping requirement. All three #1167 lines were rechecked afterward and remain Unmonitored; the saved pink and brown Amazon URLs persist.
+
+Renew Token was also attempted on the existing Shopify connection. AutoDS returned **5k20rb 1r store was already added**, not a confirmed renewal. No support message or purchase was sent.
+
+The merchant explicitly approved the three-variant repair. It was applied on 19 October 2026 around 14:17 EDT. Copy **8021032337459** is now ACTIVE and published on the same Online Store publication at the existing `ultrasculpt-everyday-legging-b2g1f-49-95-old-version-v2` handle. Its 200 variants, 169 media entries and assignments, 48 metafields, prices, inventory settings, SEO, description, options, template, tags, vendor, product type and collections were compared after publication and match the verified draft. The copied Judge.me data still references the original product ID; no review counts or review content were altered. Rendered storefront, checkout, and third-party app parity remain unverified.
+
+Original **7989623783475** now uses `ultrasculpt-everyday-legging-b2g1f-49-95-old-version-v2-prior-to-10-19-2026`. Exactly 197 approved non-ordered original variant IDs were deleted. The retained IDs are Hot Fudge 44938469572659, Vallarta Blue 44938472030259, and Pink Power 44938472357939, all Full Length/M. A fresh order query confirms all three #1167 lines still reference those original IDs and remain unfulfilled. Before deletion, a paginated audit of all 171 non-cancelled orders exposed by the connector found only these three lines on this exact product; historical read_all_orders scope was not independently verified.
+
+AutoDS resync was accepted around 14:18 EDT. A later fresh view now shows **three variants**, including the formerly missing Pink Power and Vallarta Blue Full Length/M. This repairs the cached variant inventory. Retrying the approved Pink CSV produced import 164207025: **2 Out of 3 Variations Could not be Imported**. Pink now shows IN STOCK in AutoDS, but the product remains Untracked. The UI mapping form successfully retrieved and selected exact Brown B0D9RYWVKD (28-inch/Medium/Seal Brown) and Pink B0F6LW5V4W (Standard/Medium/Hot Pink). With blue unmapped, Connect stays disabled even if only pink and brown are selected. The two selections are an unsaved preview, preserved in the browser; no completed connection is claimed. Proof: `everyday-two-mappings-blue-required.png`. See [applied mutation and verification receipt](everyday-split-APPLIED.json), [exact deletion plan](everyday-split-PREPARED.json), and [complete source/copy backup](everyday-draft-backup.json). Proof: `everyday-three-variants-synced.png`.
+
+Vallarta Blue remains unsourced under the Amazon-only rule. Ewedoos Blue is navy; Sunzel Classic Blue switched to a 21-inch child, while selecting 28 inches switched color; Sunzel Ash Blue/28-inch/Medium is visibly charcoal/navy. OMKAGI Bright Blue was also checked and is visibly too pale. None was assigned as a color match.
+
+See [approved import result](pink-power-import-result.json), [exact proposed reduction](everyday-split-PREPARED.json), and [source/copy backup](everyday-draft-backup.json). Local proof: `pink-power-csv-import-failed.png`, `renew-token-store-already-added.png`.
+
 The merchant now requires **Amazon only**, superseding all earlier Halara fallback instructions below. Work is restricted to one product at a time, currently Everyday Scrunch Legging (7989623783475) and its three lines on #1167.
 
-Two exact Halara order-source links were temporarily saved, then removed immediately when the merchant changed the sourcing rule. Both prior Amazon supplier/US region/ASIN combinations were restored and verified. A third unsaved Halara edit was discarded. Subsequently, the merchant approved the stated small IUGA fit differences. Pink Power / Full Length / M on #1167 now has IUGA Hot Pink / Standard / Medium Amazon child B0F6LW5V4W saved in its order source fields (supplier Amazon, warehouse United States, Buy Product ID and Buy Variant ID). Hot Fudge / Full Length / M now has Sunzel Sunzfly Seal Brown / 28-inch Inseam / Medium, B0D9RYWVKD. Reopening each Product editor confirmed persistence. The Sunzel selected option is 28 inches; its generic chart shows 25 inches for every size, so the note explicitly flags this discrepancy for final supplier-child verification before purchase. All three lines remain Unmonitored because the product connection is unresolved. No Shopify catalog or live page was changed, no purchase made, and no support message sent.
+Two exact Halara order-source links were temporarily saved, then removed immediately when the merchant changed the sourcing rule. Both prior Amazon supplier/US region/ASIN combinations were restored and verified. A third unsaved Halara edit was discarded. Subsequently, the merchant approved the stated small IUGA fit differences. Pink Power / Full Length / M on #1167 now has IUGA Hot Pink / Standard / Medium Amazon child B0F6LW5V4W saved in its order source fields (supplier Amazon, warehouse United States, Buy Product ID and Buy Variant ID). Hot Fudge / Full Length / M now has Sunzel Sunzfly Seal Brown / 28-inch Inseam / Medium, B0D9RYWVKD. Reopening each Product editor confirmed persistence. The Sunzel selected option is 28 inches; its generic chart shows 25 inches for every size, so the note explicitly flags this discrepancy for final supplier-child verification before purchase. All three lines remain Unmonitored because the product connection is unresolved. Those source edits did not change the original catalog; the subsequently approved Shopify split is documented above. No purchase was made and no support message was sent.
 
-A selected-only connection preview still loaded all 100 cached variants; assigning one supplier variant left Connect disabled. Nothing in that preview was saved. The Pink Power CSV draft targets its missing SKU directly but has not been uploaded; explicit file-upload approval is pending. The IUGA Hot Pink / Standard / Medium child B0F6LW5V4W has a 27.4-inch inseam, 28-30-inch waist and 37-39-inch hips, and the merchant accepted these small fit differences. Blue sourcing remains unresolved. Amazon supplier defaults were inspected read-only: price/stock monitoring off, FBA and automatic ordering on. A connection must not inadvertently submit a purchase. See [current one-product evidence](everyday-amazon-only-progress.json). Local receipts: everyday-pink-power-amazon-saved.png and everyday-hot-fudge-amazon-saved.png.
+A selected-only connection preview still loaded all 100 cached variants; assigning one supplier variant left Connect disabled. Nothing in that preview was saved. The Pink Power CSV targeted its missing SKU directly. After explicit approval it was uploaded and failed, as documented above. The IUGA Hot Pink / Standard / Medium child B0F6LW5V4W has a 27.4-inch inseam, 28-30-inch waist and 37-39-inch hips, and the merchant accepted these small fit differences. Blue sourcing remains unresolved. Amazon supplier defaults were inspected read-only: price/stock monitoring off, FBA and automatic ordering on. A connection must not inadvertently submit a purchase. See [current one-product evidence](everyday-amazon-only-progress.json). Local receipts: everyday-pink-power-amazon-saved.png and everyday-hot-fudge-amazon-saved.png.
 
 ## Earlier attempt, before the Amazon-only correction
 
@@ -21,13 +37,13 @@ The Orders tab is filtered to the five exact product IDs and Unmonitored status.
 - AutoDS's reconnect preview continued showing its old first 100 (no Pink Power, and Vallarta only in 7/8). The temporary Shopify ordering test was then restored. A fresh complete query exactly matched the pre-test snapshot.
 - AutoDS's untracked reconnect screen required mappings for its 100 displayed variants. No wrong supplier choices were saved.
 - Exact Halara source retrieval through the Shopify supplier option returned to Untracked without a connection. No specific error reason was captured. Halara was not a named supported supplier in the list.
-- CSV import exposes ProductId, BuyId, Supplier, SupplierRegion and VariantSKU. The workflow was inspected, but a partial-variant connection has **not** been proven and no CSV was uploaded.
+- CSV import exposes ProductId, BuyId, Supplier, SupplierRegion and VariantSKU. The initial workflow inspection did not apply a CSV. The later approved one-row attempt failed; partial-variant connection remains unproven.
 
 ## Remaining order-level blocks
 
 | Product ID | Order(s) | Remaining problem |
 |---|---|---|
-| 7989623783475 Everyday Scrunch | #1167, three lines | Untracked; Vallarta Full/M and Pink Full/M absent from cached 100; current Amazon sources also mismatch ordered features. |
+| 7989623783475 Everyday Scrunch | #1167, three lines | AutoDS now shows the three retained variants after the approved split. Pink and brown order-source fields corrected; supplier connection and blue source remain unresolved. |
 | 7989624733747 Sculpt Scrunch Lift | #1186, #1189 | Untracked even though the ordered Carbon and Vallarta variants fall within the first 100. |
 | 7844806524979 Sculpt Scrunch Training | #1187 | Untracked; ordered Carbon/M is already within first 100. |
 | 7988997128243 Sculpt Scrunch Pocket | #1189, #1206 | Required Pink Power and Blackberry Cordial variants are beyond AutoDS's cached 100. |
@@ -41,14 +57,14 @@ The user permits other brands if color, measurements, length, pockets and scrunc
 
 A final Heathyoga Horizon Blue check also did not establish a Vallarta Blue match: the displayed shade is brighter royal blue than the original product image. See additional-amazon-check.json.
 
-The prior exact Halara selections remain in [halara-candidates.json](../legging-audit-2026-10-19/halara-candidates.json). They are unpurchased candidates, not completed or quoted checkouts. Only use Halara where a matching Amazon color cannot be found.
+The prior exact Halara selections remain in [halara-candidates.json](../legging-audit-2026-10-19/halara-candidates.json) solely as historical evidence. They are unpurchased candidates. The current instruction is Amazon only; do not use these Halara links.
 
 ## Preserved storefront
 
-The earlier completed split still owns the original ad URL with duplicate product 8020789329971; its dated original is 7990595289139. This repair attempt leaves no net Shopify catalog change after restoring the test. No theme files were edited.
+The earlier completed split still owns the original ad URL with duplicate product 8020789329971; its dated original is 7990595289139. That earlier ordering test was restored. The separately approved Everyday Scrunch split is documented above. No theme files were edited.
 
 ## Next direct repair requirements
 
-A safe reconnect requires both a supported way to map only verified required variants (or a complete verified mapping for the imported set) and correct supplier child IDs. The deleted Majolica order reference separately needs a supported relink. Do not fabricate links, delete live variants, publish another duplicate, purchase substitutes, or mark orders fulfilled to make the status appear resolved. Do not contact AutoDS support unless the user later reverses their explicit refusal.
+A safe reconnect requires both a supported way to map only verified required variants (or a complete verified mapping for the imported set) and correct supplier child IDs. The deleted Majolica order reference separately needs a supported relink. Do not fabricate links, perform further destructive changes beyond the approved repair, purchase substitutes, or mark orders fulfilled to make the status appear resolved. Do not contact AutoDS support unless the user later reverses their explicit refusal.
 
 Evidence files include exact before/after snapshots, rollback safety checks and the cached AutoDS variant text. PNG receipts remain local because the repository ignores PNG files.
