@@ -122,9 +122,70 @@ data/brands/summary.json             per-brand counts and star distribution
 
 ## Results
 
-*(filled in on completion — see `summary.json` for the authoritative numbers)*
+**3,124 unique reviews across 7 brands, 171 of them 1–2★.**
 
-The figure that matters is **1–2★ count per brand**. Early smoke test:
-Girlfriend Collective returned 98 reviews of which **28 were 1–2★** — in one
-brand, more negative reviews than the entire Halara and Celeste corpora
-combined contain.
+| Brand | Platform | Unique | 1–2★ | % negative |
+|---|---|---|---|---|
+| Beyond Yoga | Yotpo | 1,735 | 22 | 1.3% |
+| Girlfriend Collective | Okendo | 555 | **94** | **16.9%** |
+| Baleaf | Judge.me | 310 | 2 | 0.6% |
+| CRZ Yoga | Judge.me | 303 | 0 | 0.0% |
+| Set Active | Okendo | 167 | **39** | **23.4%** |
+| AYBL | Judge.me | 40 | **12** | **30.0%** |
+| Oner Active | Yotpo | 14 | 2 | 14.3% |
+| **Total** | | **3,124** | **171** | **5.5%** |
+
+Plus the two already held: **Gymshark 9,073** (Bazaarvoice, includes 1–3★) and
+**Halara 495** (censored, no 1–2★). **Nine brands with review data.**
+
+Raw fetched counts were far higher (Girlfriend 5,478 → 555). That is correct,
+not loss: Okendo serves **one shared review set across every colourway**, so
+the same review appears on dozens of product ids. Dedup on brand + text is
+doing real work.
+
+## ⚠ Negative-review visibility varies by STORE, not by platform
+
+An earlier draft of this file claimed "Judge.me's PDP widget shows none at
+all." **That was wrong**, and the fuller run disproves it: AYBL is Judge.me and
+runs **30.0% negative** — the highest rate in the set.
+
+What the data actually supports:
+
+| Shows real distribution | Filtered or rating-sorted |
+|---|---|
+| AYBL (Judge.me) 30.0% | CRZ Yoga (Judge.me) 0.0% |
+| Set Active (Okendo) 23.4% | Baleaf (Judge.me) 0.6% |
+| Girlfriend (Okendo) 16.9% | Beyond Yoga (Yotpo) 1.3% |
+
+Judge.me appears on both sides. So the determinant is **per-store widget
+configuration** — sort order, display filters, whether negatives are surfaced
+at all — not the vendor.
+
+**The practical rule is unchanged and still important:** star distributions are
+**not comparable across brands**, and no claim of the form "N% of customers
+complain about X" can be computed over the pooled corpus. Rates must come from
+stores that demonstrably surface negatives — currently Girlfriend, Set Active,
+AYBL, and Gymshark. The other brands' text remains valid evidence for the
+*vocabulary* of desire; it just cannot carry a rate.
+
+For reference, the Okendo-only subset runs **18.4% negative (133 of 722)** —
+a reasonable prior for what an unfiltered legging review pool looks like, and
+a useful yardstick against Halara's 0% and Celeste's 0%.
+
+## Brands that returned nothing, and why
+
+Diagnosed rather than dropped. In three of four cases the plumbing was fine and
+the **product selection** was wrong — products were ranked by title relevance,
+which favours obscure colourways over the items people actually review.
+
+| Brand | Cause | Outcome after re-run across 30 products |
+|---|---|---|
+| **AYBL** | Ranked products were obscure colourways reporting `data-number-of-reviews='0'` | ✅ **0 → 40 reviews, 12 negative.** Product selection, not plumbing |
+| POPFLEX | Yotpo returns HTTP 200 `total=0` — **key is correct** | ❌ Still 0 across 30 products. The Yotpo instance is not keyed to their Shopify product ids; a mapping problem, not a key problem |
+| Oner Active | Yotpo HTTP 200 `total=2` — **key is correct** | ⚠️ 12 → 14. Genuinely almost no Yotpo reviews; likely migrated platforms |
+| **NVGTN** | **No Judge.me markup at all.** Uses **Globo** reviews | ❌ Deferred — needs its own integration |
+
+The lesson for the ranking function: sorting products by *title relevance*
+favours obscure colourways over the items people actually buy and review. A
+better rank would use a review-count signal — Judge.me exposes
+`data-number-of-reviews` on the PDP, and Yotpo has a bulk bottom-line endpoint.
