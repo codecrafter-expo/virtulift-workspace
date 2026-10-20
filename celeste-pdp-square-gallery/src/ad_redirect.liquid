@@ -1,0 +1,42 @@
+{%- comment -%}
+  CELESTE:AD-REDIRECT:START
+  Sends one product URL to another, for live ads that cannot be edited.
+
+  WHY THIS AND NOT A URL REDIRECT. Shopify serves a URL redirect only when the path would
+  otherwise 404. The path here belongs to an ACTIVE product, so a redirect created in the
+  admin is simply never reached - that was created, fetched and watched to fail on
+  2026-10-20; tools/redirect_old_legging.py reproduces it in one run. The handles cannot
+  be swapped either, because the two products are not interchangeable: the old one has
+  286 variants across 29 colours and the V3 design is built for six curated ones.
+
+  So this is a client-side redirect, and it is the only mechanism left that needs neither
+  the ads nor the handles touched. What that costs, stated plainly: it is not a 301, so
+  it passes no SEO authority, and there is a brief moment before it fires. It sits
+  immediately after <meta charset> - before any stylesheet, script or markup - so that
+  moment is as short as the browser allows.
+
+  Four things it is careful about:
+    - the query string and hash come along, so utm, fbclid and every ad parameter
+      survive the hop and attribution is not lost
+    - location.replace, not location.href, so Back returns to the ad rather than
+      bouncing through this page forever
+    - it does nothing in the theme editor, or the page could not be edited
+    - ?noredirect=1 reaches the original page, for anyone who needs to see it
+
+  TO TURN IT OFF: blank clx_rd_from below. That is the whole switch.
+{%- endcomment -%}
+{%- assign clx_rd_from = '/products/ultrasculpt-everyday-legging-b2g1f-49-95' -%}
+{%- assign clx_rd_to = '/products/ultrasculpt-high-waisted-tummy-control-leggings-v3-0' -%}
+{%- if clx_rd_from != blank and request.path == clx_rd_from and request.design_mode != true -%}
+<script>
+  (function () {
+    try {
+      var q = window.location.search || '';
+      if (q.indexOf('noredirect') > -1) { return; }
+      window.location.replace({{ clx_rd_to | json }} + q + (window.location.hash || ''));
+    } catch (e) {}
+  }());
+</script>
+<noscript><meta http-equiv="refresh" content="0; url={{ clx_rd_to }}"></noscript>
+{%- endif -%}
+{%- comment -%} CELESTE:AD-REDIRECT:END {%- endcomment -%}

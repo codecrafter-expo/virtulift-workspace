@@ -1,0 +1,65 @@
+{%- comment -%}
+  CELESTE:COMPARE-LENGTH:START
+  The picture that answers "how much longer is Full Length than 7/8?".
+
+  The live PDP already has this - sections/sb-size-chart.liquid draws a "Compare lengths"
+  link beside Product Measurements and opens assets/sb-length-compare.jpg. The same asset
+  is used here rather than a second copy of the picture, so the two pages cannot drift.
+
+  It sits at the end of the section, NOT inside the size-chart modal, because two things
+  open it: the link inside the chart, and the one beside the Length choice on the page
+  itself. A panel nested in the chart would inherit the chart's aria-hidden and could only
+  ever be reached through it.
+
+  The picture is loaded on first open, from data-src. It is 80KB that most shoppers never
+  ask for, and the size chart is already the heaviest thing in this section.
+{%- endcomment -%}
+<div class="clx-cmp" data-clx-cmp hidden>
+  <button type="button" class="clx-cmp__veil" data-clx-cmp-close tabindex="-1"
+          aria-label="{{ section.settings.sq_cmp_close | default: 'Close' | escape }}"></button>
+  <div class="clx-cmp__panel" role="dialog" aria-modal="true"
+       aria-label="{{ section.settings.sq_cmp_label | default: 'Compare lengths' | escape }}">
+    <button type="button" class="clx-cmp__x" data-clx-cmp-close
+            aria-label="{{ section.settings.sq_cmp_close | default: 'Close' | escape }}">&times;</button>
+    <img class="clx-cmp__img" data-clx-cmp-img alt="{{ section.settings.sq_cmp_alt | default: '7/8 Length next to Full Length: a 25 inch inseam against one 2 inches longer.' | escape }}"
+         data-src="{{ 'sb-length-compare.jpg' | asset_url }}" width="1200" height="1222">
+  </div>
+</div>
+
+<script>
+(function () {
+  var panel = document.querySelector('[data-clx-cmp]');
+  if (!panel) return;
+  var img = panel.querySelector('[data-clx-cmp-img]');
+  var lastFocus = null;
+
+  function open(from) {
+    lastFocus = from || null;
+    /* 80KB nobody asked for until they ask for it */
+    if (img && !img.getAttribute('src')) img.setAttribute('src', img.getAttribute('data-src'));
+    panel.hidden = false;
+    document.documentElement.classList.add('clx-cmp-open');
+    var x = panel.querySelector('[data-clx-cmp-close]');
+    if (x) x.focus();
+  }
+
+  function close() {
+    panel.hidden = true;
+    document.documentElement.classList.remove('clx-cmp-open');
+    /* The size chart stays open underneath when the link inside it was used, so put the
+       shopper back on the thing they clicked rather than at the top of the document. */
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    lastFocus = null;
+  }
+
+  document.addEventListener('click', function (e) {
+    var opener = e.target.closest && e.target.closest('[data-clx-cmp-open]');
+    if (opener) { e.preventDefault(); open(opener); return; }
+    if (e.target.closest && e.target.closest('[data-clx-cmp-close]')) { e.preventDefault(); close(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !panel.hidden) close();
+  });
+}());
+</script>
+{%- comment -%} CELESTE:COMPARE-LENGTH:END {%- endcomment -%}

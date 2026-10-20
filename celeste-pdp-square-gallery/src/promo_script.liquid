@@ -1,0 +1,39 @@
+{%- comment -%}
+  Countdown for the offer banner. Only runs when an end time is set in the section settings:
+  no end time means no timer, rather than a timer that restarts for every visitor.
+  Re-run on shopify:section:load because the theme editor re-renders this section through the
+  Section Rendering API, which does not re-execute the theme's own scripts.
+{%- endcomment -%}
+<script data-clx-sq-promo-js>
+(function () {
+  function render(el) {
+    var ends = parseInt(el.getAttribute('data-sq-countdown'), 10);
+    var box = el.querySelector('[data-sq-timer]');
+    var out = el.querySelector('[data-sq-timer-value]');
+    if (!box || !out || !isFinite(ends)) return;
+    var left = ends - Math.floor(Date.now() / 1000);
+    if (left <= 0) { box.hidden = true; return; }
+    box.hidden = false;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var d = Math.floor(left / 86400);
+    out.textContent = (d > 0 ? d + 'd ' : '') +
+      pad(Math.floor(left % 86400 / 3600)) + ':' +
+      pad(Math.floor(left % 3600 / 60)) + ':' + pad(left % 60);
+  }
+  function start() {
+    var els = document.querySelectorAll('.clx-sq-promo[data-sq-countdown]');
+    for (var i = 0; i < els.length; i++) {
+      (function (el) {
+        if (el.getAttribute('data-sq-ticking')) return;
+        el.setAttribute('data-sq-ticking', '1');
+        render(el);
+        setInterval(function () { render(el); }, 1000);
+      })(els[i]);
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else { start(); }
+  document.addEventListener('shopify:section:load', start);
+})();
+</script>
