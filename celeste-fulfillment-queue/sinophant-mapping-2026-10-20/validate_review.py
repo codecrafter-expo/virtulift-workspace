@@ -24,6 +24,15 @@ assert len(missing) == 20
 assert all(r["store_size"] in ("3XL", "4XL") and r["store_color"] != "Black" for r in missing)
 assert all(r["candidate_asin_NOT_SAVED"] != "B0F6CKKYFQ" for r in rows), "Capri fallback must never enter the matrix."
 assert all(r["supplier_color_candidate"] == "Plum Purple" for r in rows if r["store_color"] == "Evening Red")
+assert all(not r["backup_candidate_asin_NOT_SAVED"] for r in rows)
+for filename, expected_style, expected_size in [
+    ("backup-3xl-fresh.json", "No Pocket", "3X-Large"),
+    ("backup-4xl-fresh.json", "No Pocket", "4X-Large"),
+    ("backup-two-pocket-fallback.json", "Two Pocket", "Small-Medium"),
+]:
+    labels = [h["label"] for h in load(filename)["headers"]]
+    assert f"Selected Special Size is {expected_style}. Tap to collapse." in labels
+    assert f"Selected Size is {expected_size}. Tap to collapse." in labels
 
 class ReportParser(HTMLParser):
     def __init__(self):
@@ -71,6 +80,8 @@ receipt = {
     "uniqueShopifyVariantIds": 96,
     "missingNominalSupplierCombinations": 20,
     "savedMappings": 0,
+    "backupGapsClosed": 0,
+    "backupStyleAndSizeResetsRecorded": True,
     "allComparedShopifyFieldsUnchanged": True,
     "bothLengthOptionsTargetFullLength": True,
     "capriFallbackExcluded": True,

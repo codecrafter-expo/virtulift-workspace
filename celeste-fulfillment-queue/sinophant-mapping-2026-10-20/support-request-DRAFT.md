@@ -1,5 +1,7 @@
 # AutoDS support request — draft only, not sent
 
+**Sending is prohibited until new explicit authorization.** On 20 October the merchant instructed: “no messages to support until i tell you to.” Do not send, schedule or automatically follow up on this draft.
+
 Recipient: AutoDS support through the authenticated support chat.
 
 Subject: Connect an untracked product with monitoring OFF from the moment of connection

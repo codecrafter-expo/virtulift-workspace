@@ -14,6 +14,8 @@ Checked 20 October 2026. Final Shopify API comparison: **04:28 EDT / 08:28 UTC**
 - Built a complete review matrix for six colors, two lengths and eight sizes. Both storefront lengths use the requested supplier Full Length rule.
 - Checked supplier children and size charts, compared source photographs, and recorded missing combinations instead of substituting another color, Capri length or smaller size.
 - Prepared an AutoDS support question about monitoring; it has not been sent.
+- Inspected the merchant's additional Bluemaple backup. Its tested 3XL/4XL paths resolved to Black / No Pocket, and returning to Two Pocket reset the tested 3XL selection to Small–Medium. No compatible missing color/size children were verified, so it closed 0 of the 20 nominal coverage gaps. [Backup assessment](backup-assessment.md).
+- Recorded the merchant's explicit instruction: no messages to support until told to send one. The draft is not scheduled and remains unsent.
 
 ## What prevents the final connection
 
@@ -24,8 +26,8 @@ Checked 20 October 2026. Final Shopify API comparison: **04:28 EDT / 08:28 UTC**
 
 ## Recommended decisions and next sequence
 
-1. Choose whether to keep SINOPHANT and align the launch assortment, customer-facing size bands, color names and photographs with its actual product, or preserve the current 96 options and find additional suppliers for the exact gaps. Any assortment or storefront change needs separate, concrete review before publication.
-2. Resolve the monitoring behavior with AutoDS before final Connect. [Review the prepared support request](support-request-DRAFT.md); sending it requires the merchant's authorization.
+1. The merchant chose a backup for missing SINOPHANT variants. That supplied backup did not close the tested gaps. Full-length pocketed alternatives still need to be verified for the missing colors and appropriate measurements; do not substitute the inspected pocketless children.
+2. Resolve the monitoring behavior before final Connect using available settings and documentation. Support outreach is prohibited until the merchant explicitly instructs it; the [prepared support request](support-request-DRAFT.md) remains unsent.
 3. Build the final approved row-by-row mapping with exact child ASINs and measurement-based fit decisions. Recheck selected Amazon and AutoDS child details before saving.
 4. Reverify monitoring OFF, connect only when its pre-connection state is assured, reopen the saved AutoDS product, and check every Buy Variant ID.
 5. Compare Shopify again against the saved baseline. Verify price, quantity, tracking flags and inventory policy, not just the visible price.
