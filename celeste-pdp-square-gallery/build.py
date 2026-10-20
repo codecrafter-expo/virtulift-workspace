@@ -383,13 +383,20 @@ sec["settings"].update({
     #
     # Ours reads "A smoother silhouette. Comfort you can live in." So:
     #   one   SEE + the smoother silhouette + the shortest timeframe there is
-    #   two   NOTICEABLY + the comfort, escalated to all day + the guarantee
+    #   two   NOTICEABLY + the SHAPE, which is what she came for, held all day
+    #
+    # Sentence two claims the result, not the fabric. "Softer, lighter" described the
+    # cloth; "flatter, firmer midsection" is the outcome she is shopping for, and it is
+    # the product's own claim - its gallery frames are captioned "Flat Tummy Effect",
+    # "A Slimming Look" and "Shape & Support", and its highlight card sells a tummy
+    # control waistband. It describes how she looks WEARING them, which is what
+    # shapewear claims are, not a change to her body.
     #
     # "backed by our 30-day money-back guarantee" is their wording with our number, and
     # it is the guarantee already stated in the delivery block. If that policy changes,
     # this line changes with it.
     "sq_promise": ("See a smoother silhouette the moment you pull them on. "
-                   "Noticeably softer, lighter all day "
+                   "A noticeably flatter, firmer midsection all day "
                    "— backed by our 30-day money-back guarantee."),
     # The mechanism, in the order the promise raised it: how it smooths, how it moves,
     # and the one practical detail that makes a shopper picture wearing them. No
