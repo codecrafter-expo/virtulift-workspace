@@ -61,10 +61,24 @@ OURS = {
 # What a SHARED file is allowed to lose. Anything else and the push is refused.
 ALLOWED_REMOVALS = {
     "layout/theme.liquid": ["hl_templates"],
+    # 2026-10-20: the page stopped pricing anything and now reads Shopify's
+    # final_price. These are the lines of the old flag-based override coming out,
+    # every one of them intended. See the comment that replaced them in sb-cart.js.
     "assets/sb-cart.js": ["alone meant a bag holding just the free line priced at $0.00",
                           "checkout - seen 2026-10-20. The flag now has to be backed by",
                           "in the same set; an orphan falls back to its real price, so the",
-                          "line that costs what it says rather than a cart that costs nothing."],
+                          "line that costs what it says rather than a cart that costs nothing.",
+                          "A free pair is only free WITH the pair being paid for.",
+                          "$0.00 checkout - seen on the preview 2026-10-20 after an add left",
+                          "behind. The flag now has to be backed by a `_sb_pair: 1` line",
+                          "an orphan falls back to its real price, so the worst case is a line",
+                          "what it says rather than a cart that costs nothing. */",
+                          "var twinPaid = CART_NOW && (CART_NOW.items || []).some(",
+                          "return prop(x, '_sb_set') === prop(item, '_sb_set')",
+                          "});",
+                          "var effective = MODE === 'offer' && prop(item, '_sb_free')",
+                          "? 0",
+                          ": item.final_price * qty;"],
 }
 
 MAINQ = "{ themes(first:10, roles:[MAIN]){ nodes{ id name } } }"

@@ -126,18 +126,24 @@
        with both pairs at the same price that need not be the one the page
        called pair two. Keying the label to the number means the bag always
        says FREE about the line that is actually free. */
-    /* A free pair is only free WITH the pair being paid for. Keying zero to the flag
-       alone meant a bag holding just the free line priced at $0.00 and offered a
-       $0.00 checkout - seen on the preview 2026-10-20 after an add left one line
-       behind. The flag now has to be backed by a `_sb_pair: 1` line in the same set;
-       an orphan falls back to its real price, so the worst case is a line that costs
-       what it says rather than a cart that costs nothing. */
-    var twinPaid = CART_NOW && (CART_NOW.items || []).some(function (x) {
-      return prop(x, '_sb_set') === prop(item, '_sb_set') && prop(x, '_sb_pair') === '1';
-    });
-    var effective = MODE === 'offer' && prop(item, '_sb_free') === '1' && twinPaid
-      ? 0
-      : item.final_price * qty;
+    /* THE BAG DOES NOT PRICE ANYTHING. Shopify does, and this reads the answer.
+       `_sb_free` is a label describing which half of a pair a line is; it is not a
+       price, and it must never be treated as one.
+
+       It was, and it cost us this: Buy 1 Get 1 Free is now a real Shopify BXGY
+       discount, so Shopify picks which lines to zero. With four leggings it zeroes
+       two - and those need not be the two the page tagged `_sb_free`. The page then
+       zeroed its own tagged line ON TOP of Shopify's two, so a four-pair bag showed
+       three FREE and a $49.95 total while checkout correctly charged $99.90. Seen
+       2026-10-20; tools/repro_orphan_bag.py reproduces it.
+
+       Trusting final_price fixes the orphan case too, which is what the old guard was
+       for: a free-tagged line with no paid partner is simply not discounted by
+       Shopify, so it now shows what it will actually cost instead of $0.00.
+
+       FREE is read off the PRICE, not off the flag - so the bag always says FREE about
+       the line that is actually free, whichever one Shopify chose. */
+    var effective = item.final_price * qty;
     var free = effective === 0;
 
     return {
