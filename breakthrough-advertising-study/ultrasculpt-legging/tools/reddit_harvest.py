@@ -1,27 +1,41 @@
-"""Reddit voice-of-market harvester for the scrunch / tummy-control legging market.
+"""Reddit voice-of-market harvester, via the Arctic Shift public archive.
 
-Reads Reddit's public JSON endpoints. No API key, no paid service, no auth.
+WHY NOT THE REDDIT API: every unauthenticated reddit.com JSON route returns
+HTTP 403 as of 2026-10-19 (tested: www/old/api hosts, browser and descriptive
+tool UA, /search.json and /hot.json). Reddit requires OAuth for programmatic
+reads, and the in-app browser pane refuses reddit.com under this session's
+safety restrictions.
 
-Pattern borrowed from Claude Code/halara-pipeline/scrape_reviews_api.py:
-plain urllib, browser-ish headers, serial requests with jitter, resumable
-on-disk cache, and backoff that treats 429/503 as "slow down", not "empty".
+WHY ARCTIC SHIFT: it is a public Pushshift successor that mirrors Reddit from
+2005 to present and needs no credentials, no app registration and no key.
+Verified working 2026-10-19 against the comments endpoint.
 
-Two stages:
-  1. search  -- for each (subreddit, query) pair, collect matching posts
-  2. threads -- for each kept post, pull its full comment tree
+  https://arctic-shift.photon-reddit.com/api/comments/search
+      ?subreddit=<sub>&body=<query>&limit=<n>
 
-Output (one file per stage, plus a flat corpus):
-  data/reddit/search/<sub>__<query-slug>.json
-  data/reddit/threads/<post_id>.json
-  data/reddit/corpus.jsonl        one normalized record per line
+Comments are the right target anyway -- that is where people actually describe
+what they want and what went wrong, which is the Ch. 1 and Ch. 10 evidence.
+
+An existing wrapper exists (github.com/maxjo020418/BAScraper, async, covers
+both PullPush and Arctic Shift). It is not used here: this needs one endpoint
+with careful pacing, and a dependency-free script is easier to audit and to
+re-run on a machine where pip installs are awkward.
+
+MEASURED BEHAVIOUR: the /posts/search endpoint returns 422 "Timeout. Maybe
+slow down a bit" under even light load; /comments/search is reliable. Pacing
+below is deliberately slow. A 422 is a backoff signal, never an empty result.
+
+Output:
+  data/reddit/raw/<sub>__<query-slug>.json
+  data/reddit/corpus.jsonl    one normalized comment per line
 
 Resumable: anything already on disk is skipped unless --force.
 
 Usage:
-  python reddit_harvest.py --dry-run          # print the plan, fetch nothing
-  python reddit_harvest.py --stage search
-  python reddit_harvest.py --stage threads --max-threads 200
-  python reddit_harvest.py --stage corpus     # build corpus.jsonl from cache
+  python reddit_harvest.py --dry-run
+  python reddit_harvest.py                 # full harvest
+  python reddit_harvest.py --limit 50      # smaller pull per pair
+  python reddit_harvest.py --stage corpus  # rebuild corpus.jsonl from cache
 """
 import argparse
 import json
@@ -36,103 +50,20 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.path.dirname(HERE), "data", "reddit")
-SEARCH_DIR = os.path.join(DATA, "search")
-THREAD_DIR = os.path.join(DATA, "threads")
+RAW_DIR = os.path.join(DATA, "raw")
 
-# Reddit asks for a descriptive UA naming the tool and a contact. Generic
-# browser UAs get throttled harder and are against their stated policy.
-UA = "python:celeste-market-research:1.0 (Breakthrough Advertising desire study; contact via repo)"
+API = "https://arctic-shift.photon-reddit.com/api/comments/search"
 HEADERS = {
-    "User-Agent": UA,
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en-US,en;q=0.9",
+    "User-Agent": "celeste-market-research/1.0 (Breakthrough Advertising desire study)",
+    "Accept": "application/json",
 }
 
-# ---------------------------------------------------------------------------
-# Auth.
-#
-# VERIFIED 2026-10-19: every unauthenticated JSON route returns HTTP 403 --
-# www.reddit.com, old.reddit.com, api.reddit.com, both a browser UA and a
-# descriptive tool UA, on both /search.json and /hot.json. Reddit now requires
-# OAuth for programmatic reads. This is a policy block, not an IP ban.
-#
-# The fix is free and takes about two minutes:
-#   1. https://www.reddit.com/prefs/apps -> "create another app..."
-#   2. choose type "script", any name, redirect uri http://localhost:8080
-#   3. put the two values in tools/.env (which .gitignore already denies):
-#        REDDIT_CLIENT_ID=...
-#        REDDIT_CLIENT_SECRET=...
-#
-# A script app needs no user account data and no review. The authenticated
-# limit is 100 queries/minute, far more than this corpus needs.
-# ---------------------------------------------------------------------------
-TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
-OAUTH_HOST = "https://oauth.reddit.com"
-_TOKEN = {"value": None, "expires": 0.0}
-
-
-def _load_env():
-    """Read tools/.env without adding a dependency. Values stay on disk."""
-    path = os.path.join(HERE, ".env")
-    if not os.path.exists(path):
-        return {}
-    env = {}
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip().strip('"').strip("'")
-    return env
-
-
-def get_token():
-    """Client-credentials token for a script app. Cached until it expires."""
-    now = time.time()
-    if _TOKEN["value"] and now < _TOKEN["expires"] - 60:
-        return _TOKEN["value"]
-    env = _load_env()
-    cid = env.get("REDDIT_CLIENT_ID") or os.environ.get("REDDIT_CLIENT_ID")
-    csec = env.get("REDDIT_CLIENT_SECRET") or os.environ.get("REDDIT_CLIENT_SECRET")
-    if not cid or not csec:
-        raise RuntimeError(
-            "no Reddit credentials. Unauthenticated access is 403 as of "
-            "2026-10-19. Create a free script app at "
-            "https://www.reddit.com/prefs/apps and add REDDIT_CLIENT_ID and "
-            "REDDIT_CLIENT_SECRET to tools/.env (see header comment)."
-        )
-    import base64
-    basic = base64.b64encode(("%s:%s" % (cid, csec)).encode()).decode()
-    body = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode()
-    req = urllib.request.Request(TOKEN_URL, data=body, headers={
-        "Authorization": "Basic " + basic,
-        "User-Agent": UA,
-        "Content-Type": "application/x-www-form-urlencoded",
-    })
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.loads(r.read().decode("utf-8", "replace"))
-    _TOKEN["value"] = d["access_token"]
-    _TOKEN["expires"] = now + float(d.get("expires_in", 3600))
-    return _TOKEN["value"]
-
-
-def auth_headers():
-    h = dict(HEADERS)
-    h["Authorization"] = "bearer " + get_token()
-    return h
-
-
-def to_oauth(url):
-    """Rewrite a public reddit.com URL to the OAuth host, which serves the
-    same JSON shape. .json suffixes are optional there but harmless."""
-    return url.replace("https://www.reddit.com", OAUTH_HOST)
-
-# Unauthenticated Reddit is roughly 10 req/min before it starts refusing.
-# Stay well under it: this corpus is small and we only build it once.
-BASE_DELAY = 3.0
+# Arctic Shift is a free community service. Be a good citizen: slow, serial,
+# and back off hard when it says to.
+BASE_DELAY = 3.5
 JITTER = 1.5
-MAX_RETRIES = 5
+MAX_RETRIES = 6
+BACKOFF_422 = 12.0
 
 SUBREDDITS = [
     "xxfitness",
@@ -147,27 +78,26 @@ SUBREDDITS = [
     "beyondthebump",
     "loseit",
     "frugalfemalefashion",
-    "fitness30plus",
     "Mommit",
+    "30PlusSkinCare",
 ]
 
-# Each query targets one desire or one objection. Keep them short: Reddit
-# search is literal and long queries return nothing.
+# One query per desire or objection. Arctic Shift matches on comment body.
 QUERIES = [
-    "tummy control leggings",
-    "squat proof leggings",
+    "tummy control",
+    "squat proof",
     "see through leggings",
-    "leggings waistband rolls down",
-    "leggings with pockets",
-    "scrunch butt leggings",
-    "BBL leggings",
-    "leggings muffin top",
-    "compression leggings comfortable",
+    "waistband rolls",
+    "leggings pockets",
+    "scrunch butt",
+    "muffin top leggings",
+    "compression leggings",
     "leggings pilling",
-    "lululemon dupe leggings",
-    "leggings camel toe",
-    "postpartum leggings tummy",
-    "leggings sizing inconsistent",
+    "lululemon dupe",
+    "camel toe leggings",
+    "postpartum leggings",
+    "leggings sizing",
+    "butt lifting leggings",
 ]
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -177,232 +107,154 @@ def slug(s):
     return SLUG_RE.sub("-", s.lower()).strip("-")
 
 
-def ensure_dirs():
-    for d in (SEARCH_DIR, THREAD_DIR):
-        os.makedirs(d, exist_ok=True)
-
-
 def polite_sleep():
     time.sleep(BASE_DELAY + random.random() * JITTER)
 
 
-def get_json(url):
-    """GET with backoff. Raises on give-up so callers never mistake a
-    rate-limit for an empty result -- the failure mode the workspace
-    runbooks repeatedly warn about."""
+def fetch(subreddit, query, limit):
+    """Returns a list of raw comment dicts. Raises on give-up so a rate limit
+    is never silently mistaken for 'no results' -- the exact failure mode this
+    workspace's runbooks keep warning about."""
+    params = urllib.parse.urlencode({
+        "subreddit": subreddit, "body": query, "limit": str(limit),
+    })
+    url = "%s?%s" % (API, params)
     last = None
-    url = to_oauth(url)
     for attempt in range(MAX_RETRIES):
         try:
-            req = urllib.request.Request(url, headers=auth_headers())
-            with urllib.request.urlopen(req, timeout=45) as r:
-                raw = r.read().decode("utf-8", "replace")
-            return json.loads(raw)
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read().decode("utf-8", "replace"))
+            return d.get("data") or []
         except urllib.error.HTTPError as e:
-            last = "HTTP %d" % e.code
-            if e.code == 401:
-                # token expired mid-run -- force a refresh and retry
-                _TOKEN["value"] = None
-                time.sleep(1.0)
+            raw = b""
+            try:
+                raw = e.read()[:200]
+            except Exception:
+                pass
+            last = "HTTP %d %s" % (e.code, raw.decode("utf-8", "replace"))
+            if e.code == 422:
+                # service telling us to slow down -- wait properly
+                time.sleep(BACKOFF_422 + attempt * 6 + random.random() * 3)
                 continue
-            if e.code in (404, 403):
-                raise RuntimeError("%s for %s" % (last, url))
-            # 429 / 503 -> back off hard
+            if e.code == 400:
+                raise RuntimeError("bad request: %s" % last)
             time.sleep((2 ** attempt) * 2.0 + random.random() * 2)
         except (urllib.error.URLError, ValueError, TimeoutError) as e:
-            last = str(e)
-            time.sleep((2 ** attempt) * 1.5 + random.random())
-    raise RuntimeError("give up after %d tries (%s): %s" % (MAX_RETRIES, last, url))
+            last = "%s %s" % (type(e).__name__, e)
+            time.sleep((2 ** attempt) * 1.8 + random.random())
+    raise RuntimeError("give up after %d tries (%s)" % (MAX_RETRIES, last))
 
 
-def search_one(sub, query, force=False):
-    path = os.path.join(SEARCH_DIR, "%s__%s.json" % (sub, slug(query)))
+def norm(c, subreddit, query):
+    body = (c.get("body") or "").strip()
+    return {
+        "id": c.get("id"),
+        "subreddit": c.get("subreddit") or subreddit,
+        "query": query,
+        "author": c.get("author"),
+        "score": c.get("score"),
+        "created_utc": c.get("created_utc"),
+        "permalink": c.get("permalink"),
+        "link_id": c.get("link_id"),
+        "text": body,
+    }
+
+
+def is_bot_or_boilerplate(text):
+    """Drop automod and mod-bot boilerplate -- it dominates some subs and
+    carries no market signal."""
+    t = text.lower()
+    if t.startswith("^"):
+        return True
+    markers = ("please read the faq", "i am a bot", "this action was performed",
+               "your post has been removed", "automoderator",
+               "rules and content guidelines", "contact the moderators")
+    return any(m in t for m in markers)
+
+
+def harvest_one(sub, query, limit, force=False):
+    path = os.path.join(RAW_DIR, "%s__%s.json" % (sub, slug(query)))
     if os.path.exists(path) and not force:
         return None
-    params = urllib.parse.urlencode({
-        "q": query, "restrict_sr": "on", "sort": "relevance",
-        "t": "all", "limit": "100", "raw_json": "1",
-    })
-    url = "https://www.reddit.com/r/%s/search.json?%s" % (sub, params)
-    data = get_json(url)
-    posts = []
-    for ch in (data.get("data", {}).get("children") or []):
-        d = ch.get("data") or {}
-        posts.append({
-            "post_id": d.get("id"),
-            "subreddit": d.get("subreddit"),
-            "title": d.get("title"),
-            "selftext": d.get("selftext") or "",
-            "score": d.get("score"),
-            "num_comments": d.get("num_comments"),
-            "created_utc": d.get("created_utc"),
-            "permalink": d.get("permalink"),
-            "over_18": d.get("over_18"),
-            "query": query,
-        })
+    items = fetch(sub, query, limit)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"subreddit": sub, "query": query, "count": len(posts),
-                   "posts": posts}, f, indent=1)
-    return len(posts)
-
-
-def _walk_comments(node, out, depth=0):
-    if not isinstance(node, dict):
-        return
-    d = node.get("data") or {}
-    body = (d.get("body") or "").strip()
-    if body and body not in ("[deleted]", "[removed]"):
-        out.append({
-            "comment_id": d.get("id"),
-            "body": body,
-            "score": d.get("score"),
-            "created_utc": d.get("created_utc"),
-            "depth": depth,
-        })
-    replies = d.get("replies")
-    if isinstance(replies, dict):
-        for ch in (replies.get("data", {}).get("children") or []):
-            _walk_comments(ch, out, depth + 1)
-
-
-def fetch_thread(post_id, force=False):
-    path = os.path.join(THREAD_DIR, "%s.json" % post_id)
-    if os.path.exists(path) and not force:
-        return None
-    url = ("https://www.reddit.com/comments/%s.json?limit=500&depth=10&raw_json=1"
-           % post_id)
-    data = get_json(url)
-    comments = []
-    if isinstance(data, list) and len(data) > 1:
-        for ch in (data[1].get("data", {}).get("children") or []):
-            _walk_comments(ch, comments)
-    post = {}
-    if isinstance(data, list) and data:
-        kids = data[0].get("data", {}).get("children") or []
-        if kids:
-            d = kids[0].get("data") or {}
-            post = {
-                "post_id": d.get("id"), "title": d.get("title"),
-                "selftext": d.get("selftext") or "", "score": d.get("score"),
-                "subreddit": d.get("subreddit"), "permalink": d.get("permalink"),
-                "created_utc": d.get("created_utc"),
-            }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"post": post, "comments": comments}, f, indent=1)
-    return len(comments)
-
-
-def load_search_posts():
-    seen = {}
-    if not os.path.isdir(SEARCH_DIR):
-        return []
-    for fn in sorted(os.listdir(SEARCH_DIR)):
-        if not fn.endswith(".json"):
-            continue
-        with open(os.path.join(SEARCH_DIR, fn), encoding="utf-8") as f:
-            blob = json.load(f)
-        for p in blob.get("posts") or []:
-            pid = p.get("post_id")
-            if pid and pid not in seen:
-                seen[pid] = p
-    return list(seen.values())
+        json.dump({"subreddit": sub, "query": query, "count": len(items),
+                   "items": items}, f)
+    return len(items)
 
 
 def build_corpus():
-    """Flatten cached posts + comments into one jsonl, newest-agnostic,
-    deduped by id. Each record carries its source so a quote can always be
-    traced back to a URL and a date."""
     out_path = os.path.join(DATA, "corpus.jsonl")
-    n = 0
+    seen = set()
+    kept = dropped = 0
     with open(out_path, "w", encoding="utf-8") as out:
-        for p in load_search_posts():
-            rec = {
-                "kind": "post", "id": p.get("post_id"),
-                "subreddit": p.get("subreddit"), "query": p.get("query"),
-                "score": p.get("score"), "created_utc": p.get("created_utc"),
-                "url": "https://www.reddit.com" + (p.get("permalink") or ""),
-                "text": ((p.get("title") or "") + "\n" + (p.get("selftext") or "")).strip(),
-            }
-            if rec["text"]:
-                out.write(json.dumps(rec) + "\n")
-                n += 1
-        if os.path.isdir(THREAD_DIR):
-            for fn in sorted(os.listdir(THREAD_DIR)):
-                if not fn.endswith(".json"):
+        if not os.path.isdir(RAW_DIR):
+            return out_path, 0, 0
+        for fn in sorted(os.listdir(RAW_DIR)):
+            if not fn.endswith(".json"):
+                continue
+            with open(os.path.join(RAW_DIR, fn), encoding="utf-8") as f:
+                blob = json.load(f)
+            sub = blob.get("subreddit")
+            q = blob.get("query")
+            for c in blob.get("items") or []:
+                rec = norm(c, sub, q)
+                cid = rec["id"]
+                text = rec["text"]
+                if not cid or cid in seen:
                     continue
-                with open(os.path.join(THREAD_DIR, fn), encoding="utf-8") as f:
-                    blob = json.load(f)
-                post = blob.get("post") or {}
-                base = "https://www.reddit.com" + (post.get("permalink") or "")
-                for c in blob.get("comments") or []:
-                    out.write(json.dumps({
-                        "kind": "comment", "id": c.get("comment_id"),
-                        "subreddit": post.get("subreddit"),
-                        "parent_post": post.get("post_id"),
-                        "score": c.get("score"), "created_utc": c.get("created_utc"),
-                        "url": base, "text": c.get("body"),
-                    }) + "\n")
-                    n += 1
-    return out_path, n
+                if not text or text in ("[deleted]", "[removed]"):
+                    continue
+                if is_bot_or_boilerplate(text):
+                    dropped += 1
+                    continue
+                seen.add(cid)
+                out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                kept += 1
+    return out_path, kept, dropped
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=["search", "threads", "corpus", "all"],
-                    default="all")
+    ap.add_argument("--stage", choices=["harvest", "corpus", "all"], default="all")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true")
-    ap.add_argument("--max-threads", type=int, default=150)
-    ap.add_argument("--min-comments", type=int, default=3)
+    ap.add_argument("--limit", type=int, default=100)
     args = ap.parse_args()
 
-    ensure_dirs()
+    os.makedirs(RAW_DIR, exist_ok=True)
     pairs = [(s, q) for s in SUBREDDITS for q in QUERIES]
 
     if args.dry_run:
+        print("source     : Arctic Shift public archive (no credentials)")
         print("subreddits : %d" % len(SUBREDDITS))
         print("queries    : %d" % len(QUERIES))
-        print("search reqs: %d" % len(pairs))
-        est = len(pairs) * (BASE_DELAY + JITTER / 2)
-        print("est. search time: %.1f min (serial, polite)" % (est / 60))
-        print("then up to %d thread fetches" % args.max_threads)
-        print("cost: $0 -- public JSON endpoints, no key, no paid service")
+        print("requests   : %d at up to %d comments each" % (len(pairs), args.limit))
+        print("est. time  : %.0f min (serial, deliberately slow)"
+              % (len(pairs) * (BASE_DELAY + JITTER / 2) / 60))
+        print("cost       : $0 -- no key, no account, no paid service")
         return 0
 
-    if args.stage in ("search", "all"):
-        done = 0
+    if args.stage in ("harvest", "all"):
+        total = 0
         for i, (sub, q) in enumerate(pairs, 1):
             try:
-                got = search_one(sub, q, force=args.force)
+                got = harvest_one(sub, q, args.limit, force=args.force)
                 if got is None:
                     continue
-                done += 1
-                print("[search %d/%d] r/%s %r -> %d posts" % (i, len(pairs), sub, q, got))
+                total += got
+                print("[%3d/%3d] r/%-20s %-22s -> %3d" % (i, len(pairs), sub, q, got))
             except RuntimeError as e:
-                print("[search %d/%d] r/%s %r -> SKIP (%s)" % (i, len(pairs), sub, q, e))
+                print("[%3d/%3d] r/%-20s %-22s -> SKIP (%s)"
+                      % (i, len(pairs), sub, q, str(e)[:70]))
             polite_sleep()
-        print("search done, %d new files" % done)
-
-    if args.stage in ("threads", "all"):
-        posts = load_search_posts()
-        posts = [p for p in posts if (p.get("num_comments") or 0) >= args.min_comments]
-        posts.sort(key=lambda p: (p.get("num_comments") or 0), reverse=True)
-        posts = posts[: args.max_threads]
-        print("threads to fetch: %d" % len(posts))
-        for i, p in enumerate(posts, 1):
-            pid = p.get("post_id")
-            try:
-                got = fetch_thread(pid, force=args.force)
-                if got is None:
-                    continue
-                print("[thread %d/%d] %s -> %d comments" % (i, len(posts), pid, got))
-            except RuntimeError as e:
-                print("[thread %d/%d] %s -> SKIP (%s)" % (i, len(posts), pid, e))
-            polite_sleep()
+        print("harvest done, %d comments fetched" % total)
 
     if args.stage in ("corpus", "all"):
-        path, n = build_corpus()
-        print("corpus: %s (%d records)" % (path, n))
+        path, kept, dropped = build_corpus()
+        print("corpus: %s (%d kept, %d bot/boilerplate dropped)"
+              % (path, kept, dropped))
 
     return 0
 

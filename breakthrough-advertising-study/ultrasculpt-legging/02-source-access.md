@@ -77,7 +77,56 @@ The money was never the issue. **The data is not served.**
 
 ---
 
-## 2. Reddit — blocked, but free to unblock
+## 2. Reddit — SOLVED, no credentials needed
+
+**Superseded by a better route. You were right that a tool exists.**
+
+Reddit's own API is still 403 (evidence below), but **Arctic Shift**, a public
+Pushshift successor mirroring Reddit from 2005 to present, serves the same data
+with **no credentials, no app registration and no key**. Verified working
+2026-10-19:
+
+```
+GET https://arctic-shift.photon-reddit.com/api/comments/search
+      ?subreddit=xxfitness&body=leggings&limit=5      -> 200, 5 full comment objects
+```
+
+Returned records are complete Reddit comment objects (author, score,
+created_utc, permalink, link_id, body).
+
+**Measured quirks, both handled in the harvester:**
+
+- `/posts/search` returns `422 {"error":"Timeout. Maybe slow down a bit"}` under
+  even light load. `/comments/search` is the reliable endpoint — and comments are
+  the better target anyway, since that is where people describe what they want
+  and what went wrong.
+- Rate limiting is dynamic and undocumented. A 422 is a **backoff signal, never
+  an empty result**; the harvester waits 12 s and escalates, and raises rather
+  than returning empty on give-up.
+- Some subs are dominated by AutoModerator boilerplate, which is filtered out.
+
+`tools/reddit_harvest.py` has been **rewritten** to use this route. The OAuth
+path is no longer needed, so **ignore the credential instructions below** — they
+are kept only as a record of what was ruled out.
+
+An off-the-shelf wrapper also exists — [BAScraper](https://github.com/maxjo020418/BAScraper),
+async, covering both PullPush and Arctic Shift. Not used here: this needs one
+endpoint with careful pacing, and a dependency-free script is easier to audit.
+PullPush itself was checked and is contested — multiple sources report it now
+refusing automated clients — so Arctic Shift is the safer primary.
+
+```
+source     : Arctic Shift public archive (no credentials)
+subreddits : 14
+queries    : 14
+requests   : 196 at up to 100 comments each
+est. time  : 14 min (serial, deliberately slow)
+cost       : $0 -- no key, no account, no paid service
+```
+
+---
+
+## 2b. Reddit's own API — ruled out (record only)
 
 Every unauthenticated JSON route returns **HTTP 403**. Five variants tested, all
 403:
@@ -163,6 +212,58 @@ widget that no retrievable corpus supports. The pattern was inherited along with
 everything else.
 
 **Rule for this project:** cite the 495. It is the only auditable figure.
+
+### Are these reviews real? — tested, and the answer is "not proven either way"
+
+The working assumption raised was that Halara's reviews are fabricated. That is
+worth testing rather than assuming, because it decides whether the 495 can
+ground a desire analysis at all.
+
+**Test — cross-product pooling.** If a seller recycles a pool of invented
+reviews across its catalog, the same review bodies and ids show up on unrelated
+products. Pulled page 1 for three unrelated Halara items and compared against
+our 299 non-trivial texts and 495 ids:
+
+| Product | Reported total | Pulled | Distinct spuIds | Text overlap | ID overlap |
+|---|---|---|---|---|---|
+| Yoga tank top | 164 | 100 | 7 | **0** | **0** |
+| Waffle sweater | 195 | 100 | 6 | **0** | **0** |
+| Corduroy skirt | 1,828 | 100 | 8 | **0** | **0** |
+
+**Zero overlap on all three.** No evidence of a recycled review pool.
+
+**Signals that argue against fabrication:**
+
+- Multilingual, including Dutch (*"Ik ben zo'n fan van deze broeken ze zitten als
+  een tweede huid"*) and German (*"Sehr schöne Leggings"*)
+- **27.1%** carry photographs; **28.9%** carry reviewer height/weight
+- Genuinely mixed sentiment survives the filter — *"Super sculpted, in fact the
+  ruched butt makes me a bit uncomfortable it's so revealing"*, *"design not what
+  I wanted"* (×4), *"really cute love the quality but I ordered the wrong size"*
+- Natural length distribution: min 1, median 54, mean 100, max 992 characters
+
+**Signals of curation rather than invention:**
+
+- Zero 1–2★; 85.7% are 5★
+- **375 of 495** dated to a single month (2026/10); only 6 distinct months present
+- Hard 495 cap against a displayed 24,135
+- Other products pool across **6–8 spuIds**, which inflates their displayed
+  counts — ours returned exactly **1**
+
+**Verdict:** I cannot substantiate "fabricated" from the retrievable data. The
+pooling test came back clean, and photos, body measurements and multilingual
+text are expensive things to fake at this volume. What *is* established is that
+the corpus is **heavily censored and recency-skewed**, and that the **displayed
+counts are unsupported by anything retrievable**.
+
+One important distinction: the claim may be about **Celeste's imported copies**
+rather than Halara's originals. The Celeste pool carries `ci.halaracdn.com`
+image URLs, has the same no-negatives shape (263×5★ + 37×4★, no 1–3★), and
+displays an unbacked 10,837. The evidence supports that narrower claim.
+
+**Operative conclusion — identical either way:** do not ground the desire
+analysis on these. Use them, if at all, only for the *vocabulary* of desire, and
+never as proof or as a count. The evidence base is Gymshark plus Reddit.
 
 ---
 
