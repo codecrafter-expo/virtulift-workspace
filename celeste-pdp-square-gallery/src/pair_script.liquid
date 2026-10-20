@@ -120,15 +120,27 @@
        assets/sb-pdp.js already uses on the live page, so both pages read the same in the
        bag and on the order. keepalive, because the theme navigates to the bag the moment
        it is done and a plain fetch would be cancelled in flight. */
-    function addFreePair() {
-      if (!state.paid || !state.free) { note('no-state'); return false; }
-      // the same colour on both pairs is still two pairs: the line properties differ,
-      // so Shopify keeps them as two lines rather than merging them into one of qty 2
-      var v2 = findVariant(state.free);
-      if (!v2) { note('no-free-variant ' + state.free); return false; }
-      if (v2.available === false) { note('free-sold-out'); return false; }
+    /* The add-to-bag button is a plain submit inside the theme's product form tag (a
+       Liquid tag written out here, even inside a JS comment, is still parsed - it opened
+       a form block and broke the case/when around this script). There is no
+       theme JavaScript on it at all, which is why the page used to leave for /cart: that
+       was the browser posting the form. So the form's own submit event is the honest place
+       to take over, and preventDefault there is enough. No racing, no second line, and the
+       shopper stays on the page.
 
-      note('adding free ' + v2.id);
+       Two lines of quantity 1, not one of quantity 2: Shopify merges identical variants
+       into one line unless their properties differ, and the bag has to be able to name one
+       of them the free pair. These property names are the ones assets/sb-pdp.js already
+       writes on the live page, so sections/sb-cart.liquid reads this bag the same way it
+       reads that one. */
+    function addBothPairs(e) {
+      var v1 = findVariant(state.paid);
+      var v2 = findVariant(state.free);
+      if (!v1 || !v2) { note('no-variant p=' + state.paid + ' f=' + state.free); return false; }
+      if (v1.available === false || v2.available === false) { note('sold-out'); return false; }
+
+      if (e && e.preventDefault) e.preventDefault();
+      note('adding ' + v1.id + ' + ' + v2.id);
       var base = {
         _sb_offer: {{ section.settings.sq_promo_offer_code | default: 'b1g1f' | json }},
         _sb_set: Date.now().toString(36),
@@ -136,76 +148,41 @@
       };
       fetch('/cart/add.js', {
         method: 'POST',
-        keepalive: true,
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({items: [
-          {id: v2.id, quantity: 1,
-           properties: Object.assign({_sb_pair: '2', _sb_free: '1'}, base)}
+          {id: v1.id, quantity: 1, properties: Object.assign({_sb_pair: '1'}, base)},
+          {id: v2.id, quantity: 1, properties: Object.assign({_sb_pair: '2', _sb_free: '1'}, base)}
         ]})
-      }).then(function (r) { note(r.ok ? 'free added' : 'free rejected ' + r.status); })
-        .catch(function (err) { note('free failed ' + err); });
+      }).then(function (r) {
+        if (!r.ok) throw new Error('add failed ' + r.status);
+        note('added');
+        /* ONLY the sb-cart events. `cart:refresh` / `cart:updated` are the Halara bag's,
+           and that bag is a page rather than a drawer - dispatching them sent the shopper
+           to /cart?view=halara, which is the thing this was meant to stop. */
+        document.dispatchEvent(new CustomEvent('sb:cart:changed', {bubbles: true}));
+        document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+      }).catch(function (err) {
+        note('failed ' + err);
+        window.location.href = '/cart';          // never swallow the add silently
+      });
       return true;
     }
 
-    /* The free pair is sent only AFTER the theme's own add has come back.
-
-       Sending both at the press raced: two concurrent writes to the same cart, and one of
-       the two lines was silently dropped - sometimes the theme's, sometimes this one. So
-       the press only ARMS the free pair, and the theme's /cart/add response is what fires
-       it. The theme uses XMLHttpRequest, so both transports are wrapped. */
-    var ATC_SEL = '#pdp-add-to-bag-' + sid + ', .pdp-main-atc-button, ' +
-                  '[data-hl-block="add_to_bag"] button, .pp-sticky-atc button, ' +
-                  '.pp-sticky-atc a[role="button"], [data-pp-sticky-atc] button';
-    var armedUntil = 0;
-
-    function onPress(e) {
-      var t = e.target, hit = null;
-      if (!t || !t.closest) return;
-      try { hit = t.closest(ATC_SEL); } catch (err) { return; }
+    /* The button carries data-clx-atc because the build turned it from type=submit into
+       a plain button (see build.py): nothing else on the page listens to it, so this is
+       the only handler and there is no race and no second line. If the variants cannot be
+       resolved the form is submitted the old way, so the button is never dead. */
+    function atcClick(e) {
+      var hit = e.target && e.target.closest && e.target.closest('[data-clx-atc]');
       if (!hit) return;
-      if (Date.now() < armedUntil) return;         // same tap
-      armedUntil = Date.now() + 2500;
-      note(e.type + ':armed');
+      note('atc');
+      if (!addBothPairs(e)) {
+        var f = hit.closest('form');
+        note('falling back to the form');
+        if (f) f.submit();
+      }
     }
-
-    ['touchstart', 'pointerdown', 'mousedown', 'click'].forEach(function (type) {
-      document.addEventListener(type, onPress, true);
-    });
-
-    function fireIfArmed(url) {
-      if (!url || String(url).indexOf('/cart/add') === -1) return;
-      if (Date.now() > armedUntil) return;
-      armedUntil = 0;                              // once per press
-      addFreePair();
-    }
-
-    if (!window.__clxCartHook) {
-      window.__clxCartHook = [];
-      var origSend = XMLHttpRequest.prototype.send;
-      var origOpen = XMLHttpRequest.prototype.open;
-      XMLHttpRequest.prototype.open = function (m, u) {
-        this.__clxUrl = u;
-        return origOpen.apply(this, arguments);
-      };
-      XMLHttpRequest.prototype.send = function () {
-        var xhr = this;
-        xhr.addEventListener('load', function () {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            window.__clxCartHook.forEach(function (f) { f(xhr.__clxUrl); });
-          }
-        });
-        return origSend.apply(this, arguments);
-      };
-      var origFetch = window.fetch;
-      window.fetch = function (input) {
-        var u = typeof input === 'string' ? input : (input && input.url);
-        return origFetch.apply(this, arguments).then(function (r) {
-          if (r && r.ok) window.__clxCartHook.forEach(function (f) { f(u); });
-          return r;
-        });
-      };
-    }
-    window.__clxCartHook.push(fireIfArmed);
+    document.addEventListener('click', atcClick, true);
   }
 
   function boot() {

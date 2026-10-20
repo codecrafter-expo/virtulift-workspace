@@ -30,7 +30,13 @@
 {%- assign sq_pair_current = current_variant.options[sq_pair_pos] | default: sq_pair_colours.first -%}
 {%- assign sq_hexmap = selected_product.metafields.custom.pdp_swatch_hex_map.value -%}
 
-{%- comment -%} colour -> first media whose alt starts with that colour {%- endcomment -%}
+{%- comment -%}
+  Two ways to choose, so the two templates can be compared against each other:
+    cards    - a photo of every colour (the Gruns flavour-card pattern)
+    swatches - a row of round colour dots (what Alo and most collection pages use)
+  Both drive the same hidden theme swatch, so the gallery above updates either way.
+{%- endcomment -%}
+{%- assign sq_pair_style = section.settings.sq_pair_style | default: 'cards' -%}
 {%- capture sq_pair_cards -%}
 {%- for sq_c in sq_pair_colours -%}
   {%- assign sq_img = blank -%}
@@ -44,6 +50,14 @@
   {%- endif -%}
   {%- assign sq_hex = '#D9D9D9' -%}
   {%- if sq_hexmap -%}{%- assign sq_h = sq_hexmap[sq_c] -%}{%- if sq_h != blank -%}{%- assign sq_hex = sq_h -%}{%- endif -%}{%- endif -%}
+  {%- if sq_pair_style == 'swatches' -%}
+  <button type="button" class="clx-dot{% if sq_c == sq_pair_current %} is-on{% endif %}"
+          data-clx-card="SQROLE" data-clx-colour="{{ sq_c | escape }}"
+          role="radio" aria-checked="{% if sq_c == sq_pair_current %}true{% else %}false{% endif %}"
+          title="{{ sq_c | escape }}" aria-label="{{ sq_c | escape }}">
+    <span class="clx-dot__fill" style="background:{{ sq_hex }}"></span>
+  </button>
+  {%- else -%}
   <button type="button" class="clx-pair__card{% if sq_c == sq_pair_current %} is-on{% endif %}"
           data-clx-card="SQROLE" data-clx-colour="{{ sq_c | escape }}"
           role="radio" aria-checked="{% if sq_c == sq_pair_current %}true{% else %}false{% endif %}"
@@ -58,10 +72,11 @@
     </span>
     <span class="clx-pair__name">{{ sq_c }}</span>
   </button>
+  {%- endif -%}
 {%- endfor -%}
 {%- endcapture -%}
 
-<div class="main-product__block clx-pair" data-clx-pair data-section-id="{{ section.id }}"
+<div class="main-product__block clx-pair clx-pair--{{ sq_pair_style }}" data-clx-pair data-section-id="{{ section.id }}"
      data-colour-position="{{ sq_pair_pos | plus: 1 }}">
 
   <div class="clx-pair__step">
@@ -70,7 +85,7 @@
       <span class="clx-pair__labtext">{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' }}</span>
       <b class="clx-pair__picked" data-clx-picked="paid">{{ sq_pair_current }}</b>
     </p>
-    <div class="clx-pair__cards" role="radiogroup"
+    <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"
          aria-label="{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' | escape }}">
       {{ sq_pair_cards | replace: 'SQROLE', 'paid' }}
     </div>
@@ -83,7 +98,7 @@
       <b class="clx-pair__picked" data-clx-picked="free">{{ sq_pair_current }}</b>
       <span class="clx-pair__badge">{{ section.settings.sq_pair_free_badge | default: 'FREE' }}</span>
     </p>
-    <div class="clx-pair__cards" role="radiogroup"
+    <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"
          aria-label="{{ section.settings.sq_pair_free_label | default: 'Pick your free pair' | escape }}">
       {{ sq_pair_cards | replace: 'SQROLE', 'free' }}
     </div>

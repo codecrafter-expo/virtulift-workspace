@@ -68,6 +68,17 @@ lines = lines[:_s + 1] + pair + pair_js + lines[_s + 1:]
 
 body = "\n".join(lines)
 
+# The add-to-bag button is a plain submit inside the theme's product form, and this page's
+# whole add-to-bag is the browser posting that form - no theme JavaScript touches it, which
+# is why nothing could be intercepted from outside and why the page left for /cart. On THIS
+# template it becomes an ordinary button carrying a hook, so the picker script owns the add
+# and the shopper stays on the page with the bag drawer open. If the script cannot resolve
+# the variants it submits the form itself, so the button is never dead.
+ATC_OLD = '<button type="submit"\nid="pdp-add-to-bag-{{ section.id }}"'
+ATC_NEW = '<button type="button" data-clx-atc\nid="pdp-add-to-bag-{{ section.id }}"'
+assert body.count(ATC_OLD) == 1, "the add-to-bag button markup moved"
+body = body.replace(ATC_OLD, ATC_NEW)
+
 # load the scoped stylesheet, last thing before the schema
 assert body.count("{% schema %}") == 1
 body = body.replace(
@@ -122,6 +133,9 @@ SQ_SETTINGS = [
     {"type": "header", "content": "Colour pickers (paid pair + free pair)"},
     {"type": "checkbox", "id": "sq_pair_show", "label": "Show the two colour pickers", "default": True,
      "info": "Replaces the theme's colour swatches with photo cards, and adds the free pair as a second cart line."},
+    {"type": "select", "id": "sq_pair_style", "label": "How colours are chosen", "default": "cards",
+     "options": [{"value": "cards", "label": "Photo cards (one picture per colour)"},
+                 {"value": "swatches", "label": "Colour dots (what a collection card uses)"}]},
     {"type": "text", "id": "sq_pair_paid_label", "label": "Step 1 label", "default": "Pick your colour"},
     {"type": "text", "id": "sq_pair_free_label", "label": "Step 2 label", "default": "Pick your free pair"},
     {"type": "text", "id": "sq_pair_free_badge", "label": "Free badge", "default": "FREE"},
@@ -225,12 +239,34 @@ sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
 
 tpl["sections"][NEW_KEY] = sec
 tpl["order"] = [NEW_KEY if k == OLD_KEY else k for k in tpl["order"]]
-write("templates/product.%s.json" % SUFFIX, json.dumps(tpl, ensure_ascii=False, indent=2) + "\n")
+
+# The bag from the live offer page, lifted straight out of templates/product.simple-bogo.json
+# so both pages open the same drawer. It reads the `_sb_pair` / `_sb_free` line properties the
+# picker writes, which is why it can label one of the two lines the free pair; the Halara bag
+# cannot. sections/sb-cart.liquid and its asset are already on the theme.
+sb = json.loads(re.sub(r"/\*.*?\*/", "",
+                       read(os.path.join(SRC, "templates", "product.simple-bogo.json")), flags=re.S))
+assert "sb_cart" in sb["sections"], "the offer page no longer carries sb_cart"
+tpl["sections"]["sb_cart"] = sb["sections"]["sb_cart"]
+tpl["order"] = tpl["order"] + ["sb_cart"]
+
+# Two templates off one section, so the two ways of choosing a colour can be compared
+# side by side on two products: photo cards, and the plain colour dots a collection card uses.
+VARIANTS = [
+    (SUFFIX, "cards"),
+    (SUFFIX + "-v2", "swatches"),
+]
+for suffix, style in VARIANTS:
+    out = json.loads(json.dumps(tpl))           # deep copy per template
+    out["sections"][NEW_KEY]["settings"]["sq_pair_style"] = style
+    write("templates/product.%s.json" % suffix,
+          json.dumps(out, ensure_ascii=False, indent=2) + "\n")
 
 # ---------------------------------------------------------------- 4. the layout opt-in
 theme = read(os.path.join(SRC, "layout", "theme.liquid"))
 OLD_LIST = "'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address'"
 assert theme.count(OLD_LIST) == 1
-theme = theme.replace(OLD_LIST, OLD_LIST[:-1] + "," + SUFFIX + "'")
+theme = theme.replace(OLD_LIST,
+                      OLD_LIST[:-1] + "," + ",".join(s for s, _ in VARIANTS) + "'")
 write("layout/theme.liquid", theme)
 print("\nbuilt.")

@@ -83,6 +83,42 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## Two versions to compare
+
+One section, two templates, two products - they differ in exactly one thing, how a colour
+is chosen.
+
+| | V1 | V2 |
+|---|---|---|
+| Template | `product.square-hero.json` | `product.square-hero-v2.json` |
+| Product | 8021324103731 | **8021462777907** "...Leggings V2.0" |
+| Handle | `ultrasculpt-high-waisted-tummy-control-leggings` | `ultrasculpt-high-waisted-tummy-control-leggings-v2-0` |
+| Colour UI | a photo card per colour | round colour dots, what a collection card uses |
+| Picker height | 682px | **178px** |
+| Length lands at | 1853px | **1348px** |
+| Page height | 11000px | 10455px |
+
+Both are UNLISTED, both carry the square photography and the same six colours. The V2
+product was duplicated from V1 rather than from the original 29-colour product, so nothing
+else differs. The switch is one section setting, `sq_pair_style`.
+
+## The bag
+
+Adding writes `_sb_set` on both lines, and `layout/theme.liquid` already says that a cart
+carrying `_sb_set` renders **sections/sb-cart.liquid** - the bag from the live offer page -
+instead of hl-bag. So this template inherits that cart without a gate of its own: the bag
+reads "Your bag (2)", labels the two lines Pair 1 and BUY 1 GET 1 FREE, and skips the
+$4.95 Shipping protection line that hl-bag's own script adds (hl-bag is not rendered, so
+it never runs). Verified end to end.
+
+The page still goes to `/cart` rather than opening a drawer in place. That is store-wide,
+not this template: `hl-drawer.js` patches `window.fetch` and `XMLHttpRequest` to route
+every add on the store, and a bare `/cart/add.js` call with no click and no events of our
+own redirects just the same. `theme.liquid` turns that off behind `sb_page`, which is
+keyed to `simple-bogo` and also strips the header and footer group - too blunt to borrow
+for a product page. `sb_cart` is on both templates and opens on `sb:cart:open`, ready for
+the day that router is scoped.
+
 ## Two colour pickers: the paid pair and the free one
 
 Photo cards, one per colour, in two steps - "1 Pick your colour" and "2 Pick your free pair"
