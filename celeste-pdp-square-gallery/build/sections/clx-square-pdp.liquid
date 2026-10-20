@@ -1507,7 +1507,13 @@ Sold Out
       if (hdr) {
         var cs = getComputedStyle(hdr);
         if (cs.position === 'fixed' || cs.position === 'sticky') {
-          h = Math.round(hdr.getBoundingClientRect().height);
+          /* Where the header ENDS on screen, not how tall it is. On scroll the theme adds
+             `is-up` and slides the header up by 60px: the element stays 114px tall while
+             its bottom edge sits at 54. Reading the height pinned the bar at 114 and left
+             a 60px slot above it with the page scrolling through - which on a desktop
+             window reads as a green band cutting the page in half. Clamped at 0 so a
+             header scrolled fully out of view puts the bar at the top. */
+          h = Math.max(0, Math.round(hdr.getBoundingClientRect().bottom));
         }
       }
       document.documentElement.style.setProperty('--clx-hdr', h + 'px');
@@ -1518,6 +1524,34 @@ Sold Out
     measureHeader();
     addEventListener('resize', measureHeader, {passive: true});
     addEventListener('scroll', measureHeader, {passive: true});
+
+    /* ---- the desktop gallery stops at six, and there is no way to ask for the rest ----
+       The theme marks the first six photographs of the chosen colour `is-visible` and
+       leaves the others at display:none, with no "show more" anywhere in the panel. Black
+       has eleven, so five were unreachable on a desktop window - and the column ran out
+       roughly a thousand pixels before the info panel did, which is the white void beside
+       the shipping rows.
+
+       Only the chosen colour is revealed. Every colour's photographs are in this panel -
+       62 of them - so showing them all indiscriminately would put six colourways in one
+       grid. Desktop only: the phone gallery is a carousel whose items are driven by a
+       different class, and forcing this one there collapses the hero. */
+    function revealColour() {
+      if (!matchMedia('(min-width:1024px)').matches) return;
+      var colour = state.paid;
+      if (!colour) return;
+      var items = document.querySelectorAll(
+        '.pdp-media-panel .pdp-media-item[data-media-alt]');
+      Array.prototype.forEach.call(items, function (el) {
+        var alt = el.getAttribute('data-media-alt') || '';
+        if (alt.indexOf(colour + ' - ') === 0) el.classList.add('is-visible');
+      });
+    }
+    // after the theme's own filter, not against it
+    document.addEventListener('clx:colour', function () { setTimeout(revealColour, 80); });
+    addEventListener('resize', revealColour, {passive: true});
+    setTimeout(revealColour, 300);
+    setTimeout(revealColour, 1500);
 
     /* ---- the price rides on the button, and nowhere above it ---- */
     document.documentElement.classList.add('clx-sqp-page');
