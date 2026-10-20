@@ -11,8 +11,40 @@ A duplicate of the Halara-style legging PDP with four changes, staged for review
 | Preview (everyday legging) | `https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95?preview_theme_id=146535022643&view=square-hero` |
 | Preview (scrunch legging) | `https://celestelamour.com/products/lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings?preview_theme_id=146535022643&view=square-hero` |
 
-`?view=square-hero` renders the new template without the product being assigned to it, so
-neither product was touched. Assigning it is a separate, deliberate step.
+`?view=square-hero` renders the new template on a product that is not assigned to it, which
+is how the two leggings above are previewed without being changed.
+
+## The product that owns this template
+
+| | |
+|---|---|
+| Product | **8021324103731** — "UltraSculpt High-Waisted Tummy Control Leggings" |
+| Handle | `ultrasculpt-high-waisted-tummy-control-leggings` |
+| Duplicated from | 8020789329971, the everyday legging |
+| Status | **DRAFT** — the storefront URL returns 404 (checked) |
+| Template | `square-hero` |
+
+Duplicated with `productDuplicate`: 286 variants, 235 media and all 53 metafields came
+across, and it is in the same five collections, including `buy-2-get-1-free`.
+
+It is a draft on purpose. The two existing template-carrier copies on this shop (the Packs
+page and the Mix & Match bundle) are **UNLISTED** — reachable by direct URL, kept out of
+storefront search and the sitemap — which is what this one needs to become before it can be
+opened on the preview theme:
+
+```
+python tools/duplicate_product.py --set-status UNLISTED --id 8021324103731 --write
+```
+
+Worth knowing before that switch: it already sits in `avada-best-sellers`,
+`best-seller-clone` and `buy-2-get-1-free`, so an unlisted product can still turn up on
+those collection pages even though it stays out of search.
+
+Two notes on `productDuplicate`: with `synchronous: false` the mutation returns
+`newProduct: null`, so a run that looks like it failed has in fact created the copy — the
+script now finds it by title and finishes it rather than making a second one. And the copy
+inherits `custom.pdp_rating` 4.6 / `custom.pdp_review_count` 10,837 from its source;
+carried forward, not invented, and left alone.
 
 ## What changed
 
