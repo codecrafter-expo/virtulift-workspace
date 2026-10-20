@@ -199,6 +199,9 @@ SQ_SETTINGS = [
      "default": True, "info": "Shrinks the headline to fit the width instead of letting it wrap."},
     {"type": "text", "id": "sq_title_accent", "label": "Accent words in the title",
      "info": "Those words are picked out in the accent colour. Ignored on a product whose title does not contain them, so the title is never wrong."},
+    {"type": "select", "id": "sq_ben_cols", "label": "Benefit rows across", "default": "1",
+     "options": [{"value": "1", "label": "One per line, with the proof underneath"},
+                 {"value": "2", "label": "Two across, label only"}]},
     {"type": "text", "id": "sq_subhead", "label": "Sub-headline"},
     {"type": "textarea", "id": "sq_promise", "label": "Promise (bold lead sentence)"},
     {"type": "textarea", "id": "sq_body", "label": "Description", "info": "Blank = the product's short-description metafield."},
@@ -358,6 +361,7 @@ sec["settings"].update({
     "sq_title_override": "High-Waisted Tummy Control Leggings",
     "sq_title_one_line": True,
     "sq_title_accent": "High-Waisted Tummy Control",
+    "sq_ben_cols": "1",
     "sq_subhead": "Real pockets. Shape that stays put.",
     "sq_promise": "Side pockets deep enough for your phone, a waistband that does not roll, and a fit 81% of reviewers call true to size.",
     "sq_body": "",
@@ -424,6 +428,28 @@ VARIANTS = [
     (SUFFIX, {"sq_pair_style": "cards", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v2", {"sq_pair_style": "swatches", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v3", {
+        # The owner's copy, supplied 2026-10-20, kept to its own wording. The four points
+        # drop their review percentages and become two-across labels, which is the shape
+        # the copy was written for; V1 and V2 keep the proof lines.
+        "sq_eyebrow": "Celeste L'Amour · UltraSculpt Tummy-Control Leggings",
+        "sq_title_override": "A smoother silhouette. Comfort you can live in.",
+        "sq_title_accent": "",
+        # the one-line fit exists for the old short name; two sentences have to wrap or
+        # they run off the right edge of a phone
+        "sq_title_one_line": False,
+        "sq_subhead": "",
+        "sq_promise": "",
+        "sq_body": ("**Strong tummy shaping**, a **soft, stretchy feel**, and "
+                    "**side pockets** for everyday essentials. Your **flattering fit** "
+                    "for walks, errands, and whatever comes next."),
+        "sq_body_words": 0,
+        "sq_ben_cols": "2",
+        "__benefits": [
+            ("sq_benefit_shape",   "waist",   "Tummy shaping",    ""),
+            ("sq_benefit_pockets", "feather", "Soft stretch",     ""),
+            ("sq_benefit_squat",   "check",   "Opaque coverage",  ""),
+            ("sq_benefit_fit",     "pocket",  "Two side pockets", ""),
+        ],
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
         "sq_pair_prompt": "Choose a colour for each pair - your second pair is free.",
@@ -450,7 +476,17 @@ for suffix, over in VARIANTS:
     # bar follows the header
     out["sections"][NEW_KEY]["settings"]["use_sticky_atc_on_mobile"] = True
     out["sections"][NEW_KEY]["settings"]["use_sticky_atc"] = True
+    bens = over.pop("__benefits", None)
     out["sections"][NEW_KEY]["settings"].update(over)
+    if bens:
+        # same block ids, so block_order needs no touching and the order is the one above
+        for bid, icon, text, proof in bens:
+            out["sections"][NEW_KEY]["blocks"][bid]["settings"] = {
+                "text": text, "proof": proof, "icon_name": icon}
+        out["sections"][NEW_KEY]["block_order"] = (
+            [b[0] for b in bens]
+            + [k for k in out["sections"][NEW_KEY]["block_order"]
+               if k not in {b[0] for b in bens}])
     if over.get("sq_ship_show"):
         # The wallet button has to exist for the row to put Apple Pay beside the ATC. The
         # block carries "disabled": true on the source template, which is why setting

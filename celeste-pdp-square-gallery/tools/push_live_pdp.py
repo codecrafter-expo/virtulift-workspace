@@ -45,7 +45,20 @@ FILES = [
     "layout/theme.liquid",
 ]
 
-# What an existing file is allowed to lose. Anything else and the push is refused.
+# Files this build OWNS: generated from src/ every time, referenced by nothing else, and
+# written only by this project. Replacing one wholesale is the normal case and there is
+# nothing to protect - the diff check below exists for files the THEME owns, where a
+# surprise removal would mean I am about to break someone else's page.
+OURS = {
+    "sections/clx-square-pdp.liquid",
+    "snippets/clx-square-pdp-styles.liquid",
+    "snippets/clx-sq-icon.liquid",
+    "templates/product.square-hero.json",
+    "templates/product.square-hero-v2.json",
+    "templates/product.square-hero-v3.json",
+}
+
+# What a SHARED file is allowed to lose. Anything else and the push is refused.
 ALLOWED_REMOVALS = {
     "layout/theme.liquid": ["hl_templates"],
     "assets/sb-cart.js": ["alone meant a bag holding just the free line priced at $0.00",
@@ -88,13 +101,19 @@ def main():
             print("  same      %8d B  %s  (skipped)" % (len(local.encode()), f))
             continue
 
+        if f in OURS:
+            print("  REPLACE   %8d -> %8d B  %s   (ours, rebuilt from src/)"
+                  % (len(have[f].encode()), len(local.encode()), f))
+            plan.append((f, local))
+            continue
+
         diff = list(difflib.unified_diff(have[f].split("\n"), local.split("\n"),
                                          "LIVE/" + f, "new/" + f, lineterm="", n=1))
         removed = [l[1:].strip() for l in diff
                    if l.startswith("-") and not l.startswith("---") and l[1:].strip()]
         allowed = ALLOWED_REMOVALS.get(f, [])
         unexpected = [l for l in removed if not any(k in l for k in allowed)]
-        print("  REPLACE   %8d -> %8d B  %s   (%d line(s) removed)"
+        print("  REPLACE   %8d -> %8d B  %s   (SHARED, %d line(s) removed)"
               % (len(have[f].encode()), len(local.encode()), f, len(removed)))
         for l in diff[2:]:
             print("        " + l)

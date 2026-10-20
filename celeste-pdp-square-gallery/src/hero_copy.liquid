@@ -65,12 +65,30 @@
   {%- if section.settings.sq_promise != blank or sq_body != blank -%}
   <p class="clx-sq-copy">
     {%- if section.settings.sq_promise != blank -%}<strong class="clx-sq-promise">{{ section.settings.sq_promise }}</strong> {% endif -%}
-    {%- if sq_body != blank -%}<span class="clx-sq-body">{%- if section.settings.sq_body_words > 0 -%}{{ sq_body | strip_html | truncatewords: section.settings.sq_body_words }}{%- else -%}{{ sq_body | strip_html }}{%- endif -%}</span>{%- endif -%}
+    {%- comment -%}
+      **like this** comes out bold. The copy is written as plain text in the theme editor
+      and the phrases that should carry the eye are marked in it, so whoever writes the
+      words decides what is emphasised rather than asking for a code change. strip_html
+      first: the setting is plain text and anything that looks like markup in it is not
+      ours to trust.
+    {%- endcomment -%}
+    {%- if sq_body != blank -%}<span class="clx-sq-body">
+      {%- if section.settings.sq_body_words > 0 -%}
+        {%- assign sq_body_txt = sq_body | strip_html | truncatewords: section.settings.sq_body_words -%}
+      {%- else -%}
+        {%- assign sq_body_txt = sq_body | strip_html -%}
+      {%- endif -%}
+      {%- assign sq_runs = sq_body_txt | split: '**' -%}
+      {%- for sq_run in sq_runs -%}
+        {%- assign sq_mark = forloop.index0 | modulo: 2 -%}
+        {%- if sq_mark == 1 -%}<strong class="clx-sq-em">{{ sq_run }}</strong>{%- else -%}{{ sq_run }}{%- endif -%}
+      {%- endfor -%}
+    </span>{%- endif -%}
   </p>
   {%- endif -%}
 
   {%- if sq_benefit_total > 0 -%}
-  <ul class="clx-sq-benefits">
+  <ul class="clx-sq-benefits clx-sq-benefits--{{ section.settings.sq_ben_cols | default: '1' }}col">
     {%- for sq_block in section.blocks -%}{%- if sq_block.type == 'sq_benefit' -%}
     <li class="clx-sq-benefit" {{ sq_block.shopify_attributes }}>
       <span class="clx-sq-ico" aria-hidden="true">
