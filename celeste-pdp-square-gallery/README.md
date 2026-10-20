@@ -83,6 +83,54 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## Three versions to compare
+
+One section, three templates, three products. They differ only in how a colour is chosen,
+where that choice sits, and whether the delivery block is on.
+
+| | V1 | V2 | V3 |
+|---|---|---|---|
+| Template | `product.square-hero.json` | `product.square-hero-v2.json` | `product.square-hero-v3.json` |
+| Product | 8021324103731 | 8021462777907 | **8021469331507** |
+| Handle | `...-tummy-control-leggings` | `...-leggings-v2-0` | `...-leggings-v3-0` |
+| Colour UI | photo cards | colour dots | colour dots |
+| Colour sits | with size and length | with size and length | **above the product name**, under the thumbnails |
+| Delivery choice | - | - | **yes**, with live dates |
+| Wallet beside ATC | - | - | **yes** |
+
+All three are UNLISTED, carry the square photography and the same six colours, and were
+duplicated from the V1 copy, so nothing else differs. Three settings do the work:
+`sq_pair_style`, `sq_pair_place`, `sq_ship_show`.
+
+`python tools/compare_versions.py` shoots all three at the same three points in the page
+and stitches them side by side.
+
+## V3: delivery choice, wallet row, instalments
+
+Free shipping (4 business days) or Express (2 business days, $9.99), the two trust lines
+under them, and a delivery date right above the button that follows whichever is picked.
+
+- **The dates are worked out in the browser, not in Liquid.** A Liquid date is baked into
+  the cached HTML and would be wrong by the next morning. Business days only, weekends
+  skipped, and anything after the cut-off hour counts from the next working day.
+- **The choice is recorded, not charged.** It goes onto both cart lines (`_sb_ship`,
+  `_sb_eta`) and onto the cart attributes, so it reaches the order either way. Pricing is
+  the checkout's job: the shop's rates currently read Standard $4.99 (free over $75),
+  Expedited $25, Priority $35, so **a $9.99 two-day rate has to be added in Shopify's
+  shipping settings before this can be charged.** Until then a shopper picking Express
+  will not be billed for it.
+- **Apple Pay sits to the left of Add to bag.** It is Shopify's own dynamic-checkout
+  button moved into the row, not a copy - a copy would not check out. It only draws when
+  the browser has a wallet, so it is invisible in a headless test and on a desktop without
+  one; the button takes the full width in that case. The block carried `"disabled": true`
+  on the source template, which is why enabling the setting alone rendered nothing.
+- The instalment line sits under the button, as a text setting.
+
+One trap worth keeping: the ATC block IS the flex row, rather than the button and wallet
+being moved into a new wrapper. The cross-sell section inserts itself after the add-to-bag
+block at run time; with a wrapper it landed inside the row, took the full width and
+squeezed the button to nothing.
+
 ## Two versions to compare
 
 One section, two templates, two products - they differ in exactly one thing, how a colour

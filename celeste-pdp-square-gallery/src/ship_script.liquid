@@ -1,0 +1,119 @@
+{%- comment -%}
+  Delivery dates, the add-to-bag row, and the instalment line.
+
+  Dates are computed here rather than in Liquid because Liquid output is cached with the
+  page: a date rendered server-side is wrong by the next morning. Business days only, and
+  anything ordered after the cut-off starts counting from the next working day.
+
+  The add-to-bag row is assembled by moving two blocks the theme already renders - the ATC
+  and Shopify's dynamic checkout button - into one flex row, Apple Pay on the left. Moving
+  them beats rebuilding them: the dynamic checkout button only exists because Shopify put
+  it there for a wallet the shopper actually has, and a copy of it would not work.
+{%- endcomment -%}
+<script data-clx-ship-js>
+(function () {
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+                'August', 'September', 'October', 'November', 'December'];
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var CUTOFF_HOUR = {{ section.settings.sq_ship_cutoff_hour | default: 14 }};
+
+  function addBusinessDays(from, n) {
+    var d = new Date(from.getTime());
+    if (d.getHours() >= CUTOFF_HOUR) n += 1;        // past today's cut-off
+    var added = 0;
+    while (added < n) {
+      d.setDate(d.getDate() + 1);
+      var wd = d.getDay();
+      if (wd !== 0 && wd !== 6) added++;
+    }
+    return d;
+  }
+  function longDate(d) { return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function shortDate(d) { return DAYS[d.getDay()].slice(0, 3) + ', ' + longDate(d); }
+
+  function init(root) {
+    if (!root || root.getAttribute('data-clx-ship-ready')) return;
+    root.setAttribute('data-clx-ship-ready', '1');
+
+    var sid = root.getAttribute('data-section-id');
+    var days = {
+      free: parseInt(root.getAttribute('data-free-days'), 10) || 4,
+      express: parseInt(root.getAttribute('data-express-days'), 10) || 2
+    };
+    var chosen = 'free';
+
+    function paint() {
+      var now = new Date();
+      Object.keys(days).forEach(function (k) {
+        var eta = root.querySelector('[data-clx-ship-eta="' + k + '"]');
+        if (eta) eta.textContent = 'Arrives ' + shortDate(addBusinessDays(now, days[k]));
+      });
+      var head = root.querySelector('[data-clx-ship-date]');
+      if (head) head.textContent = longDate(addBusinessDays(now, days[chosen]));
+      root.querySelectorAll('[data-clx-ship-opt]').forEach(function (b) {
+        var on = b.getAttribute('data-clx-ship-opt') === chosen;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      // read by the picker script when it posts the two lines
+      window.__clxShipping = {
+        choice: chosen,
+        label: chosen === 'express'
+          ? {{ section.settings.sq_ship_express_name | default: 'Express shipping' | json }}
+          : {{ section.settings.sq_ship_free_name | default: 'Free shipping' | json }},
+        eta: longDate(addBusinessDays(new Date(), days[chosen]))
+      };
+    }
+
+    root.querySelectorAll('[data-clx-ship-opt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        chosen = b.getAttribute('data-clx-ship-opt');
+        paint();
+      });
+    });
+    paint();
+    // a page left open overnight would otherwise still promise yesterday's date
+    setInterval(paint, 10 * 60 * 1000);
+
+    /* ---- the add-to-bag row: wallet on the left, ATC filling the rest ---- */
+    var atc = document.getElementById('pdp-add-to-bag-' + sid);
+    var atcBlock = atc && atc.closest('.main-product__block');
+    if (!atcBlock || atcBlock.closest('.clx-atcrow')) return;
+    var panel = atcBlock.parentNode;
+
+    // only a wallet button INSIDE this product's info panel, and only one that actually
+    // rendered - Shopify omits it when the browser has no wallet, and a row built around a
+    // button that is not there would just be an empty column
+    var wallet = panel.querySelector('[data-hl-block="dynamic_checkout"]');
+    if (wallet && !wallet.querySelector('shopify-accelerated-checkout, ' +
+                                        '.shopify-payment-button, [data-shopify="payment-button"]')) {
+      wallet = null;
+    }
+
+    /* The ATC block IS the row - the wallet moves inside it rather than both moving into
+       a new wrapper. A wrapper looked tidier and was wrong: the cross-sell section inserts
+       itself after the add-to-bag block at run time, landed inside the wrapper, and took
+       the whole width, squeezing the button to nothing. Anything injected after the block
+       now lands outside the row, where it belongs. */
+    atcBlock.classList.add('clx-atcrow');
+    if (!wallet) {
+      atcBlock.classList.add('clx-atcrow--solo');
+    } else {
+      wallet.classList.add('clx-atcrow__wallet');
+      atcBlock.insertBefore(wallet, atcBlock.firstChild);
+    }
+
+    {%- if section.settings.sq_installments != blank -%}
+    var inst = document.createElement('p');
+    inst.className = 'clx-instal';
+    inst.innerHTML = {{ section.settings.sq_installments | json }};
+    atcBlock.parentNode.insertBefore(inst, atcBlock.nextSibling);
+    {%- endif -%}
+  }
+
+  function boot() { document.querySelectorAll('[data-clx-ship]').forEach(init); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  document.addEventListener('shopify:section:load', boot);
+})();
+</script>

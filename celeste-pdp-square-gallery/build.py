@@ -59,12 +59,31 @@ lines = lines[:_c] + annc + annc_js + lines[_c:]
 
 # the two colour pickers replace the theme's colour block, which is the first block in the
 # info panel - so they land immediately above Length and Size without moving anything
+# The picker is CAPTURED up here in the media panel, before either place that prints it -
+# a capture defined further down the document would still be empty at the hero print.
+pair = read(os.path.join(HERE, "src", "pair_picker.liquid")).rstrip("\n").split("\n")
+pair_js = read(os.path.join(HERE, "src", "pair_script.liquid")).rstrip("\n").split("\n")
+HERO_MARK = "<div class=\"clx-sq-hero{% if section.settings.sq_desktop_show %} clx-sq-hero--desktop{% endif %}\""
+_h = next(i for i, l in enumerate(lines) if l.startswith(HERO_MARK))
+lines = (lines[:_h] + pair
+         + ["{%- if section.settings.sq_pair_place == 'hero' -%}{{ sq_pair_html }}{%- endif -%}"]
+         + lines[_h:])
+
+# and printed in the info panel instead, for the templates that keep it with size and length
 COLOUR = "{%- when 'color_selector' -%}"
 assert lines.count(COLOUR) == 1, "expected exactly one color_selector branch"
 _s = lines.index(COLOUR)
-pair = read(os.path.join(HERE, "src", "pair_picker.liquid")).rstrip("\n").split("\n")
-pair_js = read(os.path.join(HERE, "src", "pair_script.liquid")).rstrip("\n").split("\n")
-lines = lines[:_s + 1] + pair + pair_js + lines[_s + 1:]
+lines = (lines[:_s + 1]
+         + ["{%- if section.settings.sq_pair_place != 'hero' -%}{{ sq_pair_html }}{%- endif -%}"]
+         + pair_js + lines[_s + 1:])
+
+# delivery choice, trust rows and the delivery date, immediately above the add-to-bag block
+ATC_WHEN = "{%- when 'add_to_bag' -%}"
+assert lines.count(ATC_WHEN) == 1, "expected exactly one add_to_bag branch"
+_a = lines.index(ATC_WHEN)
+ship = read(os.path.join(HERE, "src", "ship_block.liquid")).rstrip("\n").split("\n")
+ship_js = read(os.path.join(HERE, "src", "ship_script.liquid")).rstrip("\n").split("\n")
+lines = lines[:_a + 1] + ship + ship_js + lines[_a + 1:]
 
 body = "\n".join(lines)
 
@@ -136,10 +155,36 @@ SQ_SETTINGS = [
     {"type": "select", "id": "sq_pair_style", "label": "How colours are chosen", "default": "cards",
      "options": [{"value": "cards", "label": "Photo cards (one picture per colour)"},
                  {"value": "swatches", "label": "Colour dots (what a collection card uses)"}]},
+    {"type": "select", "id": "sq_pair_place", "label": "Where the colour choice sits", "default": "info",
+     "options": [{"value": "info", "label": "With the size and length choices"},
+                 {"value": "hero", "label": "Above the product name, under the thumbnails"}]},
     {"type": "text", "id": "sq_pair_paid_label", "label": "Step 1 label", "default": "Pick your colour"},
     {"type": "text", "id": "sq_pair_free_label", "label": "Step 2 label", "default": "Pick your free pair"},
     {"type": "text", "id": "sq_pair_free_badge", "label": "Free badge", "default": "FREE"},
     {"type": "text", "id": "sq_pair_free_hint", "label": "Hint under the free pair"},
+    {"type": "header", "content": "Delivery choice"},
+    {"type": "paragraph", "content": "Records the shopper's choice on the cart and the order. It does NOT price the shipping - the shop's shipping rates do that at checkout, so a two-day rate has to exist there before this can be charged."},
+    {"type": "checkbox", "id": "sq_ship_show", "label": "Show the delivery choice", "default": False},
+    {"type": "text", "id": "sq_ship_heading", "label": "Heading", "default": "Delivery"},
+    {"type": "text", "id": "sq_ship_free_name", "label": "Option 1 name", "default": "Free shipping"},
+    {"type": "text", "id": "sq_ship_free_price", "label": "Option 1 price", "default": "FREE"},
+    {"type": "range", "id": "sq_ship_free_days", "label": "Option 1 business days", "min": 1,
+     "max": 14, "step": 1, "default": 4, "unit": "d"},
+    {"type": "text", "id": "sq_ship_express_name", "label": "Option 2 name", "default": "Express shipping"},
+    {"type": "text", "id": "sq_ship_express_price", "label": "Option 2 price", "default": "$9.99"},
+    {"type": "range", "id": "sq_ship_express_days", "label": "Option 2 business days", "min": 1,
+     "max": 14, "step": 1, "default": 2, "unit": "d"},
+    {"type": "range", "id": "sq_ship_cutoff_hour", "label": "Same-day cut-off", "min": 0, "max": 23,
+     "step": 1, "default": 14, "unit": "h",
+     "info": "Orders after this hour start counting from the next working day."},
+    {"type": "text", "id": "sq_ship_eta_prefix", "label": "Delivery line",
+     "default": "Order now for delivery by"},
+    {"type": "text", "id": "sq_ship_trust_1", "label": "Trust line 1",
+     "default": "Free Complimentary Shipping & Returns"},
+    {"type": "text", "id": "sq_ship_trust_2", "label": "Trust line 2",
+     "default": "Free 30 Day Money Back Guarantee"},
+    {"type": "textarea", "id": "sq_installments", "label": "Instalment line (under the button)",
+     "info": "Plain text or simple HTML. Blank hides it."},
     {"type": "range", "id": "sq_focus", "label": "Square crop focus", "min": 0, "max": 100, "step": 5,
      "default": 50, "unit": "%", "info": "0 = top of the photo, 100 = bottom. The portrait originals lose about a fifth of their height to a square crop."},
     {"type": "range", "id": "sq_body_words", "label": "Trim description to (words)", "min": 0, "max": 120,
@@ -252,13 +297,40 @@ tpl["order"] = tpl["order"] + ["sb_cart"]
 
 # Two templates off one section, so the two ways of choosing a colour can be compared
 # side by side on two products: photo cards, and the plain colour dots a collection card uses.
+#   v1  photo cards, with the size and length choices
+#   v2  colour dots, same place
+#   v3  colour dots above the product name, plus the delivery choice and the wallet row
 VARIANTS = [
-    (SUFFIX, "cards"),
-    (SUFFIX + "-v2", "swatches"),
+    (SUFFIX, {"sq_pair_style": "cards", "sq_pair_place": "info", "sq_ship_show": False}),
+    (SUFFIX + "-v2", {"sq_pair_style": "swatches", "sq_pair_place": "info", "sq_ship_show": False}),
+    (SUFFIX + "-v3", {
+        "sq_pair_style": "swatches",
+        "sq_pair_place": "hero",
+        "sq_ship_show": True,
+        "sq_ship_heading": "Delivery",
+        "sq_ship_free_name": "Free shipping",
+        "sq_ship_free_price": "FREE",
+        "sq_ship_free_days": 4,
+        "sq_ship_express_name": "Express shipping",
+        "sq_ship_express_price": "$9.99",
+        "sq_ship_express_days": 2,
+        "sq_ship_cutoff_hour": 14,
+        "sq_ship_eta_prefix": "Order now for delivery by",
+        "sq_ship_trust_1": "Free Complimentary Shipping & Returns",
+        "sq_ship_trust_2": "Free 30 Day Money Back Guarantee",
+        "sq_installments": "or 4 interest-free payments of <b>$12.49</b> with Shop Pay",
+    }),
 ]
-for suffix, style in VARIANTS:
+for suffix, over in VARIANTS:
     out = json.loads(json.dumps(tpl))           # deep copy per template
-    out["sections"][NEW_KEY]["settings"]["sq_pair_style"] = style
+    out["sections"][NEW_KEY]["settings"].update(over)
+    if over.get("sq_ship_show"):
+        # The wallet button has to exist for the row to put Apple Pay beside the ATC. The
+        # block carries "disabled": true on the source template, which is why setting
+        # show_dynamic_checkout alone rendered nothing at all.
+        dyn = out["sections"][NEW_KEY]["blocks"]["clx_dynamic_checkout"]
+        dyn.pop("disabled", None)
+        dyn["settings"]["show_dynamic_checkout"] = True
     write("templates/product.%s.json" % suffix,
           json.dumps(out, ensure_ascii=False, indent=2) + "\n")
 

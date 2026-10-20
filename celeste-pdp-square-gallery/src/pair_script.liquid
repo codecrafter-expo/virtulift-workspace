@@ -146,6 +146,14 @@
         _sb_set: Date.now().toString(36),
         _sb_name: {{ selected_product.title | default: '' | json }}
       };
+      /* The delivery choice rides on the lines AND on the cart, so it survives to the
+         order either way. It does not price anything - the shipping rates on the shop do
+         that at checkout. Underscore-prefixed, so it stays out of the shopper's view. */
+      var ship = window.__clxShipping;
+      if (ship) {
+        base._sb_ship = ship.label;
+        base._sb_eta = ship.eta;
+      }
       fetch('/cart/add.js', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
@@ -159,6 +167,14 @@
         /* ONLY the sb-cart events. `cart:refresh` / `cart:updated` are the Halara bag's,
            and that bag is a page rather than a drawer - dispatching them sent the shopper
            to /cart?view=halara, which is the thing this was meant to stop. */
+        if (ship) {
+          fetch('/cart/update.js', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({attributes: {
+              'Delivery choice': ship.label, 'Estimated delivery': ship.eta}})
+          }).catch(function () {});
+        }
         document.dispatchEvent(new CustomEvent('sb:cart:changed', {bubbles: true}));
         document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
       }).catch(function (err) {

@@ -23,6 +23,7 @@ FILES = [
     "snippets/clx-sq-icon.liquid",
     "templates/product.square-hero.json",
     "templates/product.square-hero-v2.json",
+    "templates/product.square-hero-v3.json",
     "layout/theme.liquid",
 ]
 

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Duplicate the square-hero product as V2.0 and put it on the square-hero-v2 template.
+"""Duplicate the square-hero product as V2.0 / V3.0 and put it on its template.
+
+    python tools/duplicate_v2.py --version 3 --write
 
 Duplicated from the copy that already carries the square photography and the six colours,
 not from the original 29-colour product, so the two versions differ in exactly one thing:
@@ -13,8 +15,7 @@ sys.path.insert(0, r"C:\Users\keita\OneDrive\Desktop\celeste-pdp-rebuild\tools")
 from shopify_api import gql  # noqa: E402
 
 SOURCE = 8021324103731          # the unlisted square-hero copy
-NEW_TITLE = "UltraSculpt High-Waisted Tummy Control Leggings V2.0"
-SUFFIX = "square-hero-v2"
+BASE_TITLE = "UltraSculpt High-Waisted Tummy Control Leggings"
 NEVER = {8020789329971, 7988997128243, 7999863226419, 8009188376627}
 
 FIND = """query($q:String!){ products(first:2, query:$q){ nodes{
@@ -39,7 +40,11 @@ def show(p, label):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--version", default="2", choices=["2", "3"])
     a = ap.parse_args()
+    global NEW_TITLE, SUFFIX
+    NEW_TITLE = "%s V%s.0" % (BASE_TITLE, a.version)
+    SUFFIX = "square-hero-v%s" % a.version
     assert SOURCE not in NEVER
     src = gql(GET, {"id": "gid://shopify/Product/%d" % SOURCE})["product"]
     show(src, "source:")
