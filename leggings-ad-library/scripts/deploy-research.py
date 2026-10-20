@@ -8,6 +8,8 @@ from datetime import datetime,timezone
 from concurrent.futures import ThreadPoolExecutor
 import argparse,base64,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,urllib.request
 from urllib.parse import quote
+if hasattr(sys.stdout,'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8',errors='replace')
 
 ROOT=Path(__file__).resolve().parents[1]
 AUDIT=ROOT/'.audit/research-mirror';STAGE=ROOT/'.research-build/site'
@@ -152,8 +154,16 @@ def verify():
     save(AUDIT/'deployment-verification.json',report)
     print(json.dumps({**{k:v for k,v in report.items() if not isinstance(v,list)},'fileMismatches':len(missing),'unexpectedFiles':len(unexpected),'unrelatedProductionChanges':len(unrelated),'report':str(AUDIT/'deployment-verification.json')}))
     if missing or unrelated or unexpected:raise SystemExit(1)
+
+def resume():
+    """Finish alias connection after an interrupted, already-created promotion."""
+    receipt=load(AUDIT/'promoted.json')
+    new_id=receipt.get('productionDeploymentId')
+    if not new_id:raise RuntimeError('No saved production build to resume; do not create another promotion blindly.')
+    connect_production(new_id,load(AUDIT/'prepared.json'))
+    print(json.dumps({'status':'saved production build connected','productionDeploymentId':new_id}))
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['prepare','preview','promote','verify']);args=parser.parse_args();AUDIT.mkdir(parents=True,exist_ok=True)
+    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['prepare','preview','promote','resume','verify']);args=parser.parse_args();AUDIT.mkdir(parents=True,exist_ok=True)
     # Share the existing exporter lock so its recurring job cannot deploy an
     # in-between state while this explicit snapshot operation is running.
     sync=module('research_export_lock',ROOT/'scripts/auto-sync-foreplay.py')

@@ -69,6 +69,11 @@ deployment commands share the existing exporter lock and keep receipts under
 `.audit/research-mirror/`. This is an explicit rebuild/deployment workflow; it
 does not create a recurring research scrape or schedule.
 
+If promotion creates a production build but is interrupted before alias connection,
+run `python scripts/deploy-research.py resume`, then `verify`. Resume checks the
+saved build's project and full file inventory before connecting it; it does not
+create another production build. CLI output uses UTF-8 on Windows.
+
 Generated `research/`, `.research-build/` and `.audit/` are ignored by Git.
 The build scripts, UI templates and `data/research-import.json` are versioned;
 the generated mirror is included in Vercel uploads. Preserve the source snapshot
