@@ -45,8 +45,20 @@ lines = lines[:start] + lines[shell:]
 info = next(i for i, l in enumerate(lines)
             if l.startswith('<div class="{{ info_class }}') and "pdp-info-panel" in l)
 assert lines[info - 1].strip() == "</div>", "unexpected line before the info panel: %r" % lines[info - 1]
+promo = read(os.path.join(HERE, "src", "promo_banner.liquid")).rstrip("\n").split("\n")
+promo_js = read(os.path.join(HERE, "src", "promo_script.liquid")).rstrip("\n").split("\n")
 hero = read(os.path.join(HERE, "src", "hero_copy.liquid")).rstrip("\n").split("\n")
-lines = lines[:info - 1] + hero + lines[info - 1:]
+# under the thumbnail rail: capture the banner, print the mobile one, then the hero copy
+lines = (lines[:info - 1] + promo
+         + ["{{ sq_promo_html | replace: 'CLXPOS', 'clx-sq-promo--m' }}"]
+         + promo_js + hero + lines[info - 1:])
+
+# the desktop banner goes at the top of the info panel, beside the gallery, because on a
+# wide screen the media panel runs far below the fold before the thumbs would be reached
+INFO_OPEN = '<div class="m-product-info--wrapper">'
+assert lines.count(INFO_OPEN) == 1, "expected exactly one info-panel wrapper"
+_i = lines.index(INFO_OPEN)
+lines = lines[:_i + 1] + ["{{ sq_promo_html | replace: 'CLXPOS', 'clx-sq-promo--d' }}"] + lines[_i + 1:]
 
 body = "\n".join(lines)
 
@@ -81,6 +93,20 @@ SQ_SETTINGS = [
     {"type": "text", "id": "sq_subhead", "label": "Sub-headline"},
     {"type": "textarea", "id": "sq_promise", "label": "Promise (bold lead sentence)"},
     {"type": "textarea", "id": "sq_body", "label": "Description", "info": "Blank = the product's short-description metafield."},
+    {"type": "header", "content": "Offer banner"},
+    {"type": "checkbox", "id": "sq_promo_show", "label": "Show the offer banner", "default": True},
+    {"type": "text", "id": "sq_promo_flag", "label": "Urgency flag", "default": "Limited time"},
+    {"type": "text", "id": "sq_promo_offer", "label": "Offer",
+     "info": "Blank falls back to the product's own custom.pdp_promo_text, so the banner follows whatever offer the product is actually wired to."},
+    {"type": "text", "id": "sq_promo_perk", "label": "Second line (the perk)", "default": "Free Shipping"},
+    {"type": "text", "id": "sq_promo_sub", "label": "Small print under the offer"},
+    {"type": "text", "id": "sq_promo_timer_label", "label": "Countdown label", "default": "Ends in"},
+    {"type": "text", "id": "sq_promo_ends_at", "label": "Offer ends at",
+     "info": "e.g. 2026-10-26T23:59:00-04:00 - include the offset. Blank means no countdown; the timer is never faked."},
+    {"type": "url", "id": "sq_promo_link", "label": "Banner link (optional)"},
+    {"type": "color", "id": "sq_promo_bg", "label": "Banner background", "default": "#244317"},
+    {"type": "color", "id": "sq_promo_text_color", "label": "Banner text", "default": "#FFFFFF"},
+    {"type": "color", "id": "sq_promo_flag_bg", "label": "Urgency flag colour", "default": "#B40A0A"},
     {"type": "range", "id": "sq_focus", "label": "Square crop focus", "min": 0, "max": 100, "step": 5,
      "default": 50, "unit": "%", "info": "0 = top of the photo, 100 = bottom. The portrait originals lose about a fifth of their height to a square crop."},
     {"type": "range", "id": "sq_body_words", "label": "Trim description to (words)", "min": 0, "max": 120,
@@ -134,6 +160,17 @@ sec["settings"].update({
     "sq_body": "",
     "sq_body_words": 30,
     "sq_focus": 50,
+    "sq_promo_show": True,
+    "sq_promo_flag": "Limited time",
+    "sq_promo_offer": "Buy 1, Get 1 Free",
+    "sq_promo_perk": "Free Shipping",
+    "sq_promo_sub": "Both pairs ship free. Ends soon — while stocks last.",
+    "sq_promo_timer_label": "Ends in",
+    "sq_promo_ends_at": "",
+    "sq_promo_link": "",
+    "sq_promo_bg": "#244317",
+    "sq_promo_text_color": "#FFFFFF",
+    "sq_promo_flag_bg": "#B40A0A",
 })
 BENEFITS = [
     ("sq_benefit_pockets", "Side pockets that actually hold your phone",

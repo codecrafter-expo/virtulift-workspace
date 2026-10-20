@@ -44,7 +44,17 @@ PROBE = r"""() => {
     text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) }));
 
   const hero = q('.clx-sq-hero');
+  const promoM = q('.clx-sq-promo--m'), promoD = q('.clx-sq-promo--d');
+  const promo = vis(promoM) ? promoM : (vis(promoD) ? promoD : (promoM || promoD));
   return {
+    promoCount: qa('.clx-sq-promo').length,
+    promoMobileVisible: vis(promoM), promoDesktopVisible: vis(promoD),
+    promoTop: topOf(promo),
+    promoText: promo ? promo.textContent.replace(/\s+/g, ' ').trim().slice(0, 150) : null,
+    promoColors: promo ? (function () { const c = getComputedStyle(promo);
+      const f = promo.querySelector('.clx-sq-promo-flag');
+      return {bg: c.backgroundColor, fg: c.color, radius: c.borderTopLeftRadius,
+              flagBg: f ? getComputedStyle(f).backgroundColor : null}; })() : null,
     theme: (window.Shopify && Shopify.theme) ? {id: Shopify.theme.id, role: Shopify.theme.role} : null,
     template: (window.Shopify && Shopify.theme) ? Shopify.theme.name : null,
     bodyClasses: document.body.className.slice(0, 120),
@@ -57,6 +67,12 @@ PROBE = r"""() => {
     img0:  i0 ? {w: Math.round(i0.width), h: Math.round(i0.height),
                  ratio: +(i0.width / i0.height).toFixed(3),
                  fit: img0 ? getComputedStyle(img0).objectFit : null} : null,
+    swatches: qa('.pdp-color-swatch-grid .pdp-color-swatch, .pdp-color-swatch-grid button')
+      .map(b => (b.getAttribute('data-swatch') || b.getAttribute('aria-label') || '').trim())
+      .filter(t => t && t !== '+'),
+    visibleTileAlts: tiles.map(t => (t.getAttribute('data-media-alt') || '').slice(0, 34)),
+    naturalSizes: tiles.slice(0, 3).map(t => { const i = t.querySelector('img');
+      return i ? i.naturalWidth + 'x' + i.naturalHeight : null; }),
     thumbsTop: topOf(q('.pdp-mobile-media-thumbs')),
     thumbsVisible: vis(q('.pdp-mobile-media-thumbs')),
 
@@ -123,7 +139,14 @@ def show(tag, d):
     print("  tiles visible ........ %s of %s" % (d["tilesVisible"], d["tilesTotal"]))
     print("  tile 0 ............... %s" % d["tile0"])
     print("  image 0 .............. %s" % d["img0"])
+    print("  natural sizes ........ %s" % d["naturalSizes"])
+    print("  colour swatches ...... %d  %s" % (len(d["swatches"]), d["swatches"]))
+    print("  visible tile alts .... %s" % d["visibleTileAlts"])
     print("  thumbs top / visible . %s / %s" % (d["thumbsTop"], d["thumbsVisible"]))
+    print("  offer banner ......... in DOM=%s  mobile=%s desktop=%s  top=%s"
+          % (d["promoCount"], d["promoMobileVisible"], d["promoDesktopVisible"], d["promoTop"]))
+    print("    text ............... %s" % d["promoText"])
+    print("    colours ............ %s" % d["promoColors"])
     print("  hero block ........... present=%s visible=%s top=%s"
           % (d["heroPresent"], d["heroVisible"], d["heroTop"]))
     if d["heroPresent"]:

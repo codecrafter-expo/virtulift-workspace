@@ -72,6 +72,70 @@ carried forward, not invented, and left alone.
 Desktop keeps its two-column layout — the hero copy block is mobile-only unless
 "Also show it on desktop" is ticked in the section settings.
 
+## The offer banner
+
+A green strip (`#244317`, the ATC colour) with a red `#B40A0A` "Limited time" pill and a
+pulsing dot, the offer in Figtree 800 uppercase, the perk beside it, and small print under.
+Printed twice from one capture: under the thumbnail rail on mobile, at the top of the info
+panel on desktop (on a wide screen the media column runs far past the fold, so a banner
+below the gallery would never be seen). Only one is ever displayed.
+
+Urgency without a fake timer: set **Offer ends at** to a real timestamp with an offset
+(`2026-10-26T23:59:00-04:00`) and a live countdown appears in the banner. Leave it blank
+and there is no timer at all - the countdown never restarts per visitor.
+
+Leaving **Offer** blank makes the banner fall back to the product's own
+`custom.pdp_promo_text`, so it tracks whatever offer the product is wired to.
+
+### Two things the banner copy does not agree with
+
+1. **The price pill a few hundred pixels below says "Buy 2, Get 1 Free."** It is driven by
+   `custom.pdp_promo_text` / `custom.offer_family = b2g1f`, and the live B2G1F discount is a
+   per-product Function that needs quantity 3. The banner says "Buy 1, Get 1 Free" because
+   that is what the live everyday-legging page says (`sb_main.settings.offer_name`,
+   `offer_code: b1g1f`). Two surfaces, two offers, one page. Either change the banner to
+   "Buy 2, Get 1 Free" (or blank it, so it follows the metafield), or change the metafield -
+   but a shopper should not be able to see both.
+2. **"Free Shipping" is conditional.** Since 2026-10-06: Standard $4.99, free over $75. The
+   two-pair offer is $99.90, so it does ship free - a single $49.95 pair does not. The small
+   print says "Both pairs ship free" rather than a flat free-shipping claim for that reason.
+
+## Square photography and the six colours
+
+The gallery was square by CSS crop, which threw away about a fifth of every 0.862 portrait
+frame. Real **1254x1254** photography exists for six colours in
+`snippets/sb-responsive-gallery.liquid` - the set the live everyday-legging page already
+serves - so the copy now carries that as its actual product media. All 62 images are 1:1,
+so nothing is cropped at all.
+
+Colours were cut from 29 to the six that page sells
+(`sb_main.settings.colours_allowed`): Black, Carbon, Hot Fudge, Grass Grey Green,
+Volcanic Ash, Evening Red. 286 variants -> 72.
+
+Colour switching keys on media **alt text** (`updateProductMedia` matches `data-media-alt`
+against the selected colour), so each image was uploaded with its colour in the alt. That
+is also why no template change was needed: fixing the data meant the existing gallery,
+thumbnail rail and swatch machinery kept working untouched. Verified by clicking all six
+swatches - each shows its own six square tiles, no JS errors.
+
+```
+python tools/square_sets.py --check          # the sets, with every dimension checked
+python tools/apply_square_gallery.py         # dry run; --write to apply
+python tools/attach_heroes.py                # hero media -> variants, once Shopify says READY
+python tools/fix_failed_media.py             # re-create anything Shopify marked FAILED
+python tools/check_colour_switch.py          # click each swatch, confirm the gallery follows
+```
+
+Three traps those scripts encode:
+
+- `productCreateMedia` returns before Shopify has processed the image, and
+  `productVariantAppendMedia` rejects media that is not yet `READY` - and it fails the whole
+  batch, not the one entry. Attaching is a separate pass for that reason.
+- One image (`celeste-gallery-mobile-carbon-hero`) came back `IMAGE_PROCESSING_FAILURE`,
+  "the uploaded image is corrupt", from a URL that serves fine on the live page. Re-fetching
+  it worked; `fix_failed_media.py` falls back to pushing the bytes through a staged upload.
+- A snapshot of every variant and media id goes to `snapshots/` before anything is deleted.
+
 ## Where the benefit copy comes from
 
 `tools/analyse_reviews.py` reads the two CSVs every legging PDP loads from the Files CDN

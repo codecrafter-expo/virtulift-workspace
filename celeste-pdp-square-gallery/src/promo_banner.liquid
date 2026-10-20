@@ -1,0 +1,55 @@
+{%- comment -%}
+  CELESTE:SQUARE-PROMO:START
+  Captured once, printed twice: `CLXPOS` is swapped for the breakpoint class at each use.
+  Under the thumbnail rail it is the mobile one; at the top of the info panel it is the
+  desktop one. Only ever one of the two is displayed - the same trick the theme already
+  uses for .pdp-mobile-summary vs .pdp-mobile-header-duplicate.
+
+  The offer line falls back to the product's own `custom.pdp_promo_text` when the setting
+  is left blank, so clearing one field re-points the banner at whatever offer the product
+  is actually wired to. See the offer-string-sync note: this string lives in four places
+  and they drift.
+
+  The countdown only runs when an end time is set. No end time means no timer, rather
+  than a timer that resets for every visitor.
+{%- endcomment -%}
+{%- capture sq_promo_html -%}
+{%- assign sq_promo_offer = section.settings.sq_promo_offer -%}
+{%- if sq_promo_offer == blank -%}
+{%- assign sq_promo_offer = mf_promo_text | default: selected_product.metafields.custom.pdp_promo_text.value -%}
+{%- endif -%}
+{%- assign sq_promo_deadline = '' -%}
+{%- if section.settings.sq_promo_ends_at != blank -%}
+{%- assign sq_promo_deadline = section.settings.sq_promo_ends_at | date: '%s' -%}
+{%- endif -%}
+{%- assign sq_promo_tag = 'div' -%}
+{%- if section.settings.sq_promo_link != blank -%}{%- assign sq_promo_tag = 'a' -%}{%- endif -%}
+<{{ sq_promo_tag }} class="clx-sq-promo CLXPOS"{% if section.settings.sq_promo_link != blank %} href="{{ section.settings.sq_promo_link }}"{% endif %}
+  style="--sqp-bg:{{ section.settings.sq_promo_bg | default: '#244317' }};--sqp-fg:{{ section.settings.sq_promo_text_color | default: '#FFFFFF' }};--sqp-flag:{{ section.settings.sq_promo_flag_bg | default: '#B40A0A' }};"
+  {% if sq_promo_deadline != blank %}data-sq-countdown="{{ sq_promo_deadline }}"{% endif %}>
+  <div class="clx-sq-promo-row">
+    {%- if section.settings.sq_promo_flag != blank -%}
+    <span class="clx-sq-promo-flag">
+      <span class="clx-sq-promo-dot" aria-hidden="true"></span>{{ section.settings.sq_promo_flag }}
+    </span>
+    {%- endif -%}
+    {%- if sq_promo_deadline != blank -%}
+    <span class="clx-sq-promo-timer" data-sq-timer hidden>
+      <span class="clx-sq-promo-timer-label">{{ section.settings.sq_promo_timer_label | default: 'Ends in' }}</span>
+      <span class="clx-sq-promo-timer-value" data-sq-timer-value>--:--:--</span>
+    </span>
+    {%- endif -%}
+  </div>
+  <p class="clx-sq-promo-offer">
+    {%- if sq_promo_offer != blank -%}<span class="clx-sq-promo-offer-main">{{ sq_promo_offer }}</span>{%- endif -%}
+    {%- if section.settings.sq_promo_perk != blank -%}
+    <span class="clx-sq-promo-plus" aria-hidden="true">+</span><span class="clx-sq-promo-perk">{{ section.settings.sq_promo_perk }}</span>
+    {%- endif -%}
+  </p>
+  {%- if section.settings.sq_promo_sub != blank -%}
+  <p class="clx-sq-promo-sub">{{ section.settings.sq_promo_sub }}{% if section.settings.sq_promo_link != blank %}<span class="clx-sq-promo-arrow" aria-hidden="true">&rsaquo;</span>{% endif %}</p>
+  {%- endif -%}
+</{{ sq_promo_tag }}>
+{%- endcapture -%}
+{%- unless section.settings.sq_promo_show -%}{%- assign sq_promo_html = '' -%}{%- endunless -%}
+{%- comment -%} CELESTE:SQUARE-PROMO:END {%- endcomment -%}
