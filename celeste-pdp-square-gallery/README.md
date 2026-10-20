@@ -83,6 +83,43 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## A $0.00 checkout, and how it is shut
+
+Seen on the preview 2026-10-20: a bag holding ONE line - the free pair - reading
+`Total $0.00` with a `CHECKOUT - $0.00` button.
+
+`assets/sb-cart.js` priced a line at zero on the strength of its `_sb_free` flag alone:
+
+```js
+var effective = MODE === 'offer' && prop(item, '_sb_free') === '1' ? 0 : item.final_price * qty;
+```
+
+Nothing checked that the pair being PAID for was still in the bag. Any cart left holding
+only the free line therefore cost nothing. The flag now has to be backed by a
+`_sb_pair: 1` line in the same `_sb_set`; an orphan falls back to its real price, so the
+worst case is a line that costs what it says rather than a cart that costs nothing.
+Verified by building that exact cart on purpose: it now reads **Total $49.95**.
+
+How it arose here: for a while this page added only the free pair and left the pair being
+paid for to the theme, and those two writes raced - one line was silently dropped, which
+is in the round-three notes. That code is gone (one request adds both), but the guard is
+the thing that matters, because a bag can lose a line in ways the page does not control.
+
+**The same hole is still in MAIN's copy of `assets/sb-cart.js`.** Only the preview theme
+is patched. It is harder to reach there - the live offer page adds both lines in one
+request and `removeSet` takes a pair away together - but it is the same two lines of code.
+
+## Two more from the same round
+
+- **The bag drawer was rendering raw at the bottom of the product page** - a giant check
+  mark and an unstyled list. `sb_cart` had been added to these templates so the drawer
+  could open in place, but the store-wide router sends every add to `/cart` before any
+  drawer can show, and `layout/theme.liquid` only loads `assets/sb-cart.css` behind
+  `sb_page`, which is keyed to `simple-bogo`. The section is off these templates now. The
+  bag itself is unaffected: `/cart` renders sb-cart for any cart carrying `_sb_set`.
+- **"Keep shopping"** returns to the product just left. The product page writes its own
+  path to `sessionStorage`, and the bag reads it instead of the link set in the editor.
+
 ## Fourth round (2026-10-20)
 
 **One type scale.** The colour and delivery blocks were Mukta 11.5/600 against the theme's

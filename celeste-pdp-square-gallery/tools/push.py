@@ -24,6 +24,7 @@ FILES = [
     "templates/product.square-hero.json",
     "templates/product.square-hero-v2.json",
     "templates/product.square-hero-v3.json",
+    "assets/sb-cart.js",
     "layout/theme.liquid",
 ]
 

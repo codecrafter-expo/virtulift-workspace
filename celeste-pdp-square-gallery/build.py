@@ -294,15 +294,13 @@ sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
 tpl["sections"][NEW_KEY] = sec
 tpl["order"] = [NEW_KEY if k == OLD_KEY else k for k in tpl["order"]]
 
-# The bag from the live offer page, lifted straight out of templates/product.simple-bogo.json
-# so both pages open the same drawer. It reads the `_sb_pair` / `_sb_free` line properties the
-# picker writes, which is why it can label one of the two lines the free pair; the Halara bag
-# cannot. sections/sb-cart.liquid and its asset are already on the theme.
-sb = json.loads(re.sub(r"/\*.*?\*/", "",
-                       read(os.path.join(SRC, "templates", "product.simple-bogo.json")), flags=re.S))
-assert "sb_cart" in sb["sections"], "the offer page no longer carries sb_cart"
-tpl["sections"]["sb_cart"] = sb["sections"]["sb_cart"]
-tpl["order"] = tpl["order"] + ["sb_cart"]
+# NO sb_cart section on these templates. It was added so the drawer could open in place,
+# but the store-wide bag router sends every add to /cart before any drawer can show, so it
+# was never reached - and layout/theme.liquid only loads assets/sb-cart.css behind
+# `sb_page`, which is keyed to simple-bogo, so the thing rendered raw at the bottom of the
+# product page: a giant check mark and an unstyled list. The bag itself is unaffected:
+# /cart already renders sb-cart for any cart carrying _sb_set, which is what these pages
+# write, and that was verified end to end.
 
 # Two templates off one section, so the two ways of choosing a colour can be compared
 # side by side on two products: photo cards, and the plain colour dots a collection card uses.
