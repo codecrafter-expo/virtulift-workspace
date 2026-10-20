@@ -1,4 +1,4 @@
-"""Build a review-only supplier matrix. This script never writes to Shopify/AutoDS."""
+"""Rebuild the historical nominal review. Current decisions use build_connection_plan.py."""
 from pathlib import Path
 from datetime import datetime, timezone
 import csv
@@ -266,7 +266,8 @@ page = page.replace(
     '<a href="carbon-red-followup/monitoring-investigation.md">Full investigation, documented path and unresolved behavior</a>.</div>'
 )
 page = page.replace("__CARDS__", "".join(cards)).replace("__FITROWS__", fitrows).replace("__DATA__", payload)
-(ROOT / "index.html").write_text(page, encoding="utf-8")
+page = page.replace("<main>", '<main><div class="notice"><b>Historical report.</b> Size decisions and approval status below are superseded. <a href="index.html">Open the current connection plan</a>.</div>', 1)
+(ROOT / "review-history-0704.html").write_text(page, encoding="utf-8")
 (ROOT / "build-receipt.json").write_text(json.dumps({
     "builtAt": datetime.now(timezone.utc).isoformat(), "rows": len(rows),
     "missingNominalCombinations": 20, "savedMappings": 0,

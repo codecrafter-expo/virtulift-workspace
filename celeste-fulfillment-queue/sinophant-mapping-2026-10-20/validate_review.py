@@ -1,4 +1,4 @@
-"""Validate the review's integrity without touching any live service."""
+"""Validate the historical nominal review. Use validate_connection_plan.py for current work."""
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlparse
@@ -93,7 +93,7 @@ class ReportParser(HTMLParser):
             self.scripts.append(data)
 
 parser = ReportParser()
-parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+parser.feed((ROOT / "review-history-0704.html").read_text(encoding="utf-8"))
 checked_links = 0
 for url in parser.links:
     parsed = urlparse(url)
