@@ -421,22 +421,19 @@ sec["settings"].update({
 # custom.pdp_highlight_cards, pdp_feature_tags and the description_html - so none of it
 # is invented and all of it can be checked against the product.
 BENEFITS = [
-    # One short line under each point, 2026-10-20 - the mechanism lines came off at the
-    # owner's word, back to the shape of the page they pointed at.
+    # The bullet and nothing else, 2026-10-20. Both the mechanism line and the proof line
+    # came off at the owner's word - four claims, four icons, no second line under any of
+    # them. `detail` and `proof` are still there as settings, so either can be filled from
+    # the theme editor without a code change.
     #
-    # The figures are NOT the ones on that page. It reads 49%, 48% and 17%, and the
-    # owner's own rule is that nothing under 52% goes on a page. These make the same
-    # claim about the same four points with figures that clear the floor, recomputed by
-    # tools/analyse_reviews.py over reviews/*.csv. The marked number comes out bold.
-    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone", "",
-     "The single most mentioned thing - **86%** of the 1,532 reviewers who raise it "
-     "rate it 5 stars"),
-    ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist", "",
-     "**85%** of the 609 reviewers who mention shaping rate it 5 stars"),
-    ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down", "",
-     "**85%** of the 256 who mention coverage rate it 5 stars"),
-    ("sq_benefit_fit", "ruler", "True to size - order your usual", "",
-     "**81%** of all 4,000 reviewers say they fit true to size"),
+    # If a percentage ever goes back under one of these, it is 52% or above - the owner's
+    # standing rule - and tools/analyse_reviews.py over reviews/*.csv is where the real
+    # figures come from. The only review statistic left on the page is the 81% inside the
+    # paragraph, which clears that floor.
+    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone", "", ""),
+    ("sq_benefit_shape",   "waist",  "Smooths and sculpts through the waist", "", ""),
+    ("sq_benefit_squat",   "squat",  "Squat-proof, and it does not roll down", "", ""),
+    ("sq_benefit_fit",     "ruler",  "True to size - order your usual", "", ""),
 ]
 for bid, icon, text, detail, proof in BENEFITS:
     sec["blocks"][bid] = {"type": "sq_benefit",
