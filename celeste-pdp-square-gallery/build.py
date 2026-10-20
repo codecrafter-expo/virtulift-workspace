@@ -65,7 +65,8 @@ pair = read(os.path.join(HERE, "src", "pair_picker.liquid")).rstrip("\n").split(
 pair_js = read(os.path.join(HERE, "src", "pair_script.liquid")).rstrip("\n").split("\n")
 HERO_MARK = "<div class=\"clx-sq-hero{% if section.settings.sq_desktop_show %} clx-sq-hero--desktop{% endif %}\""
 _h = next(i for i, l in enumerate(lines) if l.startswith(HERO_MARK))
-lines = (lines[:_h] + pair
+browse = read(os.path.join(HERE, "src", "colour_browser.liquid")).rstrip("\n").split("\n")
+lines = (lines[:_h] + pair + browse
          + ["{%- if section.settings.sq_pair_place == 'hero' -%}{{ sq_pair_html }}{%- endif -%}"]
          + lines[_h:])
 
@@ -155,7 +156,11 @@ SQ_SETTINGS = [
      "info": "Replaces the theme's colour swatches with photo cards, and adds the free pair as a second cart line."},
     {"type": "select", "id": "sq_pair_style", "label": "How colours are chosen", "default": "cards",
      "options": [{"value": "cards", "label": "Photo cards (one picture per colour)"},
-                 {"value": "swatches", "label": "Colour dots (what a collection card uses)"}]},
+                 {"value": "swatches", "label": "Colour dots with a preview"},
+                 {"value": "alo", "label": "Collection card: swipeable photos + swatches"}]},
+    {"type": "checkbox", "id": "sq_browse_show", "label": "Colour row under the thumbnails",
+     "default": True, "info": "The lululemon row: the colour name and a line of swatches, right below the gallery. It sets the pair being paid for, and the free pair follows it until step 2 is used."},
+    {"type": "text", "id": "sq_browse_label", "label": "Colour row label", "default": "Colour"},
     {"type": "select", "id": "sq_pair_place", "label": "Where the colour choice sits", "default": "info",
      "options": [{"value": "info", "label": "With the size and length choices"},
                  {"value": "hero", "label": "Above the product name, under the thumbnails"}]},
@@ -264,6 +269,8 @@ sec["settings"].update({
     "sq_promo_flag_bg": "#B40A0A",
     "sq_promo_offer_code": "b1g1f",
     "sq_pair_show": True,
+    "sq_browse_show": True,
+    "sq_browse_label": "Colour",
     "sq_pair_paid_label": "Pick your colour",
     "sq_pair_free_label": "Pick your free pair",
     "sq_pair_free_badge": "FREE",
@@ -306,8 +313,8 @@ VARIANTS = [
     (SUFFIX, {"sq_pair_style": "cards", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v2", {"sq_pair_style": "swatches", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v3", {
-        "sq_pair_style": "swatches",
-        "sq_pair_place": "hero",
+        "sq_pair_style": "alo",
+        "sq_pair_place": "info",
         "sq_ship_show": True,
         "sq_ship_heading": "Delivery",
         "sq_ship_free_name": "Free shipping",
@@ -325,6 +332,10 @@ VARIANTS = [
 ]
 for suffix, over in VARIANTS:
     out = json.loads(json.dumps(tpl))           # deep copy per template
+    # the add-to-bag bar follows the shopper down the page, like the announcement
+    # bar follows the header
+    out["sections"][NEW_KEY]["settings"]["use_sticky_atc_on_mobile"] = True
+    out["sections"][NEW_KEY]["settings"]["use_sticky_atc"] = True
     out["sections"][NEW_KEY]["settings"].update(over)
     if over.get("sq_ship_show"):
         # The wallet button has to exist for the row to put Apple Pay beside the ATC. The

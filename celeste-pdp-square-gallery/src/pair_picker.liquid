@@ -37,6 +37,23 @@
   Both drive the same hidden theme swatch, so the gallery above updates either way.
 {%- endcomment -%}
 {%- assign sq_pair_style = section.settings.sq_pair_style | default: 'cards' -%}
+{%- if sq_pair_style == 'alo' -%}
+{%- capture sq_media_json -%}
+{
+{%- for sq_c in sq_pair_colours -%}
+"{{ sq_c }}":[
+{%- assign sq_first = true -%}
+{%- for sq_m in selected_product.media -%}
+{%- if sq_m.alt and sq_m.alt contains sq_c -%}
+{%- unless sq_first -%},{%- endunless -%}"{{ sq_m.preview_image | image_url: width: 760 }}"
+{%- assign sq_first = false -%}
+{%- endif -%}
+{%- endfor -%}
+]{%- unless forloop.last -%},{%- endunless -%}
+{%- endfor -%}
+}
+{%- endcapture -%}
+{%- endif -%}
 {%- capture sq_pair_cards -%}
 {%- for sq_c in sq_pair_colours -%}
   {%- assign sq_img = blank -%}
@@ -50,7 +67,14 @@
   {%- endif -%}
   {%- assign sq_hex = '#D9D9D9' -%}
   {%- if sq_hexmap -%}{%- assign sq_h = sq_hexmap[sq_c] -%}{%- if sq_h != blank -%}{%- assign sq_hex = sq_h -%}{%- endif -%}{%- endif -%}
-  {%- if sq_pair_style == 'swatches' -%}
+  {%- if sq_pair_style == 'alo' -%}
+  <button type="button" class="clx-alo__sw{% if sq_c == sq_pair_current %} is-on{% endif %}"
+          data-clx-card="SQROLE" data-clx-colour="{{ sq_c | escape }}"
+          role="radio" aria-checked="{% if sq_c == sq_pair_current %}true{% else %}false{% endif %}"
+          title="{{ sq_c | escape }}" aria-label="{{ sq_c | escape }}">
+    <span class="clx-alo__swfill" style="background:{{ sq_hex }}"></span>
+  </button>
+  {%- elsif sq_pair_style == 'swatches' -%}
   <button type="button" class="clx-dot{% if sq_c == sq_pair_current %} is-on{% endif %}"
           data-clx-card="SQROLE" data-clx-colour="{{ sq_c | escape }}"
           role="radio" aria-checked="{% if sq_c == sq_pair_current %}true{% else %}false{% endif %}"
@@ -78,6 +102,9 @@
 {%- endcapture -%}
 
 {%- capture sq_pair_html -%}
+{%- if sq_pair_style == 'alo' -%}
+<script type="application/json" data-clx-colour-media>{{ sq_media_json }}</script>
+{%- endif -%}
 <div class="main-product__block clx-pair clx-pair--{{ sq_pair_style }} clx-pair--at-{{ section.settings.sq_pair_place | default: 'info' }}" data-clx-pair data-section-id="{{ section.id }}"
      data-colour-position="{{ sq_pair_pos | plus: 1 }}">
 
@@ -91,6 +118,12 @@
     <div class="clx-pv" data-clx-preview="paid">
       <img class="clx-pv__img" data-clx-preview-img src="" alt="" loading="lazy" decoding="async">
     </div>
+    {%- elsif sq_pair_style == 'alo' -%}
+    <div class="clx-alo__stage">
+      <div class="clx-alo__strip" data-clx-strip="paid" tabindex="0"
+           aria-label="Photographs of the colour chosen for your pair"></div>
+      <div class="clx-alo__dots" data-clx-stripdots="paid" aria-hidden="true"></div>
+    </div>
     {%- endif -%}
     <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"
          aria-label="{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' | escape }}">
@@ -103,11 +136,20 @@
       <span class="clx-pair__num clx-pair__num--free">2</span>
       <span class="clx-pair__labtext">{{ section.settings.sq_pair_free_label | default: 'Pick your free pair' }}</span>
       <b class="clx-pair__picked" data-clx-picked="free">{{ sq_pair_current }}</b>
+      {%- unless sq_pair_style == 'alo' -%}
       <span class="clx-pair__badge">{{ section.settings.sq_pair_free_badge | default: 'FREE' }}</span>
+      {%- endunless -%}
     </p>
     {%- if sq_pair_style == 'swatches' -%}
     <div class="clx-pv" data-clx-preview="free">
       <img class="clx-pv__img" data-clx-preview-img src="" alt="" loading="lazy" decoding="async">
+    </div>
+    {%- elsif sq_pair_style == 'alo' -%}
+    <div class="clx-alo__stage">
+      <div class="clx-alo__strip" data-clx-strip="free" tabindex="0"
+           aria-label="Photographs of the colour chosen for the free pair"></div>
+      <span class="clx-pair__badge clx-alo__badge">{{ section.settings.sq_pair_free_badge | default: 'FREE' }}</span>
+      <div class="clx-alo__dots" data-clx-stripdots="free" aria-hidden="true"></div>
     </div>
     {%- endif -%}
     <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"

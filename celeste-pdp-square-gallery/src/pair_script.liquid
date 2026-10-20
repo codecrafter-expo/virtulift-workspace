@@ -48,7 +48,9 @@
       return null;
     }
 
-    function paint(role, colour) {
+    var browse = document.querySelector('[data-clx-browse-root]');
+
+    function paint(role, colour, fromBrowse) {
       state[role] = colour;
       var label = root.querySelector('[data-clx-picked="' + role + '"]');
       if (label) label.textContent = colour;
@@ -62,20 +64,49 @@
       // the swatch rail has no picture of its own, so the step keeps one above it
       var pv = root.querySelector('[data-clx-preview="' + role + '"] [data-clx-preview-img]');
       if (pv && src) { pv.src = src; pv.alt = colour; }
+      if (typeof fillStrip === 'function') fillStrip(role, colour);
+
+      if (role === 'paid') {
+        document.dispatchEvent(new CustomEvent('clx:colour'));
+        if (browse) {
+          var name = browse.querySelector('[data-clx-browse-name]');
+          if (name) name.textContent = colour;
+          browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+            var on = b.getAttribute('data-clx-browse') === colour;
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+          });
+        }
+      }
+    }
+
+    function choose(role, colour) {
+      paint(role, colour);
+      if (role === 'paid') {
+        var sw = swatchFor(colour);
+        if (sw) sw.click();                         // let the theme do the real work
+      }
     }
 
     root.querySelectorAll('[data-clx-card]').forEach(function (card) {
       card.addEventListener('click', function (e) {
         e.preventDefault();
-        var role = card.getAttribute('data-clx-card');
-        var colour = card.getAttribute('data-clx-colour');
-        paint(role, colour);
-        if (role === 'paid') {
-          var sw = swatchFor(colour);
-          if (sw) sw.click();                       // let the theme do the real work
-        }
+        choose(card.getAttribute('data-clx-card'), card.getAttribute('data-clx-colour'));
       });
     });
+
+    if (browse) {
+      browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          choose('paid', b.getAttribute('data-clx-browse'));
+          // keep the chosen swatch in view on a rail that scrolls
+          if (b.scrollIntoView) {
+            b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
+          }
+        });
+      });
+    }
 
     var grid = section.querySelector('.pdp-color-swatch-grid');
     if (grid && window.MutationObserver) {
@@ -94,26 +125,109 @@
     paint('paid', startColour);
     paint('free', startColour);
 
+    /* ---- the Alo card: swipe the photographs without leaving the choice ---- */
+    var colourMedia = null;
+    var mediaTag = document.querySelector('[data-clx-colour-media]');
+    if (mediaTag) {
+      try { colourMedia = JSON.parse(mediaTag.textContent); } catch (e) { colourMedia = null; }
+    }
+
+    function fillStrip(role, colour) {
+      if (!colourMedia) return;
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip) return;
+      var urls = (colourMedia[colour] || []).slice(0, 8);
+      strip.innerHTML = urls.map(function (u, i) {
+        return '<img class="clx-alo__shot" src="' + u + '" alt="' +
+               colour.replace(/"/g, '') + '" loading="' + (i ? 'lazy' : 'eager') +
+               '" decoding="async">';
+      }).join('');
+      strip.scrollLeft = 0;
+      if (dots) {
+        dots.innerHTML = urls.map(function (_, i) {
+          return '<span class="clx-alo__dot' + (i ? '' : ' is-on') + '"></span>';
+        }).join('');
+      }
+    }
+
+    function wireStrip(role) {
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip || !dots) return;
+      strip.addEventListener('scroll', function () {
+        var w = strip.clientWidth || 1;
+        var i = Math.round(strip.scrollLeft / w);
+        Array.prototype.forEach.call(dots.children, function (d, j) {
+          d.classList.toggle('is-on', j === i);
+        });
+      }, {passive: true});
+    }
+    ['paid', 'free'].forEach(wireStrip);
+    // paint() ran before this block parsed the media, so fill the strips now that it has
+    ['paid', 'free'].forEach(function (r) { if (state[r]) fillStrip(r, state[r]); });
+
+    /* ---- the announcement bar rides under the header ---- */
+    function measureHeader() {
+      var hdr = document.querySelector(
+        '.hl-header, .shopify-section-header, header[role="banner"], #shopify-section-header, .hl-hdr');
+      var h = 0;
+      if (hdr) {
+        var cs = getComputedStyle(hdr);
+        if (cs.position === 'fixed' || cs.position === 'sticky') {
+          h = Math.round(hdr.getBoundingClientRect().height);
+        }
+      }
+      document.documentElement.style.setProperty('--clx-hdr', h + 'px');
+      var bar = document.querySelector('.clx-annc');
+      document.documentElement.style.setProperty(
+        '--clx-annc', bar ? Math.round(bar.getBoundingClientRect().height) + 'px' : '0px');
+    }
+    measureHeader();
+    addEventListener('resize', measureHeader, {passive: true});
+    addEventListener('scroll', measureHeader, {passive: true});
+
     /* ---- the price rides on the button, and nowhere above it ---- */
     document.documentElement.classList.add('clx-sqp-page');
     document.body.classList.add('clx-sqp-page');
 
+    /* The struck price is what TWO pairs would have cost at the compare-at price, because
+       two pairs is what the button adds - showing one pair's compare-at next to a
+       one-pair price understated the offer. The live figure stays the single price that
+       is actually charged, which is what the cart and the checkout will say. */
+    function money(cents) {
+      if (window.Shopify && typeof Shopify.formatMoney === 'function') {
+        try { return Shopify.formatMoney(cents, Shopify.money_format); } catch (e) {}
+      }
+      return '$' + (cents / 100).toFixed(2);
+    }
+
     function priceOnButton() {
       var btn = document.querySelector('[data-clx-atc]');
-      var src = section.querySelector('.pdp-info-panel .pdp-block-price');
-      if (!btn || !src) return;
-      var sale = src.querySelector('.pdp-sale-price, .pdp-regular-price');
-      var was = src.querySelector('.pdp-compare-price');
-      if (!sale) return;
+      if (!btn || !variants || !variants.length) return;
+      var v = findVariant(state.paid) || variants[0];
+      if (!v) return;
+      var pay = parseInt(v.price, 10);
+      var was = v.compare_at_price ? parseInt(v.compare_at_price, 10) : 0;
+      if (!isFinite(pay)) return;
+
       var tag = btn.querySelector('.clx-atc-price');
       if (!tag) {
         tag = document.createElement('span');
         tag.className = 'clx-atc-price';
         btn.appendChild(tag);
       }
-      tag.innerHTML = (was ? '<s>' + was.textContent.trim() + '</s>' : '') +
-                      sale.textContent.trim();
+      tag.innerHTML = (was > 0 ? '<s>' + money(was * 2) + '</s>' : '') +
+                      '<b>' + money(pay) + '</b>';
+      if (!btn.querySelector('.clx-atc-arrow')) {
+        var arrow = document.createElement('span');
+        arrow.className = 'clx-atc-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '→';
+        btn.appendChild(arrow);
+      }
     }
+
     priceOnButton();
     // the theme rewrites that price block on every variant change
     if (window.MutationObserver) {
@@ -121,6 +235,8 @@
       if (pw) new MutationObserver(priceOnButton)
         .observe(pw, {childList: true, subtree: true, characterData: true});
     }
+    // and after a colour change, because that is what moves the variant
+    document.addEventListener('clx:colour', priceOnButton);
 
     /* The bag router drops a "Check Your Cart" bar on screen the moment anything is
        added - directly over an add-to-bag button that is still in view. Flag when the
@@ -246,6 +362,9 @@
       }
     }
     document.addEventListener('click', atcClick, true);
+
+    // the variants are parsed by now, so the button can carry its price
+    priceOnButton();
   }
 
   function boot() {

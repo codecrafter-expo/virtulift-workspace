@@ -83,6 +83,22 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## Third round (2026-10-20)
+
+| Change | Where | Notes |
+|---|---|---|
+| Colour row under the thumbnails | all three | The lululemon row: `Colour  <name>` and a line of swatches straight under the gallery. It sets **the pair being paid for** and drives the gallery through the theme's own hidden swatch. The free pair keeps its own default. |
+| V3 picker rebuilt | V3 | The Alo collection card, twice: a photograph you can swipe inside the card, dots under it, a swatch row, the name last. Moved down with the rest of the choices (`sq_pair_place: info`). |
+| Announcement bar sticky | all three | Rides under the header. **Fixed, not sticky** - the section's own root carries `overflow-x:hidden`, which makes a sticky child scroll with that box and never stick. `--clx-hdr` and `--clx-annc` are measured in script because the header collapses as the page scrolls. The red rule under it is gone. |
+| Sticky Add to Bag | all three | The theme's own bar, which `hl-pdp-parity.css` switches off with `body.hl-pdp-page #MainContent .pp-sticky-atc{display:none}` -> (1,2,1). One more class brings it back, and only below the real button. |
+| Add to Bag price | all three | `+ ADD TO BAG  [$119.90 $49.95]  ->` in a translucent white chip on the same green button - the figures were inheriting the button's colour and coming out black on green. The struck figure is **two pairs at the compare-at price** (2 x $59.95), because two pairs is what the button adds; the live figure is the $49.95 actually charged. |
+
+Alignment traps worth keeping: the FREE badge used to sit in the free column's label, where
+it wrapped to a second line and shunted that whole card down out of line with the paid one -
+it is absolutely positioned on the photograph now. The labels are one line, fixed height, with
+the chosen colour in bold to the right. And `priceOnButton` reads the parsed variants, so it
+has to run again at the end of init; called before them it silently rendered nothing.
+
 ## Second round (2026-10-20)
 
 Applied to all three unless noted.
