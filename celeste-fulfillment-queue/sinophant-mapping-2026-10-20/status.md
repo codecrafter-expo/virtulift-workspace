@@ -1,0 +1,44 @@
+# SINOPHANT mapping — completion audit
+
+Checked 20 October 2026. Final Shopify API comparison: **04:28 EDT / 08:28 UTC**.
+
+**Catalog resync is complete. Supplier mapping is not complete: 0 of 96 mappings saved.**
+
+## Completed
+
+- Ran the store-wide AutoDS Resync Store after the merchant explicitly approved it.
+- Verified Amazon US Stock Monitoring and Price Monitoring OFF before resync, before the connection preview, and at the end of the audit.
+- Located the exact Shopify product 8021469331507 in AutoDS, with all 96 untracked variations.
+- Preserved all Shopify variant IDs, SKUs, prices and inventory settings in a baseline.
+- Re-read Shopify after the resync: all 96 variant records were unchanged across the compared fields. Product title, handle, status and vendor were also unchanged.
+- Built a complete review matrix for six colors, two lengths and eight sizes. Both storefront lengths use the requested supplier Full Length rule.
+- Checked supplier children and size charts, compared source photographs, and recorded missing combinations instead of substituting another color, Capri length or smaller size.
+- Prepared an AutoDS support question about monitoring; it has not been sent.
+
+## What prevents the final connection
+
+1. **Supply coverage:** the inspected SINOPHANT listing exposes only Black for 3X-Large and 4X-Large. Under nominal size translation, this leaves 20 of the 96 storefront rows without a confirmed color/size child. This is a limitation of the inspected listing, not a claim that no other listing exists.
+2. **Sizing:** storefront XS–4XL cannot be equated mechanically with supplier S–M, L–XL, XXL, 3XL and 4XL. Storefront M, L, XL and 2XL conflict with their nominal supplier bands. The storefront has no 3XL/4XL measurement guidance. Using closer body measurements also moves storefront 2XL toward supplier 3XL, introducing further nonblack supply gaps.
+3. **Colors:** Brown and Army Green are plausible candidates for Hot Fudge and Grass Grey Green. Carbon/Grey, Volcanic Ash/Heather Grey and Evening Red/Plum Purple have visible differences. Bright Red was rejected for Evening Red; Navy was not an exact Carbon match. None of the renamed colors has been approved as an exact match.
+4. **Monitoring:** supplier defaults are OFF, but the current connection form has no pre-save product switches. The saved 19 October receipt records a prior import enabling monitoring despite those defaults. Connecting now and switching monitoring off afterwards would not satisfy the merchant's instruction.
+
+## Recommended decisions and next sequence
+
+1. Choose whether to keep SINOPHANT and align the launch assortment, customer-facing size bands, color names and photographs with its actual product, or preserve the current 96 options and find additional suppliers for the exact gaps. Any assortment or storefront change needs separate, concrete review before publication.
+2. Resolve the monitoring behavior with AutoDS before final Connect. [Review the prepared support request](support-request-DRAFT.md); sending it requires the merchant's authorization.
+3. Build the final approved row-by-row mapping with exact child ASINs and measurement-based fit decisions. Recheck selected Amazon and AutoDS child details before saving.
+4. Reverify monitoring OFF, connect only when its pre-connection state is assured, reopen the saved AutoDS product, and check every Buy Variant ID.
+5. Compare Shopify again against the saved baseline. Verify price, quantity, tracking flags and inventory policy, not just the visible price.
+
+## Evidence and limits
+
+- [Interactive review](index.html) · [96-row CSV](variant-matrix-REVIEW-ONLY.csv)
+- [Shopify verification receipt](verification-receipt.json)
+- [AutoDS 96-variant screenshot](autods-target-96.png)
+- [Final monitoring switches](monitoring-final.png)
+- Prior behavior: `../autods-repair-2026-10-19/everyday-connected-2026-10-19.json`.
+- Official documentation: [Untracked connections](https://help.autods.com/en/articles/13688541-untracked-products-connect-them-to-autods-automation) and [monitoring settings](https://help.autods.com/en/articles/12699906-product-monitoring-configure-price-and-stock-updates-preferences).
+- The before/after Shopify check covers this product and its 96 variants, not every product affected by the store-wide resync.
+- No order was placed, no supplier mapping was saved, and no storefront edits were submitted.
+- Local HTML opening was blocked by the browser's file-URL policy. The report is available as a local file; static links and matrix integrity are checked separately. No claim of browser rendering QA is made.
+- Repository policy excludes raster photographs and screenshots. These remain in this local evidence folder. The versioned image-source manifest and `build_review.py` can redownload the comparison photographs; live AutoDS screenshots are local receipts, not included in the Git backup.
