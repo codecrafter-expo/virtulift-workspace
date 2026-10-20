@@ -8,8 +8,6 @@
     try { data = JSON.parse(root.querySelector('[data-v4-options]').textContent); }
     catch (_) { return; }
     var variants = Array.isArray(data.variants) ? data.variants : [];
-    var sid = root.dataset.sectionId;
-    var section = root.closest('.pp-section-' + sid) || root.closest('.shopify-section') || root.parentElement;
     var status = root.querySelector('[data-v4-status]');
     var cta = root.querySelector('[data-v4-review]');
     var sticky = root.nextElementSibling && root.nextElementSibling.matches('[data-v4-sticky]') ? root.nextElementSibling : null;
@@ -67,20 +65,6 @@
       if (sticky) sticky.querySelector('a').textContent = ready ? 'Review my two pairs' : 'Choose my two pairs';
       save();
     }
-    function syncGallery(color) {
-      if (!section) return;
-      var swatch = Array.from(section.querySelectorAll('.pdp-color-swatch-grid .pdp-option-selector')).find(function (button) {
-        return button.getAttribute('data-option-value') === color;
-      });
-      if (!swatch) return;
-      // Draft products may mark every native color disabled. This only previews imagery;
-      // no availability promise is made and the component never enables purchasing.
-      var disabled = swatch.disabled;
-      swatch.disabled = false;
-      swatch.click();
-      swatch.disabled = disabled;
-      document.dispatchEvent(new CustomEvent('clx:colour', { detail: { color: color, previewOnly: true } }));
-    }
 
     try {
       var saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null');
@@ -100,7 +84,6 @@
           state[i].color = button.dataset.v4Color;
           message('');
           update();
-          syncGallery(state[i].color);
         });
       });
       fieldset.querySelector('[data-v4-size]').addEventListener('change', function (event) {
@@ -139,8 +122,6 @@
       }, { threshold: 0 }).observe(root);
     }
     update();
-    // Main section listeners attach independently; defer the initial color sync.
-    window.setTimeout(function () { syncGallery(state[0].color); }, 200);
   }
   function boot() { document.querySelectorAll('[data-v4-chooser]').forEach(init); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

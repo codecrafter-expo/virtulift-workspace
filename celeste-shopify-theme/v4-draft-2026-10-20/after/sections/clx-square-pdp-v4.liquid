@@ -52,7 +52,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web/src/regular/style.css" />
 
 {% render 'celeste-pdp-new-styles', section: section %}
-<aside class="v4-review-note" role="note"><b>V4 · Draft for review</b><span>Approved copy and two-pair layout. V3 sample imagery, colors, sizes and existing review displays are retained for this preview; supplier matching and checkout remain pending. Ordering is disabled.</span></aside>
+<aside class="v4-review-note" role="note"><b>V4 · Draft for review</b><span>AI-assisted product imagery and sourced supplier reviews are shown. Colors and sizes remain inherited preview options; supplier matching and checkout are pending. Ordering is disabled.</span></aside>
 
 
 
@@ -286,121 +286,7 @@ data-show-featured-media="{{ section.settings.show_featured_media }}">
 </div>
 <div class="px-[24px] {{ wrapper_class }} pdp-product-shell" style="gap: {{ column_gap }};">
 <div class="{{ media_class }} pdp-media-panel">
-{%- assign max_visible_product_images = section.settings.max_product_images | default: 6 -%}
-<div class="pdp-image-grid" id="pdp-media-grid-{{ section.id }}" data-max-visible-media="{{ max_visible_product_images }}">
-{% if selected_product and selected_product.media.size > 0 %}
-{% for media in selected_product.media %}
-{% if media.alt contains 'No roll' or media.alt contains 'no slip' %}{% continue %}{% endif %}
-{%- capture media_variant_ids -%}
-{%- for variant in selected_product.variants -%}
-{%- if variant.featured_media and variant.featured_media.id == media.id -%}
-{{- variant.id -}}{%- unless forloop.last -%},{%- endunless -%}
-{%- endif -%}
-{%- endfor -%}
-{%- endcapture -%}
-<div class="pdp-bg-product pdp-media-item {% if forloop.index <= max_visible_product_images %}is-visible{% endif %}"
-data-section-id="{{ section.id }}"
-data-media-id="{{ media.id }}"
-data-media-alt="{{ media.alt | default: '' }}"
-data-variant-ids="{{ media_variant_ids | strip }}">
-{% if media.media_type == 'image' %}
-{{ media | image_url: width: 920 | image_tag:
-class: 'w-full h-auto object-cover',
-loading: 'lazy',
-sizes: '(min-width: 1024px) 50vw, 100vw'
-}}
-{% elsif media.media_type == 'video' %}
-<div class="w-full" style="aspect-ratio: 455/569;">
-
-
-{%- if media.preview_image -%}
-<img data-celeste-lead="1" class="w-full h-full object-cover" src="{{ media.preview_image | image_url: width: 920 }}" alt="{{ product.title | escape }}" loading="{% if forloop.first %}eager{% else %}lazy{% endif %}" decoding="async">
-{%- else -%}
-{{ media | media_tag: class: 'w-full h-full object-cover', autoplay: false, controls: true, loop: false }}
-{%- endif -%}
-
-</div>
-{% elsif media.media_type == 'external_video' %}
-<div class="w-full" style="aspect-ratio: 455/569;">
-{{ media | external_video_tag: class: 'w-full h-full object-cover' }}
-</div>
-{% else %}
-<div class="w-full" style="aspect-ratio: 455/569;">
-{{ media | media_tag: class: 'w-full h-full object-cover' }}
-</div>
-{% endif %}
-{%- if section.settings.shop_look_enable and shop_look_count > 0 and section.settings.shop_look_trigger_place == 'over_media' -%}
-  {%- assign shop_look_scope = section.settings.shop_look_trigger_scope | default: 'all_visible_media' -%}
-  {%- assign render_shop_look_media_trigger = false -%}
-  {%- if shop_look_scope == 'all_visible_media' -%}
-    {%- assign render_shop_look_media_trigger = true -%}
-  {%- elsif shop_look_scope == 'first_visible_media' or shop_look_scope == 'first_media' -%}
-    {%- assign render_shop_look_media_trigger = true -%}
-  {%- endif -%}
-  {%- if render_shop_look_media_trigger -%}
-    {{ shop_look_trigger_html | replace: 'pdp-shop-look-trigger--slot', 'pdp-shop-look-trigger--over' }}
-  {%- endif -%}
-{%- endif -%}
-
-
-</div>
-{% endfor %}
-{% else %}
-{% for i in (1..6) %}
-<div class="pdp-bg-product pdp-media-item is-visible" data-section-id="{{ section.id }}">
-<div class="w-full" style="aspect-ratio: 455/569; background: #ECECEC;"></div>
-{%- if section.settings.shop_look_enable and shop_look_count > 0 and section.settings.shop_look_trigger_place == 'over_media' -%}
-  {%- assign shop_look_scope = section.settings.shop_look_trigger_scope | default: 'all_visible_media' -%}
-  {%- if shop_look_scope == 'all_visible_media' or shop_look_scope == 'first_visible_media' or shop_look_scope == 'first_media' -%}
-    {{ shop_look_trigger_html | replace: 'pdp-shop-look-trigger--slot', 'pdp-shop-look-trigger--over' }}
-  {%- endif -%}
-{%- endif -%}
-</div>
-{% endfor %}
-{% endif %}
-</div>
-
-{%- assign celeste_single = selected_product.metafields.custom.pdp_video.value | default: product.metafields.custom.pdp_video.value -%}
-{%- assign celeste_vids = selected_product.metafields.custom.pdp_videos.value | default: product.metafields.custom.pdp_videos.value -%}
-{%- if celeste_single or celeste_vids != blank -%}
-<div class="celeste-lead-video">
-{%- if celeste_single -%}{% render 'celeste-video-cell', v: celeste_single %}{%- endif -%}
-{%- if celeste_vids and celeste_vids != blank -%}{%- for celeste_v in celeste_vids -%}{% render 'celeste-video-cell', v: celeste_v %}{%- endfor -%}{%- endif -%}
-</div>
-{%- endif -%}
-
-{%- if section.settings.shop_look_enable and shop_look_count > 0 and section.settings.shop_look_trigger_place == 'under_media' -%}
-  <div class="pdp-shop-look-under-wrap">
-    {{ shop_look_trigger_html | replace: 'pdp-shop-look-trigger--slot', 'pdp-shop-look-trigger--under' }}
-  </div>
-{%- endif -%}
-{%- if request.design_mode and section.settings.shop_look_enable and shop_look_count == 0 -%}
-  <div class="pdp-shop-look-editor-note" style="margin-top:10px;padding:10px 12px;border:1px dashed #b40a0a;background:#fff8f8;color:#721c24;font-size:12px;line-height:1.35;">
-    Shop this Look is enabled, but no valid look products were found. Add a Shop look product block or check product availability settings.
-  </div>
-{%- endif -%}
-{% if section.settings.show_nav_media_mobile %}
-<div class="pdp-mobile-media-thumbs" id="pdp-mobile-media-thumbs-{{ section.id }}" aria-label="Product media thumbnails">
-{% if selected_product and selected_product.media.size > 0 %}
-{% for media in selected_product.media %}
-{% if media.alt contains 'No roll' or media.alt contains 'no slip' %}{% continue %}{% endif %}
-<button type="button"
-class="pdp-mobile-media-thumb {% if forloop.index <= max_visible_product_images %}is-visible{% endif %} {% if forloop.first %}active{% endif %}"
-data-section-id="{{ section.id }}"
-data-media-id="{{ media.id }}"
-aria-label="View image {{ forloop.index }}">
-{% if media.media_type == 'image' %}
-{{ media | image_url: width: 110 | image_tag: loading: 'lazy' }}
-{% elsif media.preview_image %}
-{{ media.preview_image | image_url: width: 110 | image_tag: loading: 'lazy' }}
-{% else %}
-<span class="pdp-mobile-media-thumb-placeholder"></span>
-{% endif %}
-</button>
-{% endfor %}
-{% endif %}
-</div>
-{% endif %}
+{% render 'clx-v4-gallery', section: section %}
 
 {%- if section.settings.sq_show -%}
 {%- assign sq_rating = mf_rating | default: section.settings.rating -%}

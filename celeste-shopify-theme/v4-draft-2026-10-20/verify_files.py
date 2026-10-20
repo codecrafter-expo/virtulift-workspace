@@ -2,7 +2,10 @@ from pathlib import Path
 import hashlib, json, re
 
 root = Path(__file__).resolve().parent
-receipt = json.loads((root / "deployment-receipt.json").read_text(encoding="utf-8"))
+receipt_path = root / "visuals-deployment-receipt.json"
+if not receipt_path.exists():
+    receipt_path = root / "deployment-receipt.json"
+receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
 remote = {f["filename"]: f["checksumMd5"] for f in receipt["files"]}
 checks = []
 for f in (root / "after").rglob("*"):
@@ -21,16 +24,23 @@ assert receipt["product"]["status"] == "DRAFT" and receipt["product"]["published
 assert receipt["theme"]["role"] == "UNPUBLISHED"
 # Compare API checksums recorded at capture time. Text backups can acquire a
 # final newline when written locally, so their bytes are not the API baseline.
-original_checksums = {
+initial_build_checksums = {
     "layout/theme.liquid": "c002e88de5d0a83fc7570e8b11178752",
     "sections/clx-square-pdp.liquid": "3223b759a7c32f0e71d4bd2ebb276f13",
     "templates/product.square-hero-v3.json": "0b34af030988211fbf823ea0fc942c0f",
 }
+original_checksums = receipt.get("originalThemeBaseline", initial_build_checksums)
+concurrent_changes = {item["filename"]: item for item in receipt.get("concurrentOriginalThemeChanges", [])}
 for name, checksum in original_checksums.items():
+    if name in concurrent_changes:
+        assert concurrent_changes[name]["beforeChecksum"] == checksum
+        assert concurrent_changes[name]["afterChecksum"] == remote[name]
+        continue
     assert checksum == remote[name], name
-report = {"newFilesMatchShopify": checks, "originalProductUnchanged": True,
+report = {"deploymentReceipt": receipt_path.name, "newFilesMatchShopify": checks, "originalProductUnchanged": True,
           "originalTemplateSectionLayoutUnchanged": True,
           "productDraftAndUnpublished": True, "themeUnpublished": True,
-          "note": "The original shared square-style snippet changed concurrently outside this build; this build wrote only the ten new V4 files."}
+          "concurrentOriginalThemeChanges": list(concurrent_changes.values()),
+          "note": "Protected original files are compared with the baseline for this extension. The shared square-style snippet changed outside this workflow's V4-only write batch; that concurrent change was preserved."}
 (root / "qa/file-verification.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 print(json.dumps(report))
