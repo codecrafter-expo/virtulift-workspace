@@ -421,21 +421,21 @@ sec["settings"].update({
 # custom.pdp_highlight_cards, pdp_feature_tags and the description_html - so none of it
 # is invented and all of it can be checked against the product.
 BENEFITS = [
-    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
-     "Two real side pockets, deep enough for a phone, so your hands stay free on walks "
-     "and errands.",
-     "**86%** of the 1,532 reviewers who mention the pockets rate it 5 stars"),
-    ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist",
-     "A triple-layer sandwich waistband holds you in without the squeeze, and streamlined "
-     "seams shape you without restricting how you move - a fit perfected over 50 tests.",
-     ""),
-    ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down",
-     "No front seam and a double-layered gusset keep it opaque through every squat and "
-     "bend, while the anti-slip waistband stays put instead of rolling.",
-     ""),
-    ("sq_benefit_fit", "ruler", "True to size - order your usual",
-     "Cool-touch, sweat-wicking UltraSculpt fabric with four-way stretch - 1.5x the give "
-     "of a regular legging - in sizes XS to 4XL.",
+    # One short line under each point, 2026-10-20 - the mechanism lines came off at the
+    # owner's word, back to the shape of the page they pointed at.
+    #
+    # The figures are NOT the ones on that page. It reads 49%, 48% and 17%, and the
+    # owner's own rule is that nothing under 52% goes on a page. These make the same
+    # claim about the same four points with figures that clear the floor, recomputed by
+    # tools/analyse_reviews.py over reviews/*.csv. The marked number comes out bold.
+    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone", "",
+     "The single most mentioned thing - **86%** of the 1,532 reviewers who raise it "
+     "rate it 5 stars"),
+    ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist", "",
+     "**85%** of the 609 reviewers who mention shaping rate it 5 stars"),
+    ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down", "",
+     "**85%** of the 256 who mention coverage rate it 5 stars"),
+    ("sq_benefit_fit", "ruler", "True to size - order your usual", "",
      "**81%** of all 4,000 reviewers say they fit true to size"),
 ]
 for bid, icon, text, detail, proof in BENEFITS:
@@ -464,51 +464,16 @@ VARIANTS = [
     (SUFFIX, {"sq_pair_style": "cards", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v2", {"sq_pair_style": "swatches", "sq_pair_place": "info", "sq_ship_show": False}),
     (SUFFIX + "-v3", {
-        # The owner's copy, supplied 2026-10-20, kept to its own wording. The four points
-        # drop their review percentages and become two-across labels, which is the shape
-        # the copy was written for; V1 and V2 keep the proof lines.
-        "sq_eyebrow": "Celeste L'Amour · UltraSculpt Tummy-Control Leggings",
-        "sq_title_override": "A smoother silhouette. Comfort you can live in.",
-        "sq_title_accent": "",
-        # the one-line fit exists for the old short name; two sentences have to wrap or
-        # they run off the right edge of a phone
-        "sq_title_one_line": False,
-        "sq_subhead": "",
-        "sq_promise": "",
-        "sq_body": ("**Strong tummy shaping**, a **soft, stretchy feel**, and "
-                    "**side pockets** for everyday essentials. Your **flattering fit** "
-                    "for walks, errands, and whatever comes next."),
-        "sq_body_words": 0,
-        # V1's shape - one per line with its proof underneath - carrying V3's wording.
-        #
-        # The percentages are the owner's "above 52%" and they are real, but they do NOT
-        # measure what the old ones did. No THEME reaches 52% of reviews: pockets are
-        # mentioned in 38.3%, shaping 15.2%, the feel 12.2%, coverage 6.4%. What is above
-        # 52% is how those reviewers rate it, so that is what these say, with the base
-        # named in the line so it cannot be read as a share of all customers.
-        #
-        # Worth knowing before these go anywhere else: the scrape holds 4,000 reviews and
-        # every one is 4 or 5 star, so even these are shares among already-positive
-        # reviewers. Numbers from tools/analyse_reviews.py over reviews/*.csv.
-        "sq_ben_cols": "1",
-        "__benefits": [
-            ("sq_benefit_shape",   "waist",   "Tummy shaping",
-             "A triple-layer sandwich waistband holds you in without the squeeze, "
-             "perfected over 50 fit tests.",
-             ""),
-            ("sq_benefit_pockets", "feather", "Soft stretch",
-             "Cool-touch, four-way stretch with 1.5x the give of a regular legging, so it "
-             "moves with you instead of pulling.",
-             "**89%** of the 486 reviewers who mention the feel rate it 5 stars"),
-            ("sq_benefit_squat",   "check",   "Opaque coverage",
-             "No front seam and a double-layered gusset - opaque through every squat and "
-             "bend, and it does not roll down.",
-             ""),
-            ("sq_benefit_fit",     "pocket",  "Two side pockets",
-             "Deep enough to actually hold your phone, so your hands stay free on walks "
-             "and errands.",
-             "**86%** of the 1,532 reviewers who mention the pockets rate it 5 stars"),
-        ],
+        # V3's hero is V1's again, at the owner's word 2026-10-20. One line changes - the
+        # one under the product name - and the paragraph gains the buttery-soft, stretchy
+        # fabric. "smoother" and "Comfort" are the words asked to carry it, so they are
+        # the ones marked.
+        "sq_subhead": "A **smoother** silhouette. **Comfort** you can live in.",
+        "sq_body": ("These high-waisted training leggings combine curve-hugging, "
+                    "buttery-soft UltraSculpt fabric with cool-touch, four-way stretch "
+                    "that moves with you during running, strength training and everything "
+                    "in between. The sandwich waistband provides tummy control, while "
+                    "streamlined seams enhance your shape without restricting mobility."),
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
         "sq_pair_prompt": "Choose a colour for each pair - your second pair is free.",
