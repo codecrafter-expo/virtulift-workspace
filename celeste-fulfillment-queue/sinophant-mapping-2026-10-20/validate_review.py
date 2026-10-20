@@ -24,7 +24,27 @@ assert len(missing) == 20
 assert all(r["store_size"] in ("3XL", "4XL") and r["store_color"] != "Black" for r in missing)
 assert all(r["candidate_asin_NOT_SAVED"] != "B0F6CKKYFQ" for r in rows), "Capri fallback must never enter the matrix."
 assert all(r["supplier_color_candidate"] == "Plum Purple" for r in rows if r["store_color"] == "Evening Red")
-assert all(not r["backup_candidate_asin_NOT_SAVED"] for r in rows)
+backups = [r for r in rows if r["backup_candidate_asin_NOT_SAVED"]]
+assert len(backups) == 12
+assert {r["store_color"] for r in backups} == {"Hot Fudge", "Volcanic Ash", "Grass Grey Green"}
+assert all(not r["candidate_asin_NOT_SAVED"] and r["store_size"] in ("3XL", "4XL") for r in backups)
+unresolved = [r for r in missing if not r["backup_candidate_asin_NOT_SAVED"]]
+assert len(unresolved) == 8
+assert {r["store_color"] for r in unresolved} == {"Carbon", "Evening Red"}
+catalog = load("additional-suppliers/verified-children.json")
+assert len(catalog) == 6
+assert {r["backup_candidate_asin_NOT_SAVED"] for r in backups} == {c["asin"] for c in catalog} == {
+    "B0D9NJW9BW", "B0D9NJDCVB", "B0D9NGJG5P", "B0D9NJ214K", "B0F5H4JTH7", "B0F5H6CVWZ"
+}
+for child in catalog:
+    source = load(child["evidence_file"])
+    labels = [h["label"] for h in source["headers"]]
+    assert f"Selected Color is {child['color']}. Tap to collapse." in labels
+    assert f"Selected Size is {child['supplier_size']}. Tap to collapse." in labels
+    assert "/dp/" + child["asin"] in source["url"]
+    assert source["availability"].strip() == "In Stock"
+    assert "with Pockets" in source["title"]
+assert all("Leafigure-Brown-3xl" not in c["evidence_file"] for c in catalog)
 for filename, expected_style, expected_size in [
     ("backup-3xl-fresh.json", "No Pocket", "3X-Large"),
     ("backup-4xl-fresh.json", "No Pocket", "4X-Large"),
@@ -81,8 +101,14 @@ receipt = {
     "missingNominalSupplierCombinations": 20,
     "savedMappings": 0,
     "backupGapsClosed": 0,
+    "verifiedPocketedBackupChildren": 6,
+    "provisionalBackupRows_NOT_APPROVED": 12,
+    "rowsWithoutPrimaryOrBackupProposal": 8,
+    "carbonNotCollapsedIntoGrey": True,
+    "misleadingLeafigureBrownCaptureExcluded": True,
     "backupStyleAndSizeResetsRecorded": True,
     "allComparedShopifyFieldsUnchanged": True,
+    "shopifyComparisonTime": "2026-10-20 04:28 EDT / 08:28 UTC; no new API comparison in supplier follow-up",
     "bothLengthOptionsTargetFullLength": True,
     "capriFallbackExcluded": True,
     "localLinksAndAnchorsChecked": checked_links,

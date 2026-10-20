@@ -4,6 +4,8 @@ Checked 20 October 2026. Final Shopify API comparison: **04:28 EDT / 08:28 UTC**
 
 **Catalog resync is complete. Supplier mapping is not complete: 0 of 96 mappings saved.**
 
+**Latest supplier follow-up:** all three new Amazon links checked. Six exact pocketed backup children verified, providing **12 provisional row candidates** for Hot Fudge, Volcanic Ash and Grass Grey Green at 3XL/4XL. **8 rows remain without a proposed backup: Carbon and Evening Red.** None of the backup shade/fit decisions is approved. [Detailed assessment](additional-suppliers/assessment.md).
+
 ## Completed
 
 - Ran the store-wide AutoDS Resync Store after the merchant explicitly approved it.
@@ -16,17 +18,20 @@ Checked 20 October 2026. Final Shopify API comparison: **04:28 EDT / 08:28 UTC**
 - Prepared an AutoDS support question about monitoring; it has not been sent.
 - Inspected the merchant's additional Bluemaple backup. Its tested 3XL/4XL paths resolved to Black / No Pocket, and returning to Two Pocket reset the tested 3XL selection to Small–Medium. No compatible missing color/size children were verified, so it closed 0 of the 20 nominal coverage gaps. [Backup assessment](backup-assessment.md).
 - Recorded the merchant's explicit instruction: no messages to support until told to send one. The draft is not scheduled and remains unsent.
+- Checked new SINOPHANT B0DYMNMWCS, Walifrey B0C6Q2LBR9 and Leafigure B0F5H281D9. Followed a visible related-product link to a separate pocketed Walifrey listing.
+- Verified Walifrey Brown/Grey and Leafigure Armygreen in both plus sizes; preserved six exact selected-child receipts and source photos. Excluded observations where Amazon reset to a smaller size.
+- Rechecked Amazon US monitoring defaults after this supplier-only follow-up: both remain OFF. No new Shopify verification or live mapping was performed.
 
 ## What prevents the final connection
 
-1. **Supply coverage:** the inspected SINOPHANT listing exposes only Black for 3X-Large and 4X-Large. Under nominal size translation, this leaves 20 of the 96 storefront rows without a confirmed color/size child. This is a limitation of the inspected listing, not a claim that no other listing exists.
+1. **Supply coverage:** primary SINOPHANT exposes only Black at 3XL/4XL, leaving 20 primary gaps. The new suppliers provide provisional candidates for 12 rows. Carbon and Evening Red account for the remaining 8 rows without a proposed backup. All color and fit approvals remain outstanding; no gap is counted as an approved or saved mapping.
 2. **Sizing:** storefront XS–4XL cannot be equated mechanically with supplier S–M, L–XL, XXL, 3XL and 4XL. Storefront M, L, XL and 2XL conflict with their nominal supplier bands. The storefront has no 3XL/4XL measurement guidance. Using closer body measurements also moves storefront 2XL toward supplier 3XL, introducing further nonblack supply gaps.
 3. **Colors:** Brown and Army Green are plausible candidates for Hot Fudge and Grass Grey Green. Carbon/Grey, Volcanic Ash/Heather Grey and Evening Red/Plum Purple have visible differences. Bright Red was rejected for Evening Red; Navy was not an exact Carbon match. None of the renamed colors has been approved as an exact match.
 4. **Monitoring:** supplier defaults are OFF, but the current connection form has no pre-save product switches. The saved 19 October receipt records a prior import enabling monitoring despite those defaults. Connecting now and switching monitoring off afterwards would not satisfy the merchant's instruction.
 
 ## Recommended decisions and next sequence
 
-1. The merchant chose a backup for missing SINOPHANT variants. That supplied backup did not close the tested gaps. Full-length pocketed alternatives still need to be verified for the missing colors and appropriate measurements; do not substitute the inspected pocketless children.
+1. Review the six verified backup children and their shade/fit differences. Resolve Carbon and Evening Red supply, plus the existing size-chart mismatch. Walifrey Grey is proposed only for Volcanic Ash and is visibly lighter; it must not silently replace both distinct grey colors. Full-length pocketed source verification is complete for the six children, not for all missing combinations.
 2. Resolve the monitoring behavior before final Connect using available settings and documentation. Support outreach is prohibited until the merchant explicitly instructs it; the [prepared support request](support-request-DRAFT.md) remains unsent.
 3. Build the final approved row-by-row mapping with exact child ASINs and measurement-based fit decisions. Recheck selected Amazon and AutoDS child details before saving.
 4. Reverify monitoring OFF, connect only when its pre-connection state is assured, reopen the saved AutoDS product, and check every Buy Variant ID.

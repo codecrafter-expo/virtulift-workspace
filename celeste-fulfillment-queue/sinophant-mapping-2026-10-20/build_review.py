@@ -6,8 +6,10 @@ import html
 import json
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from additional_review import build_additional, PROPOSALS
 
 ROOT = Path(__file__).resolve().parent
+backup_catalog, backup_lookup, backup_jobs, backup_section = build_additional()
 read = lambda name: json.loads((ROOT / name).read_text(encoding="utf-8-sig"))
 store = read("storefront-before.json")
 selectors = read("supplier-selector-evidence.json")
@@ -70,6 +72,27 @@ for v in store["variants"]:
         "backup_candidate_asin_NOT_SAVED": "",
         "backup_review_status": "Bluemaple checked: 3XL/4XL selections resolved to Black / No Pocket. No compatible nonblack full-length pocketed child verified." if not asin else "Primary supplier candidate retained; backup not required for nominal supply.",
     })
+    row = rows[-1]
+    row["backup_brand"] = ""
+    row["backup_color_candidate"] = ""
+    row["backup_size_candidate_NOT_APPROVED"] = ""
+    row["backup_color_issue"] = ""
+    if not asin and color in PROPOSALS:
+        brand, backup_color, issue = PROPOSALS[color]
+        child = backup_lookup[(brand, backup_color, size)]
+        row.update({
+            "backup_candidate_asin_NOT_SAVED": child["asin"],
+            "backup_brand": brand, "backup_color_candidate": backup_color,
+            "backup_size_candidate_NOT_APPROVED": child["supplier_size"],
+            "backup_color_issue": issue,
+            "backup_review_status": "Verified pocketed source child. Storefront color/fit equivalence NOT APPROVED; NOT SAVED.",
+        })
+    elif not asin:
+        row["backup_review_status"] = (
+            "No proposed backup. Walifrey Grey is too different from blue-charcoal Carbon; do not collapse both grey storefront choices."
+            if color == "Carbon" else
+            "No verified wine-red pocketed plus child. Purple is not an accepted substitute."
+        )
 assert len(rows) == 96
 assert len({r["shopify_variant_id"] for r in rows}) == 96
 assert all(r["supplier_length"] == "Full Length" for r in rows)
@@ -93,6 +116,7 @@ jobs.extend([
     (supplier_photos["Red"]["hero"], assets / "supplier-evening-red.jpg"),
     (supplier_photos["Navy"]["hero"], assets / "supplier-navy.jpg"),
 ])
+jobs.extend(backup_jobs)
 (ROOT / "image-source-manifest.json").write_text(json.dumps([
     {"source": url, "localFile": str(path.relative_to(ROOT)).replace("\\", "/")}
     for url, path in jobs
@@ -184,13 +208,48 @@ details{background:white;padding:16px;border:1px solid var(--line);border-radius
 </ul><p>Selector-history caveat: captures 0–1 contain stale dynamic data-asin values and are excluded from the matrix. Hidden fallback swatches at 3XL/4XL are also excluded. Candidate small/medium, large/XL and XXL IDs come from fresh-page captures 5, 6 and 2 respectively; the selected child must be rechecked in AutoDS before use.</p></section></main>
 <script>const data=__DATA__;const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(){const q=document.querySelector('#search').value.toLowerCase();const missing=document.querySelector('#filter').value==='missing';const a=data.filter(r=>(!missing||!r.candidate_asin_NOT_SAVED)&&JSON.stringify(r).toLowerCase().includes(q));document.querySelector('#count').textContent=a.length+' rows';document.querySelector('#rows').innerHTML=a.map(r=>`<tr><td>${esc(r.store_color)} / ${esc(r.store_length)} / ${esc(r.store_size)}</td><td>${esc(r.shopify_variant_id)}</td><td>${esc(r.supplier_color_candidate)} / Full Length / ${esc(r.nominal_size_candidate_NOT_APPROVED)}</td><td>${r.candidate_asin_NOT_SAVED?`<a href="https://www.amazon.com/dp/${esc(r.candidate_asin_NOT_SAVED)}" target="_blank" rel="noreferrer">${esc(r.candidate_asin_NOT_SAVED)}</a>`:'—'}</td><td><span class="pill">NOT SAVED</span><br>${esc(r.supply_status)}</td></tr>`).join('')};document.querySelector('#search').addEventListener('input',render);document.querySelector('#filter').addEventListener('change',render);render();</script></html>"""
+page = page.replace('<a href="#backup">Bluemaple backup</a>', '<a href="#new-backups">New backups</a><a href="#backup">Bluemaple history</a>')
+page = page.replace('<section id="backup">', backup_section + '<section id="backup">')
+page = page.replace("Missing color/size combinations under nominal sizing", "Primary supplier gaps; 12 now have provisional backups")
+page = page.replace(
+    "This is a listing observation, not a guarantee of future availability.",
+    "New pocketed backup candidates now cover 12 of these rows provisionally; 8 remain without a proposed backup. No backup is approved or saved. This is a listing observation, not a guarantee of future availability."
+)
+page = page.replace(
+    "Blank ASINs are deliberate unresolved supply gaps.",
+    "The primary and backup columns are separate. Blank primary ASINs remain the original supplier gaps; a populated backup is only a proposal."
+)
+page = page.replace("<th>Candidate ASIN</th><th>Status</th>", "<th>Primary ASIN</th><th>Backup candidate</th><th>Status</th>")
+page = page.replace(
+    "<option value=\"missing\">Missing supplier combination</option>",
+    "<option value=\"missing\">20 primary supplier gaps</option><option value=\"backup\">12 provisional backup rows</option><option value=\"unresolved\">8 rows with no backup proposal</option>"
+)
+page = page.replace(
+    "const missing=document.querySelector('#filter').value==='missing';const a=data.filter(r=>(!missing||!r.candidate_asin_NOT_SAVED)",
+    "const mode=document.querySelector('#filter').value;const a=data.filter(r=>(mode==='all'||mode==='missing'&&!r.candidate_asin_NOT_SAVED||mode==='backup'&&r.backup_candidate_asin_NOT_SAVED||mode==='unresolved'&&!r.candidate_asin_NOT_SAVED&&!r.backup_candidate_asin_NOT_SAVED)"
+)
+page = page.replace(
+    "</td><td><span class=\"pill\">NOT SAVED</span><br>${esc(r.supply_status)}",
+    """</td><td>${r.backup_candidate_asin_NOT_SAVED?`${esc(r.backup_brand)} / ${esc(r.backup_color_candidate)} / ${esc(r.backup_size_candidate_NOT_APPROVED)}<br><a href="https://www.amazon.com/dp/${esc(r.backup_candidate_asin_NOT_SAVED)}">${esc(r.backup_candidate_asin_NOT_SAVED)}</a><br>${esc(r.backup_color_issue)}`:'—'}</td><td><span class="pill">NOT SAVED</span><br>${esc(r.supply_status)}<br>${esc(r.backup_review_status)}"""
+)
+page = page.replace(
+    "<li>Resolve the five candidate color equivalences, eight-to-five size translation, and 20 nominal missing supplier combinations.",
+    "<li>Resolve the candidate color equivalences and measurement-based size translation. Review 12 provisional backup rows; Carbon and Evening Red still account for 8 rows without a backup proposal."
+)
+page = page.replace(
+    '<li><a href="monitoring-final.png">',
+    '<li><a href="additional-suppliers/monitoring-followup.txt">Latest read-only recheck: both monitoring defaults OFF</a></li><li><a href="monitoring-final.png">'
+)
 page = page.replace("__CARDS__", "".join(cards)).replace("__FITROWS__", fitrows).replace("__DATA__", payload)
 (ROOT / "index.html").write_text(page, encoding="utf-8")
 (ROOT / "build-receipt.json").write_text(json.dumps({
     "builtAt": datetime.now(timezone.utc).isoformat(), "rows": len(rows),
     "missingNominalCombinations": 20, "savedMappings": 0,
+    "verifiedBackupChildren": len(backup_catalog),
+    "provisionalBackupRows_NOT_APPROVED": 12,
+    "rowsWithoutPrimaryOrBackupProposal": 8,
     "autoDSProductId": "6ad720133fe260759e51e399",
     "shopifyProductId": "8021469331507", "reviewOnly": True,
     "lengthRule": "7/8 Length and Full Length -> supplier Full Length",
 }, indent=2), encoding="utf-8")
-print("Built review: 96 rows, 20 nominal supply gaps, 0 saved mappings.")
+print("Built review: 96 rows, 20 primary gaps, 12 provisional backup rows, 8 without proposals, 0 saved mappings.")
