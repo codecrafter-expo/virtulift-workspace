@@ -25,16 +25,16 @@ assert all(r["store_size"] in ("3XL", "4XL") and r["store_color"] != "Black" for
 assert all(r["candidate_asin_NOT_SAVED"] != "B0F6CKKYFQ" for r in rows), "Capri fallback must never enter the matrix."
 assert all(r["supplier_color_candidate"] == "Plum Purple" for r in rows if r["store_color"] == "Evening Red")
 backups = [r for r in rows if r["backup_candidate_asin_NOT_SAVED"]]
-assert len(backups) == 12
-assert {r["store_color"] for r in backups} == {"Hot Fudge", "Volcanic Ash", "Grass Grey Green"}
+assert len(backups) == 20
+assert {r["store_color"] for r in backups} == {"Hot Fudge", "Volcanic Ash", "Grass Grey Green", "Carbon", "Evening Red"}
 assert all(not r["candidate_asin_NOT_SAVED"] and r["store_size"] in ("3XL", "4XL") for r in backups)
 unresolved = [r for r in missing if not r["backup_candidate_asin_NOT_SAVED"]]
-assert len(unresolved) == 8
-assert {r["store_color"] for r in unresolved} == {"Carbon", "Evening Red"}
-catalog = load("additional-suppliers/verified-children.json")
-assert len(catalog) == 6
+assert len(unresolved) == 0
+catalog = load("all-backup-candidates.json")
+assert len(catalog) == 10
 assert {r["backup_candidate_asin_NOT_SAVED"] for r in backups} == {c["asin"] for c in catalog} == {
-    "B0D9NJW9BW", "B0D9NJDCVB", "B0D9NGJG5P", "B0D9NJ214K", "B0F5H4JTH7", "B0F5H6CVWZ"
+    "B0D9NJW9BW", "B0D9NJDCVB", "B0D9NGJG5P", "B0D9NJ214K", "B0F5H4JTH7", "B0F5H6CVWZ",
+    "B0H9V88S54", "B0H9TZW89N", "B0H9RSW4NR", "B0H9SDDZLC"
 }
 for child in catalog:
     source = load(child["evidence_file"])
@@ -42,8 +42,22 @@ for child in catalog:
     assert f"Selected Color is {child['color']}. Tap to collapse." in labels
     assert f"Selected Size is {child['supplier_size']}. Tap to collapse." in labels
     assert "/dp/" + child["asin"] in source["url"]
-    assert source["availability"].strip() == "In Stock"
+    assert source["availability"].strip() == "In Stock" or source["availability"].startswith("Only ")
     assert "with Pockets" in source["title"]
+    if child["brand"] == "MEJING":
+        assert '27"' in source["title"]
+        assert {r["asin"] for r in source["radios"]} == {child["asin"]}
+        assert child["inseam_inches"] == "27"
+        assert child["evidence_file"] != "carbon-red-followup/mejing-deep-burgundy-3xl-selected.json"
+for row in backups:
+    child = next(c for c in catalog if c["asin"] == row["backup_candidate_asin_NOT_SAVED"])
+    assert child["store_size_candidate_NOT_APPROVED"] == row["store_size"]
+    assert child["color"] == row["backup_color_candidate"]
+    assert row["backup_source_url"] == child["url"]
+    if row["store_color"] == "Carbon":
+        assert child["color"] == "Navy Blue" and child["brand"] == "MEJING"
+    elif row["store_color"] == "Evening Red":
+        assert child["color"] == "Deep Burgundy" and child["brand"] == "MEJING"
 assert all("Leafigure-Brown-3xl" not in c["evidence_file"] for c in catalog)
 for filename, expected_style, expected_size in [
     ("backup-3xl-fresh.json", "No Pocket", "3X-Large"),
@@ -101,9 +115,11 @@ receipt = {
     "missingNominalSupplierCombinations": 20,
     "savedMappings": 0,
     "backupGapsClosed": 0,
-    "verifiedPocketedBackupChildren": 6,
-    "provisionalBackupRows_NOT_APPROVED": 12,
-    "rowsWithoutPrimaryOrBackupProposal": 8,
+    "verifiedPocketedBackupChildren": 10,
+    "provisionalBackupRows_NOT_APPROVED": 20,
+    "rowsWithoutPrimaryOrBackupProposal": 0,
+    "preSaveMonitoringOffPathVerified": False,
+    "mejingTransientSelectorCaptureExcluded": True,
     "carbonNotCollapsedIntoGrey": True,
     "misleadingLeafigureBrownCaptureExcluded": True,
     "backupStyleAndSizeResetsRecorded": True,

@@ -1,5 +1,7 @@
 # Three additional supplier links — 20 October 2026
 
+**Earlier search stage.** The [later Carbon/Evening Red follow-up](../carbon-red-followup/assessment.md) adds four recommended MEJING children for the remaining eight rows. The latest total is 20 provisional backup rows, with fit and monitoring unresolved. The findings below preserve what these original three links established.
+
 **Six pocketed supplier children verified; 12 of 20 primary gaps have provisional backup candidates. No mapping saved.**
 
 The three requested listings were inspected through Amazon's visible product selectors. A separate, explicitly pocketed Walifrey sibling was also inspected after following a visible related-product link. These checks establish which source product/color/size was selected. They do not establish identical fit, shade, quality or construction to the current storefront product.

@@ -69,9 +69,10 @@ def build_additional():
     )
     section = f"""<section id="new-backups"><h2>Three new links, six verified backup children</h2>
 <p>Inspected 20 October 2026. Exact selected color, size, child URL, pockets and availability were checked. These are source candidates, not approved storefront equivalents.</p>
-<div class="notice"><b>12 of the 20 primary-supplier gaps now have provisional backup candidates.</b>
+<div class="notice"><b>These six children provide 12 of the 20 provisional backup rows.</b>
 Hot Fudge, Volcanic Ash and Grass Grey Green each have 3XL/4XL candidates for both storefront lengths.
-<b>8 rows remain without a proposed backup: Carbon and Evening Red.</b> No color exception or size translation has been approved. All 96 AutoDS mappings remain unsaved.</div>
+The <a href="#carbon-red">new MEJING follow-up</a> supplies candidates for the other eight rows.
+These earlier color and fit decisions remain provisional. All 96 AutoDS mappings remain unsaved.</div>
 <ul><li><a href="https://www.amazon.com/dp/B0DYMNMWCS">New SINOPHANT link</a>: only Black exposed in verified 3XL/4XL selections; no nonblack gaps resolved.</li>
 <li><a href="https://www.amazon.com/dp/B0C6Q2LBR9">Walifrey link</a>: plus colors are present, but pockets were not established for this listing.
 Its visible related product led to a separate <a href="https://www.amazon.com/dp/B0CR3NFB2W">explicitly pocketed Walifrey listing</a>. The Brown/Grey children below come from that sibling, not the original URL.</li>
@@ -79,7 +80,7 @@ Its visible related product led to a separate <a href="https://www.amazon.com/dp
 <div class="scroll"><table><thead><tr><th>Brand</th><th>Color</th><th>Supplier size</th><th>Exact child ASIN</th><th>Availability</th><th>Chart inseam</th><th>Receipt</th></tr></thead><tbody>{table}</tbody></table></div>
 <h3>Photo comparison and the unresolved shade decisions</h3><div class="cards">{cards}</div>
 <p><b>Carbon:</b> its blue-charcoal appearance is different from Walifrey's neutral, lighter Grey. The same Grey has not been proposed for both storefront grey names.
-<b>Evening Red:</b> none of the inspected pocketed plus choices established a wine-red match. Purple is not accepted as a substitute.</p>
+<b>Evening Red:</b> the initial three-link search did not establish a wine-red match. The newer MEJING Deep Burgundy recommendation appears above.</p>
 <h3>Fit still needs a decision</h3>
 <p>Both new pocketed suppliers list 3XL waist 37–42 / hips 49–54 and 4XL waist 41–46 / hips 54–59 inches.
 Walifrey lists a 27–28-inch inseam; Leafigure lists 26–26.5 inches. The storefront chart lists 28 inches and gives no 3XL/4XL body measurements.
