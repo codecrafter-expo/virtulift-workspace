@@ -4,6 +4,68 @@ Source for the Vercel project **`leggings-ad-library`** → https://leggings-ad-
 
 A static SPA (no build step): plain HTML, CSS and JS served as-is.
 
+## Research mirror workflow
+
+The [Research tab](https://leggings-ad-library.vercel.app/#/research) brings the
+Schwartz research workspace into the existing library. Start with the
+[decision dossier](https://leggings-ad-library.vercel.app/#/research/decision-dossier%2Findex.html)
+or [evidence explorer](https://leggings-ad-library.vercel.app/#/research/evidence-explorer.html).
+The [standalone research hub](https://leggings-ad-library.vercel.app/research/)
+also provides grouped sections, searchable files, readable documents and data,
+customer reviews, media and historical research waves. Existing dossier and
+explorer layouts retain their original colors and formatting.
+
+This is a mirror of the saved **19 October 2026 research snapshot**, not a fresh
+scrape. Its source is
+`C:/Users/keita/.codex/visualizations/2026/10/19/01a15611-a2d8-7491-a783-84dfef4fd3fc/leggings-phase-1-2`.
+The export contains **2,830 source files**: the 2,827 workspace files plus three
+book-foundation notes and planning files from the parent folder. It includes
+**725 captured reviews**, 682 image files across review media and research sheets,
+and seven original HTML pages. Full review bodies load from the hosted archive;
+they do not require selecting a folder on the original computer. Collection
+limits, contradictory evidence and unavailable video files remain documented.
+
+Rebuild, check and deploy the mirror from this checkout, which holds the complete
+site media:
+
+```powershell
+python scripts/build-research.py
+python scripts/check-research.py
+python scripts/deploy-research.py prepare
+python scripts/deploy-research.py preview
+python scripts/deploy-research.py promote
+python scripts/deploy-research.py verify
+```
+
+`build-research.py` copies the snapshot without editing its source, preserves
+original assets, adapts local paths and reader behavior for hosting, and records
+transformations and source/output hashes in `research/manifest.json` and
+`data/research-import.json`. It supports `--source` for an explicitly selected
+replacement snapshot. `check-research.py` checks file hashes, links, JSON,
+inventory counts and hosted review loading; its report is
+`.audit/research-mirror/qa.json`.
+
+`deploy-research.py prepare` creates a staging snapshot based on the current
+production deployment, retaining unrelated production files and adding the
+Research surface. `preview` uploads that prepared snapshot. Check the preview's
+Research navigation, dossier tabs, review search, media and the existing library
+before `promote` assigns production. `verify` compares the resulting deployment
+against the prepared file manifest and records any unrelated changes. The
+deployment commands share the existing exporter lock and keep receipts under
+`.audit/research-mirror/`. This is an explicit rebuild/deployment workflow; it
+does not create a recurring research scrape or schedule.
+
+Generated `research/`, `.research-build/` and `.audit/` are ignored by Git.
+The build scripts, UI templates and `data/research-import.json` are versioned;
+the generated mirror is included in Vercel uploads. Preserve the source snapshot
+and media locally so the export remains reproducible. Never deploy a partial
+checkout that omits the existing site assets.
+
+The hosted research is on a **public URL**. Its `noindex, nofollow, noarchive`
+headers discourage search indexing; **noindex is not authentication or access
+control**. Source URLs, review IDs and evidence qualifications remain available,
+while local machine receipts are minimized for the hosted copy.
+
 ## Foreplay Static Winners
 
 The navigation route `#/foreplay-static-winners` embeds a same-origin static export

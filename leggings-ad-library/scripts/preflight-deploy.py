@@ -35,6 +35,10 @@ FILES = [
     'workflow.js', 'workflow.css', 'foreplay.js', 'vercel.json',
     'data/ads.json', 'data/top10.json', 'data/meta.json',
     'data/live-ads.json', 'data/workflow.json', 'data/foreplay-import.json',
+    'research.js', 'research.css', 'data/research-import.json',
+    'research/index.html', 'research/manifest.json', 'research/reader.html',
+    'research/workspace/decision-dossier/index.html',
+    'research/workspace/review-archive/hosted-review-bodies.json',
 ]
 
 
@@ -94,6 +98,16 @@ def check(deep=True):
             elif found < want:
                 problems.append(f'{subdirectory}/ has {found} files, expected {expected} from data/foreplay-import.json')
 
+    research_receipt = ROOT / 'data/research-import.json'
+    if research_receipt.is_file():
+        research = json.loads(research_receipt.read_text(encoding='utf-8-sig'))
+        expected_files = research.get('files', [])
+        if not expected_files:
+            problems.append('research export receipt has no files; rebuild the mirror')
+        for entry in expected_files if deep else expected_files[:1]:
+            target = (ROOT / entry['path']).resolve()
+            if not target.is_relative_to(ROOT / 'research') or not target.is_file():
+                problems.append('missing or invalid research export file: ' + entry['path'])
     return problems
 
 
