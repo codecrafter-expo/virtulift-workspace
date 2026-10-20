@@ -291,6 +291,8 @@ SQ_BLOCK = {
     "name": "Square hero benefit",
     "settings": [
         {"type": "text", "id": "text", "label": "Benefit", "default": "Benefit"},
+        {"type": "textarea", "id": "detail", "label": "How it does it",
+         "info": "The mechanism - the waistband, the gusset, the stretch. Comes from the product's own description, not from a copywriter's imagination."},
         {"type": "text", "id": "proof", "label": "Proof line (small, grey)"},
         {"type": "select", "id": "icon_name", "label": "Icon", "default": "check",
          "options": [{"value": "pocket", "label": "Phone in a pocket"},
@@ -410,19 +412,36 @@ sec["settings"].update({
 #
 # Carry this caveat wherever these numbers go: the scrape holds 4,000 reviews and every
 # one of them is 4 or 5 star, so even these are shares among already-positive reviewers.
+# Three parts per row: WHAT it is, HOW it does it, and who says so.
+#
+# The middle part is the one that matters. "Smooths through the waist" is a claim every
+# legging makes; "a triple-layer sandwich waistband, perfected over 50 fit tests" is a
+# mechanism, and a shopper who has been let down by leggings before is reading for the
+# mechanism. Every one of these comes from the product's own description and metafields -
+# custom.pdp_highlight_cards, pdp_feature_tags and the description_html - so none of it
+# is invented and all of it can be checked against the product.
 BENEFITS = [
     ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
-     "86% of the 1,532 reviewers who mention the pockets rate it 5 stars"),
+     "Two real side pockets, deep enough for a phone, so your hands stay free on walks "
+     "and errands.",
+     "**86%** of the 1,532 reviewers who mention the pockets rate it 5 stars"),
     ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist",
-     "85% of the 609 who mention shaping rate it 5 stars"),
+     "A triple-layer sandwich waistband holds you in without the squeeze, and streamlined "
+     "seams shape you without restricting how you move - a fit perfected over 50 tests.",
+     ""),
     ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down",
-     "85% of the 256 who mention coverage rate it 5 stars"),
+     "No front seam and a double-layered gusset keep it opaque through every squat and "
+     "bend, while the anti-slip waistband stays put instead of rolling.",
+     ""),
     ("sq_benefit_fit", "ruler", "True to size - order your usual",
-     "81% of reviewers say they fit true to size"),
+     "Cool-touch, sweat-wicking UltraSculpt fabric with four-way stretch - 1.5x the give "
+     "of a regular legging - in sizes XS to 4XL.",
+     "**81%** of all 4,000 reviewers say they fit true to size"),
 ]
-for bid, icon, text, proof in BENEFITS:
+for bid, icon, text, detail, proof in BENEFITS:
     sec["blocks"][bid] = {"type": "sq_benefit",
-                          "settings": {"text": text, "proof": proof, "icon_name": icon}}
+                          "settings": {"text": text, "detail": detail,
+                                       "proof": proof, "icon_name": icon}}
 sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
 
 tpl["sections"][NEW_KEY] = sec
@@ -474,13 +493,21 @@ VARIANTS = [
         "sq_ben_cols": "1",
         "__benefits": [
             ("sq_benefit_shape",   "waist",   "Tummy shaping",
-             "85% of the 609 reviewers who mention shaping rate it 5 stars"),
+             "A triple-layer sandwich waistband holds you in without the squeeze, "
+             "perfected over 50 fit tests.",
+             ""),
             ("sq_benefit_pockets", "feather", "Soft stretch",
-             "89% of the 486 who mention the feel rate it 5 stars"),
+             "Cool-touch, four-way stretch with 1.5x the give of a regular legging, so it "
+             "moves with you instead of pulling.",
+             "**89%** of the 486 reviewers who mention the feel rate it 5 stars"),
             ("sq_benefit_squat",   "check",   "Opaque coverage",
-             "85% of the 256 who mention coverage rate it 5 stars"),
+             "No front seam and a double-layered gusset - opaque through every squat and "
+             "bend, and it does not roll down.",
+             ""),
             ("sq_benefit_fit",     "pocket",  "Two side pockets",
-             "86% of the 1,532 who mention the pockets rate it 5 stars"),
+             "Deep enough to actually hold your phone, so your hands stay free on walks "
+             "and errands.",
+             "**86%** of the 1,532 reviewers who mention the pockets rate it 5 stars"),
         ],
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
@@ -512,9 +539,9 @@ for suffix, over in VARIANTS:
     out["sections"][NEW_KEY]["settings"].update(over)
     if bens:
         # same block ids, so block_order needs no touching and the order is the one above
-        for bid, icon, text, proof in bens:
+        for bid, icon, text, detail, proof in bens:
             out["sections"][NEW_KEY]["blocks"][bid]["settings"] = {
-                "text": text, "proof": proof, "icon_name": icon}
+                "text": text, "detail": detail, "proof": proof, "icon_name": icon}
         out["sections"][NEW_KEY]["block_order"] = (
             [b[0] for b in bens]
             + [k for k in out["sections"][NEW_KEY]["block_order"]
