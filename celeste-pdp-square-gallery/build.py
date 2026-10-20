@@ -134,7 +134,7 @@ CMP_IN_CHART = """<h3 class="pdp-size-chart-section-title" data-size-chart-produ
 assert body.count(CMP_IN_CHART) == 1, "the Product Measurements heading moved"
 body = body.replace(CMP_IN_CHART, CMP_IN_CHART + """
 <button type="button" class="clx-cmplink" data-clx-cmp-open>
-<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 7v4M11 7v4M15 7v4M19 7v4"/></svg>
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></svg>
 <span>{{ section.settings.sq_cmp_label | default: 'Compare lengths' }}</span>
 </button>""", 1)
 
@@ -153,7 +153,7 @@ body = body.replace(LEN_HEAD, """<div class="pdp-option-heading-row clx-lenhead"
 <span class="pdp-option-selected-label" id="pdp-length-label-{{ section.id }}">{{ current_variant.options[forloop.index0] }}</span>
 {% endif %}
 <button type="button" class="pdp-size-chart-link clx-cmplink clx-cmplink--page" data-clx-cmp-open>
-<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 7v4M11 7v4M15 7v4M19 7v4"/></svg>
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></svg>
 <span>{{ section.settings.sq_cmp_page_label | default: 'Compare Length' }}</span>
 </button>
 </div>""", 1)
