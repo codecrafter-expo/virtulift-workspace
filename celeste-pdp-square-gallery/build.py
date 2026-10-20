@@ -164,6 +164,8 @@ SQ_SETTINGS = [
     {"type": "select", "id": "sq_pair_place", "label": "Where the colour choice sits", "default": "info",
      "options": [{"value": "info", "label": "With the size and length choices"},
                  {"value": "hero", "label": "Above the product name, under the thumbnails"}]},
+    {"type": "text", "id": "sq_pair_prompt", "label": "Instruction above the two choices",
+     "info": "Says out loud that a colour has to be chosen for each pair. Leave blank to hide."},
     {"type": "text", "id": "sq_pair_paid_label", "label": "Step 1 label", "default": "Colour"},
     {"type": "text", "id": "sq_pair_free_label", "label": "Step 2 label", "default": "Free pair"},
     {"type": "text", "id": "sq_pair_free_badge", "label": "Free badge", "default": "FREE"},
@@ -225,6 +227,35 @@ assert all(b.get("type") != "sq_benefit" for b in schema.get("blocks", []))
 schema.setdefault("blocks", []).append(SQ_BLOCK)
 
 body = body[:m.start(1)] + json.dumps(schema, ensure_ascii=False, separators=(",", ":")) + body[m.end(1):]
+
+
+def strip_comments(text):
+    """Drop {% comment %} blocks from the Liquid ABOVE the schema.
+
+    Shopify refuses a section whose Liquid runs past 256 KB, and the theme's own product
+    section is most of that before a line of ours is added - so the budget is a few KB,
+    not a rewrite away. The comments explaining this build belong in src/, which is where
+    they are read; carrying them to the server costs ~18 KB and buys nothing, since the
+    built file is generated and nobody edits it in the theme editor.
+
+    Only the body: the schema is JSON by this point and has no Liquid comments, and the
+    CELESTE:*:START/END markers have already done their work as insertion anchors.
+    """
+    i = text.rfind("{% schema %}")
+    if i < 0:
+        i = text.rfind("{%- schema -%}")
+    assert i > 0, "no schema tag found in the built section"
+    head = re.sub(r"\{%-?\s*comment\s*-?%\}.*?\{%-?\s*endcomment\s*-?%\}", "",
+                  text[:i], flags=re.S)
+    return head + text[i:]
+
+
+body = strip_comments(body)
+LIQUID_LIMIT = 256 * 1024
+_liquid = len(body[:body.rfind("{% schema %}") or len(body)].encode("utf-8"))
+assert _liquid < LIQUID_LIMIT, "section Liquid is %d B, over Shopify's %d B limit" % (
+    _liquid, LIQUID_LIMIT)
+print("  section Liquid %d B of %d" % (_liquid, LIQUID_LIMIT))
 write("sections/%s.liquid" % SECTION, body)
 write("snippets/%s.liquid" % STYLES, read(os.path.join(HERE, "src", "styles.liquid")))
 write("snippets/clx-sq-icon.liquid", read(os.path.join(HERE, "src", "icons.liquid")))
@@ -277,6 +308,7 @@ sec["settings"].update({
     "sq_pair_free_label": "Free pair",
     "sq_pair_free_badge": "FREE",
     "sq_pair_free_hint": "Pick any colour - the second pair is free.",
+    "sq_pair_prompt": "Choose a colour for each pair below.",
 })
 BENEFITS = [
     ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
@@ -315,6 +347,8 @@ VARIANTS = [
     (SUFFIX + "-v3", {
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
+        "sq_pair_prompt": "Choose a colour for each pair - swipe the swatches to see them all.",
+        "sq_pair_free_hint": "",
         "sq_ship_show": True,
         "sq_ship_heading": "Delivery",
         "sq_ship_free_name": "Free shipping",

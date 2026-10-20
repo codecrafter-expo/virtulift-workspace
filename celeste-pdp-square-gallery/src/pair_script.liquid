@@ -59,7 +59,14 @@
         var on = c.getAttribute('data-clx-colour') === colour;
         c.classList.toggle('is-on', on);
         c.setAttribute('aria-checked', on ? 'true' : 'false');
-        if (on) src = c.getAttribute('data-clx-img');
+        if (on) {
+          src = c.getAttribute('data-clx-img');
+          // A colour chosen from the row under the thumbnails may be off the right edge
+          // of this rail; bring it in, or the card shows a name with no swatch marked.
+          if (c.scrollIntoView) {
+            c.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
+          }
+        }
       });
       // the swatch rail has no picture of its own, so the step keeps one above it
       var pv = root.querySelector('[data-clx-preview="' + role + '"] [data-clx-preview-img]');
@@ -119,6 +126,39 @@
       }).observe(grid, {subtree: true, attributes: true,
                         attributeFilter: ['class', 'aria-checked']});
     }
+
+    /* ---- the swatch rail says, out loud, that it scrolls ----
+       Six colours do not fit the column. The fade and the chevron come off together the
+       moment the rail reaches its end, so the cue never points at colours that are
+       already on screen; a rail with nothing hidden is marked finished from the start. */
+    root.querySelectorAll('[data-clx-rail]').forEach(function (rail) {
+      var strip = rail.querySelector('.clx-pair__cards');
+      var more = rail.querySelector('[data-clx-railmore]');
+      var back = rail.querySelector('[data-clx-railback]');
+      if (!strip) return;
+
+      function mark() {
+        var hidden = strip.scrollWidth - strip.clientWidth - strip.scrollLeft;
+        rail.classList.toggle('is-end', hidden <= 2);
+        rail.classList.toggle('is-start', strip.scrollLeft <= 2);
+      }
+      // roughly three swatches, so one tap always uncovers something new
+      function step(dir) {
+        return function (e) {
+          e.preventDefault();
+          strip.scrollBy({left: dir * Math.round(strip.clientWidth * 0.72),
+                          behavior: 'smooth'});
+        };
+      }
+      strip.addEventListener('scroll', mark, {passive: true});
+      window.addEventListener('resize', mark);
+      if (more) more.addEventListener('click', step(1));
+      if (back) back.addEventListener('click', step(-1));
+      mark();
+      // the images above load late and can change the column width under us
+      setTimeout(mark, 400);
+      setTimeout(mark, 1600);
+    });
 
     var first = root.querySelector('[data-clx-card="paid"].is-on');
     var startColour = first ? first.getAttribute('data-clx-colour') : '';
