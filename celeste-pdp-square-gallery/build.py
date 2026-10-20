@@ -99,6 +99,12 @@ ATC_NEW = '<button type="button" data-clx-atc\nid="pdp-add-to-bag-{{ section.id 
 assert body.count(ATC_OLD) == 1, "the add-to-bag button markup moved"
 body = body.replace(ATC_OLD, ATC_NEW)
 
+# No Product Highlights block here on purpose. The theme's own `ai_gen_block_cab90a9`
+# already prints this product's `custom.pdp_highlight_cards` - same four cards, same
+# pictures - so a second one is a duplicate that can only drift. What it does NOT print is
+# the copy, because it reads `card.description` and the metafield stores `desc`. That is a
+# gap in the DATA, and tools/fix_highlight_descriptions.py closes it there.
+
 # load the scoped stylesheet, last thing before the schema
 assert body.count("{% schema %}") == 1
 body = body.replace(
