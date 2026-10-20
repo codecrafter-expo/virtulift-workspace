@@ -83,6 +83,31 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## Fourth round (2026-10-20)
+
+**One type scale.** The colour and delivery blocks were Mukta 11.5/600 against the theme's
+own Length and Size at DM Sans 15/600 - a different family, two sizes down. Everything now
+uses the measured pattern:
+
+| | |
+|---|---|
+| heading | DM Sans 15 / 600 / `#333`, line-height 22.5 |
+| value | to its right, 15px, the chosen colour in bold `#333` |
+| rhythm | `margin-top: 21px` per block, nothing below |
+
+The size had to be fought for: the section sets
+`.pp-section-<id> .m-product-info--wrapper p, span, li { font-size: var(--pp-body-font-size) }`
+at (0,2,1), which is what pulled 15px down to 11.5px. The step labels shortened to
+**Colour** and **Free pair** so heading and value fit one line in a narrow column, reading
+the way `Length  7/8 Length` does. Measured gaps: colour -> length 21px, length -> size 20px.
+
+**The fixed bar was covering the top of the hero.** The rule that makes room for it read
+`.clx-sqp[data-section-type]`, which matches nothing: `clx-sqp` is on the `<section>` the
+schema builds, `data-section-type` is on the inner div. No padding was applied, so on first
+paint the bar sat over the photograph. It is `.clx-sqp` now, with a sensible fallback for
+the moment before the height is measured. Checked: the first tile starts 12px below the
+bar, and the image is 389x389 natural in a 358x358 box, so nothing is cropped.
+
 ## Third round (2026-10-20)
 
 | Change | Where | Notes |
