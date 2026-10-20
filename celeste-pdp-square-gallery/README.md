@@ -21,24 +21,34 @@ is how the two leggings above are previewed without being changed.
 | Product | **8021324103731** — "UltraSculpt High-Waisted Tummy Control Leggings" |
 | Handle | `ultrasculpt-high-waisted-tummy-control-leggings` |
 | Duplicated from | 8020789329971, the everyday legging |
-| Status | **DRAFT** — the storefront URL returns 404 (checked) |
+| Status | **UNLISTED** (owner approved 2026-10-19) — reachable by direct URL, out of storefront search and the sitemap |
 | Template | `square-hero` |
 
 Duplicated with `productDuplicate`: 286 variants, 235 media and all 53 metafields came
 across, and it is in the same five collections, including `buy-2-get-1-free`.
 
-It is a draft on purpose. The two existing template-carrier copies on this shop (the Packs
-page and the Mix & Match bundle) are **UNLISTED** — reachable by direct URL, kept out of
-storefront search and the sitemap — which is what this one needs to become before it can be
-opened on the preview theme:
+It was created as a draft (404 on the storefront), then switched to UNLISTED on the owner's
+say-so, matching the shop's two other template-carrier copies (the Packs page and the Mix &
+Match bundle):
 
 ```
 python tools/duplicate_product.py --set-status UNLISTED --id 8021324103731 --write
 ```
 
-Worth knowing before that switch: it already sits in `avada-best-sellers`,
-`best-seller-clone` and `buy-2-get-1-free`, so an unlisted product can still turn up on
-those collection pages even though it stays out of search.
+That switch also published it to Online Store, Microsoft Copilot and Meta AI and Muse — the
+same three channels as its source. The script refuses ACTIVE, which is what would put it
+into storefront search and the sitemap.
+
+Two things it is worth being able to find again:
+
+- It sits in `avada-best-sellers`, `best-seller-clone` and `buy-2-get-1-free`. UNLISTED keeps
+  it out of search and the sitemap, not out of a collection page, so it can still be
+  stumbled on there. Removing it from those collections is a separate decision.
+- The **published** theme has no `templates/product.square-hero.json`, so on it the product
+  falls back to the default `product.json` and renders normally — HTTP 200, title, price,
+  ADD TO BAG (`tools/check_live_fallback.py`). The square-hero layout is only on the preview
+  theme. That check has to run in a browser context that has never seen
+  `?preview_theme_id=`, because that cookie pins the session to the preview theme.
 
 Two notes on `productDuplicate`: with `synchronous: false` the mutation returns
 `newProduct: null`, so a run that looks like it failed has in fact created the copy — the
