@@ -525,7 +525,7 @@ aria-label="View image {{ forloop.index }}">
       <div class="clx-alo__dots" data-clx-stripdots="paid" aria-hidden="true"></div>
     </div>
     {%- endif -%}
-    {%- if sq_pair_style == 'alo' -%}<div class="clx-alo__rail" data-clx-rail>{%- endif -%}
+    {%- if sq_pair_style == 'alo' -%}<div class="clx-alo__rail" data-clx-rail data-step="1" data-step-label="{{ section.settings.sq_pair_paid_label | default: 'Colour' | escape }}">{%- endif -%}
     <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"
          aria-label="{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' | escape }}">
       {{ sq_pair_cards | replace: 'SQROLE', 'paid' }}
@@ -570,7 +570,7 @@ aria-label="View image {{ forloop.index }}">
       <div class="clx-alo__dots" data-clx-stripdots="free" aria-hidden="true"></div>
     </div>
     {%- endif -%}
-    {%- if sq_pair_style == 'alo' -%}<div class="clx-alo__rail" data-clx-rail>{%- endif -%}
+    {%- if sq_pair_style == 'alo' -%}<div class="clx-alo__rail" data-clx-rail data-step="2" data-step-label="{{ section.settings.sq_pair_free_label | default: 'Free pair' | escape }}">{%- endif -%}
     <div class="clx-pair__cards clx-pair__cards--{{ sq_pair_style }}" role="radiogroup"
          aria-label="{{ section.settings.sq_pair_free_label | default: 'Pick your free pair' | escape }}">
       {{ sq_pair_cards | replace: 'SQROLE', 'free' }}
@@ -1337,6 +1337,23 @@ Sold Out
 
     var browse = document.querySelector('[data-clx-browse-root]');
 
+    /* Move a swatch into view WITHIN ITS OWN RAIL, horizontally, and nothing else.
+       scrollIntoView walks every scrollable ancestor it can find, the page included, so
+       tapping a colour under the gallery hauled the whole page down to the colour step
+       while the shopper was still looking at photographs. This touches one element's
+       scrollLeft or nothing at all. */
+    function nudgeIntoRail(el) {
+      var rail = el.parentElement;
+      while (rail && rail.scrollWidth <= rail.clientWidth) rail = rail.parentElement;
+      if (!rail || rail === document.body || rail === document.documentElement) return;
+      var r = el.getBoundingClientRect();
+      var b = rail.getBoundingClientRect();
+      var delta = 0;
+      if (r.left < b.left) delta = r.left - b.left;
+      else if (r.right > b.right) delta = r.right - b.right;
+      if (delta) rail.scrollBy({left: delta, behavior: 'smooth'});
+    }
+
     function paint(role, colour, fromBrowse) {
       state[role] = colour;
       var label = root.querySelector('[data-clx-picked="' + role + '"]');
@@ -1350,9 +1367,7 @@ Sold Out
           src = c.getAttribute('data-clx-img');
           // A colour chosen from the row under the thumbnails may be off the right edge
           // of this rail; bring it in, or the card shows a name with no swatch marked.
-          if (c.scrollIntoView) {
-            c.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
-          }
+          nudgeIntoRail(c);
         }
       });
       // the swatch rail has no picture of its own, so the step keeps one above it
@@ -1394,10 +1409,8 @@ Sold Out
         b.addEventListener('click', function (e) {
           e.preventDefault();
           choose('paid', b.getAttribute('data-clx-browse'));
-          // keep the chosen swatch in view on a rail that scrolls
-          if (b.scrollIntoView) {
-            b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
-          }
+          // keep the chosen swatch in view on a rail that scrolls - sideways only
+          nudgeIntoRail(b);
         });
       });
     }

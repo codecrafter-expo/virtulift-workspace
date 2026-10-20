@@ -50,6 +50,23 @@
 
     var browse = document.querySelector('[data-clx-browse-root]');
 
+    /* Move a swatch into view WITHIN ITS OWN RAIL, horizontally, and nothing else.
+       scrollIntoView walks every scrollable ancestor it can find, the page included, so
+       tapping a colour under the gallery hauled the whole page down to the colour step
+       while the shopper was still looking at photographs. This touches one element's
+       scrollLeft or nothing at all. */
+    function nudgeIntoRail(el) {
+      var rail = el.parentElement;
+      while (rail && rail.scrollWidth <= rail.clientWidth) rail = rail.parentElement;
+      if (!rail || rail === document.body || rail === document.documentElement) return;
+      var r = el.getBoundingClientRect();
+      var b = rail.getBoundingClientRect();
+      var delta = 0;
+      if (r.left < b.left) delta = r.left - b.left;
+      else if (r.right > b.right) delta = r.right - b.right;
+      if (delta) rail.scrollBy({left: delta, behavior: 'smooth'});
+    }
+
     function paint(role, colour, fromBrowse) {
       state[role] = colour;
       var label = root.querySelector('[data-clx-picked="' + role + '"]');
@@ -63,9 +80,7 @@
           src = c.getAttribute('data-clx-img');
           // A colour chosen from the row under the thumbnails may be off the right edge
           // of this rail; bring it in, or the card shows a name with no swatch marked.
-          if (c.scrollIntoView) {
-            c.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
-          }
+          nudgeIntoRail(c);
         }
       });
       // the swatch rail has no picture of its own, so the step keeps one above it
@@ -107,10 +122,8 @@
         b.addEventListener('click', function (e) {
           e.preventDefault();
           choose('paid', b.getAttribute('data-clx-browse'));
-          // keep the chosen swatch in view on a rail that scrolls
-          if (b.scrollIntoView) {
-            b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
-          }
+          // keep the chosen swatch in view on a rail that scrolls - sideways only
+          nudgeIntoRail(b);
         });
       });
     }
