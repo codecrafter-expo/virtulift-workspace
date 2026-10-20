@@ -72,6 +72,51 @@ carried forward, not invented, and left alone.
 Desktop keeps its two-column layout — the hero copy block is mobile-only unless
 "Also show it on desktop" is ticked in the section settings.
 
+## The announcement bar
+
+A slim bar across the top of the page, above the gallery - green `#244317` with a red
+`#B40A0A` "Limited time" pill and a pulsing dot, one line, the same at every width. It
+replaced an earlier card-shaped banner that sat in the flow under the thumbnails.
+
+Urgency without a fake timer: set **Offer ends at** to a real timestamp with an offset
+(`2026-10-26T23:59:00-04:00`) and a live countdown appears in the bar. Blank means no timer
+at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
+the product's own `custom.pdp_promo_text`.
+
+## Two colour pickers: the paid pair and the free one
+
+Photo cards, one per colour, in two steps - "1 Pick your colour" and "2 Pick your free pair"
+with a FREE badge - sitting directly above Length and Size. Every choice is a picture of the
+thing, so nobody scrolls back to the gallery to see what a colour looks like.
+
+The theme's own swatch grid is not removed, it is hidden and still driven: clicking a card
+clicks the matching `.pdp-color-swatch`, so the gallery swap, the variant lookup, the price,
+the size availability and the URL all keep working through the theme's code rather than a
+second copy of it. A MutationObserver watches that grid so step 1 also follows a colour the
+theme changes on its own.
+
+**The bag gets two lines.** The theme adds the pair being paid for; this adds the free pair
+as a second line with `_sb_pair: 2` / `_sb_free: 1`, the same line properties
+`assets/sb-pdp.js` already writes on the live page, so both pages read the same in the bag
+and on the order. Two lines of quantity 1, not one of quantity 2, because Shopify merges
+identical variants into one line unless their properties differ.
+
+Three things that had to be measured rather than assumed, all of them now in the code:
+
+- The theme starts its add on **pointerdown**, not click. A document-capture `click`
+  listener here saw nothing at all while the bag still filled.
+- Its handler is bound ahead of anything this script can register: document-capture
+  pointerdown with `stopImmediatePropagation` still left its line in the bag, so trying to
+  take the whole job over produced three lines. Adding only the missing line gives two.
+- Sending both at the same moment raced - two concurrent writes to one cart, one line
+  silently dropped, sometimes theirs and sometimes ours. The press only arms the free pair
+  now; the theme's own `/cart/add` response is what fires it (XHR and fetch are both
+  wrapped), and the request is `keepalive` because the theme navigates to the bag
+  immediately afterwards.
+
+`python tools/verify_cart.py` adds to a real cart on the preview, prints the lines, and
+clears it again.
+
 ## The offer banner
 
 A green strip (`#244317`, the ATC colour) with a red `#B40A0A` "Limited time" pill and a

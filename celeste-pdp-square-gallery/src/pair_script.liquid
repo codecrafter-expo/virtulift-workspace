@@ -1,0 +1,218 @@
+{%- comment -%}
+  Drives the two colour cards, and puts the FREE pair in the bag.
+
+  Card -> theme: a paid card clicks the matching `.pdp-color-swatch` the theme already
+  renders (hidden), so the gallery, price, variant and size availability all update through
+  the theme's own code path rather than a second implementation of it.
+
+  Theme -> card: the theme can change colour by itself (a ?variant= deep link, a sold-out
+  fallback), so step 1 follows `.pdp-color-swatch.active` through a MutationObserver.
+
+  The bag: the theme adds the pair being paid for exactly as it does on every other
+  product, and this adds the free pair as a second line. Taking the whole job over was
+  tried first and does not hold - the theme's add is bound ahead of anything this script
+  can register, and document-capture pointerdown with stopImmediatePropagation still left
+  its line in the bag, giving three lines instead of two. Adding only the missing line
+  gives exactly two, and it keeps working if that handler changes.
+{%- endcomment -%}
+<script data-clx-pair-js>
+(function () {
+  function init(root) {
+    if (!root || root.getAttribute('data-clx-ready')) return;
+    root.setAttribute('data-clx-ready', '1');
+
+    var sid = root.getAttribute('data-section-id');
+    var section = root.closest('[data-section-id="' + sid + '"].pp-section-' + sid) ||
+                  document.querySelector('.pp-section-' + sid) || document;
+    var state = {paid: null, free: null};
+
+    function note(what) {
+      (window.__clxPair = window.__clxPair || []).push(what);
+      // survives the navigation to the bag, which otherwise wipes the page before a test
+      // (or a person with the console open) can read it
+      try {
+        var k = 'clxPairLog';
+        sessionStorage.setItem(k, ((sessionStorage.getItem(k) || '') + '|' + what).slice(-600));
+      } catch (e) {}
+    }
+
+    function swatchFor(colour) {
+      var all = section.querySelectorAll('.pdp-color-swatch-grid [data-option-value], ' +
+                                         '.pdp-color-swatch-grid .pdp-color-swatch');
+      for (var i = 0; i < all.length; i++) {
+        var v = all[i].getAttribute('data-option-value') ||
+                all[i].getAttribute('data-swatch') ||
+                (all[i].getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v === colour) return all[i];
+      }
+      return null;
+    }
+
+    function paint(role, colour) {
+      state[role] = colour;
+      var label = root.querySelector('[data-clx-picked="' + role + '"]');
+      if (label) label.textContent = colour;
+      root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
+        var on = c.getAttribute('data-clx-colour') === colour;
+        c.classList.toggle('is-on', on);
+        c.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    }
+
+    root.querySelectorAll('[data-clx-card]').forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        e.preventDefault();
+        var role = card.getAttribute('data-clx-card');
+        var colour = card.getAttribute('data-clx-colour');
+        paint(role, colour);
+        if (role === 'paid') {
+          var sw = swatchFor(colour);
+          if (sw) sw.click();                       // let the theme do the real work
+        }
+      });
+    });
+
+    var grid = section.querySelector('.pdp-color-swatch-grid');
+    if (grid && window.MutationObserver) {
+      new MutationObserver(function () {
+        var on = grid.querySelector('.pdp-color-swatch.active, [aria-checked="true"]');
+        if (!on) return;
+        var v = on.getAttribute('data-option-value') || on.getAttribute('data-swatch') ||
+                (on.getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v && v !== state.paid) paint('paid', v);
+      }).observe(grid, {subtree: true, attributes: true,
+                        attributeFilter: ['class', 'aria-checked']});
+    }
+
+    var first = root.querySelector('[data-clx-card="paid"].is-on');
+    var startColour = first ? first.getAttribute('data-clx-colour') : '';
+    paint('paid', startColour);
+    paint('free', startColour);
+
+    /* ---------------------------------------------------------------- bag */
+    var variants = [];
+    try {
+      variants = JSON.parse(document.getElementById('ProductJson-' + sid).textContent) || [];
+    } catch (e) { variants = []; }
+    var colourPos = parseInt(root.getAttribute('data-colour-position'), 10) || 1;
+
+    function chosen(pos) {
+      var el = section.querySelector(
+        '.pdp-option-selector.active[data-option-position="' + pos + '"]');
+      return el ? el.getAttribute('data-option-value') : null;
+    }
+    function findVariant(colour) {
+      for (var i = 0; i < variants.length; i++) {
+        var v = variants[i], ok = true;
+        for (var p = 1; p <= 3; p++) {
+          var want = p === colourPos ? colour : chosen(String(p));
+          if (want == null) continue;
+          if (String(v['option' + p]) !== String(want)) { ok = false; break; }
+        }
+        if (ok) return v;
+      }
+      return null;
+    }
+
+    /* Two lines of quantity 1, not one of quantity 2: Shopify merges identical variants
+       into a single line unless their properties differ, and the bag has to be able to
+       name one of them the free pair. These property names are the ones
+       assets/sb-pdp.js already uses on the live page, so both pages read the same in the
+       bag and on the order. keepalive, because the theme navigates to the bag the moment
+       it is done and a plain fetch would be cancelled in flight. */
+    function addFreePair() {
+      if (!state.paid || !state.free) { note('no-state'); return false; }
+      // the same colour on both pairs is still two pairs: the line properties differ,
+      // so Shopify keeps them as two lines rather than merging them into one of qty 2
+      var v2 = findVariant(state.free);
+      if (!v2) { note('no-free-variant ' + state.free); return false; }
+      if (v2.available === false) { note('free-sold-out'); return false; }
+
+      note('adding free ' + v2.id);
+      var base = {
+        _sb_offer: {{ section.settings.sq_promo_offer_code | default: 'b1g1f' | json }},
+        _sb_set: Date.now().toString(36),
+        _sb_name: {{ selected_product.title | default: '' | json }}
+      };
+      fetch('/cart/add.js', {
+        method: 'POST',
+        keepalive: true,
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({items: [
+          {id: v2.id, quantity: 1,
+           properties: Object.assign({_sb_pair: '2', _sb_free: '1'}, base)}
+        ]})
+      }).then(function (r) { note(r.ok ? 'free added' : 'free rejected ' + r.status); })
+        .catch(function (err) { note('free failed ' + err); });
+      return true;
+    }
+
+    /* The free pair is sent only AFTER the theme's own add has come back.
+
+       Sending both at the press raced: two concurrent writes to the same cart, and one of
+       the two lines was silently dropped - sometimes the theme's, sometimes this one. So
+       the press only ARMS the free pair, and the theme's /cart/add response is what fires
+       it. The theme uses XMLHttpRequest, so both transports are wrapped. */
+    var ATC_SEL = '#pdp-add-to-bag-' + sid + ', .pdp-main-atc-button, ' +
+                  '[data-hl-block="add_to_bag"] button, .pp-sticky-atc button, ' +
+                  '.pp-sticky-atc a[role="button"], [data-pp-sticky-atc] button';
+    var armedUntil = 0;
+
+    function onPress(e) {
+      var t = e.target, hit = null;
+      if (!t || !t.closest) return;
+      try { hit = t.closest(ATC_SEL); } catch (err) { return; }
+      if (!hit) return;
+      if (Date.now() < armedUntil) return;         // same tap
+      armedUntil = Date.now() + 2500;
+      note(e.type + ':armed');
+    }
+
+    ['touchstart', 'pointerdown', 'mousedown', 'click'].forEach(function (type) {
+      document.addEventListener(type, onPress, true);
+    });
+
+    function fireIfArmed(url) {
+      if (!url || String(url).indexOf('/cart/add') === -1) return;
+      if (Date.now() > armedUntil) return;
+      armedUntil = 0;                              // once per press
+      addFreePair();
+    }
+
+    if (!window.__clxCartHook) {
+      window.__clxCartHook = [];
+      var origSend = XMLHttpRequest.prototype.send;
+      var origOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (m, u) {
+        this.__clxUrl = u;
+        return origOpen.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.send = function () {
+        var xhr = this;
+        xhr.addEventListener('load', function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            window.__clxCartHook.forEach(function (f) { f(xhr.__clxUrl); });
+          }
+        });
+        return origSend.apply(this, arguments);
+      };
+      var origFetch = window.fetch;
+      window.fetch = function (input) {
+        var u = typeof input === 'string' ? input : (input && input.url);
+        return origFetch.apply(this, arguments).then(function (r) {
+          if (r && r.ok) window.__clxCartHook.forEach(function (f) { f(u); });
+          return r;
+        });
+      };
+    }
+    window.__clxCartHook.push(fireIfArmed);
+  }
+
+  function boot() {
+    document.querySelectorAll('[data-clx-pair]').forEach(init);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  document.addEventListener('shopify:section:load', boot);
+})();
+</script>

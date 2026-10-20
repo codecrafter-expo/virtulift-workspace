@@ -45,20 +45,26 @@ lines = lines[:start] + lines[shell:]
 info = next(i for i, l in enumerate(lines)
             if l.startswith('<div class="{{ info_class }}') and "pdp-info-panel" in l)
 assert lines[info - 1].strip() == "</div>", "unexpected line before the info panel: %r" % lines[info - 1]
-promo = read(os.path.join(HERE, "src", "promo_banner.liquid")).rstrip("\n").split("\n")
-promo_js = read(os.path.join(HERE, "src", "promo_script.liquid")).rstrip("\n").split("\n")
 hero = read(os.path.join(HERE, "src", "hero_copy.liquid")).rstrip("\n").split("\n")
-# under the thumbnail rail: capture the banner, print the mobile one, then the hero copy
-lines = (lines[:info - 1] + promo
-         + ["{{ sq_promo_html | replace: 'CLXPOS', 'clx-sq-promo--m' }}"]
-         + promo_js + hero + lines[info - 1:])
+lines = lines[:info - 1] + hero + lines[info - 1:]
 
-# the desktop banner goes at the top of the info panel, beside the gallery, because on a
-# wide screen the media panel runs far below the fold before the thumbs would be reached
-INFO_OPEN = '<div class="m-product-info--wrapper">'
-assert lines.count(INFO_OPEN) == 1, "expected exactly one info-panel wrapper"
-_i = lines.index(INFO_OPEN)
-lines = lines[:_i + 1] + ["{{ sq_promo_html | replace: 'CLXPOS', 'clx-sq-promo--d' }}"] + lines[_i + 1:]
+# the announcement bar is the first thing in the section, above the breadcrumbs and the
+# gallery, so it reads as a bar across the top of the page rather than a card in the flow
+CRUMBS = '<div class="pdp-breadcrumbs-wrap pdp-desktop-breadcrumbs">'
+assert lines.count(CRUMBS) == 1, "expected exactly one breadcrumb wrapper"
+_c = lines.index(CRUMBS)
+annc = read(os.path.join(HERE, "src", "promo_banner.liquid")).rstrip("\n").split("\n")
+annc_js = read(os.path.join(HERE, "src", "promo_script.liquid")).rstrip("\n").split("\n")
+lines = lines[:_c] + annc + annc_js + lines[_c:]
+
+# the two colour pickers replace the theme's colour block, which is the first block in the
+# info panel - so they land immediately above Length and Size without moving anything
+COLOUR = "{%- when 'color_selector' -%}"
+assert lines.count(COLOUR) == 1, "expected exactly one color_selector branch"
+_s = lines.index(COLOUR)
+pair = read(os.path.join(HERE, "src", "pair_picker.liquid")).rstrip("\n").split("\n")
+pair_js = read(os.path.join(HERE, "src", "pair_script.liquid")).rstrip("\n").split("\n")
+lines = lines[:_s + 1] + pair + pair_js + lines[_s + 1:]
 
 body = "\n".join(lines)
 
@@ -88,6 +94,10 @@ SQ_SETTINGS = [
     {"type": "color", "id": "sq_star_color", "label": "Star colour", "default": "#E8A33D"},
     {"type": "color", "id": "sq_accent_color", "label": "Accent colour", "default": "#244317"},
     {"type": "text", "id": "sq_eyebrow", "label": "Brand line", "info": "Blank = the product's brand metafield."},
+    {"type": "text", "id": "sq_title_override", "label": "Headline",
+     "info": "What the H1 says. Blank uses the product's own title. The product name itself, and the cart, are not affected."},
+    {"type": "checkbox", "id": "sq_title_one_line", "label": "Keep the headline on one line",
+     "default": True, "info": "Shrinks the headline to fit the width instead of letting it wrap."},
     {"type": "text", "id": "sq_title_accent", "label": "Accent words in the title",
      "info": "Those words are picked out in the accent colour. Ignored on a product whose title does not contain them, so the title is never wrong."},
     {"type": "text", "id": "sq_subhead", "label": "Sub-headline"},
@@ -107,6 +117,15 @@ SQ_SETTINGS = [
     {"type": "color", "id": "sq_promo_bg", "label": "Banner background", "default": "#244317"},
     {"type": "color", "id": "sq_promo_text_color", "label": "Banner text", "default": "#FFFFFF"},
     {"type": "color", "id": "sq_promo_flag_bg", "label": "Urgency flag colour", "default": "#B40A0A"},
+    {"type": "text", "id": "sq_promo_offer_code", "label": "Offer code on the cart lines",
+     "default": "b1g1f", "info": "Recorded as _sb_offer on both lines, the same way the live page does it."},
+    {"type": "header", "content": "Colour pickers (paid pair + free pair)"},
+    {"type": "checkbox", "id": "sq_pair_show", "label": "Show the two colour pickers", "default": True,
+     "info": "Replaces the theme's colour swatches with photo cards, and adds the free pair as a second cart line."},
+    {"type": "text", "id": "sq_pair_paid_label", "label": "Step 1 label", "default": "Pick your colour"},
+    {"type": "text", "id": "sq_pair_free_label", "label": "Step 2 label", "default": "Pick your free pair"},
+    {"type": "text", "id": "sq_pair_free_badge", "label": "Free badge", "default": "FREE"},
+    {"type": "text", "id": "sq_pair_free_hint", "label": "Hint under the free pair"},
     {"type": "range", "id": "sq_focus", "label": "Square crop focus", "min": 0, "max": 100, "step": 5,
      "default": 50, "unit": "%", "info": "0 = top of the photo, 100 = bottom. The portrait originals lose about a fifth of their height to a square crop."},
     {"type": "range", "id": "sq_body_words", "label": "Trim description to (words)", "min": 0, "max": 120,
@@ -123,8 +142,16 @@ SQ_BLOCK = {
     "settings": [
         {"type": "text", "id": "text", "label": "Benefit", "default": "Benefit"},
         {"type": "text", "id": "proof", "label": "Proof line (small, grey)"},
-        {"type": "image_picker", "id": "icon", "label": "Icon",
-         "info": "Blank = a check mark in the accent colour."},
+        {"type": "select", "id": "icon_name", "label": "Icon", "default": "check",
+         "options": [{"value": "pocket", "label": "Phone in a pocket"},
+                     {"value": "waist", "label": "Shaped waist"},
+                     {"value": "squat", "label": "Stretch / squat-proof"},
+                     {"value": "ruler", "label": "Tape measure (fit)"},
+                     {"value": "truck", "label": "Delivery"},
+                     {"value": "feather", "label": "Lightweight"},
+                     {"value": "check", "label": "Check mark"}]},
+        {"type": "image_picker", "id": "icon", "label": "Custom icon",
+         "info": "Overrides the drawn icon above."},
     ],
 }
 assert all(b.get("type") != "sq_benefit" for b in schema.get("blocks", []))
@@ -133,6 +160,7 @@ schema.setdefault("blocks", []).append(SQ_BLOCK)
 body = body[:m.start(1)] + json.dumps(schema, ensure_ascii=False, separators=(",", ":")) + body[m.end(1):]
 write("sections/%s.liquid" % SECTION, body)
 write("snippets/%s.liquid" % STYLES, read(os.path.join(HERE, "src", "styles.liquid")))
+write("snippets/clx-sq-icon.liquid", read(os.path.join(HERE, "src", "icons.liquid")))
 
 # ---------------------------------------------------------------- 3. the template
 raw = read(os.path.join(SRC, "templates", "product.buy-2-get-1-free.json"))
@@ -154,6 +182,8 @@ sec["settings"].update({
     "sq_star_color": "#E8A33D",
     "sq_accent_color": "#244317",
     "sq_eyebrow": "",
+    "sq_title_override": "High-Waisted Tummy Control Leggings",
+    "sq_title_one_line": True,
     "sq_title_accent": "High-Waisted Tummy Control",
     "sq_subhead": "Real pockets. Shape that stays put.",
     "sq_promise": "Side pockets deep enough for your phone, a waistband that does not roll, and a fit 81% of reviewers call true to size.",
@@ -171,19 +201,26 @@ sec["settings"].update({
     "sq_promo_bg": "#244317",
     "sq_promo_text_color": "#FFFFFF",
     "sq_promo_flag_bg": "#B40A0A",
+    "sq_promo_offer_code": "b1g1f",
+    "sq_pair_show": True,
+    "sq_pair_paid_label": "Pick your colour",
+    "sq_pair_free_label": "Pick your free pair",
+    "sq_pair_free_badge": "FREE",
+    "sq_pair_free_hint": "Pick any colour - the second pair is free.",
 })
 BENEFITS = [
-    ("sq_benefit_pockets", "Side pockets that actually hold your phone",
+    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
      "The single most mentioned thing - 49% of reviews"),
-    ("sq_benefit_shape", "Smooths and sculpts through the waist",
+    ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist",
      "48% of reviewers call them flattering"),
-    ("sq_benefit_squat", "Squat-proof, and it does not roll down",
+    ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down",
      "Named in 17% of reviews"),
-    ("sq_benefit_fit", "True to size - order your usual",
+    ("sq_benefit_fit", "ruler", "True to size - order your usual",
      "81% of reviewers say they fit true to size"),
 ]
-for bid, text, proof in BENEFITS:
-    sec["blocks"][bid] = {"type": "sq_benefit", "settings": {"text": text, "proof": proof}}
+for bid, icon, text, proof in BENEFITS:
+    sec["blocks"][bid] = {"type": "sq_benefit",
+                          "settings": {"text": text, "proof": proof, "icon_name": icon}}
 sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
 
 tpl["sections"][NEW_KEY] = sec

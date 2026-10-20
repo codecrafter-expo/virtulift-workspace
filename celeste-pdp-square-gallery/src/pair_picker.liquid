@@ -1,0 +1,96 @@
+{%- comment -%}
+  CELESTE:PAIR-PICKER:START
+  Two colour choices, the Grüns flavour-card pattern: every choice is a photo of the thing,
+  so nobody has to scroll back to the gallery to see what a colour looks like. Step 1 is the
+  pair being paid for, step 2 is the free one, and the free one is labelled FREE in the same
+  green the ATC uses.
+
+  It sits immediately above Length and Size because it replaces the theme's own colour
+  block, which is the first block in the info panel.
+
+  The theme's swatch grid is NOT removed - it is hidden and still driven. Clicking a card
+  clicks the matching `.pdp-color-swatch`, so the gallery swap, the variant lookup, the
+  price, the size availability and the URL all keep working exactly as they do today; this
+  is a face over that control, not a replacement for it. The free pair is a second line item
+  at add-to-bag, the way sb-pdp.js does it on the live page.
+
+  Card images come from the product's own media: every image was uploaded with its colour at
+  the start of the alt text (see tools/apply_square_gallery.py), which is the same thing the
+  gallery filter keys on, so one convention feeds both.
+{%- endcomment -%}
+{%- assign sq_pair_colours = '' -%}
+{%- for sq_opt in selected_product.options_with_values -%}
+  {%- assign sq_opt_name = sq_opt.name | downcase -%}
+  {%- if sq_opt_name contains 'color' or sq_opt_name contains 'colour' -%}
+    {%- assign sq_pair_colours = sq_opt.values -%}
+    {%- assign sq_pair_pos = forloop.index0 -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if section.settings.sq_pair_show and sq_pair_colours != blank and sq_pair_colours.size > 1 -%}
+{%- assign sq_pair_current = current_variant.options[sq_pair_pos] | default: sq_pair_colours.first -%}
+{%- assign sq_hexmap = selected_product.metafields.custom.pdp_swatch_hex_map.value -%}
+
+{%- comment -%} colour -> first media whose alt starts with that colour {%- endcomment -%}
+{%- capture sq_pair_cards -%}
+{%- for sq_c in sq_pair_colours -%}
+  {%- assign sq_img = blank -%}
+  {%- for sq_m in selected_product.media -%}
+    {%- if sq_m.alt and sq_m.alt contains sq_c -%}{%- assign sq_img = sq_m.preview_image -%}{%- break -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if sq_img == blank -%}
+    {%- for sq_v in selected_product.variants -%}
+      {%- if sq_v.options[sq_pair_pos] == sq_c and sq_v.featured_media -%}{%- assign sq_img = sq_v.featured_media.preview_image -%}{%- break -%}{%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
+  {%- assign sq_hex = '#D9D9D9' -%}
+  {%- if sq_hexmap -%}{%- assign sq_h = sq_hexmap[sq_c] -%}{%- if sq_h != blank -%}{%- assign sq_hex = sq_h -%}{%- endif -%}{%- endif -%}
+  <button type="button" class="clx-pair__card{% if sq_c == sq_pair_current %} is-on{% endif %}"
+          data-clx-card="SQROLE" data-clx-colour="{{ sq_c | escape }}"
+          role="radio" aria-checked="{% if sq_c == sq_pair_current %}true{% else %}false{% endif %}"
+          aria-label="{{ sq_c | escape }}">
+    <span class="clx-pair__shot" style="background:{{ sq_hex }}">
+      {%- if sq_img != blank -%}
+      <img src="{{ sq_img | image_url: width: 220 }}" alt="" width="110" height="110" loading="lazy" decoding="async">
+      {%- endif -%}
+      <span class="clx-pair__tick" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </span>
+    </span>
+    <span class="clx-pair__name">{{ sq_c }}</span>
+  </button>
+{%- endfor -%}
+{%- endcapture -%}
+
+<div class="main-product__block clx-pair" data-clx-pair data-section-id="{{ section.id }}"
+     data-colour-position="{{ sq_pair_pos | plus: 1 }}">
+
+  <div class="clx-pair__step">
+    <p class="clx-pair__lab">
+      <span class="clx-pair__num">1</span>
+      <span class="clx-pair__labtext">{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' }}</span>
+      <b class="clx-pair__picked" data-clx-picked="paid">{{ sq_pair_current }}</b>
+    </p>
+    <div class="clx-pair__cards" role="radiogroup"
+         aria-label="{{ section.settings.sq_pair_paid_label | default: 'Pick your colour' | escape }}">
+      {{ sq_pair_cards | replace: 'SQROLE', 'paid' }}
+    </div>
+  </div>
+
+  <div class="clx-pair__step clx-pair__step--free">
+    <p class="clx-pair__lab">
+      <span class="clx-pair__num clx-pair__num--free">2</span>
+      <span class="clx-pair__labtext">{{ section.settings.sq_pair_free_label | default: 'Pick your free pair' }}</span>
+      <b class="clx-pair__picked" data-clx-picked="free">{{ sq_pair_current }}</b>
+      <span class="clx-pair__badge">{{ section.settings.sq_pair_free_badge | default: 'FREE' }}</span>
+    </p>
+    <div class="clx-pair__cards" role="radiogroup"
+         aria-label="{{ section.settings.sq_pair_free_label | default: 'Pick your free pair' | escape }}">
+      {{ sq_pair_cards | replace: 'SQROLE', 'free' }}
+    </div>
+    {%- if section.settings.sq_pair_free_hint != blank -%}
+    <p class="clx-pair__hint">{{ section.settings.sq_pair_free_hint }}</p>
+    {%- endif -%}
+  </div>
+</div>
+{%- endif -%}
+{%- comment -%} CELESTE:PAIR-PICKER:END {%- endcomment -%}

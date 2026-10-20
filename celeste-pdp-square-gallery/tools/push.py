@@ -20,6 +20,7 @@ BACKUP = os.path.join(HERE, "backup")
 FILES = [
     "sections/clx-square-pdp.liquid",
     "snippets/clx-square-pdp-styles.liquid",
+    "snippets/clx-sq-icon.liquid",
     "templates/product.square-hero.json",
     "layout/theme.liquid",
 ]
