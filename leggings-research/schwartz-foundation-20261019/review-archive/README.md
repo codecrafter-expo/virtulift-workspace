@@ -1,6 +1,6 @@
 # Observed Amazon review archive
 
-Internal research archive of 263 unique review IDs recovered from actual CUA outputs in this thread. This is a record of observed reviews, not a claim to have scraped every review on Amazon.
+Internal research archive of 725 unique review IDs recovered from root CUA outputs and assigned collector B saved browser captures. This is a record of observed reviews, not a claim to have scraped every review on Amazon.
 
 Run `node wave-3/archive-observed-reviews.mjs` from the research folder to refresh it after additional browser reads. The script performs no network access and does not read any other transcript. It deduplicates by review ID, retains multiple observations, and cross-checks the current ledger and original inspection manifest.
 

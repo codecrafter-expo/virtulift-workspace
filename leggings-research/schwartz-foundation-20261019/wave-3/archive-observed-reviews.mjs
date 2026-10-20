@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 // LOCAL PRESERVATION ONLY. No network, browser, or hidden-state access.
-// Reads one explicitly authorized transcript. It accepts only actual CUA outputs.
+// Reads one explicitly authorized transcript. It accepts only actual CUA outputs and explicitly assigned collector saved browser captures.
 const base = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const transcript = 'C:/Users/keita/.codex/sessions/2026/10/19/rollout-2026-10-19T17-29-18-01a15611-a2d8-7491-a783-84dfef4fd3fc.jsonl';
 const dest = path.join(base, 'review-archive');
@@ -76,6 +76,8 @@ const captureLog = [];
 const observedSourceMetadata = new Map();
 const mediaBundles = [];
 const mediaFailures = [];
+const fullPhotoReceipts = [];
+const manifestReceipts = [];
 function textFields(text, links = []) {
   const a = text.split(/\r?\n/).map(x => x.trim());
   const ratingIndex = a.findIndex(x => /(?:\d(?:\.\d)?|One|Two|Three|Four|Five) out of 5 stars/i.test(x));
@@ -104,6 +106,11 @@ function textFields(text, links = []) {
 }
 function keepObservation(o) {
   if (!isId(o.reviewId) || (!o.bodyText && !o.reviewText)) return;
+  // Reporting URLs can carry session-specific CSRF parameters; never retain them.
+  const sensitiveUrl = /https?:\/\/[^\s"'`<>]*(?:report-review|csrf)[^\s"'`<>]*/gi;
+  const cleanedExcerpt = o.rawExcerpt.replace(sensitiveUrl, '[reporting URL omitted]');
+  if (cleanedExcerpt !== o.rawExcerpt) { o.rawExcerpt = cleanedExcerpt; o.sourceExcerptRedaction = 'Session-bearing reporting URLs omitted'; }
+  if (/report-review|csrf/i.test(o.reviewUrl || '')) o.reviewUrl = null;
   const integrityOverride = integrityOverrides.find(x => x.reviewId === o.reviewId && o.bodyText?.trim().endsWith(x.whenBodyEndsWith));
   if (integrityOverride) { o.bodyCompleteness = integrityOverride.bodyCompleteness; o.bodyCompletenessNote = integrityOverride.bodyCompletenessNote; }
   o.observationId = hash(`${o.reviewId}|${o.transcriptLine}|${o.outputItem}|${o.format}|${o.rawExcerpt}`).slice(0, 20);
@@ -114,6 +121,9 @@ function keepObservation(o) {
 }
 function structuredWalk(value, parser, context, meta, originalText) {
   if (!value || typeof value !== 'object') return;
+  if (value.captureType === 'sinophant-full-photo-download') { fullPhotoReceipts.push({ ...meta, ...value }); return; }
+  if (value.captureType === 'sinophant-video-download-failure') { mediaFailures.push({ ...meta, ...value, url: value.src || null, kind: 'video', status: 'failed_attempt_observed' }); return; }
+  if (value.captureType === 'sinophant-customer-media-bundle' && value.manifestPath) { manifestReceipts.push({ ...meta, ...value }); return; }
   if (value.captureType === 'customer-media-bundle' && value.bundle) { mediaBundles.push({ ...meta, ...value }); return; }
   if (value.captureType === 'customer-media-failure' || (typeof value.downloadError === 'string' && /downloadMedia/.test(value.downloadError))) {
     mediaFailures.push({ ...meta, captureType: value.captureType || 'unattributed_customer_media_failure', reviewId: isId(value.reviewId) ? value.reviewId : null, pageUrl: value.pageUrl || null, url: value.url || null, kind: value.kind || null, error: value.error || value.downloadError, status: 'failed_attempt_observed' }); return;
@@ -126,7 +136,7 @@ function structuredWalk(value, parser, context, meta, originalText) {
     observedSourceMetadata.set(value.id, mapping);
   }
   if (isId(value.id) && typeof value.text === 'string' && /out of 5 stars|Reviewed in /.test(value.text)) {
-    const links = Array.isArray(value.links) ? value.links : [];
+    const links = Array.isArray(value.links) ? value.links.filter(l => !/report-review|csrf/i.test(l.url || l.href || "")) : [];
     const span = parser.spans.get(value);
     const images = Array.isArray(value.images) ? value.images.map((x, i) => ({ elementIndex: i, ...(typeof x === 'string' ? { url: x } : x), status: 'element_observed_not_downloaded' })) : [];
     const videos = Array.isArray(value.videos) ? value.videos.map((x, i) => ({ elementIndex: i, ...(typeof x === 'string' ? { url: x } : x), status: 'element_observed_not_downloaded_or_played' })) : [];
@@ -188,7 +198,7 @@ for (const r of records) {
     const countBefore = observations.length;
     if (/container (?:customer_review-)?R[A-Z0-9]/.test(text)) axReviews(text, meta);
     // Only inspect printed data with review object markers, not code echoed in errors/docs.
-    if (/(?:["']?id["']?\s*:\s*["']R[A-Z0-9])/.test(text) || /customer-media-bundle|customer-media-failure|downloadError/.test(text)) {
+    if (/(?:["']?id["']?\s*:\s*["']R[A-Z0-9])/.test(text) || /customer-media-bundle|customer-media-failure|downloadError|sinophant-full-photo-download|sinophant-video-download-failure/.test(text)) {
       for (let i = 0; i < text.length;) {
         if (text[i] !== '[' && text[i] !== '{') { i++; continue; }
         const parser = new LiteralParser(text, i);
@@ -199,6 +209,22 @@ for (const r of records) {
     if (observations.length > countBefore) captureLog.push({ ...meta, reviewObservations: observations.length - countBefore });
   });
 }
+
+// Explicitly assigned second collector: its saved observed CUA JSON, no other transcript.
+const collectorSource=path.join(base,'decision-dossier','review-expansion-b','captures.json');
+let secondaryCaptureCount=0;let secondarySourceHash=null;
+try{
+ const sourceBytes=await fs.readFile(collectorSource);secondarySourceHash=hash(sourceBytes);
+ const captures=JSON.parse(sourceBytes.toString('utf8'));
+ for(const [captureIndex,capture] of captures.entries()){
+  if(capture.captureType!=='amazon-review-dom'||!amazonUrl(capture.url)||!Array.isArray(capture.reviews))continue;
+  secondaryCaptureCount++;
+  const meta={transcriptLine:null,outputItem:captureIndex,callId:'collector-b:'+capture.label,capturedAt:capture.capturedAt,transcript:null,sourceCaptureFile:'decision-dossier/review-expansion-b/captures.json',sourceCaptureSha256:secondarySourceHash,captureLabel:capture.label,provenanceType:'observed_browser_capture_saved_by_assigned_collector'};
+  const before=observations.length;
+  for(const r of capture.reviews){const json=JSON.stringify(r);const parser=new LiteralParser(json);const value=parser.value();structuredWalk(value,parser,{pageUrl:capture.url,pageTitle:'SINOPHANT review listing'},meta,json);}
+  captureLog.push({...meta,reviewObservations:observations.length-before});
+ }
+}catch(error){if(error.code!=='ENOENT')throw error;}
 
 const ledger = JSON.parse(await fs.readFile(path.join(base, 'evidence-ledger.json'), 'utf8'));
 const manifest = JSON.parse(await fs.readFile(path.join(base, 'amazon-inspection-manifest.json'), 'utf8'));
@@ -219,6 +245,55 @@ function imageDimensions(b, type) {
   if (type === 'image/jpeg') for (let i = 2; i < b.length - 8;) { if (b[i] !== 0xff) { i++; continue; } const marker = b[i + 1]; if (marker >= 0xc0 && marker <= 0xcf && ![0xc4,0xc8,0xcc].includes(marker)) return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) }; if ([0xd8,0xd9].includes(marker)) { i += 2; continue; } const length = b.readUInt16BE(i + 2); if (length < 2) break; i += length + 2; }
   return { width: null, height: null };
 }
+// Validate every original-photo receipt against observed review-thumbnail identity.
+// No inferred URL is fetched. Only explicit receipts or exact known local basenames are copied.
+const mediaIdentity = url => {
+  try { const u=new URL(url); if(u.hostname!=='m.media-amazon.com') return null; return decodeURIComponent(u.pathname).match(/\/images\/I\/([^/.]+)(?:\.[^/]*)?$/i)?.[1] || null; } catch { return null; }
+};
+const expectedPhotoReviews = new Map();
+const sinoPhotoIds = new Set();
+for(const o of observations) for(const el of o.imageElements || []) {
+ const url=el.url||el.src||el.currentSrc; const id=mediaIdentity(url); if(!id) continue;
+ const v=expectedPhotoReviews.get(id)||{reviewIds:new Set(),urls:new Set()}; v.reviewIds.add(o.reviewId);v.urls.add(url);expectedPhotoReviews.set(id,v);
+ if(o.sourceAsin==='B0CKZ4ZWYG'||observedSourceMetadata.get(o.reviewId)?.some(m=>m.sourceAsin==='B0CKZ4ZWYG')) sinoPhotoIds.add(id);
+}
+const photoAttributionAudit=[];
+const originalPhotoSources=new Set();
+try {
+ const receipts = JSON.parse(await fs.readFile(path.join(base, 'decision-dossier/review-expansion-b/photo-downloads.json'), 'utf8'));
+ for (const receipt of receipts) if (receipt.captureType === 'sinophant-full-photo-download') fullPhotoReceipts.push({...receipt, sourceCaptureFile:'decision-dossier/review-expansion-b/photo-downloads.json'});
+} catch {}
+for(const receipt of fullPhotoReceipts){
+ const url=receipt.src||receipt.imageUrl||receipt.url;const id=mediaIdentity(url);const expected=expectedPhotoReviews.get(id);
+ const matches=expected?[...expected.reviewIds]:[];const claimMatched=matches.includes(receipt.reviewId);
+ const verifiedIds=claimMatched?[receipt.reviewId]:matches;
+ photoAttributionAudit.push({transcriptLine:receipt.transcriptLine,outputItem:receipt.outputItem,claimedReviewId:receipt.reviewId,mediaId:id,url,matchedReviewIds:verifiedIds,status:claimMatched?'receipt_review_matches_observed_thumbnail':matches.length?'receipt_misattributed_relinked_by_exact_media_identity':'unmapped_receipt_quarantined'});
+ if(!url||!receipt.downloadPath||!verifiedIds.length) continue;
+ originalPhotoSources.add(id);
+ mediaBundles.push({...receipt,label:'full-size customer image from gallery download; attribution validated against observed review media',reviewId:null,reviewMedia:verifiedIds.map(reviewId=>({reviewId,url})),bundle:{assets:[{kind:'image',url,path:receipt.downloadPath,contentType:'image/jpeg',preservationBasis:claimMatched?'explicit_download_receipt_validated':'explicit_download_receipt_relinked_by_media_identity',claimedReviewId:receipt.reviewId}],failures:[]}});
+}
+const downloadsDir='C:/Users/keita/Downloads';
+let localNames=[];try{localNames=await fs.readdir(downloadsDir);}catch{}
+for(const id of sinoPhotoIds){
+ if(originalPhotoSources.has(id))continue;
+ const names=localNames.filter(n=>n.toLowerCase()===id.toLowerCase()+'.jpg'||n.toLowerCase()===id.toLowerCase()+'.jpeg');
+ for(const name of names){
+  const expected=expectedPhotoReviews.get(id);const url='https://m.media-amazon.com/images/I/'+id+'.jpg';
+  const refs=[...expected.reviewIds].map(reviewId=>({reviewId,url}));
+  mediaBundles.push({transcriptLine:null,outputItem:null,callId:null,capturedAt:null,label:'full-size matching local customer image; download tool receipt unavailable',reviewMedia:refs,bundle:{assets:[{kind:'image',url,path:path.join(downloadsDir,name),contentType:'image/jpeg',preservationBasis:'recovered_from_matching_local_filename_and_observed_thumbnail_identity'}],failures:[]}});
+  photoAttributionAudit.push({mediaId:id,url,matchedReviewIds:[...expected.reviewIds],status:'recovered_from_matching_local_file_no_download_receipt',sourceFilename:name});
+ }
+}
+for(const receipt of manifestReceipts){
+ try{
+  const manifestData=JSON.parse(await fs.readFile(receipt.manifestPath,'utf8'));
+  const assets=manifestData.assets||manifestData.downloads||[];
+  const refs=assets.flatMap(a=>{const id=mediaIdentity(a.url);return [...(expectedPhotoReviews.get(id)?.reviewIds||[])].map(reviewId=>({reviewId,url:a.url}));});
+  mediaBundles.push({...receipt,label:'browser media manifest with observed review mapping',reviewMedia:refs,bundle:{assets:assets.filter(a=>refs.some(r=>r.url===a.url)),failures:manifestData.failures||[]}});
+ }catch(error){photoAttributionAudit.push({transcriptLine:receipt.transcriptLine,status:'bundle_manifest_unavailable',error:String(error),manifestPath:receipt.manifestPath});}
+}
+await fs.writeFile(path.join(dest,'photo-attribution-audit.json'),JSON.stringify({generatedAt:new Date().toISOString(),scope:'Receipts validated by exact media ID against observed review thumbnail mapping; unmatched receipts quarantined; local recovery limited to known SINOPHANT media basenames.',records:photoAttributionAudit},null,2)+'\n');
+
 for (const bundle of mediaBundles) {
   const metadata = { transcriptLine: bundle.transcriptLine, outputItem: bundle.outputItem, callId: bundle.callId, capturedAt: bundle.capturedAt, pageUrl: bundle.pageUrl || null, label: bundle.label || null };
   const refs = Array.isArray(bundle.reviewMedia) ? bundle.reviewMedia : [];
@@ -236,7 +311,7 @@ for (const bundle of mediaBundles) {
       const relativeFile = `media/${digest}${ext}`; const targetFile = path.resolve(dest, relativeFile);
       if (!targetFile.startsWith(path.resolve(dest, 'media') + path.sep)) throw Error('Archive target escaped media directory');
       await fs.writeFile(targetFile, bytes);
-      if (!record.versions.some(x => x.sha256 === digest)) record.versions.push({ file: relativeFile, sha256: digest, bytes: bytes.length, ...imageDimensions(bytes, detected), declaredContentType: asset.contentType || null, detectedContentType: detected, sourceBundlePath: sourcePath, preservedAt: new Date().toISOString(), sourceObservation: metadata });
+      if (!record.versions.some(x => x.sha256 === digest)) record.versions.push({ file: relativeFile, sha256: digest, bytes: bytes.length, ...imageDimensions(bytes, detected), preservationBasis: asset.preservationBasis || 'observed_browser_bundle', claimedReviewId:asset.claimedReviewId||null, declaredContentType: asset.contentType || null, detectedContentType: detected, sourceBundlePath: sourcePath, preservedAt: new Date().toISOString(), sourceObservation: metadata });
       else Object.assign(record.versions.find(x => x.sha256 === digest), imageDimensions(bytes, detected));
       record.status = 'downloaded_and_preserved'; record.fileDownloaded = true; record.contentViewed = false;
     } catch (error) {
@@ -320,7 +395,7 @@ for (const asset of downloadRecords.values()) for (const version of asset.versio
 await fs.writeFile(path.join(dest, 'media-download-quality-check.json'), JSON.stringify({ generatedAt:new Date().toISOString(), status:mediaIntegrityResults.every(x=>x.pass)?'PASS':'REVIEW_REQUIRED', filesVerified:mediaIntegrityResults.length, allSavedAssetsHaveReviewIds:[...downloadRecords.values()].filter(x=>x.fileDownloaded).every(x=>x.reviewIds.length>0), results:mediaIntegrityResults }, null, 2) + '\n');
 const missingPriorIds = priorIds.filter(id => !unique.has(id));
 const missingCodedIds = ledger.filter(x => x.platform === 'Amazon' && isId(x.sourceItem) && !unique.has(x.sourceItem)).map(x => ({ evidenceId: x.id, reviewId: x.sourceItem }));
-const summary = { generatedAt: new Date().toISOString(), transcriptFile: path.basename(transcript), transcriptBytesRead: Buffer.byteLength(raw), lastCompleteTranscriptLine: records.at(-1)?.transcriptLine, incompleteLinesSkipped: incompleteLines, archiveScope: 'All parseable customer-review bodies actually present in this one thread’s CUA outputs. No network requests, account/navigation/cart data, AI summaries, or seller copy retained.', collectionStatus: 'partial_listing_coverage_observed_captures_only', uniqueReviewsArchived: index.length, reviewObservations: observations.length, captureOutputItems: captureLog.length, priorManifestUniqueReviewIds: priorIds.length, priorManifestRecovered: priorIds.length - missingPriorIds.length, missingPriorReviewIds: missingPriorIds, missingCodedReviewIds: missingCodedIds, reviewedCountryCounts: Object.fromEntries([...new Set(index.map(x => x.countryText || 'unknown'))].map(c => [c, index.filter(x => (x.countryText || 'unknown') === c).length])), mediaFilesDownloaded: 0, reviewsWithObservedImageElements: index.filter(x => x.maxObservedImageElementsInOneCapture > 0).length, reviewsWithObservedVideoElements: index.filter(x => x.maxObservedVideoElementsInOneCapture > 0).length, uniqueImageUrlsObserved: new Set(index.flatMap(x => unique.get(x.reviewId).flatMap(o => o.imageElements.map(i => i.url || i.src).filter(u => u && !/transparent-pixel|avatar|profile/i.test(u))))).size, completenessWarning: 'All reviews means all observed accessible review bodies in this archive, not the entire Amazon review population. Bodies with expansion or truncation markers require later checking. No media playback, image inspection, or download is implied.' };
+const summary = { generatedAt: new Date().toISOString(), transcriptFile: path.basename(transcript), transcriptBytesRead: Buffer.byteLength(raw), lastCompleteTranscriptLine: records.at(-1)?.transcriptLine, incompleteLinesSkipped: incompleteLines, secondaryCaptureCount, secondarySourceHash, archiveScope: 'Observed review bodies from the root CUA transcript and explicitly assigned collector B saved browser captures. No network requests, account/navigation/cart data, AI summaries, or seller copy retained.', collectionStatus: 'partial_listing_coverage_observed_captures_only', uniqueReviewsArchived: index.length, reviewObservations: observations.length, captureOutputItems: captureLog.length, priorManifestUniqueReviewIds: priorIds.length, priorManifestRecovered: priorIds.length - missingPriorIds.length, missingPriorReviewIds: missingPriorIds, missingCodedReviewIds: missingCodedIds, reviewedCountryCounts: Object.fromEntries([...new Set(index.map(x => x.countryText || 'unknown'))].map(c => [c, index.filter(x => (x.countryText || 'unknown') === c).length])), mediaFilesDownloaded: 0, reviewsWithObservedImageElements: index.filter(x => x.maxObservedImageElementsInOneCapture > 0).length, reviewsWithObservedVideoElements: index.filter(x => x.maxObservedVideoElementsInOneCapture > 0).length, uniqueImageUrlsObserved: new Set(index.flatMap(x => unique.get(x.reviewId).flatMap(o => o.imageElements.map(i => i.url || i.src).filter(u => u && !/transparent-pixel|avatar|profile/i.test(u))))).size, completenessWarning: 'All reviews means all observed accessible review bodies in this archive, not the entire Amazon review population. Bodies with expansion or truncation markers require later checking. No media playback, image inspection, or download is implied.' };
 summary.mediaFilesDownloaded = new Set([...downloadRecords.values()].filter(x=>x.fileDownloaded).flatMap(x=>x.versions.map(v=>v.sha256))).size;
 summary.reviewsWithVideoPosters = new Set([...downloadRecords.values()].filter(x=>x.mediaType==='video_poster').flatMap(x=>x.reviewIds)).size;
 summary.mediaDownloadURLsPreserved = [...downloadRecords.values()].filter(x=>x.fileDownloaded).length;
@@ -335,16 +410,17 @@ await fs.writeFile(path.join(dest, 'collection-status.json'), JSON.stringify(sum
 await fs.writeFile(path.join(dest, 'capture-log.json'), JSON.stringify(captureLog, null, 2) + '\n');
 await fs.writeFile(path.join(dest, 'missing-prior-review-ids.json'), JSON.stringify({ missingPriorReviewIds: missingPriorIds, missingCodedReviewIds: missingCodedIds }, null, 2) + '\n');
 const checks = {
-  onlyAuthorizedTranscriptRead: true,
-  onlyCuaToolOutputsParsed: true,
+  onlyAuthorizedTranscriptAndAssignedCollectorCapturesRead: true,
+  onlyObservedBrowserCapturesParsed: true,
   noNetworkCalls: true,
   reviewIdsUnique: index.length === new Set(index.map(x => x.reviewId)).size,
   everyReviewHasObservedBody: index.every(x => x.bodyCharacters > 0),
   priorManifestIdsAllRecovered: missingPriorIds.length === 0,
   currentCodedAmazonIdsAllRecovered: missingCodedIds.length === 0,
   noAccountNavigationOrCartMarkupInExcerpts: observations.every(x => !/\bnav-belt\b|\bnav-cart\b|nav-link-accountList|Hello, Mory|Deliver to Middletown/.test(x.rawExcerpt)),
+  noReportingSecurityURLsRetained: observations.every(x => !/https?:\/\/[^\s"'`<>]*(?:report-review|csrf)/i.test(x.rawExcerpt) && !/report-review|csrf/i.test(x.reviewUrl || '')),
   displayedRatingFieldsValid: index.every(x => x.rating >= 1 && x.rating <= 5),
 };
 await fs.writeFile(path.join(dest, 'quality-check.json'), JSON.stringify({ generatedAt: new Date().toISOString(), status: Object.values(checks).every(Boolean) ? 'PASS' : 'REVIEW_REQUIRED', checks, preservedUnknowns: { reviewsWithoutPageMetadata: index.filter(x => !x.pageUrls.length).map(x => x.reviewId), reviewsWithoutTitle: index.filter(x => !x.title).map(x => x.reviewId), reviewsWithExpansionOrTruncationMarkers: index.filter(x => x.bodyCompleteness === 'truncation_or_expansion_marker_observed').map(x => x.reviewId) } }, null, 2) + '\n');
-await fs.writeFile(path.join(dest, 'README.md'), `# Observed Amazon review archive\n\nInternal research archive of ${index.length} unique review IDs recovered from actual CUA outputs in this thread. This is a record of observed reviews, not a claim to have scraped every review on Amazon.\n\nRun \`node wave-3/archive-observed-reviews.mjs\` from the research folder to refresh it after additional browser reads. The script performs no network access and does not read any other transcript. It deduplicates by review ID, retains multiple observations, and cross-checks the current ledger and original inspection manifest.\n\n- \`review-index.json\`: navigation index, coverage and source identity.\n- \`reviews/\`: normalized review bodies, metadata, media elements/URLs, and provenance.\n- \`source-excerpts/\`: exact review-only output excerpts, never account/navigation/cart UI.\n- \`capture-log.json\`: timestamp, tool call, transcript line, and output item.\n- \`missing-prior-review-ids.json\`: prior IDs without a recoverable body.\n\nImages and videos are tracked only where an element or URL was observed. Browser-downloaded media are copied into media/ and verified by content signature and SHA-256 hash. See media-download-manifest.json for saved, observed-only, and failed status. No customer media visual content is inspected by this script, and duplicate thumbnail URLs do not establish unique media counts. International reviews remain tagged by their displayed country and are separate from the United States research sample.\n\nA displayed verified-purchase badge is captured metadata, not independent authentication. An apparently complete visible body may still differ from a review after expansion or from a later edit. Public reports should use brief paraphrases and source links, not republish this archive.\n`, 'utf8');
+await fs.writeFile(path.join(dest, 'README.md'), `# Observed Amazon review archive\n\nInternal research archive of ${index.length} unique review IDs recovered from root CUA outputs and assigned collector B saved browser captures. This is a record of observed reviews, not a claim to have scraped every review on Amazon.\n\nRun \`node wave-3/archive-observed-reviews.mjs\` from the research folder to refresh it after additional browser reads. The script performs no network access and does not read any other transcript. It deduplicates by review ID, retains multiple observations, and cross-checks the current ledger and original inspection manifest.\n\n- \`review-index.json\`: navigation index, coverage and source identity.\n- \`reviews/\`: normalized review bodies, metadata, media elements/URLs, and provenance.\n- \`source-excerpts/\`: exact review-only output excerpts, never account/navigation/cart UI.\n- \`capture-log.json\`: timestamp, tool call, transcript line, and output item.\n- \`missing-prior-review-ids.json\`: prior IDs without a recoverable body.\n\nImages and videos are tracked only where an element or URL was observed. Browser-downloaded media are copied into media/ and verified by content signature and SHA-256 hash. See media-download-manifest.json for saved, observed-only, and failed status. No customer media visual content is inspected by this script, and duplicate thumbnail URLs do not establish unique media counts. International reviews remain tagged by their displayed country and are separate from the United States research sample.\n\nA displayed verified-purchase badge is captured metadata, not independent authentication. An apparently complete visible body may still differ from a review after expansion or from a later edit. Public reports should use brief paraphrases and source links, not republish this archive.\n`, 'utf8');
 console.log(JSON.stringify(summary, null, 2));

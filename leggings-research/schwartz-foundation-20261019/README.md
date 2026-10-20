@@ -1,25 +1,21 @@
-# Leggings customer research — Schwartz foundation
+# Leggings research — Schwartz decision dossier
 
-Current working package for Phases 1 and 2, collected October 19, 2026. Main desire and advertising angle remain unselected.
+Current snapshot: 19 October 2026, America/New_York. The selling product is SINOPHANT B0CKZ4ZWYG. The offer is two pairs for $49.95, across the user's planned sizes and colors. Tummy control, strong shaping and opacity are accepted strategy assumptions.
 
-Start with [latest findings](latest-findings.md), the [interactive evidence explorer](evidence-explorer.html), or the [Amazon review reader](review-archive/review-browser.html). The full [Schwartz comparison](schwartz-desire-comparison.md) preserves supporting cases, contradictions, awareness distinctions and product proof requirements.
+Start with the [decision dossier](decision-dossier/index.html), which presents evidence, contradictions, the seven-desire comparison, awareness, sophistication, all 38 headline treatments and the phase audit. The recommended first angle is **A smoother silhouette you can comfortably live in**; it is a conditional message hypothesis, not a measured winner.
 
-The [capture status](research-capture-status.md) explains partial coverage, counting units, incomplete review bodies and failed video downloads. Historical wave snapshots retain their historical totals; use the current root files for the latest analysis.
+- [Customer review reader](review-archive/review-browser.html): 725 unique records, including 506 associated with the supplier anchor. Choose the local review-archive folder to load full captured bodies and search them.
+- [All captured ad copy](decision-dossier/ad-audit/ad-review-browser.html): 2,185 copy groups mapped to 4,017 ad records. Available still/card imagery was also inspected; missing scrape fields remain missing.
+- [Collection audit](decision-dossier/collection-audit.md): 423 image files, including 328 inspected original-gallery attachments. All discovered supplier photo identities are preserved; zero video files were saved.
+- [Cross-platform evidence](evidence-explorer.html): 317 manually coded observations with source links and contradictions. The larger archive and coded ledger are different scopes.
+- [Phase audit and next sequence](decision-dossier/foundation-audit.md).
 
-## Rebuilding the local views
+The earlier Halara product dossier and comparison remain historical reference material; the SINOPHANT decision dossier supersedes them for the selling product and selected angle. Earlier summary files are preserved under decision-dossier/previous-summaries.
 
-From this folder, run:
+## Local rebuild
 
-~~~text
-node wave-3/build-review-browser.mjs
-node wave-3/refresh-explorer.mjs --dry-run
-node wave-3/refresh-explorer.mjs
-~~~
-
-The review reader embeds metadata, not review bodies. Its local folder chooser loads the existing review-archive records when requested. Both view scripts use relative project paths and make no network calls.
-
-The separate archive recovery script depends on this thread's original local CUA transcript and observed download files. It does not perform fresh scraping. Preserve existing archive records when that local source is unavailable.
+Run node wave-3/build-review-browser.mjs, node wave-3/refresh-explorer.mjs, then Python decision-dossier/finalize-package.py and Python decision-dossier/build-deliverables.py. These readers use local evidence and make no network calls. The archive recovery script separately depends on the original observed-capture transcript and downloaded files.
 
 ## Backup scope
 
-The original working folder stays in the Codex visualization workspace. A copy is stored under Desktop/leggings-research/schwartz-foundation-20261019 for the existing private workspace repository. Text reports, review records, metadata and scripts are versioned. The repository's standing hard-deny rules exclude raster media: the 83 saved image files remain local, with their URLs, paths and hashes preserved in versioned manifests. No book PDF, credentials, account navigation or full thread transcript is included.
+The working folder remains in the Codex visualization workspace. Desktop/leggings-research/schwartz-foundation-20261019 contains the private-repository backup of reports, review records, scripts and manifests. The repository's media exclusion remains intact: the 423 image files stay local, with source URLs, paths, dimensions and hashes retained in manifests. No book PDF, full thread transcript, credentials or account-navigation data is included.
