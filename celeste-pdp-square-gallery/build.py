@@ -1,0 +1,162 @@
+# -*- coding: utf-8 -*-
+"""Build the square-hero PDP from the live Halara PDP, without touching the live files.
+
+Inputs  : pull/146022301747/...   (read-only copies of MAIN)
+Outputs : build/sections/clx-square-pdp.liquid
+          build/snippets/clx-square-pdp-styles.liquid
+          build/templates/product.square-hero.json
+          build/layout/theme.liquid
+
+Nothing here writes to Shopify. push.py does that, to an UNPUBLISHED theme only.
+"""
+import io, json, os, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "pull", "146022301747")
+OUT = os.path.join(HERE, "build")
+SUFFIX = "square-hero"
+SECTION = "clx-square-pdp"
+STYLES = "clx-square-pdp-styles"
+
+
+def read(p):
+    return io.open(p, encoding="utf-8").read()
+
+
+def write(rel, text):
+    p = os.path.join(OUT, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+    print("  %8d  %s" % (len(text.encode("utf-8")), rel))
+
+
+# ---------------------------------------------------------------- 1. the section
+lines = read(os.path.join(SRC, "sections", "shopdev-halara-legging-product-page-new.liquid")).split("\n")
+
+# cut the brand / title / price / rating strip that sits ABOVE the gallery
+start = next(i for i, l in enumerate(lines) if l.startswith('<div class="pdp-mobile-summary"'))
+shell = next(i for i, l in enumerate(lines)
+             if l.startswith('<div class="px-[24px] {{ wrapper_class }} pdp-product-shell"'))
+assert lines[shell - 1].strip() == "</div>", "unexpected line before the product shell: %r" % lines[shell - 1]
+assert shell - start == 59, "mobile summary is %d lines, expected 59" % (shell - start)
+lines = lines[:start] + lines[shell:]
+
+# put the hero copy under the thumbnail rail: before the </div> that closes .pdp-media-panel
+info = next(i for i, l in enumerate(lines)
+            if l.startswith('<div class="{{ info_class }}') and "pdp-info-panel" in l)
+assert lines[info - 1].strip() == "</div>", "unexpected line before the info panel: %r" % lines[info - 1]
+hero = read(os.path.join(HERE, "src", "hero_copy.liquid")).rstrip("\n").split("\n")
+lines = lines[:info - 1] + hero + lines[info - 1:]
+
+body = "\n".join(lines)
+
+# load the scoped stylesheet, last thing before the schema
+assert body.count("{% schema %}") == 1
+body = body.replace(
+    "{% schema %}",
+    "{%%- render '%s', focus: section.settings.sq_focus -%%}\n\n{%% schema %%}" % STYLES, 1)
+
+# ---------------------------------------------------------------- 2. the schema
+m = re.search(r"\{% schema %\}(.*?)\{% endschema %\}", body, re.S)
+schema = json.loads(m.group(1))
+assert schema["name"] == "halara-legging-product-pa"
+schema["name"] = "square-hero-product-pa"          # <= 25 chars, Shopify's limit
+# keep the original class: every shared rule and every querySelector in the theme keys on it.
+schema["class"] = "shopdev shopdev-halara-legging-product-page-new clx-sqp"
+
+SQ_SETTINGS = [
+    {"type": "header", "content": "Square hero copy (under the thumbnails)"},
+    {"type": "paragraph", "content": "Replaces the brand / title / price / rating strip that used to sit above the gallery. The price is deliberately left out - it reappears in the info panel beside the colour and size pickers."},
+    {"type": "checkbox", "id": "sq_show", "label": "Show the hero copy block", "default": True},
+    {"type": "checkbox", "id": "sq_desktop_show", "label": "Also show it on desktop", "default": False,
+     "info": "Off by default: on desktop the info panel beside the gallery already carries the name, price and rating."},
+    {"type": "text", "id": "sq_rating_prefix", "label": "Rating prefix", "default": "Rated"},
+    {"type": "text", "id": "sq_rating_label", "label": "Rating word", "default": "Excellent"},
+    {"type": "text", "id": "sq_reviews_word", "label": "Review-count suffix", "default": "+ reviews"},
+    {"type": "color", "id": "sq_star_color", "label": "Star colour", "default": "#E8A33D"},
+    {"type": "color", "id": "sq_accent_color", "label": "Accent colour", "default": "#244317"},
+    {"type": "text", "id": "sq_eyebrow", "label": "Brand line", "info": "Blank = the product's brand metafield."},
+    {"type": "text", "id": "sq_title_accent", "label": "Accent words in the title",
+     "info": "Those words are picked out in the accent colour. Ignored on a product whose title does not contain them, so the title is never wrong."},
+    {"type": "text", "id": "sq_subhead", "label": "Sub-headline"},
+    {"type": "textarea", "id": "sq_promise", "label": "Promise (bold lead sentence)"},
+    {"type": "textarea", "id": "sq_body", "label": "Description", "info": "Blank = the product's short-description metafield."},
+    {"type": "range", "id": "sq_focus", "label": "Square crop focus", "min": 0, "max": 100, "step": 5,
+     "default": 50, "unit": "%", "info": "0 = top of the photo, 100 = bottom. The portrait originals lose about a fifth of their height to a square crop."},
+    {"type": "range", "id": "sq_body_words", "label": "Trim description to (words)", "min": 0, "max": 120,
+     "step": 5, "default": 45, "unit": "w", "info": "0 = no trim."},
+]
+ids = {s.get("id") for s in schema["settings"] if s.get("id")}
+for s in SQ_SETTINGS:
+    assert s.get("id") is None or s["id"] not in ids, "setting id already exists: %s" % s.get("id")
+schema["settings"] += SQ_SETTINGS
+
+SQ_BLOCK = {
+    "type": "sq_benefit",
+    "name": "Square hero benefit",
+    "settings": [
+        {"type": "text", "id": "text", "label": "Benefit", "default": "Benefit"},
+        {"type": "text", "id": "proof", "label": "Proof line (small, grey)"},
+        {"type": "image_picker", "id": "icon", "label": "Icon",
+         "info": "Blank = a check mark in the accent colour."},
+    ],
+}
+assert all(b.get("type") != "sq_benefit" for b in schema.get("blocks", []))
+schema.setdefault("blocks", []).append(SQ_BLOCK)
+
+body = body[:m.start(1)] + json.dumps(schema, ensure_ascii=False, separators=(",", ":")) + body[m.end(1):]
+write("sections/%s.liquid" % SECTION, body)
+write("snippets/%s.liquid" % STYLES, read(os.path.join(HERE, "src", "styles.liquid")))
+
+# ---------------------------------------------------------------- 3. the template
+raw = read(os.path.join(SRC, "templates", "product.buy-2-get-1-free.json"))
+tpl = json.loads(re.sub(r"/\*.*?\*/", "", raw, flags=re.S))
+OLD_KEY = "shopdev_halara_legging_product_page_new_3GeCfY"
+NEW_KEY = "clx_square_pdp_main"
+assert tpl["sections"][OLD_KEY]["type"] == "shopdev-halara-legging-product-page-new"
+
+sec = tpl["sections"].pop(OLD_KEY)
+sec["type"] = SECTION
+
+# copy grounded in the review pool this catalogue renders (tools/analyse_reviews.py)
+sec["settings"].update({
+    "sq_show": True,
+    "sq_desktop_show": False,
+    "sq_rating_prefix": "Rated",
+    "sq_rating_label": "Excellent",
+    "sq_reviews_word": "+ reviews",
+    "sq_star_color": "#E8A33D",
+    "sq_accent_color": "#244317",
+    "sq_eyebrow": "",
+    "sq_title_accent": "High-Rise Pocket",
+    "sq_subhead": "Real pockets. Shape that stays put.",
+    "sq_promise": "Side pockets deep enough for your phone, a waistband that does not roll, and a fit 81% of reviewers call true to size.",
+    "sq_body": "",
+    "sq_body_words": 30,
+    "sq_focus": 50,
+})
+BENEFITS = [
+    ("sq_benefit_pockets", "Side pockets that actually hold your phone",
+     "The single most mentioned thing - 49% of reviews"),
+    ("sq_benefit_shape", "Smooths and sculpts through the waist",
+     "48% of reviewers call them flattering"),
+    ("sq_benefit_squat", "Squat-proof, and it does not roll down",
+     "Named in 17% of reviews"),
+    ("sq_benefit_fit", "True to size - order your usual",
+     "81% of reviewers say they fit true to size"),
+]
+for bid, text, proof in BENEFITS:
+    sec["blocks"][bid] = {"type": "sq_benefit", "settings": {"text": text, "proof": proof}}
+sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
+
+tpl["sections"][NEW_KEY] = sec
+tpl["order"] = [NEW_KEY if k == OLD_KEY else k for k in tpl["order"]]
+write("templates/product.%s.json" % SUFFIX, json.dumps(tpl, ensure_ascii=False, indent=2) + "\n")
+
+# ---------------------------------------------------------------- 4. the layout opt-in
+theme = read(os.path.join(SRC, "layout", "theme.liquid"))
+OLD_LIST = "'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address'"
+assert theme.count(OLD_LIST) == 1
+theme = theme.replace(OLD_LIST, OLD_LIST[:-1] + "," + SUFFIX + "'")
+write("layout/theme.liquid", theme)
+print("\nbuilt.")

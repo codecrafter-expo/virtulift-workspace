@@ -1,0 +1,85 @@
+{%- comment -%}
+  CELESTE:SQUARE-HERO:START
+  The product's name, rating and promise live HERE - under the gallery and its thumbnail rail -
+  instead of above the gallery, so the first screen is photography (Gruns / Simply Revival pattern).
+  The price is deliberately NOT in this block: it first appears in the info panel, next to the
+  size and colour choices. See snippets/clx-square-pdp-styles.liquid for the un-hide rule.
+  Benefit rows come from `sq_benefit` blocks; the info panel's own block loop has no matching
+  `when`, so those blocks render here and nowhere else.
+{%- endcomment -%}
+{%- if section.settings.sq_show -%}
+{%- assign sq_rating = mf_rating | default: section.settings.rating -%}
+{%- assign sq_count = mf_review_count | default: section.settings.review_count -%}
+{%- assign sq_reviews_link = mf_reviews_link | default: '#celeste-reviews' -%}
+{%- assign sq_eyebrow = section.settings.sq_eyebrow -%}
+{%- if sq_eyebrow == blank -%}{%- assign sq_eyebrow = mf_brand_name | default: selected_product.vendor | default: section.settings.brand_name -%}{%- endif -%}
+{%- assign sq_body = section.settings.sq_body -%}
+{%- if sq_body == blank -%}
+{%- assign sq_body = selected_product.metafields.descriptors.short_description.value | default: selected_product.metafields.custom.pdp_ai_summary.value -%}
+{%- endif -%}
+{%- assign sq_benefit_total = 0 -%}
+{%- for sq_block in section.blocks -%}{%- if sq_block.type == 'sq_benefit' -%}{%- assign sq_benefit_total = sq_benefit_total | plus: 1 -%}{%- endif -%}{%- endfor -%}
+<div class="clx-sq-hero{% if section.settings.sq_desktop_show %} clx-sq-hero--desktop{% endif %}" style="--sq-star:{{ section.settings.sq_star_color | default: '#E8A33D' }};--sq-accent:{{ section.settings.sq_accent_color | default: '#244317' }};">
+
+  {%- if sq_rating != blank and sq_count != blank -%}
+  {%- assign sq_full = sq_rating | times: 1 | round -%}
+  <div class="clx-sq-stars-row">
+    <span class="clx-sq-stars" role="img" aria-label="Rated {{ sq_rating }} out of 5">
+      {%- for i in (1..5) -%}<span class="clx-sq-star{% if i > sq_full %} is-empty{% endif %}" aria-hidden="true">&#9733;</span>{%- endfor -%}
+    </span>
+    <span class="clx-sq-rating-text">
+      {%- if section.settings.sq_rating_prefix != blank -%}{{ section.settings.sq_rating_prefix }} {% endif -%}
+      <strong>{{ sq_rating }}{% if section.settings.sq_rating_label != blank %} {{ section.settings.sq_rating_label }}{% endif %}</strong>
+      <span class="clx-sq-sep" aria-hidden="true">|</span>
+      <a href="{{ sq_reviews_link }}" class="clx-sq-reviews-link">{%- assign _sqc = sq_count | append: '' -%}{%- if _sqc.size > 3 -%}{%- assign _sqcut = _sqc.size | minus: 3 -%}{{ _sqc | slice: 0, _sqcut }},{{ _sqc | slice: _sqcut, 3 }}{%- else -%}{{ _sqc }}{%- endif -%}{{ section.settings.sq_reviews_word }}</a>
+    </span>
+  </div>
+  {%- endif -%}
+
+  {%- if sq_eyebrow != blank -%}<p class="clx-sq-eyebrow">{{ sq_eyebrow }}</p>{%- endif -%}
+
+  {%- comment -%}
+    The title is always the product's own, so this template is safe to put on a second
+    product. The accent setting only colours a run of words if that run is actually in
+    the title - on any other product it renders as a plain title instead of the wrong one.
+  {%- endcomment -%}
+  {%- assign sq_title_text = selected_product.title | default: section.settings.product_title -%}
+  {%- assign sq_acc = section.settings.sq_title_accent -%}
+  <h1 class="clx-sq-title">
+  {%- if sq_acc != blank and sq_title_text contains sq_acc -%}
+    {%- capture sq_acc_html -%}<span class="clx-sq-t2">{{ sq_acc }}</span>{%- endcapture -%}
+    {{ sq_title_text | replace: sq_acc, sq_acc_html }}
+  {%- else -%}
+    {{ sq_title_text }}
+  {%- endif -%}
+  </h1>
+
+  {%- if section.settings.sq_subhead != blank -%}<p class="clx-sq-subhead">{{ section.settings.sq_subhead }}</p>{%- endif -%}
+
+  {%- if section.settings.sq_promise != blank or sq_body != blank -%}
+  <p class="clx-sq-copy">
+    {%- if section.settings.sq_promise != blank -%}<strong class="clx-sq-promise">{{ section.settings.sq_promise }}</strong> {% endif -%}
+    {%- if sq_body != blank -%}<span class="clx-sq-body">{%- if section.settings.sq_body_words > 0 -%}{{ sq_body | strip_html | truncatewords: section.settings.sq_body_words }}{%- else -%}{{ sq_body | strip_html }}{%- endif -%}</span>{%- endif -%}
+  </p>
+  {%- endif -%}
+
+  {%- if sq_benefit_total > 0 -%}
+  <ul class="clx-sq-benefits">
+    {%- for sq_block in section.blocks -%}{%- if sq_block.type == 'sq_benefit' -%}
+    <li class="clx-sq-benefit" {{ sq_block.shopify_attributes }}>
+      <span class="clx-sq-ico" aria-hidden="true">
+        {%- if sq_block.settings.icon != blank -%}
+        <img src="{{ sq_block.settings.icon | image_url: width: 96 }}" alt="" width="22" height="22" loading="lazy" decoding="async">
+        {%- else -%}
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        {%- endif -%}
+      </span>
+      <span class="clx-sq-benefit-text">{{ sq_block.settings.text }}{%- if sq_block.settings.proof != blank -%}<span class="clx-sq-proof">{{ sq_block.settings.proof }}</span>{%- endif -%}</span>
+    </li>
+    {%- endif -%}{%- endfor -%}
+  </ul>
+  {%- endif -%}
+
+</div>
+{%- endif -%}
+{%- comment -%} CELESTE:SQUARE-HERO:END {%- endcomment -%}
