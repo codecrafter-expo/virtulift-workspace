@@ -369,20 +369,28 @@ sec["settings"].update({
     "sq_gallery_max": 8,
     "sq_ben_cols": "1",
     "sq_subhead": "Real pockets. Shape that stays put.",
-    # Two sentences, built the way the Simply Revival page builds its three lines.
+    # Simply Revival's formula, followed line for line.
     #
-    #   one   names the desire and dates it - the payoff is the second you put them on,
-    #         not after a month of wear, so there is nothing to wait for
-    #   two   takes the two fears that stop a legging sale, see-through and roll-down,
-    #         kills them in six words each, then spends an em-dash on the risk itself
+    #   their headline   Less Shedding, Healthier Growth
+    #   their first      "SEE less shedding in 14 days."
+    #   their second     "NOTICEABLY fuller, thicker hair in 60 days
+    #                     - backed by our 365-day money-back guarantee."
     #
-    # The em-dash is doing the same job it does on that page: it turns a claim into an
-    # offer. "30 days to change your mind" matches the guarantee already stated in the
-    # delivery block - if that policy changes, this line changes with it.
-    "sq_promise": ("Smooths your tummy the second you pull them on. "
-                   "Opaque through every squat, with a waistband that never rolls "
-                   "— and 30 days to change your mind."),
-    "sq_body": "",
+    # Each sentence takes ONE HALF of the headline and proves it: a sensory verb, the
+    # outcome itself, and a timeframe. The second escalates - bigger result, longer
+    # horizon - and then spends an em-dash on the guarantee, which is the move that
+    # turns a claim into an offer.
+    #
+    # Ours reads "A smoother silhouette. Comfort you can live in." So:
+    #   one   SEE + the smoother silhouette + the shortest timeframe there is
+    #   two   NOTICEABLY + the comfort, escalated to all day + the guarantee
+    #
+    # "backed by our 30-day money-back guarantee" is their wording with our number, and
+    # it is the guarantee already stated in the delivery block. If that policy changes,
+    # this line changes with it.
+    "sq_promise": ("See a smoother silhouette the moment you pull them on. "
+                   "Noticeably softer, lighter all day "
+                   "— backed by our 30-day money-back guarantee."),
     # The mechanism, in the order the promise raised it: how it smooths, how it moves,
     # and the one practical detail that makes a shopper picture wearing them. No
     # truncation - a sentence written this deliberately cannot end in an ellipsis.
