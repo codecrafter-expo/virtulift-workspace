@@ -14,10 +14,10 @@ authentication.
 
 | Source | Reachable? | Cost to fix | Verdict |
 |---|---|---|---|
-| **Gymshark reviews** | ✅ 9,073 already on disk, **includes 1–3★** | $0 | **Primary objection evidence** |
-| **Halara reviews** | ⚠️ 495 of an advertised 24,135, **no 1–2★** | $0 | Desire vocabulary only |
-| **Reddit** | ❌ 403 on every unauthenticated route | **$0** — free OAuth app, ~2 min of your time | **Worth unblocking** |
-| **Amazon reviews** | ❌ Zero extractable; hard auth wall | $1–3 and **still blocked** | **Skip** |
+| **Gymshark reviews** | ✅ 9,073 already on disk, **includes 1–3★** | $0 | **Primary evidence base — start here** |
+| **Halara reviews** | ⚠️ 495 of an advertised 24,135, **no 1–2★** | $0 | Desire vocabulary only, never proof |
+| **Reddit** | ⏸ Harvester built and correct; service is throttling this client after over-probing | $0 — wait several hours, re-run | **Deferred, not blocked** |
+| **Amazon reviews** | ❌ Zero extractable; hard auth wall | $1–3 and **still blocked** | **Skip permanently** |
 
 ---
 
@@ -123,18 +123,58 @@ Three things were measured the hard way:
 3. **Only silence clears it.** The harvester therefore takes a `--cooldown`
    argument — seconds of sending nothing before the first request.
 
-### What the sustained rate actually is
+### The limiter is opaque, and honouring the header is not sufficient
 
-Three back-to-back requests after a 5-minute cooldown:
+An earlier draft of this file claimed a measured sustained rate of ~1 request
+per 45–60 s. **That was wrong** and is corrected here.
 
-| Request | Result |
-|---|---|
-| r/xxfitness, "squat proof" | 422, `reset=59s` |
-| r/lululemon, "see through" | **200 — 100 comments in 5.0 s** |
-| r/PlusSize, "tummy control" | 422, `reset=44s` |
+What actually happens: the harvester waited the full stated `x-ratelimit-reset`
+**eight consecutive times** — about 6.5 minutes of correct, patient waiting —
+and was refused every time.
 
-So: roughly **one request per 45–60 s sustained**, returning **100 comments per
-success**. That is the number the matrix has to be sized against.
+```
+cooling down 120s before first request...
+      throttled; server says wait 28s (pace now 51.5s)
+      throttled; server says wait 52s (pace now 53.0s)
+      throttled; server says wait 57s (pace now 54.5s)
+      ... 5 more ...
+[  1/ 48] r/xxfitness  tummy control  -> SKIP (give up after 8 tries)
+```
+
+**So `x-ratelimit-reset` does not mean "wait this long and you may proceed."**
+Waiting it exactly, repeatedly, bought nothing.
+
+Two hypotheses were tested and both rejected:
+
+1. **Literal query timeout on large subreddits.** Plausible at first: failures
+   clustered at a consistent ~10 s, and the one early success was a smaller sub.
+   But adding `after=2024-01-01` and `after=2026-01-01` to narrow the scan made
+   **no difference** — all still failed at ~10 s.
+2. **Query-specific cost.** Also rejected: a later batch of six varied
+   subreddit/term pairs returned **0/6**, including the exact
+   `lululemon / see through` request that had succeeded minutes earlier. Two of
+   those failed in **0.6 s and 1.3 s** — far too fast to be a query timeout.
+   That is a limiter refusing outright.
+
+**Actual diagnosis: cumulative session throttling, and I caused it.** Diagnosing
+the problem took many exploratory requests in quick succession against a
+free, volunteer-run community archive, and the service progressively stopped
+serving this client. The failure is not in the harvester.
+
+### What to do about it
+
+- **The harvester is finished and correct.** OAuth-free, header-aware,
+  adaptive, resumable, boilerplate-filtering. It needs a quiet window, not more
+  code.
+- **Wait several hours and re-run.** `python reddit_harvest.py --cooldown 300`.
+  Because it skips anything already on disk, a partial run loses nothing.
+- **Be sparing.** Budget exploratory requests against this service as carefully
+  as paid ones. That is the actual lesson here.
+- **Bulk dumps are the sanctioned route for volume, but not for this.** Arctic
+  Shift publishes monthly dumps (github.com/ArthurHeitmann/arctic_shift), and
+  its own guidance is that the dumps are reliable while the HTTP API is
+  best-effort. But a single recent month is **~56–80 GB compressed** — wildly
+  disproportionate for the ~5,000 topic-specific comments wanted here.
 
 ### An optimisation that did NOT work — recorded so it isn't retried
 
