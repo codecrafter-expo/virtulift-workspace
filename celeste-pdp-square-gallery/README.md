@@ -105,9 +105,19 @@ paid for to the theme, and those two writes raced - one line was silently droppe
 is in the round-three notes. That code is gone (one request adds both), but the guard is
 the thing that matters, because a bag can lose a line in ways the page does not control.
 
-**The same hole is still in MAIN's copy of `assets/sb-cart.js`.** Only the preview theme
-is patched. It is harder to reach there - the live offer page adds both lines in one
-request and `removeSet` takes a pair away together - but it is the same two lines of code.
+**The published theme was exposed too, and is now patched** (owner approved by name,
+2026-10-20; `tools/push_live_sbcart.py`, backup in `backup/`). `/cart` renders the bag
+through `{% section 'sb-cart' %}`, which takes the section's SCHEMA defaults rather than a
+template's - and `pricing_mode` defaults to `offer`, the branch that zeroes a line on its
+flag alone. So the live store was one orphaned line away from a $0.00 checkout, not just
+the preview.
+
+Verified on the published store: an orphan free pair now reads **Total $49.95**, and an
+ordinary two-line offer cart still reads **$49.95**, unchanged (`tools/verify_live_guard.py`).
+
+One trap: re-reading the file through the Admin API immediately after `themeFilesUpsert`
+returns the OLD content and the OLD checksum. The write had landed; the read was cached.
+Wait a few seconds before confirming, or you will talk yourself into pushing twice.
 
 ## Two more from the same round
 
@@ -119,6 +129,22 @@ request and `removeSet` takes a pair away together - but it is the same two line
   bag itself is unaffected: `/cart` renders sb-cart for any cart carrying `_sb_set`.
 - **"Keep shopping"** returns to the product just left. The product page writes its own
   path to `sessionStorage`, and the bag reads it instead of the link set in the editor.
+
+## Fifth round (2026-10-20)
+
+| Change | Notes |
+|---|---|
+| Cards never misalign | The grid was `1fr 1fr`. A track's default minimum is its CONTENT, so the nowrap label "2 Free pair Grass Grey Green" pushed its own column to 209px against the other's 168px. `minmax(0,1fr)` caps the track and the label clips; both stages now measure 173x173 at the same y whatever the colour is called. |
+| Delivery date | Centred, 15px, ringed in the brand green rather than a tint - it was 11.5px and left-aligned, because the section sizes every span in the info panel. |
+| Instalment line | It WAS rendering, just not where it was put: the cross-sell section inserts itself after the add-to-bag block at run time, so a line added as that block's next sibling ended up below it. It is appended inside the block now. |
+| Express changes the price | Choosing Express moves the button to `$129.89 / $59.94` ($49.95 + $9.99) and back again, and the choice already rides on both cart lines and the cart attributes. |
+
+**What Express cannot do from here:** a product page cannot preselect a carrier rate for
+the checkout - Shopify picks that at the shipping step. The $9.99 two-day rate now exists
+on the shop (see above), so the shopper sees the same figure there, but they do choose it
+themselves. Making it binding would mean adding a $9.99 line item instead, which then
+double-charges against the carrier rate at checkout. That is a trade worth deciding
+deliberately rather than defaulting into.
 
 ## Fourth round (2026-10-20)
 

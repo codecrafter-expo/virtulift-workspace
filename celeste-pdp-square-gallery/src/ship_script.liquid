@@ -56,13 +56,26 @@
         b.setAttribute('aria-checked', on ? 'true' : 'false');
       });
       // read by the picker script when it posts the two lines
+      /* The price the choice adds, in cents, read off the option's own label so the
+         setting stays the single source of truth. The button and the bag both use it. */
+      var priceText = chosen === 'express'
+        ? {{ section.settings.sq_ship_express_price | default: '$9.99' | json }}
+        : {{ section.settings.sq_ship_free_price | default: 'FREE' | json }};
+      var m = String(priceText).replace(/[^0-9.]/g, '');
+      var cents = m ? Math.round(parseFloat(m) * 100) : 0;
+      if (!isFinite(cents)) cents = 0;
+
       window.__clxShipping = {
         choice: chosen,
         label: chosen === 'express'
           ? {{ section.settings.sq_ship_express_name | default: 'Express shipping' | json }}
           : {{ section.settings.sq_ship_free_name | default: 'Free shipping' | json }},
+        priceText: priceText,
+        cents: cents,
         eta: longDate(addBusinessDays(new Date(), days[chosen]))
       };
+      // the button's figure has to follow the choice
+      document.dispatchEvent(new CustomEvent('clx:shipping'));
     }
 
     root.querySelectorAll('[data-clx-ship-opt]').forEach(function (b) {
@@ -107,7 +120,7 @@
     var inst = document.createElement('p');
     inst.className = 'clx-instal';
     inst.innerHTML = {{ section.settings.sq_installments | json }};
-    atcBlock.parentNode.insertBefore(inst, atcBlock.nextSibling);
+    atcBlock.appendChild(inst);
     {%- endif -%}
   }
 
