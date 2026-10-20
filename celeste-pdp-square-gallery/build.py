@@ -99,6 +99,67 @@ ATC_NEW = '<button type="button" data-clx-atc\nid="pdp-add-to-bag-{{ section.id 
 assert body.count(ATC_OLD) == 1, "the add-to-bag button markup moved"
 body = body.replace(ATC_OLD, ATC_NEW)
 
+# ---- the size chart, rebuilt to match the one on the live legging ----
+# The live PDP's chart (sections/sb-size-chart.liquid) carries ONE length control in the
+# header strip and a "Compare lengths" link beside Product Measurements. This section's
+# chart repeats the length pills above BOTH tables instead, which is noise: waist and hip
+# are identical for both lengths in the source data, so the pair above the body table
+# never changes a number. The owner asked for the live chart's layout, keeping this one's
+# How To Measure block, which the live chart drops.
+
+# 1. one length control, in the header strip next to the unit pills
+CTL_ANCHOR = """{% endif %}
+</div>
+<button type="button" class="pdp-size-chart-close" data-size-chart-close aria-label="Close size chart">"""
+CTL_NEW = """{% endif %}
+{% if size_chart_enable_length_toggle %}
+<div class="pdp-size-chart-pill-toggle pdp-size-chart-length-toggle" role="group" aria-label="Length" data-size-chart-length-controls></div>
+{% endif %}
+</div>
+<button type="button" class="pdp-size-chart-close" data-size-chart-close aria-label="Close size chart">"""
+assert body.count(CTL_ANCHOR) == 1, "the size chart header controls moved"
+body = body.replace(CTL_ANCHOR, CTL_NEW, 1)
+
+# 2. drop the two per-section pills. The script fills every
+#    [data-size-chart-length-controls] it finds, so the one above still drives the table.
+SEC_TOGGLE = """{% if size_chart_enable_length_toggle %}
+<div class="pdp-size-chart-length-toggle" role="group" aria-label="Length" data-size-chart-length-controls></div>
+{% endif %}
+"""
+assert body.count(SEC_TOGGLE) == 2, "expected a length toggle above each table"
+body = body.replace(SEC_TOGGLE, "")
+
+# 3. "Compare lengths" where the product table's pills used to be
+CMP_IN_CHART = """<h3 class="pdp-size-chart-section-title" data-size-chart-product-title>Product Measurements</h3>"""
+assert body.count(CMP_IN_CHART) == 1, "the Product Measurements heading moved"
+body = body.replace(CMP_IN_CHART, CMP_IN_CHART + """
+<button type="button" class="clx-cmplink" data-clx-cmp-open>
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 7v4M11 7v4M15 7v4M19 7v4"/></svg>
+<span>{{ section.settings.sq_cmp_label | default: 'Compare lengths' }}</span>
+</button>""", 1)
+
+# 4. the same link beside the Length choice on the page, the way Size Chart sits beside
+#    Select Size - the owner asked for it in both places
+LEN_HEAD = """<div class="pdp-option-heading-row">
+<span class="pdp-option-heading">{{ bsc_axis_label }}</span>
+{% if block.settings.show_selected_label %}
+<span class="pdp-option-selected-label" id="pdp-length-label-{{ section.id }}">{{ current_variant.options[forloop.index0] }}</span>
+{% endif %}
+</div>"""
+assert body.count(LEN_HEAD) == 1, "the length heading row moved"
+body = body.replace(LEN_HEAD, """<div class="pdp-option-heading-row clx-lenhead">
+<span class="pdp-option-heading">{{ bsc_axis_label }}</span>
+{% if block.settings.show_selected_label %}
+<span class="pdp-option-selected-label" id="pdp-length-label-{{ section.id }}">{{ current_variant.options[forloop.index0] }}</span>
+{% endif %}
+<button type="button" class="pdp-size-chart-link clx-cmplink clx-cmplink--page" data-clx-cmp-open>
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 7v4M11 7v4M15 7v4M19 7v4"/></svg>
+<span>{{ section.settings.sq_cmp_page_label | default: 'Compare Length' }}</span>
+</button>
+</div>""", 1)
+
+compare = read(os.path.join(HERE, "src", "compare_length.liquid")).rstrip("\n")
+
 # No Product Highlights block here on purpose. The theme's own `ai_gen_block_cab90a9`
 # already prints this product's `custom.pdp_highlight_cards` - same four cards, same
 # pictures - so a second one is a duplicate that can only drift. What it does NOT print is
@@ -109,7 +170,8 @@ body = body.replace(ATC_OLD, ATC_NEW)
 assert body.count("{% schema %}") == 1
 body = body.replace(
     "{% schema %}",
-    "{%%- render '%s', focus: section.settings.sq_focus -%%}\n\n{%% schema %%}" % STYLES, 1)
+    "%s\n\n{%%- render '%s', focus: section.settings.sq_focus -%%}\n\n{%% schema %%}"
+    % (compare, STYLES), 1)
 
 # ---------------------------------------------------------------- 2. the schema
 m = re.search(r"\{% schema %\}(.*?)\{% endschema %\}", body, re.S)
@@ -176,6 +238,13 @@ SQ_SETTINGS = [
     {"type": "text", "id": "sq_pair_free_label", "label": "Step 2 label", "default": "Free pair"},
     {"type": "text", "id": "sq_pair_free_badge", "label": "Free badge", "default": "FREE"},
     {"type": "text", "id": "sq_pair_free_hint", "label": "Hint under the free pair"},
+    {"type": "header", "content": "Compare the two lengths"},
+    {"type": "paragraph", "content": "Opens assets/sb-length-compare.jpg - the same picture the live legging's size chart uses, so the two pages cannot drift."},
+    {"type": "text", "id": "sq_cmp_label", "label": "Link inside the size chart", "default": "Compare lengths"},
+    {"type": "text", "id": "sq_cmp_page_label", "label": "Link beside the Length choice", "default": "Compare Length"},
+    {"type": "text", "id": "sq_cmp_close", "label": "Close", "default": "Close"},
+    {"type": "textarea", "id": "sq_cmp_alt", "label": "Picture description",
+     "default": "7/8 Length next to Full Length: a 25 inch inseam against one 2 inches longer."},
     {"type": "header", "content": "Delivery choice"},
     {"type": "paragraph", "content": "Records the shopper's choice on the cart and the order. It does NOT price the shipping - the shop's shipping rates do that at checkout, so a two-day rate has to exist there before this can be charged."},
     {"type": "checkbox", "id": "sq_ship_show", "label": "Show the delivery choice", "default": False},
@@ -315,6 +384,10 @@ sec["settings"].update({
     "sq_pair_free_badge": "FREE",
     "sq_pair_free_hint": "Pick any colour - the second pair is free.",
     "sq_pair_prompt": "Choose a colour for each pair below.",
+    "sq_cmp_label": "Compare lengths",
+    "sq_cmp_page_label": "Compare Length",
+    "sq_cmp_close": "Close",
+    "sq_cmp_alt": "7/8 Length next to Full Length: a 25 inch inseam against one 2 inches longer.",
 })
 BENEFITS = [
     ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
