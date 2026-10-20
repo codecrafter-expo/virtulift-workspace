@@ -556,5 +556,13 @@ OLD_LIST = "'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-chec
 assert theme.count(OLD_LIST) == 1
 theme = theme.replace(OLD_LIST,
                       OLD_LIST[:-1] + "," + ",".join(s for s, _ in VARIANTS) + "'")
+
+# The ad redirect goes immediately after <meta charset> - before any stylesheet, script
+# or markup - so the hop happens as early as the browser allows. See src/ad_redirect.liquid
+# for why a client-side redirect is the only mechanism left here.
+CHARSET = '    <meta charset="utf-8">'
+assert theme.count(CHARSET) == 1, "the charset meta moved"
+redirect = read(os.path.join(HERE, "src", "ad_redirect.liquid")).rstrip("\n")
+theme = theme.replace(CHARSET, CHARSET + "\n" + redirect, 1)
 write("layout/theme.liquid", theme)
 print("\nbuilt.")
