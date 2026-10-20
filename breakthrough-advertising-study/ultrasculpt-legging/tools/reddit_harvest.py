@@ -59,45 +59,46 @@ HEADERS = {
 }
 
 # Arctic Shift is a free community service. Be a good citizen: slow, serial,
-# and back off hard when it says to.
-BASE_DELAY = 3.5
+# and back off exactly as long as it asks.
+#
+# MEASURED 2026-10-19: a 422 response carries the answer in its own headers --
+#   x-ratelimit-reset: 33           (seconds until the window resets)
+#   x-ratelimit-reset-at: 1792455540000
+# Guessing a backoff shorter than that just re-hits the same wall and burns the
+# budget again, which is exactly what an earlier fixed 12s backoff did. So we
+# read the header and sleep for precisely as long as it says.
+MIN_DELAY = 50.0
+MAX_DELAY = 90.0
 JITTER = 1.5
-MAX_RETRIES = 6
-BACKOFF_422 = 12.0
+MAX_RETRIES = 8
+FALLBACK_RESET = 35.0
+
+# Adaptive pacing: raised on every 422, eased back down after sustained success.
+_PACE = {"delay": MIN_DELAY, "ok_streak": 0, "throttled": 0}
 
 SUBREDDITS = [
-    "xxfitness",
-    "leggings",
-    "PlusSize",
-    "plussizefashion",
-    "femalefashionadvice",
-    "lululemon",
-    "gymsnark",
-    "HaulsandDupes",
-    "Shein",
-    "beyondthebump",
-    "loseit",
-    "frugalfemalefashion",
-    "Mommit",
-    "30PlusSkinCare",
+    # Trimmed to the six highest-signal communities. At a measured ~50s
+    # sustained rate, the full 14x14 matrix would run ~3 hours for diminishing
+    # returns; these six carry the desire and the objections.
+    "xxfitness",            # large, active, women's training
+    "leggings",             # the category itself
+    "PlusSize",             # 1X-3X is a real splinter market here
+    "lululemon",            # the aspirational benchmark + dupe discourse
+    "femalefashionadvice",  # fit and sizing talk
+    "gymsnark",             # the critical voice -- richest objection source
 ]
 
 # One query per desire or objection. Arctic Shift matches on comment body.
 QUERIES = [
+    # One per desire or objection, eight highest-value.
     "tummy control",
     "squat proof",
     "see through leggings",
     "waistband rolls",
     "leggings pockets",
     "scrunch butt",
-    "muffin top leggings",
-    "compression leggings",
-    "leggings pilling",
     "lululemon dupe",
-    "camel toe leggings",
-    "postpartum leggings",
     "leggings sizing",
-    "butt lifting leggings",
 ]
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -108,23 +109,63 @@ def slug(s):
 
 
 def polite_sleep():
-    time.sleep(BASE_DELAY + random.random() * JITTER)
+    time.sleep(_PACE["delay"] + random.random() * JITTER)
+
+
+def _reset_seconds(headers):
+    """How long the server says to wait. Prefer the relative header; fall back
+    to the absolute one; fall back again to a safe constant."""
+    try:
+        v = headers.get("x-ratelimit-reset")
+        if v is not None:
+            return max(1.0, float(v))
+    except (TypeError, ValueError):
+        pass
+    try:
+        at = headers.get("x-ratelimit-reset-at")
+        if at is not None:
+            delta = float(at) / 1000.0 - time.time()
+            if 0 < delta < 300:
+                return delta
+    except (TypeError, ValueError):
+        pass
+    return FALLBACK_RESET
+
+
+def _on_throttle():
+    _PACE["throttled"] += 1
+    _PACE["ok_streak"] = 0
+    _PACE["delay"] = min(MAX_DELAY, _PACE["delay"] + 1.5)
+
+
+def _on_success():
+    _PACE["ok_streak"] += 1
+    # ease back down only after a decent run of clean responses
+    if _PACE["ok_streak"] >= 12 and _PACE["delay"] > MIN_DELAY:
+        _PACE["delay"] = max(MIN_DELAY, _PACE["delay"] - 0.5)
+        _PACE["ok_streak"] = 0
 
 
 def fetch(subreddit, query, limit):
     """Returns a list of raw comment dicts. Raises on give-up so a rate limit
     is never silently mistaken for 'no results' -- the exact failure mode this
-    workspace's runbooks keep warning about."""
-    params = urllib.parse.urlencode({
-        "subreddit": subreddit, "body": query, "limit": str(limit),
-    })
+    workspace's runbooks keep warning about.
+
+    MEASURED: subreddit is REQUIRED. Passing body alone is rejected with
+    400 "'body' query parameter requires one of: author, subreddit", so there
+    is no cheap all-of-Reddit mode -- the matrix has to be trimmed instead."""
+    q = {"body": query, "limit": str(limit)}
+    if subreddit:
+        q["subreddit"] = subreddit
+    params = urllib.parse.urlencode(q)
     url = "%s?%s" % (API, params)
     last = None
     for attempt in range(MAX_RETRIES):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=90) as r:
                 d = json.loads(r.read().decode("utf-8", "replace"))
+            _on_success()
             return d.get("data") or []
         except urllib.error.HTTPError as e:
             raw = b""
@@ -134,8 +175,11 @@ def fetch(subreddit, query, limit):
                 pass
             last = "HTTP %d %s" % (e.code, raw.decode("utf-8", "replace"))
             if e.code == 422:
-                # service telling us to slow down -- wait properly
-                time.sleep(BACKOFF_422 + attempt * 6 + random.random() * 3)
+                wait = _reset_seconds(e.headers) + 2.0 + random.random() * 2
+                _on_throttle()
+                print("      throttled; server says wait %.0fs (pace now %.1fs)"
+                      % (wait, _PACE["delay"]))
+                time.sleep(wait)
                 continue
             if e.code == 400:
                 raise RuntimeError("bad request: %s" % last)
@@ -174,7 +218,7 @@ def is_bot_or_boilerplate(text):
 
 
 def harvest_one(sub, query, limit, force=False):
-    path = os.path.join(RAW_DIR, "%s__%s.json" % (sub, slug(query)))
+    path = os.path.join(RAW_DIR, "%s__%s.json" % (sub or "ALL", slug(query)))
     if os.path.exists(path) and not force:
         return None
     items = fetch(sub, query, limit)
@@ -221,6 +265,9 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--limit", type=int, default=100)
+    ap.add_argument("--cooldown", type=int, default=0,
+                    help="seconds of total silence before the first "
+                         "request; clears an escalating rate penalty")
     args = ap.parse_args()
 
     os.makedirs(RAW_DIR, exist_ok=True)
@@ -231,12 +278,18 @@ def main():
         print("subreddits : %d" % len(SUBREDDITS))
         print("queries    : %d" % len(QUERIES))
         print("requests   : %d at up to %d comments each" % (len(pairs), args.limit))
-        print("est. time  : %.0f min (serial, deliberately slow)"
-              % (len(pairs) * (BASE_DELAY + JITTER / 2) / 60))
+        print("est. time  : %.0f min at current pace"
+              % (len(pairs) * (_PACE["delay"] + JITTER / 2) / 60))
         print("cost       : $0 -- no key, no account, no paid service")
         return 0
 
     if args.stage in ("harvest", "all"):
+        if args.cooldown:
+            # MEASURED: consecutive 422s escalate the reset window (39s then
+            # 50s), so retrying through a penalty extends it rather than
+            # riding it out. The only thing that clears it is sending nothing.
+            print("cooling down %ds before first request..." % args.cooldown)
+            time.sleep(args.cooldown)
         total = 0
         for i, (sub, q) in enumerate(pairs, 1):
             try:

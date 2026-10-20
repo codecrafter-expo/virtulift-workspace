@@ -94,16 +94,73 @@ GET https://arctic-shift.photon-reddit.com/api/comments/search
 Returned records are complete Reddit comment objects (author, score,
 created_utc, permalink, link_id, body).
 
-**Measured quirks, both handled in the harvester:**
+**Measured quirks, all handled in the harvester:**
 
 - `/posts/search` returns `422 {"error":"Timeout. Maybe slow down a bit"}` under
   even light load. `/comments/search` is the reliable endpoint — and comments are
   the better target anyway, since that is where people describe what they want
   and what went wrong.
-- Rate limiting is dynamic and undocumented. A 422 is a **backoff signal, never
-  an empty result**; the harvester waits 12 s and escalates, and raises rather
-  than returning empty on give-up.
+- A 422 is a **backoff signal, never an empty result**. The harvester raises on
+  give-up rather than returning `[]`.
 - Some subs are dominated by AutoModerator boilerplate, which is filtered out.
+
+### Rate limiting — the part that cost an hour, written down so it doesn't again
+
+**The 422 response tells you exactly how long to wait, in its own headers:**
+
+```
+x-ratelimit-reset: 33
+x-ratelimit-reset-at: 1792455540000
+```
+
+Three things were measured the hard way:
+
+1. **Guessing a backoff shorter than `x-ratelimit-reset` is worthless.** An
+   initial fixed 12 s backoff re-hit the same wall on every retry and made no
+   progress at all. Read the header and sleep for precisely that long.
+2. **Consecutive 422s escalate the window.** Observed 39 s, then 50 s. Retrying
+   through a penalty *extends* it rather than riding it out.
+3. **Only silence clears it.** The harvester therefore takes a `--cooldown`
+   argument — seconds of sending nothing before the first request.
+
+### What the sustained rate actually is
+
+Three back-to-back requests after a 5-minute cooldown:
+
+| Request | Result |
+|---|---|
+| r/xxfitness, "squat proof" | 422, `reset=59s` |
+| r/lululemon, "see through" | **200 — 100 comments in 5.0 s** |
+| r/PlusSize, "tummy control" | 422, `reset=44s` |
+
+So: roughly **one request per 45–60 s sustained**, returning **100 comments per
+success**. That is the number the matrix has to be sized against.
+
+### An optimisation that did NOT work — recorded so it isn't retried
+
+`/comments/search` **requires a scope**. Passing `body` without `subreddit` is
+rejected:
+
+```
+400 {"error":"'body' query parameter requires one of: author, subreddit"}
+```
+
+An all-of-Reddit mode was built on the assumption it would work, and it does
+not. There is no cheap global search here. **The matrix must be trimmed
+instead**, which is the real lever:
+
+| Design | Requests | Time at ~50 s |
+|---|---|---|
+| 14 subreddits × 14 queries | 196 | ~2.7 h |
+| **6 subreddits × 8 queries** | **48** | **~41 min** |
+
+Trimmed to the six communities carrying the most desire and objection signal —
+`xxfitness`, `leggings`, `PlusSize`, `lululemon`, `femalefashionadvice`,
+`gymsnark` — at up to 100 comments each, for a ceiling of ~4,800 comments.
+
+The lesson still generalises, just via a different route: when a free service
+rate-limits you, the first move is to need fewer requests. It just turned out
+the way to need fewer was a smaller matrix, not a broader query.
 
 `tools/reddit_harvest.py` has been **rewritten** to use this route. The OAuth
 path is no longer needed, so **ignore the credential instructions below** — they
@@ -117,11 +174,17 @@ refusing automated clients — so Arctic Shift is the safer primary.
 
 ```
 source     : Arctic Shift public archive (no credentials)
-subreddits : 14
-queries    : 14
-requests   : 196 at up to 100 comments each
-est. time  : 14 min (serial, deliberately slow)
+subreddits : 6
+queries    : 8
+requests   : 48 at up to 100 comments each
+est. time  : 41 min at current pace
 cost       : $0 -- no key, no account, no paid service
+```
+
+Run it with:
+
+```bash
+python reddit_harvest.py --cooldown 120 --limit 100
 ```
 
 ---
