@@ -115,10 +115,19 @@ under them, and a delivery date right above the button that follows whichever is
   skipped, and anything after the cut-off hour counts from the next working day.
 - **The choice is recorded, not charged.** It goes onto both cart lines (`_sb_ship`,
   `_sb_eta`) and onto the cart attributes, so it reaches the order either way. Pricing is
-  the checkout's job: the shop's rates currently read Standard $4.99 (free over $75),
-  Expedited $25, Priority $35, so **a $9.99 two-day rate has to be added in Shopify's
-  shipping settings before this can be charged.** Until then a shopper picking Express
-  will not be billed for it.
+  the checkout's job, and the rates were changed on 2026-10-20 to match the page
+  (`tools/set_shipping_rates.py`, snapshot in `snapshots/`):
+
+  | General profile, Domestic (US) | before | after |
+  |---|---|---|
+  | Standard (3-5 Business Days) | $4.99 under $75, free from $75 | **free on every order** (the paid rate is deactivated, not deleted) |
+  | Expedited (2 Business Days) | $25.00 | **$9.99** |
+  | Priority (1 Business Day) | $35.00 | unchanged |
+
+  Verified against `/cart/shipping_rates.json` for a US address on both a one-pair and a
+  two-pair cart. Note the scope: the General profile covers 500 variants, so free standard
+  shipping is now store-wide, not only on these leggings - scoping it would mean a separate
+  delivery profile. `tools/check_checkout_rates.py` re-runs the check.
 - **Apple Pay sits to the left of Add to bag.** It is Shopify's own dynamic-checkout
   button moved into the row, not a copy - a copy would not check out. It only draws when
   the browser has a wallet, so it is invisible in a headless test and on a desktop without
