@@ -139,12 +139,32 @@ Wait a few seconds before confirming, or you will talk yourself into pushing twi
 | Instalment line | It WAS rendering, just not where it was put: the cross-sell section inserts itself after the add-to-bag block at run time, so a line added as that block's next sibling ended up below it. It is appended inside the block now. |
 | Express changes the price | Choosing Express moves the button to `$129.89 / $59.94` ($49.95 + $9.99) and back again, and the choice already rides on both cart lines and the cart attributes. |
 
-**What Express cannot do from here:** a product page cannot preselect a carrier rate for
-the checkout - Shopify picks that at the shipping step. The $9.99 two-day rate now exists
-on the shop (see above), so the shopper sees the same figure there, but they do choose it
-themselves. Making it binding would mean adding a $9.99 line item instead, which then
-double-charges against the carrier rate at checkout. That is a trade worth deciding
-deliberately rather than defaulting into.
+**Express stays a checkout rate** (owner's call, 2026-10-20). A product page cannot
+preselect a carrier rate - Shopify picks that at the shipping step - and adding a $9.99
+line item instead would double-charge against the rate. So:
+
+- the button quotes what the BAG will charge and nothing more; it does **not** add the
+  $9.99, because a button reading $59.94 against a $49.95 bag is wrong at exactly the
+  moment the shopper is checking;
+- choosing Express shows **"Express shipping ($9.99) is added at checkout."** under the
+  delivery date, so the figure is never a surprise;
+- the choice still rides on both cart lines (`_sb_ship`, `_sb_eta`) and the cart
+  attributes, so it reaches the order either way.
+
+## OPEN: the second pair is not actually free yet
+
+Measured 2026-10-20. Adding two pairs from any of these three previews leaves
+`/cart.js` at **$99.90** across two lines, and the shop has **no active B1G1F or B2G1F
+automatic discount** - `discountNodes` returns only Fermat's two and Kaching Upsell (2.0).
+
+The bag still *displays* $49.95, because sb-cart's `offer` mode prices the `_sb_free` line
+at zero for display. So the page, the bag and the checkout do not agree: the page promises
+a free pair, the bag shows one, and nothing has been found that makes it free.
+
+Function discounts can apply at the checkout rather than in `/cart.js`, so the definitive
+test is taking a cart to the checkout's first step. That has not been done - it needs a
+decision, because it means starting a real checkout. Until it is, treat the free pair as
+**unproven**.
 
 ## Fourth round (2026-10-20)
 
