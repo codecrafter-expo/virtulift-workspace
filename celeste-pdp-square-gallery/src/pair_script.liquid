@@ -142,12 +142,17 @@
         rail.classList.toggle('is-end', hidden <= 2);
         rail.classList.toggle('is-start', strip.scrollLeft <= 2);
       }
-      // roughly three swatches, so one tap always uncovers something new
+      /* ONE swatch per tap. Scrolling by most of the rail's width meant a single tap ran
+         to the end and the colours in between were never seen - the arrow behaved like
+         "go to last" rather than "show me the next one". The step is measured from a real
+         swatch and the real gap, so it stays right whatever those are set to. */
       function step(dir) {
         return function (e) {
           e.preventDefault();
-          strip.scrollBy({left: dir * Math.round(strip.clientWidth * 0.72),
-                          behavior: 'smooth'});
+          var sw = strip.querySelector('.clx-alo__sw');
+          var gap = parseFloat(getComputedStyle(strip).columnGap) || 8;
+          var delta = sw ? Math.round(sw.getBoundingClientRect().width + gap) : 40;
+          strip.scrollBy({left: dir * delta, behavior: 'smooth'});
         };
       }
       strip.addEventListener('scroll', mark, {passive: true});

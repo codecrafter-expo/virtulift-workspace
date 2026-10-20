@@ -426,7 +426,7 @@ VARIANTS = [
     (SUFFIX + "-v3", {
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
-        "sq_pair_prompt": "Choose a colour for each pair - swipe the swatches to see them all.",
+        "sq_pair_prompt": "Choose a colour for each pair - your second pair is free.",
         "sq_pair_free_hint": "",
         "sq_ship_show": True,
         "sq_ship_heading": "Delivery",
