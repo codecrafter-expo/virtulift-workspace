@@ -83,6 +83,48 @@ Urgency without a fake timer: set **Offer ends at** to a real timestamp with an 
 at all - it never restarts per visitor. Leaving **Offer** blank makes the bar fall back to
 the product's own `custom.pdp_promo_text`.
 
+## Second round (2026-10-20)
+
+Applied to all three unless noted.
+
+| Change | What it does |
+|---|---|
+| Announcement bar | One line, no "Limited time" pill: `BUY 1, GET 1 FREE + FREE SHIPPING - ENDS SOON!`. The urgency is a `sq_promo_tail` setting now. |
+| "Check Your Cart" bar | `hl-bag-router` drops it on screen the moment anything is added, on top of an add-to-bag button still in view. Scoped CSS hides it until an IntersectionObserver says the real button has scrolled past. |
+| Price | Gone from above the colour choice; it is printed on the button instead (`+ ADD TO BAG  $59.95 $49.95`), re-rendered on every variant change. |
+| Sizes | XS S M L / XL 2XL 3XL 4XL - four across, two even rows. |
+| Capri, 1X-4X | Removed. They were `custom.pdp_length_links` and `custom.pdp_plus_size_links`, cross-links to other products; the sizes are real variants here now. |
+| V1 colour cards | One swipeable line instead of two rows of three - six cards stacked two deep pushed everything below off the screen. |
+| V2 colour picker | Two columns, the Alo card twice: a preview image of the chosen colour over a swatch rail showing 4.5 of 6, so nobody scrolls back to the gallery to see a colour. |
+
+### The new sizes
+
+XXL was renamed **2XL** and **3XL / 4XL** were created for every colour and length:
+72 variants -> **96** on each of the three products (`tools/extend_sizes.py`, snapshots in
+`snapshots/`).
+
+Measurements come from the SINOPHANT listing the owner pointed at
+(`amazon.com/dp/B0CKZ4ZWYG`), read off its own size chart:
+
+| Amazon row | Waist (in) | Hip (in) |
+|---|---|---|
+| XX-Large | 32-38 | 41-45 |
+| 3X-Large | 38-42 | 46-54 |
+| 4X-Large | 42-46 | 55-60 |
+
+Those bands are wide and overlap - XX-Large alone spans this product's L **and** XL - so
+they are used as outer bounds and the ladder continues at this product's own step (about
++3in waist, +3in hip) from XL at waist 34-36.5 / hip 43.5-46:
+
+| Size | US | Waist (in) | Hip (in) |
+|---|---|---|---|
+| 2XL | 18 | 37-39.5 | 46.5-49 |
+| 3XL | 20/22 | 40-43 | 49.5-53 |
+| 4XL | 24/26 | 43.5-46 | 53.5-57 |
+
+Every value sits inside the matching Amazon band. Inseam and outseam are carried over from
+XL, which is what the SINOPHANT chart does too (26.5-27.5in from Small-Medium to 4X-Large).
+
 ## Three versions to compare
 
 One section, three templates, three products. They differ only in how a colour is chosen,

@@ -52,11 +52,16 @@
       state[role] = colour;
       var label = root.querySelector('[data-clx-picked="' + role + '"]');
       if (label) label.textContent = colour;
+      var src = null;
       root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
         var on = c.getAttribute('data-clx-colour') === colour;
         c.classList.toggle('is-on', on);
         c.setAttribute('aria-checked', on ? 'true' : 'false');
+        if (on) src = c.getAttribute('data-clx-img');
       });
+      // the swatch rail has no picture of its own, so the step keeps one above it
+      var pv = root.querySelector('[data-clx-preview="' + role + '"] [data-clx-preview-img]');
+      if (pv && src) { pv.src = src; pv.alt = colour; }
     }
 
     root.querySelectorAll('[data-clx-card]').forEach(function (card) {
@@ -88,6 +93,48 @@
     var startColour = first ? first.getAttribute('data-clx-colour') : '';
     paint('paid', startColour);
     paint('free', startColour);
+
+    /* ---- the price rides on the button, and nowhere above it ---- */
+    document.documentElement.classList.add('clx-sqp-page');
+    document.body.classList.add('clx-sqp-page');
+
+    function priceOnButton() {
+      var btn = document.querySelector('[data-clx-atc]');
+      var src = section.querySelector('.pdp-info-panel .pdp-block-price');
+      if (!btn || !src) return;
+      var sale = src.querySelector('.pdp-sale-price, .pdp-regular-price');
+      var was = src.querySelector('.pdp-compare-price');
+      if (!sale) return;
+      var tag = btn.querySelector('.clx-atc-price');
+      if (!tag) {
+        tag = document.createElement('span');
+        tag.className = 'clx-atc-price';
+        btn.appendChild(tag);
+      }
+      tag.innerHTML = (was ? '<s>' + was.textContent.trim() + '</s>' : '') +
+                      sale.textContent.trim();
+    }
+    priceOnButton();
+    // the theme rewrites that price block on every variant change
+    if (window.MutationObserver) {
+      var pw = section.querySelector('.pdp-info-panel .pdp-block-price');
+      if (pw) new MutationObserver(priceOnButton)
+        .observe(pw, {childList: true, subtree: true, characterData: true});
+    }
+
+    /* The bag router drops a "Check Your Cart" bar on screen the moment anything is
+       added - directly over an add-to-bag button that is still in view. Flag when the
+       real button has gone past, and let the CSS decide. */
+    var atcForFlag = document.querySelector('[data-clx-atc]');
+    if (atcForFlag && window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          var past = !e.isIntersecting && e.boundingClientRect.top < 0;
+          document.documentElement.classList.toggle('clx-past-atc', past);
+          document.body.classList.toggle('clx-past-atc', past);
+        });
+      }, {threshold: 0}).observe(atcForFlag);
+    }
 
     /* ---------------------------------------------------------------- bag */
     var variants = [];
