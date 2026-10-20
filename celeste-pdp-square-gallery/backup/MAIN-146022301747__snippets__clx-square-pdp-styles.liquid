@@ -1,0 +1,684 @@
+{%- comment -%}
+  clx-square-pdp-styles - the only CSS difference between this template and the live
+  Halara PDP section. Everything is scoped to `.clx-sqp`, a class this section adds in its
+  own schema, so none of it can reach templates/product.buy-2-get-1-free.json.
+
+  Three jobs:
+    1. square the gallery tiles;
+    2. style the hero copy block that now sits under the thumbnail rail;
+    3. let the info-panel price show on mobile, because the price was removed from the
+       top of the page and has to reappear somewhere - next to the size and colour choices.
+
+  SPECIFICITY NOTE, measured in the page rather than guessed: the two rules being beaten
+  here are long, so each override has to be longer still.
+    assets/hl-pdp-parity.css, @media (max-width:1023px)
+      body.hl-pdp-page #MainContent .shopdev .pdp-image-grid.clx-gallery-fallback
+        .pdp-media-item.is-visible{aspect-ratio:358/448 !important}            -> (1,6,1)
+    snippets/celeste-pdp-new-styles.liquid, @media (max-width:768px)
+      .shopdev-halara-legging-product-page-new .pp-section-<id> .pdp-info-panel
+        .pdp-block-price.pdp-price-display{display:none !important}            -> (0,5,0)
+  Both are !important, so only specificity decides. Adding `.clx-sqp` is what buys the win.
+{%- endcomment -%}
+<style data-clx-square-pdp>
+/* ---------- 1. square gallery ---------- */
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item.is-visible,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item,
+.clx-sqp .pdp-image-grid .pdp-media-item{aspect-ratio:1 / 1 !important}
+
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible > div,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item > div,
+.clx-sqp .pdp-image-grid .pdp-media-item > div{aspect-ratio:1 / 1 !important;height:100% !important}
+
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible img,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible video,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item.is-visible img,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item img,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item video,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item iframe,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-image-grid .pdp-media-item model-viewer,
+.clx-sqp .pdp-image-grid .pdp-media-item img,
+.clx-sqp .pdp-image-grid .pdp-media-item video,
+.clx-sqp .pdp-image-grid .pdp-media-item iframe,
+.clx-sqp .pdp-image-grid .pdp-media-item model-viewer{
+  aspect-ratio:1 / 1 !important;width:100% !important;height:100% !important;object-fit:cover !important;
+  object-position:center {{ focus | default: 50 }}% !important}
+
+/* square thumbnails, so the rail matches the tiles */
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-mobile-media-thumb,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-mobile-media-thumb img,
+.clx-sqp .pdp-mobile-media-thumb,
+.clx-sqp .pdp-mobile-media-thumb img{aspect-ratio:1 / 1 !important;object-fit:cover !important;
+  object-position:center {{ focus | default: 50 }}% !important;height:auto !important}
+
+/* ---------- 3. no price above the choice; it rides on the button ---------- */
+/* The brand/title/rating duplicates stay hidden on mobile, and so does the price now:
+   the only price on the way down the page is the one printed on the add-to-bag button,
+   the way lululemon and Alo do it. The script writes it there. */
+.clx-sqp .pdp-info-panel .pdp-block-price.pdp-mobile-header-duplicate{display:none !important}
+/* a lighter chip on the dark button, so the figures read - they were inheriting the
+   button's own colour and coming out black on green */
+.clx-sqp .pdp-main-atc-button{display:inline-flex !important;align-items:center;
+  justify-content:center;gap:11px;flex-wrap:nowrap}
+.clx-atc-price{display:inline-flex;align-items:baseline;gap:8px;margin:0;
+  background:rgba(255,255,255,.17);border-radius:999px;padding:5px 12px;
+  color:#fff !important;font-size:15px;line-height:1.2;white-space:nowrap}
+.clx-atc-price s{color:rgba(255,255,255,.62) !important;font-weight:600;
+  text-decoration-thickness:1.5px}
+.clx-atc-price b{font-weight:800;color:#fff !important}
+.clx-atc-arrow{color:#fff !important;font-weight:700;font-size:17px;line-height:1}
+@media (max-width:380px){.clx-atc-price{font-size:13.5px;padding:4px 10px;gap:6px}
+  .clx-sqp .pdp-main-atc-button{gap:8px;font-size:17px !important}}
+
+/* ---------- 3b. the "Check Your Cart" bar waits for the button ---------- */
+/* snippets/hl-bag-router.liquid shows it the moment something is added, which on this
+   page is while the add-to-bag button is still on screen - two buttons doing the same
+   job, one on top of the other. Scoped to these templates: it reappears the moment the
+   shopper scrolls past the real button. */
+.clx-sqp-page .hl-check-cart{opacity:0 !important;pointer-events:none !important;
+  transform:translateY(8px);transition:opacity .18s ease, transform .18s ease}
+.clx-sqp-page.clx-past-atc .hl-check-cart{opacity:1 !important;pointer-events:auto !important;
+  transform:none}
+
+/* hl-pdp-parity.css turns the theme's own sticky add bar off with
+   `body.hl-pdp-page #MainContent .pp-sticky-atc{display:none}` -> (1,2,1). One more class
+   brings it back on these templates, and only below the real button. */
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pp-sticky-atc{display:none !important}
+body.hl-pdp-page.clx-past-atc #MainContent .shopdev.clx-sqp .pp-sticky-atc{
+  display:flex !important;align-items:center;gap:10px;z-index:55}
+
+/* ---------- 4. announcement bar ---------- */
+/* One line across the top of the section, above the gallery - an announcement bar, not a
+   card in the flow. */
+/* Rides under the header instead of scrolling away. FIXED, not sticky: the section's own
+   root carries overflow-x:hidden, which makes a sticky child scroll with that box and
+   never stick at all. Fixed costs the bar its space in the flow, so --clx-annc holds its
+   height and the section pads itself by that much; both custom properties are measured in
+   script, because the header collapses as the page scrolls. */
+.clx-annc{position:fixed;top:var(--clx-hdr,0px);left:0;right:0;z-index:60;display:block;width:100%;background:var(--sqp-bg,#244317);color:var(--sqp-fg,#fff);
+  text-decoration:none;padding:9px 14px;box-sizing:border-box;
+  font-family:"Figtree","Mukta",-apple-system,"Segoe UI",Roboto,sans-serif}
+.clx-annc__in{display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;
+  gap:8px;max-width:1000px;margin:0 auto}
+.clx-annc__flag{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;
+  background:var(--sqp-flag,#B40A0A);color:#fff;border-radius:999px;padding:2px 8px 2px 7px;
+  font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;line-height:1.6;
+  white-space:nowrap}
+.clx-annc__dot{width:5px;height:5px;border-radius:50%;background:#fff;flex:0 0 auto;
+  animation:clx-annc-pulse 1.4s ease-in-out infinite}
+@keyframes clx-annc-pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.clx-annc__dot{animation:none}}
+.clx-annc__msg{display:inline-flex;align-items:center;gap:6px;min-width:0;
+  font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.01em;
+  line-height:1.3;white-space:nowrap}
+.clx-annc__msg b{font-weight:800}
+.clx-annc__plus{font-weight:600;opacity:.65}
+.clx-annc__timer[hidden]{display:none}
+.clx-annc__timer{display:inline-flex;align-items:baseline;gap:5px;flex:0 0 auto;
+  background:rgba(255,255,255,.15);border-radius:999px;padding:2px 8px;
+  font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clx-annc__timer-label{opacity:.85;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.clx-annc__arrow{font-weight:800;flex:0 0 auto}
+.clx-annc__sep{opacity:.5;font-weight:600}
+/* The bar is fixed, so it covers whatever is under it - the section has to make room.
+   This used to read `.clx-sqp[data-section-type]`, which matches NOTHING: clx-sqp is on
+   the <section> the schema builds, data-section-type is on the inner div. No padding was
+   applied and the bar sat over the top of the hero photograph on first paint. */
+.clx-sqp{padding-top:var(--clx-annc,44px)}
+.clx-annc__tail{white-space:nowrap}
+.clx-annc__sub{text-align:center;margin-top:3px;font-family:"Mukta",sans-serif;
+  font-size:11.5px;font-weight:400;text-transform:none;letter-spacing:0;opacity:.85}
+@media (max-width:420px){
+  .clx-annc{padding:8px 10px}
+  .clx-annc__in{gap:6px}
+  .clx-annc__msg{font-size:11.5px;gap:5px}
+  .clx-annc__flag{font-size:9px;padding:2px 7px 2px 6px}
+}
+@media (min-width:768px){.clx-annc__msg{font-size:15px}.clx-annc__flag{font-size:11px}}
+
+/* ---------- 5. the two colour pickers ---------- */
+/* The theme's own swatch grid stays in the DOM and keeps doing the work; the cards are a
+   face over it. display:none still accepts .click() from script, which is the whole trick. */
+.clx-sqp .pdp-color-option-block{display:none !important}
+
+.clx-pair{margin:0 0 18px}
+.clx-pair__step{margin:0 0 14px}
+.clx-pair__step--free{border-top:1px solid #DDDDDD;padding-top:13px}
+.clx-pair__lab{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 9px;
+  font-family:"Mukta",sans-serif;font-size:15px;line-height:1.3;color:#333}
+.clx-pair__num{display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;border-radius:50%;background:#244317;color:#fff !important;
+  font-family:"Figtree","Mukta",sans-serif;font-size:12.5px;font-weight:800;
+  line-height:1;flex:0 0 auto;text-align:center}
+.clx-pair__num--free{background:#B40A0A}
+.clx-pair__labtext{font-weight:600;color:#121212}
+.clx-pair__picked{font-weight:400;color:#666666}
+.clx-pair__badge{display:inline-flex;align-items:center;justify-content:center;
+  background:#B40A0A;color:#fff !important;border-radius:999px;padding:3px 10px 4px;
+  font-family:"Figtree","Mukta",sans-serif;font-size:10.5px;font-weight:800;
+  line-height:1.4;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.clx-pair__hint{margin:8px 0 0;font-family:"Mukta",sans-serif;font-size:12.5px;color:#666}
+
+/* One line, not a block: six photo cards stacked two rows deep pushed everything below
+   them off the screen. They scroll sideways now, with the next card half-showing so it
+   reads as a rail. */
+.clx-pair__cards{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
+  padding-bottom:4px;scrollbar-width:none}
+.clx-pair__cards::-webkit-scrollbar{display:none}
+.clx-pair__card{flex:0 0 28%;scroll-snap-align:start}
+@media (min-width:1024px){.clx-pair__card{flex:0 0 22%}}
+.clx-pair__card{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:0;
+  background:none;border:0;cursor:pointer;text-align:center;font:inherit;min-width:0}
+.clx-pair__shot{position:relative;display:block;width:100%;aspect-ratio:1/1;overflow:hidden;
+  border-radius:8px;border:2px solid #DDDDDD;background:#ECECEC;box-sizing:border-box}
+.clx-pair__shot img{width:100%;height:100%;object-fit:cover;display:block}
+.clx-pair__card.is-on .clx-pair__shot{border-color:#244317;box-shadow:0 0 0 2px rgba(36,67,23,.18)}
+.clx-pair__step--free .clx-pair__card.is-on .clx-pair__shot{border-color:#B40A0A;
+  box-shadow:0 0 0 2px rgba(180,10,10,.16)}
+.clx-pair__tick{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;
+  background:#244317;color:#fff !important;display:none;align-items:center;justify-content:center;
+  box-shadow:0 0 0 2px #fff}
+.clx-pair__tick svg{stroke:#fff !important;display:block}
+.clx-pair__step--free .clx-pair__tick{background:#B40A0A}
+.clx-pair__card.is-on .clx-pair__tick{display:flex}
+.clx-pair__name{font-family:"Mukta",sans-serif;font-size:11.5px;line-height:1.25;color:#333;
+  overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical}
+.clx-pair__card.is-on .clx-pair__name{font-weight:700;color:#121212}
+
+/* ---------- 5b. the plain swatch row (V2) ---------- */
+/* What a collection card uses, Alo included: a row of round colour dots, the chosen one
+   ringed. Nothing here is a photo - the gallery right above is the photo. */
+.clx-pair--swatches .clx-pair__step{margin-bottom:12px}
+.clx-pair--swatches .clx-pair__step--free{padding-top:11px}
+.clx-pair__cards--swatches{display:flex;flex-wrap:wrap;gap:9px;overflow:visible}
+.clx-dot{width:28px;height:28px;padding:2px;border-radius:50%;border:1px solid transparent;
+  background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  box-sizing:border-box;flex:0 0 auto}
+.clx-dot__fill{display:block;width:100%;height:100%;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.clx-dot.is-on{border-color:#121212}
+.clx-pair__step--free .clx-dot.is-on{border-color:#B40A0A}
+.clx-dot:focus-visible{outline:2px solid #244317;outline-offset:2px}
+
+/* ---------- 5a. the colour browse row, under the thumbnails ---------- */
+/* lululemon's row: the word, the colour's name, and a line of swatches directly under the
+   thumbnail rail, so colours can be flicked through with the photographs still on screen. */
+.clx-browse{margin:12px 0 2px;padding:0 2px}
+.clx-browse__lab{display:flex;align-items:baseline;gap:8px;margin:0 0 9px;
+  font-family:"Mukta",sans-serif;font-size:15px;line-height:1.3;color:#121212}
+.clx-browse__key{font-weight:600}
+.clx-browse__lab b{font-weight:400;color:#666666}
+.clx-browse__row{display:flex;flex-wrap:nowrap;gap:9px;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;padding:2px 0 4px;
+  scrollbar-width:none}
+.clx-browse__row::-webkit-scrollbar{display:none}
+.clx-browse__sw{flex:0 0 auto;width:34px;height:34px;padding:2px;border-radius:50%;
+  border:1.5px solid transparent;background:none;cursor:pointer;box-sizing:border-box;
+  display:inline-flex;align-items:center;justify-content:center;scroll-snap-align:center}
+.clx-browse__fill{display:block;width:100%;height:100%;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
+.clx-browse__sw.is-on{border-color:#121212}
+.clx-browse__sw:focus-visible{outline:2px solid #244317;outline-offset:2px}
+@media (min-width:1024px){.clx-browse{display:none}}
+
+/* ---------- 5b-ii. V2 / V3: two columns, image over a swatch rail ---------- */
+/* The Alo collection card, twice: the pair being paid for and the free one side by side,
+   each showing the colour chosen and a rail of the rest. The point is not to send anyone
+   back up to the gallery to find out what a colour looks like. */
+.clx-pair--swatches .clx-pair__steps,
+.clx-pair--swatches{display:block}
+@media (min-width:360px){
+  .clx-pair--swatches{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .clx-pair--swatches .clx-pair__step{margin-bottom:0}
+  .clx-pair--swatches .clx-pair__step--free{border-top:0;padding-top:0;
+    border-left:1px solid #DDDDDD;padding-left:13px}
+  .clx-pair--swatches .clx-pair__hint{grid-column:1 / -1;margin-top:2px}
+}
+/* the free label wraps onto two lines in a narrow column, so both labels reserve the
+   same height and the two preview images start level */
+.clx-pair--swatches .clx-pair__lab{gap:5px;font-size:13.5px;margin-bottom:7px;
+  min-height:42px;align-items:flex-start;align-content:flex-start}
+.clx-pair--swatches .clx-pair__num{width:18px;height:18px;font-size:11px}
+.clx-pair--swatches .clx-pair__badge{font-size:9.5px;padding:2px 7px 3px}
+
+.clx-pv{width:100%;aspect-ratio:1/1;border-radius:8px;overflow:hidden;background:#ECECEC;
+  border:1px solid #DDDDDD;margin:0 0 8px}
+.clx-pv__img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* 4 and a half swatches visible, so the rail reads as scrollable */
+.clx-pair--swatches .clx-pair__cards{display:flex;flex-wrap:nowrap;gap:7px;
+  overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;padding-bottom:3px;scrollbar-width:none}
+.clx-pair--swatches .clx-pair__cards::-webkit-scrollbar{display:none}
+/* A fixed square for the same reason as the Alo rail above: Safari sizes aspect-ratio
+   from the content box, so a percentage basis plus padding drew upright eggs on iOS. */
+.clx-pair--swatches .clx-dot{flex:0 0 34px;scroll-snap-align:start;
+  width:34px;height:34px;min-width:34px}
+.clx-pair--swatches .clx-dot__fill{width:100%;height:100%}
+
+/* ---------- 5d. the Alo card (V3) ---------- */
+/* Their collection card, twice: a photograph you can swipe, a swatch row under it, the
+   name last. Swiping inside the card is the point - the photographs for the colour being
+   considered are right there, so nobody scrolls back to the gallery and loses their place. */
+/* minmax(0,1fr), not 1fr: a grid track's default minimum is its CONTENT, so the nowrap
+   label "2 Free pair Grass Grey Green" pushed its own column to 209px against the other's
+   168px and the two cards stopped matching. The track is capped now and the label clips. */
+/* The two pairs side by side, each with its own single row of swatches underneath it.
+
+   That shape sets the swatch size, and there is no arguing with it: six circles in one
+   row across a half-width column come out about 26px on a 390px phone. Everything that
+   can be given back to them has been - the gap between the cards is 8px, the gap between
+   swatches 4px, and on a phone the block runs to the edges of the screen rather than
+   sitting inside the page's 24px gutter.
+
+   A full-width row under BOTH cards would make them 52px, but the owner wants each row
+   in its own column, under the pair it sets. */
+/* 22px between the columns against 4px between swatches. At 8px the last swatch of the
+   paid row and the first of the free row were as close to each other as the swatches
+   within a row, so the twelve read as one line of twelve rather than two sets of six and
+   it was easy to set the wrong pair. Five times the inner gap is enough to group them;
+   it costs about one pixel of swatch. */
+.clx-pair--alo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  column-gap:22px;row-gap:8px;align-items:start;margin:0 0 18px}
+.clx-pair--alo .clx-pair__prompt{grid-column:1 / -1}
+@media (max-width:767px){
+  .clx-sqp .m-product-info--wrapper .clx-pair--alo{
+    margin-left:-24px !important;margin-right:-24px !important;
+    padding-left:6px;padding-right:6px}
+}
+.clx-alo__rail{display:block}
+.clx-pair--alo .clx-pair__step{min-width:0}
+.clx-pair--alo .clx-pair__lab{overflow:hidden}
+.clx-pair--alo .clx-pair__step{margin:0}
+.clx-pair--alo .clx-pair__step--free{border:0;padding:0}
+.clx-pair--alo .clx-pair__hint{grid-column:1 / -1;margin:0}
+
+.clx-alo__stage{position:relative;margin:0 0 9px}
+.clx-alo__strip{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;border-radius:8px;background:#ECECEC;
+  border:1px solid #DDDDDD;scrollbar-width:none}
+.clx-alo__strip::-webkit-scrollbar{display:none}
+.clx-alo__shot{flex:0 0 100%;width:100%;aspect-ratio:1/1;object-fit:cover;display:block;
+  scroll-snap-align:center}
+.clx-alo__dots{position:absolute;left:0;right:0;bottom:7px;display:flex;justify-content:center;
+  gap:4px;pointer-events:none}
+.clx-alo__dot{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.65);
+  box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.clx-alo__dot.is-on{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+
+/* Six swatches on two rows of three, not one row that scrolls. A half-width column
+   cannot hold six 32px swatches in a line, so the sixth was always off the right edge -
+   Grass Grey Green among them - and the arrow that revealed it sat on top of the fifth.
+   Laid out as a grid every colour is on screen, nothing is hidden behind an arrow, and
+   the arrows take themselves off because there is no longer anything to scroll to. */
+.clx-pair--alo .clx-pair__cards{display:grid;grid-template-columns:repeat(6,1fr);
+  gap:4px;justify-content:stretch;overflow:visible;padding-bottom:0;margin:0 0 7px}
+.clx-pair--alo .clx-pair__cards::-webkit-scrollbar{display:none}
+/* Half as big again as the 23px it was: at 23 the rail read as decoration under the
+   photograph and people did not take it for the control. 32px is a comfortable thumb
+   target, four fit the column and the fifth is visibly cut off, which is what tells
+   anyone the rest are a swipe away.
+
+   A fixed square, NOT aspect-ratio with a percentage basis. Safari resolves
+   `aspect-ratio` against the CONTENT box even under `box-sizing:border-box`, so the
+   3px padding and 2px border were added to the height but not the width and every
+   swatch came out an upright egg on an iPhone while Chromium drew it square. */
+.clx-alo__sw{width:100%;aspect-ratio:1/1;min-width:0;max-width:54px;
+  padding:0;border:0;background:none;border-radius:50%;cursor:pointer;display:block}
+.clx-alo__sw .clx-alo__swfill{box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
+/* the ring sits OUTSIDE the circle, so the colour itself keeps the whole cell */
+.clx-alo__sw.is-on .clx-alo__swfill{
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 0 0 1.5px #fff,0 0 0 3px #121212}
+.clx-pair__step--free .clx-alo__sw.is-on .clx-alo__swfill{
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 0 0 1.5px #fff,0 0 0 3px #B40A0A}
+.clx-alo__swfill{display:block;width:100%;height:100%;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
+
+/* the colour that is chosen, on its own full-width line under the rail */
+.clx-alo__chosen{margin:0;min-height:20px}
+
+/* Six colours do not fit a half-width column, and a rail that merely overflows is a rail
+   most people never scroll - Grass Grey Green sat off the right edge unseen. Three cues,
+   because one was not enough: the fifth swatch is visibly cut (the 4.5 sizing above), the
+   edge fades under it, and a chevron sits on top that scrolls the rail when tapped. All
+   three switch off together once the rail is at its end, so nothing points at nothing. */
+
+.clx-alo__more,
+.clx-alo__back{display:none;position:absolute;top:50%;transform:translateY(-50%);
+  width:26px;height:26px;border-radius:50%;border:1px solid #CFCFCF;background:#fff;
+  color:#121212;display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.16);
+  opacity:1;transition:opacity .18s ease;z-index:1}
+.clx-alo__more{right:0}
+.clx-alo__back{left:0}
+.clx-alo__rail.is-end .clx-alo__more,
+.clx-alo__rail.is-start .clx-alo__back{opacity:0;pointer-events:none}
+
+/* One line, every time: number, instruction, then the chosen colour in bold to the right.
+   The label used to wrap onto a second line in the free column and shunted that whole card
+   down, so the two were never level. Fixed height keeps them level whatever the words. */
+.clx-pair--alo .clx-pair__lab{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
+  margin:0 0 8px;min-height:24px;font-size:12.5px;line-height:1.25;white-space:nowrap}
+.clx-pair--alo .clx-pair__num{flex:0 0 20px;width:20px;height:20px;font-size:11px;margin:0}
+.clx-pair--alo .clx-pair__labtext{font-weight:600;color:#121212;overflow:hidden;
+  text-overflow:ellipsis}
+/* No ellipsis any more: the name sits on its own line under the rail, where it has the
+   whole column and may take a second line. Clipping it was how "Grass Grey Green" became
+   "Grass Grey Gr..." - a colour nobody can pick by name. */
+.clx-pair--alo .clx-pair__picked{font-weight:700;color:#121212;
+  white-space:normal;overflow:visible;text-overflow:clip;display:block}
+
+/* the badge rides on the photograph, out of the flow, so it cannot move anything */
+.clx-alo__badge{position:absolute;top:7px;right:7px;z-index:2;margin:0;
+  box-shadow:0 1px 4px rgba(0,0,0,.22)}
+
+/* both cards are the same shape whatever is in them */
+.clx-pair--alo .clx-pair__step{display:flex;flex-direction:column}
+.clx-pair--alo .clx-alo__stage{margin:0 0 8px}
+.clx-pair--alo .clx-pair__cards{margin:0 0 6px;min-height:0;align-items:center}
+/* If a screen ever is narrow enough to scroll this, the arrow stands beside the swatches
+   rather than over them: the rail reserves its width on whichever side it is showing. */
+.clx-alo__rail:not(.is-end) .clx-pair__cards{padding-right:30px}
+.clx-alo__rail:not(.is-start) .clx-pair__cards{padding-left:30px}
+.clx-pair--alo .clx-pair__hint{margin:9px 0 0;text-align:left}
+
+/* The instruction, spanning both cards. The swatch rail on its own did not read as
+   something you had to act on - it looked like a palette the photograph came in. */
+.clx-pair__prompt{grid-column:1 / -1;display:flex;align-items:flex-start;gap:7px;
+  margin:0 0 11px;padding:8px 11px;border-radius:8px;
+  background:#F2F5F0;border:1px solid #D3DECB;
+  font-family:"Mukta",sans-serif;font-size:13.5px;line-height:1.35;color:#244317}
+.clx-pair__prompticon{flex:0 0 auto;color:#244317;line-height:0;margin-top:1px}
+
+/* ---------- 5c. the colour picker above the title (V3) ---------- */
+/* lululemon's order on a phone: thumbnail rail, then the colour, then the name. */
+.clx-pair--at-hero{margin:14px 0 16px;padding:0 2px}
+.clx-pair--at-hero .clx-pair__step{margin-bottom:10px}
+.clx-pair--at-hero .clx-pair__step--free{border-top:1px solid #DDDDDD;padding-top:10px}
+.clx-pair--at-hero .clx-pair__lab{margin-bottom:7px}
+@media (min-width:1024px){.clx-pair--at-hero{display:none}}
+
+/* ---------- 7. delivery choice, trust rows, add-to-bag row ---------- */
+.clx-ship{margin:4px 0 14px}
+.clx-ship__lab{margin:0 0 9px;font-family:"Mukta",sans-serif;font-size:15px;font-weight:600;color:#121212}
+.clx-ship__opts{display:grid;grid-template-columns:1fr;gap:9px}
+@media (min-width:430px){.clx-ship__opts{grid-template-columns:1fr 1fr}}
+.clx-ship__opt{display:flex;align-items:center;gap:9px;width:100%;padding:11px 12px;
+  border:1px solid #DDDDDD;border-radius:6px;background:#fff;cursor:pointer;text-align:left;
+  font:inherit;box-sizing:border-box}
+.clx-ship__opt.is-on{border-color:#121212;border-width:2px;padding:10px 11px}
+.clx-ship__dot{flex:0 0 17px;width:17px;height:17px;border-radius:50%;border:1.5px solid #BBB;
+  position:relative;box-sizing:border-box}
+.clx-ship__opt.is-on .clx-ship__dot{border-color:#244317}
+.clx-ship__opt.is-on .clx-ship__dot::after{content:"";position:absolute;inset:3px;border-radius:50%;
+  background:#244317}
+.clx-ship__body{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
+.clx-ship__name{font-family:"Mukta",sans-serif;font-size:14px;font-weight:700;color:#121212;
+  line-height:1.25}
+.clx-ship__meta{font-family:"Mukta",sans-serif;font-size:11.5px;color:#666;line-height:1.3}
+.clx-ship__price{font-family:"Figtree",sans-serif;font-size:13px;font-weight:800;color:#244317;
+  white-space:nowrap}
+
+.clx-ship__trust{list-style:none;margin:13px 0 0;padding:0;display:flex;flex-direction:column;gap:9px}
+.clx-ship__trust li{display:flex;align-items:flex-start;gap:9px;
+  font-family:"Mukta",sans-serif;font-size:13px;line-height:1.35;color:#333}
+.clx-ship__ico{flex:0 0 19px;color:#244317;display:inline-flex}
+
+/* The date is the reason the delivery block exists, so it is centred, bigger and ringed
+   rather than a tint the eye slides over. The size needs !important for the same reason
+   the headings did - the section sizes every span in the info panel. */
+.clx-ship__eta{display:flex;align-items:center;justify-content:center;gap:9px;
+  margin:14px 0 0;padding:12px 14px;background:#EAF6EF;border:1.5px solid #244317;
+  border-radius:8px;text-align:center}
+.clx-sqp .m-product-info--wrapper .clx-ship__eta,
+.clx-sqp .m-product-info--wrapper .clx-ship__eta span{font-family:"Mukta",sans-serif !important;
+  font-size:15px !important;line-height:1.35 !important;color:#1d3b14 !important;
+  font-weight:600 !important}
+.clx-sqp .m-product-info--wrapper .clx-ship__eta b{font-weight:800 !important;
+  text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.clx-ship__eta-ico{flex:0 0 19px;display:inline-flex;color:#244317}
+.clx-ship__note[hidden]{display:none}
+.clx-sqp .m-product-info--wrapper .clx-ship__note{display:block;margin:8px 0 0;
+  text-align:center;font-family:"Mukta",sans-serif !important;
+  font-size:12.5px !important;line-height:1.35 !important;color:#666666 !important;
+  font-weight:400 !important}
+
+/* wrap, because the instalment line lives INSIDE this block now (anything placed as
+   the block's sibling gets pushed below the cross-sell section, which inserts itself
+   there at run time). Without the wrap it became a third flex item beside the button
+   and squashed '+ ADD TO BAG' onto three lines. */
+.clx-atcrow{display:flex !important;align-items:stretch;gap:9px;flex-wrap:wrap}
+.clx-atcrow > form{flex:1 1 auto;min-width:0}
+.clx-atcrow__wallet{flex:0 0 38%;min-width:0;margin:0 !important;padding:0 !important}
+.clx-atcrow__wallet .shopify-payment-button,
+.clx-atcrow__wallet shopify-accelerated-checkout,
+.clx-atcrow__wallet shopify-accelerated-checkout-cart{width:100%;max-width:none}
+.clx-atcrow__wallet .shopify-payment-button__button{width:100%;min-height:52px;border-radius:4px}
+.clx-atcrow .pdp-main-atc-button{width:100%;min-height:52px}
+.clx-instal{flex:1 0 100%;display:block;margin:9px 0 2px;font-family:"Mukta",sans-serif;font-size:12.5px;line-height:1.4;
+  color:#666;text-align:center}
+.clx-instal b{color:#121212;font-weight:700}
+
+/* ---------- 8. one type scale and one rhythm for every choice ---------- */
+/* Measured off the theme's own Length and Size blocks, which is the pattern to match:
+      heading  DM Sans 15 / 600 / #333, line-height 22.5
+      value    Mukta   15 / 400 / #747474, to its right
+      rhythm   margin-top 21px on each block, nothing below
+   The colour and delivery blocks were Mukta 11.5/600 with 4px and 14px margins - a
+   different family, two sizes down and a different rhythm, three blocks running.
+
+   The size has to be fought for: the section sets
+   `.pp-section-<id> .m-product-info--wrapper p, span, li { font-size: var(--pp-body-font-size) }`
+   at (0,2,1), which is what pulled 15px down to 11.5px. */
+.clx-sqp .m-product-info--wrapper .clx-ship__lab,
+.clx-sqp .m-product-info--wrapper .clx-pair__labtext,
+.clx-sqp .m-product-info--wrapper .clx-browse__key{
+  font-family:"DM Sans","Mukta",sans-serif !important;font-size:15px !important;
+  font-weight:600 !important;line-height:22.5px !important;color:#333333 !important}
+.clx-sqp .m-product-info--wrapper .clx-pair__picked,
+.clx-sqp .m-product-info--wrapper .clx-browse__lab b{
+  font-family:"Mukta",sans-serif !important;font-size:15px !important;
+  font-weight:600 !important;line-height:22.5px !important;color:#333333 !important}
+/* the chosen colour is the answer to the question the card asks, so it carries weight */
+.clx-sqp .m-product-info--wrapper .clx-alo__chosen .clx-pair__picked{
+  font-weight:700 !important;color:#121212 !important;line-height:19px !important;
+  white-space:normal !important}
+.clx-sqp .m-product-info--wrapper .clx-pair__prompt,
+.clx-sqp .m-product-info--wrapper .clx-pair__prompt span{
+  font-family:"Mukta",sans-serif !important;font-size:13.5px !important;
+  font-weight:600 !important;line-height:18px !important;color:#244317 !important}
+
+/* the same gap above every block, the one Length and Size already use */
+.clx-sqp .m-product-info--wrapper .clx-pair,
+.clx-sqp .m-product-info--wrapper .clx-ship{margin:21px 0 0 !important}
+
+/* Every block in this panel spaces itself from above - 21px margin-top, nothing below -
+   except one empty `.main-product__block` that renders after the size grid carrying
+   `margin-bottom:14px`. It has no height and nothing in it, but the margin still counts,
+   so the measurements strip sat 35px above Delivery where every other gap on the page is
+   21px, and 14px of stray space landed above the add-to-bag on the templates with no
+   Delivery block. Every block spaces itself from above here, so nothing in this panel
+   needs a bottom margin and the rhythm comes out even on all three. */
+.clx-sqp .m-product-info--wrapper .main-product__block{margin-bottom:0 !important}
+.clx-sqp .m-product-info--wrapper .clx-ship__lab{margin:0 0 6px !important}
+.clx-sqp .m-product-info--wrapper .clx-pair--alo .clx-pair__lab{margin:0 0 6px !important}
+
+/* two short columns, so the label is the word and the value sits to its right, exactly
+   the way "Length  7/8 Length" reads */
+.clx-pair--alo .clx-pair__lab{min-height:23px;gap:7px}
+.clx-pair--alo .clx-pair__num{flex:0 0 19px;width:19px;height:19px;font-size:10.5px}
+.clx-pair--alo .clx-pair__hint{margin:10px 0 0 !important;font-size:12.5px}
+.clx-ship__opts{margin-top:0}
+
+/* ---------- 6. size and length on one or two rows ---------- */
+/* celeste-pdp-new-styles sets 3 columns at (0,2,0); one more class takes it to 6, so the
+   six core sizes are one row and the plus sizes are the second. */
+/* hl-pdp-parity.css reaches this one as `body.hl-pdp-page #MainContent .shopdev
+   .hl-size-grid` -> (1,3,1) and !important, so the override has to carry .clx-sqp too. */
+/* Eight sizes, four across: XS S M L on the first row, XL 2XL 3XL 4XL on the second,
+   every tile the same width. */
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-size-option-block .hl-size-grid,
+body.hl-pdp-page #MainContent .shopdev.clx-sqp .hl-size-grid,
+.clx-sqp .pdp-size-option-block .pdp-option-button-grid{
+  grid-template-columns:repeat(4,minmax(0,1fr)) !important;gap:7px !important}
+.clx-sqp .pdp-size-option-block .pdp-size-btn{padding-left:4px !important;
+  padding-right:4px !important;font-size:13px !important;line-height:1.25 !important;min-width:0}
+.clx-sqp .pdp-size-option-block .pdp-size-btn small,
+.clx-sqp .pdp-size-option-block .pdp-size-btn .pdp-size-us,
+.clx-sqp .pdp-size-option-block .pdp-size-btn span span{font-size:10px !important}
+.clx-sqp .pdp-length-option-block .pdp-option-button-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important}
+@media (max-width:360px){
+  .clx-sqp .pdp-size-option-block .pdp-size-btn{font-size:11px !important}
+}
+
+/* ---------- 2. hero copy ---------- */
+.clx-sq-hero{display:block;margin:18px 0 4px;padding:0;font-family:"Mukta",-apple-system,"Segoe UI",Roboto,sans-serif;color:#333}
+@media (min-width:1024px){.clx-sq-hero{display:none}.clx-sq-hero.clx-sq-hero--desktop{display:block;margin-top:24px;max-width:640px}}
+
+.clx-sq-stars-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.clx-sq-stars{display:inline-flex;gap:1px;line-height:1}
+.clx-sq-star{color:var(--sq-star,#E8A33D);font-size:15px;line-height:1}
+.clx-sq-star.is-empty{color:#DDDDDD}
+.clx-sq-rating-text{font-size:13px;line-height:1.3;color:#333}
+.clx-sq-rating-text strong{font-weight:700;color:#121212}
+.clx-sq-sep{color:#DDDDDD;margin:0 4px}
+.clx-sq-reviews-link{color:#333;text-decoration:underline;text-underline-offset:2px}
+
+.clx-sq-eyebrow{margin:0 0 2px;font-size:15px;line-height:1.35;color:#666666;font-weight:400}
+
+.clx-sq-title{margin:0 0 6px;font-family:"DM Sans","Mukta",-apple-system,"Segoe UI",Roboto,sans-serif;font-size:27px;line-height:1.18;font-weight:700;color:#121212;letter-spacing:-0.01em}
+/* one line at any phone width: 35 characters do not fit at 27px, so the size follows
+   the viewport and nowrap keeps it honest instead of wrapping silently. */
+.clx-sq-title--fit{white-space:nowrap;font-size:clamp(15px,5.25vw,30px);letter-spacing:-0.015em}
+.clx-sq-title .clx-sq-t2{color:var(--sq-accent,#244317)}
+@media (min-width:480px){.clx-sq-title{font-size:30px}}
+@media (min-width:1024px){.clx-sq-title--fit{font-size:30px}}
+
+.clx-sq-subhead{margin:0 0 12px;font-family:"DM Sans","Mukta",sans-serif;font-size:18px;line-height:1.3;font-weight:600;color:var(--sq-accent,#244317)}
+
+.clx-sq-copy{margin:0 0 14px;font-family:"Karla","Mukta",sans-serif;font-size:15px;line-height:1.55;color:#333}
+.clx-sq-copy .clx-sq-promise{font-weight:700;color:#121212}
+
+/* even rhythm, the way the reference stacks them: one gap, every row the same */
+.clx-sq-benefits{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}
+.clx-sq-benefit{display:flex;align-items:flex-start;gap:11px;margin:0;min-height:24px}
+.clx-sq-ico{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--sq-accent,#244317)}
+.clx-sq-ico img{width:24px;height:24px;object-fit:contain;display:block}
+.clx-sq-benefit-text{font-size:15.5px;line-height:1.45;color:var(--sq-accent,#244317);font-weight:600}
+.clx-sq-proof{display:block;font-size:13px;line-height:1.35;font-weight:400;color:#666666;margin-top:1px}
+
+/* the block sits inside .pdp-media-panel, which has no side padding on mobile */
+@media (max-width:1023px){.clx-sq-hero{padding:0 2px}}
+
+/* ---------- 9. compare the two lengths ---------- */
+/* Two ways in, one picture: the link beside Product Measurements inside the size chart,
+   and the one beside the Length choice on the page. Both carry a ruler so they read as
+   a measurement aid rather than another size link. */
+.clx-sqp .clx-cmplink{display:inline-flex;align-items:center;gap:6px;background:none;
+  border:0;padding:0;cursor:pointer;color:#244317;
+  font-family:"Mukta",sans-serif;font-size:13.5px;font-weight:600;line-height:1.3}
+.clx-sqp .clx-cmplink span{text-decoration:underline;text-underline-offset:3px}
+.clx-sqp .clx-cmplink svg{flex:0 0 auto}
+/* the Length row becomes label + value + link, the shape Select Size already has */
+.clx-sqp .clx-lenhead{display:flex;align-items:baseline;gap:8px}
+.clx-sqp .clx-cmplink--page{margin-left:auto;align-self:center}
+/* the page link borrows .pdp-size-chart-link so it matches Size Chart exactly,
+   and that class already draws a ruler - so drop ours or there are two */
+.clx-sqp .clx-cmplink--page > svg{display:none}
+.clx-sqp .m-product-info--wrapper .clx-cmplink span{font-size:13.5px !important;
+  font-weight:600 !important;color:#244317 !important;line-height:1.3 !important}
+
+/* The picture sits above everything, including the size chart it can be opened from.
+   The chart's drawer is z-index 9999 in the theme, so this clears it rather than
+   competing with it. */
+.clx-cmp[hidden]{display:none}
+.clx-cmp{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;
+  justify-content:center;padding:22px 16px}
+.clx-cmp__veil{position:absolute;inset:0;border:0;padding:0;cursor:pointer;
+  background:rgba(0,0,0,.55)}
+.clx-cmp__panel{position:relative;max-width:min(520px,100%);max-height:88vh;
+  background:#fff;border-radius:12px;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.clx-cmp__x{position:absolute;top:8px;right:10px;z-index:2;width:30px;height:30px;
+  border-radius:50%;border:1px solid #DDDDDD;background:#fff;color:#121212;
+  font-size:19px;line-height:1;cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center}
+.clx-cmp__img{display:block;width:100%;height:auto}
+html.clx-cmp-open,html.clx-cmp-open body{overflow:hidden}
+
+/* The header is two short rows, the way the live chart draws it: title and close, then
+   the controls on a line of their own. Three controls beside a title do not fit 390px -
+   the title wrapped onto two lines and the unit pill was clipped mid-word, so "CM" read
+   as "CI". The controls span the full width underneath instead. */
+.clx-sqp .pdp-size-chart-header{display:flex !important;flex-wrap:wrap !important;
+  align-items:center !important;gap:8px 10px !important}
+.clx-sqp .pdp-size-chart-title{flex:1 1 auto;white-space:nowrap;margin:0 !important}
+.clx-sqp .pdp-size-chart-close{order:2;flex:0 0 auto;margin-left:auto}
+.clx-sqp .pdp-size-chart-controls{order:3;flex:1 0 100%;display:flex !important;
+  flex-wrap:wrap;align-items:center;gap:8px !important;margin:0 !important}
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-pill-toggle{flex:0 0 auto}
+
+/* the link sits to the right of the heading it belongs to, not under it */
+.clx-sqp .pdp-size-chart-section-head{display:flex !important;align-items:center;
+  justify-content:space-between;gap:10px;flex-wrap:wrap}
+.clx-sqp .pdp-size-chart-section-head .clx-cmplink{margin-left:auto}
+
+/* The theme sizes the header for one row, so a second row of controls drew on top of
+   Body Measurements. Let it grow, and shrink the pills enough that the three controls
+   sit on that one row at 390px rather than wrapping to a third. */
+.clx-sqp .pdp-size-chart-header{height:auto !important;min-height:0 !important;
+  padding-bottom:10px !important}
+.clx-sqp .pdp-size-chart-controls{flex-wrap:wrap !important}
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-select{padding:6px 9px !important;
+  font-size:12px !important;min-width:0;white-space:nowrap}
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-country{flex:0 0 auto;min-width:0}
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-unit-btn,
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-length-toggle button{
+  padding:6px 10px !important;font-size:12px !important;white-space:nowrap}
+.clx-sqp .pdp-size-chart-controls .pdp-size-chart-length-toggle{min-width:0;overflow:hidden}
+
+/* the heading keeps the left edge and the link the right - one line, never centred */
+.clx-sqp .pdp-size-chart-section-head{flex-direction:row !important;
+  flex-wrap:nowrap !important;align-items:center !important;
+  justify-content:space-between !important;text-align:left !important}
+.clx-sqp .pdp-size-chart-section-head .pdp-size-chart-section-title{
+  flex:0 1 auto;margin:0 !important;text-align:left !important}
+.clx-sqp .pdp-size-chart-section-head .clx-cmplink{flex:0 0 auto;white-space:nowrap}
+
+/* ---------- 10. the size chart is a sheet, not the whole screen ---------- */
+/* The theme gives .pdp-size-chart-body a FIXED pixel height worked out from a header of
+   about 60px - one row. Ours is three rows and 119px, so header + body came to 903px in
+   an 844px drawer: the content overflowed, and the 59px that did not fit was the title
+   and the close button, pushed off the top where nobody could reach them.
+
+   So the body stops being told its height and derives it instead - the drawer is a flex
+   column, the header takes what it needs, the body takes the rest and scrolls. Whatever
+   the header grows to, the title stays on screen. */
+.clx-sqp .pdp-size-chart-drawer{display:flex !important;flex-direction:column !important;
+  overflow:hidden !important}
+.clx-sqp .pdp-size-chart-header{flex:0 0 auto !important}
+/* The drawer is given focus when it opens so the keyboard lands inside it, and a
+   programmatic focus still draws the browser's ring - a blue box round the whole sheet.
+   :focus-visible keeps it for anyone actually tabbing. */
+.clx-sqp .pdp-size-chart-drawer:focus{outline:none}
+.clx-sqp .pdp-size-chart-drawer:focus-visible{outline:2px solid #244317;outline-offset:-2px}
+.clx-sqp .pdp-size-chart-body{flex:1 1 auto !important;height:auto !important;
+  min-height:0 !important;max-height:none !important;overflow-y:auto !important;
+  -webkit-overflow-scrolling:touch}
+
+/* On a phone it is a bottom sheet at 70% of the screen, as asked, so the page stays
+   visible behind it. dvh first for iOS, where vh is the height WITHOUT the browser
+   chrome and a 70vh sheet is taller than 70% of what you can actually see. */
+@media (max-width:767px){
+  .clx-sqp .pdp-size-chart-drawer{
+    top:auto !important;bottom:0 !important;left:0 !important;right:0 !important;
+    width:100% !important;max-width:none !important;
+    height:70vh !important;max-height:70vh !important;
+    border-radius:14px 14px 0 0 !important}
+  @supports (height:70dvh){
+    .clx-sqp .pdp-size-chart-drawer{height:70dvh !important;max-height:70dvh !important}
+  }
+}
+</style>
