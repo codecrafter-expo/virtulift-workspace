@@ -28,7 +28,6 @@ for row in reviews:
     author, quote, variant, date_label = map(html.escape, (row["author"], row["quote"], variant, date_label))
     photo_alt = html.escape(f"Customer photo accompanying {row['author']}'s review")
     src = html.escape(image["image"]["url"])
-    source = html.escape(row["sourceUrl"], quote=True)
     caption = html.escape(f"{row['author']} · {variant}", quote=True)
     cards.append(f'''<article class="clx-v3-featured__card" data-featured-review data-review-id="{row["reviewId"]}" data-featured-rank="{row["rank"]}">
   <button class="clx-v3-featured__photo" type="button" data-featured-photo data-full-src="{src}" data-photo-alt="{photo_alt}" data-photo-caption="{caption}" aria-label="Enlarge photo from {author}" aria-haspopup="dialog">
@@ -41,7 +40,6 @@ for row in reviews:
     <p class="clx-v3-featured__author">{author}</p>
     <time class="clx-v3-featured__date" datetime="{date_iso}">{date_label}</time>
     <p class="clx-v3-featured__variant">{variant}</p>
-    <a class="clx-v3-featured__source" href="{source}" target="_blank" rel="noopener noreferrer">Read original review<span class="clx-v3-featured__sr-only"> from {author} (opens in a new tab)</span></a>
   </div>
 </article>''')
 card_html = "\n".join(cards)
@@ -62,6 +60,7 @@ compiled = compiled.replace("{% render 'clx-v3-featured-review-cards' %}", card_
 compiled = compiled.replace("  </section>\n{% endif %}", "  </section>\n<script>\n" + js + "\n</script>\n{% endif %}")
 assert "asset_url" not in compiled and "render 'clx-v3-featured" not in compiled
 assert "supplier" not in compiled.lower()
+assert not re.search(r"amazon\.[a-z.]|Read original review|opens in a new tab|source link|linked review|<a\s", compiled, re.I)
 json.loads(re.search(r"{% schema %}([\s\S]+?){% endschema %}", compiled).group(1))
 deploy = ROOT / "deploy"
 (deploy / "sections").mkdir(parents=True, exist_ok=True)

@@ -8,7 +8,7 @@ Requested destination: public V3 product `8021469331507`, handle `ultrasculpt-hi
 - Thirty selected, exact review excerpts preserve their original authors, dates, ratings and photo associations.
 - The visible heading is **Customer photos & reviews**. The wording rejected by the user is absent from the built section.
 - Product-brand names do not occur in the selected excerpts, so no quote substitution was needed.
-- The section includes original-review links and does not add a Celeste verified-purchase claim.
+- Per the user's standing instruction, do not add Amazon links, original-review links, or new-tab source text to these customer-facing review cards. Internal evidence records retain their original source URLs for auditing only.
 - The selected cards precede the existing review widget. Existing reviews, rating and review count are preserved.
 - The two-file build is saved on the unpublished SQUARE HERO PDP theme `146535022643`.
 - **This workflow has not applied the section to the public theme.** Browser security blocked opening a local source file and explicitly prohibited workarounds. The Shopify connector permits theme-file writes only on unpublished themes. The source package is prepared for a manual Shopify code-editor handoff.
@@ -29,7 +29,7 @@ The public V3 template changed independently during this work: its initial MD5 w
 
 ## Validation
 
-Desktop (1440px) and mobile (390px) browser checks cover all 30 loaded photos, exact excerpt/source ordering, six-card pagination through all 30 reviews, photo enlargement, keyboard focus and Escape behavior, and no horizontal overflow. The existing widget still loads 300 review cards with its original displayed rating and count. Test traffic is tagged CelesteQAbot; no product cart additions, changes or clears are performed. Final results are saved in `qa/draft-summary.json`.
+Desktop (1440px) and mobile (390px) browser checks cover all 30 loaded photos, exact excerpt ordering, absence of external review links, six-card pagination through all 30 reviews, photo enlargement, keyboard focus and Escape behavior, and no horizontal overflow. The existing widget still loads 300 review cards with its original displayed rating and count. Test traffic is tagged CelesteQAbot; no product cart additions, changes or clears are performed. Final results are saved in `qa/draft-summary.json`.
 
 ## Evidence and recovery
 

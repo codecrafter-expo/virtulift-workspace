@@ -68,7 +68,7 @@
       lastTrigger = trigger;
       fullPhoto.hidden = false;
       if (photoError) photoError.hidden = true;
-      fullPhoto.alt = trigger.dataset.photoAlt || 'Customer photo from the linked review';
+      fullPhoto.alt = trigger.dataset.photoAlt || 'Customer review photo';
       fullPhoto.src = src;
       if (caption) caption.textContent = trigger.dataset.photoCaption || '';
       dialog.showModal();
