@@ -369,9 +369,27 @@ sec["settings"].update({
     "sq_gallery_max": 8,
     "sq_ben_cols": "1",
     "sq_subhead": "Real pockets. Shape that stays put.",
-    "sq_promise": "Side pockets deep enough for your phone, a waistband that does not roll, and a fit 81% of reviewers call true to size.",
+    # Two sentences, built the way the Simply Revival page builds its three lines.
+    #
+    #   one   names the desire and dates it - the payoff is the second you put them on,
+    #         not after a month of wear, so there is nothing to wait for
+    #   two   takes the two fears that stop a legging sale, see-through and roll-down,
+    #         kills them in six words each, then spends an em-dash on the risk itself
+    #
+    # The em-dash is doing the same job it does on that page: it turns a claim into an
+    # offer. "30 days to change your mind" matches the guarantee already stated in the
+    # delivery block - if that policy changes, this line changes with it.
+    "sq_promise": ("Smooths your tummy the second you pull them on. "
+                   "Opaque through every squat, with a waistband that never rolls "
+                   "— and 30 days to change your mind."),
     "sq_body": "",
-    "sq_body_words": 30,
+    # The mechanism, in the order the promise raised it: how it smooths, how it moves,
+    # and the one practical detail that makes a shopper picture wearing them. No
+    # truncation - a sentence written this deliberately cannot end in an ellipsis.
+    "sq_body": ("A triple-layer sandwich waistband holds you in without the squeeze, "
+                "buttery-soft four-way stretch moves with you, and two side pockets "
+                "sit deep enough for your phone."),
+    "sq_body_words": 0,
     "sq_focus": 50,
     "sq_promo_show": True,
     "sq_promo_flag": "",
@@ -421,19 +439,23 @@ sec["settings"].update({
 # custom.pdp_highlight_cards, pdp_feature_tags and the description_html - so none of it
 # is invented and all of it can be checked against the product.
 BENEFITS = [
-    # The bullet and nothing else, 2026-10-20. Both the mechanism line and the proof line
-    # came off at the owner's word - four claims, four icons, no second line under any of
-    # them. `detail` and `proof` are still there as settings, so either can be filled from
-    # the theme editor without a code change.
+    # Ordered by what the shopper wants most, not by what the product does best.
     #
-    # If a percentage ever goes back under one of these, it is 52% or above - the owner's
-    # standing rule - and tools/analyse_reviews.py over reviews/*.csv is where the real
-    # figures come from. The only review statistic left on the page is the 81% inside the
-    # paragraph, which clears that floor.
-    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone", "", ""),
+    #   1  the desire she came for - this is a tummy-control legging, so shaping leads
+    #   2  the fear that stops the sale - going sheer, rolling down
+    #   3  the delight nobody else gives her - pockets that hold a real phone
+    #   4  the last thing between wanting it and ordering - which size
+    #
+    # Desire, objection, delight, decision. The old order opened on pockets, which is a
+    # lovely detail and not the reason anyone searches for tummy control.
+    #
+    # The bullet and nothing under it; `detail` and `proof` stay as settings so either
+    # can be filled from the theme editor. If a percentage ever goes back under one, the
+    # owner's floor is 52% and tools/analyse_reviews.py has the real figures.
     ("sq_benefit_shape",   "waist",  "Smooths and sculpts through the waist", "", ""),
     ("sq_benefit_squat",   "squat",  "Squat-proof, and it does not roll down", "", ""),
-    ("sq_benefit_fit",     "ruler",  "True to size - order your usual", "", ""),
+    ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone", "", ""),
+    ("sq_benefit_fit",     "ruler",  "True to size — order your usual", "", ""),
 ]
 for bid, icon, text, detail, proof in BENEFITS:
     sec["blocks"][bid] = {"type": "sq_benefit",
@@ -466,11 +488,6 @@ VARIANTS = [
         # fabric. "smoother" and "Comfort" are the words asked to carry it, so they are
         # the ones marked.
         "sq_subhead": "A **smoother** silhouette. **Comfort** you can live in.",
-        "sq_body": ("These high-waisted training leggings combine curve-hugging, "
-                    "buttery-soft UltraSculpt fabric with cool-touch, four-way stretch "
-                    "that moves with you during running, strength training and everything "
-                    "in between. The sandwich waistband provides tummy control, while "
-                    "streamlined seams enhance your shape without restricting mobility."),
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
         "sq_pair_prompt": "Choose a colour for each pair - your second pair is free.",
