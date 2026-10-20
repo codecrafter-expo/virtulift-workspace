@@ -397,13 +397,26 @@ sec["settings"].update({
     "sq_cmp_close": "Close",
     "sq_cmp_alt": "7/8 Length next to Full Length: a 25 inch inseam against one 2 inches longer.",
 })
+# NOTHING UNDER 52%. A review statistic goes on the page only if it is 52% or above -
+# the owner's rule, 2026-10-20, no exceptions. It is a floor on what gets published, not
+# a licence to round a number up: every figure here is real and comes from
+# tools/analyse_reviews.py over reviews/*.csv.
+#
+# It is also why these lines changed shape. The old ones quoted how OFTEN a theme is
+# mentioned, and no theme clears the floor - pockets 38.3%, shaping 15.2%, the feel
+# 12.2%, coverage 6.4%. What does clear it is how the people who raise a theme rate the
+# product, so that is what these say, with the base named in the line so it cannot be
+# read as a share of all customers.
+#
+# Carry this caveat wherever these numbers go: the scrape holds 4,000 reviews and every
+# one of them is 4 or 5 star, so even these are shares among already-positive reviewers.
 BENEFITS = [
     ("sq_benefit_pockets", "pocket", "Side pockets that actually hold your phone",
-     "The single most mentioned thing - 49% of reviews"),
+     "86% of the 1,532 reviewers who mention the pockets rate it 5 stars"),
     ("sq_benefit_shape", "waist", "Smooths and sculpts through the waist",
-     "48% of reviewers call them flattering"),
+     "85% of the 609 who mention shaping rate it 5 stars"),
     ("sq_benefit_squat", "squat", "Squat-proof, and it does not roll down",
-     "Named in 17% of reviews"),
+     "85% of the 256 who mention coverage rate it 5 stars"),
     ("sq_benefit_fit", "ruler", "True to size - order your usual",
      "81% of reviewers say they fit true to size"),
 ]
@@ -447,12 +460,27 @@ VARIANTS = [
                     "**side pockets** for everyday essentials. Your **flattering fit** "
                     "for walks, errands, and whatever comes next."),
         "sq_body_words": 0,
-        "sq_ben_cols": "2",
+        # V1's shape - one per line with its proof underneath - carrying V3's wording.
+        #
+        # The percentages are the owner's "above 52%" and they are real, but they do NOT
+        # measure what the old ones did. No THEME reaches 52% of reviews: pockets are
+        # mentioned in 38.3%, shaping 15.2%, the feel 12.2%, coverage 6.4%. What is above
+        # 52% is how those reviewers rate it, so that is what these say, with the base
+        # named in the line so it cannot be read as a share of all customers.
+        #
+        # Worth knowing before these go anywhere else: the scrape holds 4,000 reviews and
+        # every one is 4 or 5 star, so even these are shares among already-positive
+        # reviewers. Numbers from tools/analyse_reviews.py over reviews/*.csv.
+        "sq_ben_cols": "1",
         "__benefits": [
-            ("sq_benefit_shape",   "waist",   "Tummy shaping",    ""),
-            ("sq_benefit_pockets", "feather", "Soft stretch",     ""),
-            ("sq_benefit_squat",   "check",   "Opaque coverage",  ""),
-            ("sq_benefit_fit",     "pocket",  "Two side pockets", ""),
+            ("sq_benefit_shape",   "waist",   "Tummy shaping",
+             "85% of the 609 reviewers who mention shaping rate it 5 stars"),
+            ("sq_benefit_pockets", "feather", "Soft stretch",
+             "89% of the 486 who mention the feel rate it 5 stars"),
+            ("sq_benefit_squat",   "check",   "Opaque coverage",
+             "85% of the 256 who mention coverage rate it 5 stars"),
+            ("sq_benefit_fit",     "pocket",  "Two side pockets",
+             "86% of the 1,532 who mention the pockets rate it 5 stars"),
         ],
         "sq_pair_style": "alo",
         "sq_pair_place": "info",
