@@ -11,7 +11,7 @@ from urllib.parse import urlsplit, unquote
 ROOT=Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE=Path('C:/Users/keita/.codex/visualizations/2026/10/19/01a15611-a2d8-7491-a783-84dfef4fd3fc/leggings-phase-1-2')
 UI=ROOT/'scripts/research-ui'
-TEXT={'.html','.md','.json','.jsonl','.csv','.txt','.js','.mjs','.py'}
+TEXT={'.html','.md','.json','.jsonl','.csv','.txt','.js','.mjs','.py','.css'}
 IMAGES={'.jpg','.jpeg','.png','.webp','.gif','.svg'}
 ALLOWED=TEXT|IMAGES|{'.pdf','.mp4','.webm'}
 DENY=re.compile(r'(^\.env(?:\.|$)|\.(?:pem|key)$|token.*\.json$|^credentials.*\.json$)',re.I)
@@ -20,6 +20,7 @@ def sha(b):return hashlib.sha256(b).hexdigest()
 def readj(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def writej(p,x):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(x,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 def group(path):
+    if path.startswith('landing-page-copy/'):return 'Landing-page copy & journey'
     if path.startswith('book-foundation/'):return 'Schwartz foundation'
     if path.startswith('decision-dossier/ad-audit/'):return 'Competitor ad audit'
     if path.startswith('decision-dossier/customer-media-review/'):return 'Customer media'
@@ -58,6 +59,8 @@ def portable(text,source):
 def sections():
     def sec(id,title,description,items):return {'id':id,'title':title,'description':description,'items':[{'label':label,'path':path} for label,path in items]}
     return [
+      sec('copy','Landing-page copy & journey','The complete page draft, wording decisions, current-page audit and remaining work.',[
+       ('Copy workbench — start here','landing-page-copy/index.html'),('Paste-ready page copy','landing-page-copy/copy-only.md'),('Every wording choice & book technique','landing-page-copy/copy-and-rationale.md'),('Final book-to-copy completion audit','landing-page-copy/final-completion-audit.md'),('Schwartz journey — pre-draft baseline','landing-page-copy/schwartz-journey-audit.md'),('Evidence → copy map','landing-page-copy/evidence-to-copy-map.md'),('Release decisions & next sequence','landing-page-copy/release-decisions.md'),('Live page & exact variant audit','landing-page-copy/live-page-audit.json')]),
       sec('decision','Decision & next steps','The recommendation, its evidence, and the plan for putting it to work.',[
        ('Product-to-desire dossier','decision-dossier/index.html'),('Phase completion & next sequence','decision-dossier/foundation-audit.md'),('Product → performance → desire','decision-dossier/product-performance-desire-map.md'),('38 headline treatments & briefs','decision-dossier/headline-treatment-audit.md'),('Claim & proof register','decision-dossier/claim-proof-register.csv'),('Product facts & assumptions','decision-dossier/product-facts-and-assumptions.json')]),
       sec('market','Market evidence','Customer language, competing desires and the contradictions worth keeping.',[

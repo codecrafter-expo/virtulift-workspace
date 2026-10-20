@@ -180,7 +180,7 @@
       return metric;
     }));
     const starts = [
-      ['decision-dossier/index.html', 'The decision dossier', 'The strongest desires, evidence, contradictions, and the recommended first angle.', 'Open the dossier'],
+      ['landing-page-copy/index.html', 'The landing-page copy', 'The complete draft, phrase-by-phrase reasoning, Schwartz journey audit, and next decisions.', 'Open the copy workbench'],
       ['evidence-explorer.html', 'Explore the evidence', 'Follow the customer observations back to the sources and the competing explanations.', 'Explore the findings'],
       ['decision-dossier/ad-audit/ad-review-browser.html', 'Read the market’s ads', 'Search the captured ad copy and its review notes alongside the original ad library.', 'Open the copy review']
     ].filter(([path]) => state.byPath.has(path));

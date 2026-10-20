@@ -6,6 +6,18 @@ A static SPA (no build step): plain HTML, CSS and JS served as-is.
 
 ## Research mirror workflow
 
+The [landing-page copy workbench](https://leggings-ad-library.vercel.app/#/research/landing-page-copy%2Findex.html)
+adds the 20 October strategy-to-page proposal: 20 copy modules, wording rationale,
+Schwartz references, an audit of the actual product page, and proof/release decisions.
+It is a review artifact; it does not change the Shopify storefront.
+Recreate its authored content with `python scripts/build-landing-copy-plan.py`
+before rebuilding the research mirror. `scripts/capture-landing-copy.py` performs
+the optional read-only live-page refresh using the mandatory CelesteQAbot header;
+it requires BeautifulSoup (the local audit installation is ignored).
+The full authored copy/audit/UI snapshot is backed up in
+`scripts/landing-copy-snapshot/`; the authoring script restores missing files from
+that snapshot before generating its copy documents.
+
 The [Research tab](https://leggings-ad-library.vercel.app/#/research) brings the
 Schwartz research workspace into the existing library. Start with the
 [decision dossier](https://leggings-ad-library.vercel.app/#/research/decision-dossier%2Findex.html)
@@ -18,10 +30,12 @@ explorer layouts retain their original colors and formatting.
 This is a mirror of the saved **19 October 2026 research snapshot**, not a fresh
 scrape. Its source is
 `C:/Users/keita/.codex/visualizations/2026/10/19/01a15611-a2d8-7491-a783-84dfef4fd3fc/leggings-phase-1-2`.
-The export contains **2,830 source files**: the 2,827 workspace files plus three
+The original research export contained **2,830 source files**: the 2,827 workspace files plus three
 book-foundation notes and planning files from the parent folder. It includes
 **725 captured reviews**, 682 image files across review media and research sheets,
-and seven original HTML pages. Full review bodies load from the hosted archive;
+and seven original HTML pages. The 20 October copy workbench adds 11 source files,
+bringing the current export to **2,841 files and eight HTML pages**.
+Full review bodies load from the hosted archive;
 they do not require selecting a folder on the original computer. Collection
 limits, contradictory evidence and unavailable video files remain documented.
 
