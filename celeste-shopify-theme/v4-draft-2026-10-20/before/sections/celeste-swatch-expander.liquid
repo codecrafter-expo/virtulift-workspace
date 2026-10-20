@@ -1,0 +1,378 @@
+{%- comment -%}
+  Celeste leak-fix — colour swatch expander (audit blocker #8).
+  Progressive enhancement that collapses the PDP's `.pdp-color-swatch-grid`
+  (18 colours) down to the first `max_visible` swatches and adds a
+  "+ N more colors" toggle, keeping size + CTA higher in the buy box.
+
+  Renders no visible markup of its own (just a hidden config node); its JS
+  targets the buy-box swatch grid in place. Add it anywhere on the product
+  template's section order. Safe by design: the buy-box variant JS only toggles
+  .is-selected/.active and re-renders the price — it never rebuilds the grid, so
+  this one-time init is not wiped. With JS off, every swatch shows (today's
+  behaviour). The currently-selected swatch is always kept visible.
+
+  Decision D9: do NOT sales-curate colours yet — this only hides overflow behind
+  a toggle; all colours stay reachable.
+
+  ATF update 2026-08-26 (Celeste ATF sprint, this section is the clx home):
+  · mobile swatch limit is now separate (`max_visible_mobile`, default 10) so the
+    collapsed grid is exactly one 10-swatch line on phones; desktop keeps 8.
+  · the swipe-strip gallery (one image at a time) is now the STANDARD mobile
+    gallery, not just the broken-carousel fallback.
+  · this file also carries the mobile above-the-fold compaction CSS (summary,
+    badges row, 10-per-row swatches, one-line sizes, Kaching bundle compaction,
+    ATC removal in favour of dynamic checkout).
+{%- endcomment -%}
+{%- comment -%}
+  data-rows is the ask: show this many ROWS and put the "+" tile in the last cell. The
+  per-row count is NOT configured here - it is read off the grid at runtime, so it can
+  never disagree with grid-template-columns the way a second hard-coded number did.
+  data-max-visible / -mobile remain as an explicit override; unset (0), rows win.
+
+  custom.pdp_swatch_visible_limit USED to be read here and is deliberately no longer. 27
+  products carry it at 15, which on a 9-across grid is one and two-thirds rows - it would
+  quietly exempt those products from the two-row rule this section now implements. The
+  metafield is left on the products untouched; re-add it to this attribute if a per-product
+  exception is ever wanted again.
+{%- endcomment -%}
+<div class="clx-swatch-expander-config" data-rows="{{ section.settings.visible_rows | default: 2 }}" data-max-visible="{{ section.settings.max_visible }}" data-max-visible-mobile="{{ section.settings.max_visible_mobile }}" hidden></div>
+
+{% stylesheet %}
+.pdp-color-swatch-grid.clx-sw-collapsed .pdp-color-swatch.clx-sw-hidden{display:none !important}
+/* The toggle now sits INSIDE the grid as its last child, so it occupies a real cell. With the
+   overflow swatches display:none it reflows into the first free cell - the last cell of the
+   final visible row - which is where it was asked for. Sized from the same custom properties
+   the swatches use so it is exactly one cell at either breakpoint. */
+.clx-swatch-toggle{position:relative;box-sizing:border-box;padding:0;cursor:pointer;flex:0 0 auto;
+  width:100%;aspect-ratio:1/1;height:auto;
+  border-radius:var(--pdp-color-swatch-radius,50%);background:#fff;
+  border:var(--pdp-color-swatch-border-width,1px) solid var(--pdp-color-swatch-border-color,#D8D8D8);
+  display:inline-flex;align-items:center;justify-content:center;-webkit-appearance:none;appearance:none;
+  font-size:0;line-height:0;color:transparent;font-family:inherit;margin:0}
+/* Sized from the CELL, not from the swatch-size variable: the mobile track is not always
+   equal to --pdp-color-swatch-size-mobile (measured 32px track vs a 28px variable), which
+   left the tile visibly smaller than the swatches beside it. width:100% is the track. */
+.clx-swatch-toggle:hover{border-color:#222}
+.clx-swatch-toggle:focus-visible{outline:2px solid #244317;outline-offset:2px}
+/* Two bars make a "+"; drop the upright and it reads "-" once the grid is open. */
+.clx-swatch-toggle::before,.clx-swatch-toggle::after{content:"";position:absolute;left:50%;top:50%;
+  background:#333;transform:translate(-50%,-50%);pointer-events:none}
+.clx-swatch-toggle::before{width:10px;height:1.5px}
+.clx-swatch-toggle::after{width:1.5px;height:10px}
+.pdp-color-swatch-grid:not(.clx-sw-collapsed) .clx-swatch-toggle::after{display:none}
+.clx-swatch-toggle:hover{opacity:.7}
+.clx-swatch-toggle:focus-visible{outline:2px solid #244317;outline-offset:3px;border-radius:2px}
+/* Leak-fix #16 / mobile #17 — tighten the mobile buy-box so price + controls sit higher.
+   Desktop unchanged. (ATF 2026-08-26: original 20px kept for any other section using
+   .pdp-info-panel; this PDP section overrides to 8px via the scoped rule.) */
+@media (max-width: 1023px){
+  .pdp-info-panel{ padding-top: 20px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel{ padding-top: 8px !important; }
+}
+/* Mobile gallery swipe strip — one image at a time, scroll left/right.
+   (ATF 2026-08-26: promoted from broken-carousel fallback to the standard mobile
+   gallery; the JS below now adds `.clx-gallery-fallback` on every mobile PDP grid.)
+   Desktop (>=1024px) is unaffected — this whole block is <=1023px only. */
+@media (max-width: 1023px){
+  .shopdev-halara-legging-product-page-new .pdp-image-grid.clx-gallery-fallback{
+    display:flex !important; flex-wrap:nowrap !important;
+    overflow-x:auto !important; overflow-y:hidden !important;
+    scroll-snap-type:x mandatory !important; gap:0 !important;
+    scrollbar-width:none !important; max-width:none !important; padding:0 !important;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-image-grid.clx-gallery-fallback::-webkit-scrollbar{ display:none !important; }
+  .shopdev-halara-legging-product-page-new .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible{
+    display:block !important; flex:0 0 100% !important; width:100% !important; max-width:100% !important;
+    scroll-snap-align:start !important; scroll-snap-stop:always !important; position:relative !important;
+    aspect-ratio:455/420 !important; height:auto !important; overflow:hidden !important;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-image-grid.clx-gallery-fallback .pdp-media-item.is-visible img{
+    width:100% !important; height:100% !important; object-fit:cover !important; object-position:center 25% !important;
+  }
+}
+/* CLS fix (load-time P1) — reserve space for blocks that populate AFTER first paint so the
+   page doesn't jump. (ATF 2026-08-26: reserve matches the new shorter 455/420 hero.) */
+@media (max-width: 1023px){
+  .shopdev-halara-legging-product-page-new .pdp-image-grid{ aspect-ratio: 455 / 420 !important; }
+  /* Express-checkout (Shop Pay) button injects late via portable-wallets.js -> reserve its height. */
+  .shopdev-halara-legging-product-page-new .shopify-payment-button{ min-height: 50px !important; }
+}
+
+/* =====================================================================
+   ATF SPRINT 2026-08-26 — everything above "Our Offerings" pulled toward
+   the fold. Scope: requested changes only.
+   1) Add-to-Bag removed everywhere (mobile + desktop); dynamic checkout
+      ("Buy It Now" / Shop Pay) is the only CTA. Sticky ATC bar is also
+      disabled via section settings; CSS below is belt & braces.
+   ===================================================================== */
+/* Add to Bag restored 2026-08-27 (was display:none). It is the ONLY control that
+   carries the Kaching bundle - quantity + deal properties live on its form. */
+.pp-sticky-atc[id*="shopdev_halara"]{ display:none !important; }
+
+/* 2) Mobile-only above-the-fold compaction. Desktop layout untouched. */
+@media (max-width: 1023px){
+  /* -- ATF badge chips (Tummy Control / Butt-Lifting / High-Waisted / Side
+        Pockets) removed from the summary block above the gallery; the copy
+        below the gallery stays, forced onto ONE line. */
+  .shopdev-halara-legging-product-page-new .pdp-mobile-summary .clx-benefits{ display:none !important; }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel .clx-benefits{
+    flex-wrap:nowrap !important; overflow-x:auto !important; gap:6px !important;
+    margin:8px 0 0 !important; scrollbar-width:none !important; -webkit-overflow-scrolling:touch;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel .clx-benefits::-webkit-scrollbar{ display:none !important; }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel .clx-benefits li{ flex:0 0 auto !important; font-size:11px !important; padding:5px 8px !important; }
+
+  /* -- Summary (title / price / rating) tightened. */
+  .shopdev-halara-legging-product-page-new .pdp-mobile-summary{ padding-top:2px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-mobile-title{ margin:2px 0 4px !important; font-size:16px !important; line-height:1.25 !important; }
+  .shopdev-halara-legging-product-page-new .pdp-mobile-summary-price{ margin:0 0 4px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-mobile-rating-row{ margin:0 !important; }
+  .shopdev-halara-legging-product-page-new .pdp-mobile-brand p{ margin:0 !important; }
+
+  /* -- Slimmer thumbnail rail under the hero. */
+  .shopdev-halara-legging-product-page-new .pdp-mobile-media-thumbs{ padding-top:6px !important; gap:6px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-mobile-media-thumbs .pdp-mobile-media-thumb{ width:44px !important; height:54px !important; }
+
+  /* -- Colour swatches: exactly 10 per line (collapsed = one line of 10,
+        expanded = lines of 10). Sized so 10 fit the phone column. */
+  .shopdev-halara-legging-product-page-new .pdp-color-swatch-grid{
+    --pdp-color-swatch-size-mobile:28px;
+    --pdp-color-swatch-gap-x:8px;
+    --pdp-color-swatch-gap-y:8px;
+    --pdp-color-swatches-per-row-mobile:10;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-color-swatch-grid{ gap:8px 8px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-color-option-block{ margin-top:10px !important; margin-bottom:6px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-color-heading-row{ margin-bottom:6px !important; }
+  .shopdev-halara-legging-product-page-new .clx-swatch-toggle{ margin-top:6px !important; font-size:12px !important; }
+
+  /* -- Sizes on ONE line. */
+  .shopdev-halara-legging-product-page-new .pdp-size-option-block .pdp-option-button-grid{
+    display:flex !important; flex-wrap:nowrap !important; gap:5px !important;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-size-option-block .pdp-size-btn{
+    flex:1 1 0 !important; min-width:0 !important; white-space:nowrap !important;
+    padding:9px 2px !important; font-size:12px !important;
+  }
+  .shopdev-halara-legging-product-page-new .pdp-size-option-block{ margin-top:0 !important; }
+  .shopdev-halara-legging-product-page-new .pdp-size-heading-row{ margin-bottom:6px !important; }
+  .shopdev-halara-legging-product-page-new .clx-fit-cue{ margin:2px 0 0 !important; font-size:12px !important; }
+
+  /* -- Kaching "Bundle & Save" widget compaction (styling only; deal content
+        stays app-controlled in the Kaching dashboard). */
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__block-title{ margin-bottom:6px !important; font-size:13px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-wrapper{ padding:7px 10px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar{ margin-bottom:4px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-price{ font-size:16px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-full-price{ font-size:12px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-title{ font-size:12px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-subtitle{ font-size:12px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__highlights{ padding:4px 0 !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__highlights__item{ font-size:11px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__checkbox-upsells__image{ width:34px !important; height:34px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__checkbox-upsells__upsell{ margin-bottom:0 !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__checkbox-upsells{ padding:0 !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__checkbox-upsells__checkbox{ font-size:11px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__bar-variant-select{ padding:5px 20px 5px 6px !important; font-size:12px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles-savings-summary{ padding:6px 10px !important; }
+  .shopdev-halara-legging-product-page-new kaching-bundle .kaching-bundles__block{ margin-top:0 !important; margin-bottom:6px !important; }
+
+  /* -- Buy box: no dead space where Add-to-Bag used to sit; checkout button
+        pulled up tight under the bundle picker. */
+  .shopdev-halara-legging-product-page-new .pdp-info-panel .main-product__block.pb-\[30px\]{ padding-bottom:4px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel .main-product__block.pt-\[20px\]{ padding-top:4px !important; }
+  .shopdev-halara-legging-product-page-new .pdp-info-panel [id^="pdp-dynamic-checkout-form"]{ margin-top:0 !important; }
+  .shopdev-halara-legging-product-page-new .clx-cta-trust{ margin-top:8px !important; gap:4px !important; font-size:12px !important; }
+}
+{% endstylesheet %}
+
+{% javascript %}
+(function () {
+  var CFG = null;
+  function cfg() {
+    if (CFG === null) { CFG = document.querySelector('.clx-swatch-expander-config') || false; }
+    return CFG;
+  }
+  function intAttr(name) {
+    var c = cfg();
+    if (!c) { return 0; }
+    var n = parseInt(c.getAttribute(name), 10);
+    return (isNaN(n) || n < 1) ? 0 : n;
+  }
+  /* Columns are read off the grid itself rather than configured a second time. The grid is
+     display:grid with an explicit repeat(), so the computed value is a list of track sizes and
+     its length IS the column count - correct at any width and for any merchant setting, which is
+     what removes the old 1023-vs-768 breakpoint disagreement. Falls back to counting how many
+     swatches share the first row, for the (unexpected) case of a non-grid layout. */
+  function columnsOf(grid, swatches) {
+    var tracks = (getComputedStyle(grid).gridTemplateColumns || '').trim();
+    if (tracks && tracks !== 'none') {
+      var n = tracks.split(/\s+/).filter(Boolean).length;
+      if (n > 0) { return n; }
+    }
+    if (!swatches.length) { return 0; }
+    var top = swatches[0].offsetTop, c = 0;
+    for (var i = 0; i < swatches.length; i++) { if (swatches[i].offsetTop === top) { c++; } }
+    return c;
+  }
+  /* Explicit override wins; otherwise two rows with the last cell reserved for the "+" tile. */
+  function maxFor(grid, swatches) {
+    var mobile = window.matchMedia && window.matchMedia('(max-width:768px)').matches;
+    var override = mobile ? (intAttr('data-max-visible-mobile') || intAttr('data-max-visible'))
+                          : intAttr('data-max-visible');
+    if (override) { return override; }
+    var rows = intAttr('data-rows') || 2;
+    var cols = columnsOf(grid, swatches);
+    if (!cols) { return 0; }
+    return Math.max(1, (cols * rows) - 1);
+  }
+  function apply(grid) {
+    var swatches = Array.prototype.slice.call(grid.querySelectorAll('.pdp-color-swatch'));
+    if (!swatches.length) { return; }
+    var MAX = maxFor(grid, swatches);
+    var btn = grid.querySelector('.clx-swatch-toggle');
+
+    /* Nothing overflows at this width: clear any previous collapse and drop the tile. Reached by
+       resizing a 17-colour product from mobile (16 fit) to desktop (18 fit). */
+    if (!MAX || swatches.length <= MAX) {
+      swatches.forEach(function (s) { s.classList.remove('clx-sw-hidden'); });
+      grid.classList.remove('clx-sw-collapsed');
+      if (btn) { btn.parentNode.removeChild(btn); }
+      grid.removeAttribute('data-clx-exp');
+      return;
+    }
+
+    /* Recomputed every time, so a resize across a breakpoint re-cuts at the new column count.
+       The selected swatch is never hidden - a deep link to colour 25 must still show its own. */
+    var selected = grid.querySelector('.pdp-color-swatch.is-selected, .pdp-color-swatch.active');
+    /* A selected colour from beyond the cut is always kept visible - arriving on ?variant= for
+       colour 25 must not hide the swatch that is selected. It takes a SLOT rather than an extra
+       cell: without this the grid grew to a third row holding one swatch. */
+    var selIdx = selected ? swatches.indexOf(selected) : -1;
+    var cut = (selIdx >= MAX) ? (MAX - 1) : MAX;
+    var hidden = 0;
+    swatches.forEach(function (s, i) {
+      if (i >= cut && s !== selected) { s.classList.add('clx-sw-hidden'); hidden++; }
+      else { s.classList.remove('clx-sw-hidden'); }
+    });
+    if (!hidden) {
+      grid.classList.remove('clx-sw-collapsed');
+      if (btn) { btn.parentNode.removeChild(btn); }
+      return;
+    }
+
+    var moreLabel = 'Show all ' + swatches.length + ' colors';
+    var lessLabel = 'Show fewer colors';
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'clx-swatch-toggle';
+      btn.addEventListener('click', function () {
+        var collapsed = grid.classList.toggle('clx-sw-collapsed');
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        btn.setAttribute('aria-label', collapsed ? btn.getAttribute('data-more') : btn.getAttribute('data-less'));
+        btn.setAttribute('title', collapsed ? btn.getAttribute('data-more') : btn.getAttribute('data-less'));
+      });
+      /* Last child OF THE GRID: that is what puts it in a cell instead of under the rows. */
+      grid.appendChild(btn);
+    } else if (btn.parentNode !== grid) {
+      grid.appendChild(btn);
+    }
+    btn.setAttribute('data-more', moreLabel);
+    btn.setAttribute('data-less', lessLabel);
+    var collapsedNow = grid.classList.contains('clx-sw-collapsed') || !grid.hasAttribute('data-clx-exp');
+    grid.classList.toggle('clx-sw-collapsed', collapsedNow);
+    btn.setAttribute('aria-expanded', collapsedNow ? 'false' : 'true');
+    btn.setAttribute('aria-label', collapsedNow ? moreLabel : lessLabel);
+    btn.setAttribute('title', collapsedNow ? moreLabel : lessLabel);
+    grid.setAttribute('data-clx-exp', '1');
+  }
+  function run() {
+    Array.prototype.forEach.call(document.querySelectorAll('.pdp-color-swatch-grid'), apply);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', run);
+  } else {
+    run();
+  }
+  setTimeout(run, 1200);
+  /* The column count is width-dependent, so the cut has to be re-evaluated on resize. */
+  var t = null;
+  window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(run, 150); });
+  document.addEventListener('shopify:section:load', run);
+})();
+
+/* Mobile gallery swipe strip (see the matching CSS above).
+   ATF 2026-08-26: the swipe strip (one image at a time, scroll left/right) is now
+   the STANDARD mobile gallery — the class is applied to every mobile PDP grid that
+   has visible media, instead of only to grids whose device-gated carousel broke. */
+(function () {
+  function applySwipeStrip() {
+    if (!window.matchMedia || !window.matchMedia('(max-width:1023px)').matches) { return; }
+    var grids = document.querySelectorAll('.pdp-image-grid');
+    for (var i = 0; i < grids.length; i++) {
+      var grid = grids[i];
+      if (grid.classList.contains('clx-gallery-fallback')) { continue; }
+      if (grid.querySelector('.pdp-media-item.is-visible')) {
+        grid.classList.add('clx-gallery-fallback');
+      }
+    }
+  }
+  function schedule() {
+    applySwipeStrip();
+    setTimeout(applySwipeStrip, 800);
+    setTimeout(applySwipeStrip, 2000);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', schedule);
+  } else {
+    schedule();
+  }
+  window.addEventListener('orientationchange', function () { setTimeout(applySwipeStrip, 400); });
+
+  /* 2026-09-24: applySwipeStrip used to run only on load + 3 timers + orientationchange.
+     It lives in the theme-global scripts.js, which does NOT re-run when the Shopify theme
+     editor re-renders a single section, and there was no resize listener - so a
+     desktop-width load later narrowed to mobile, or any editor settings change, left the
+     fresh grid without .clx-gallery-fallback and (before the CSS fix) with no hero at
+     all. Re-apply on both. */
+  var _clxStripTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(_clxStripTimer);
+    _clxStripTimer = setTimeout(applySwipeStrip, 150);
+  });
+  document.addEventListener('shopify:section:load', function () { schedule(); });
+  document.addEventListener('shopify:section:select', function () { applySwipeStrip(); });
+
+  /* Thumbnail taps scroll the strip to that image (the old carousel's .cl-active
+     toggling does nothing in strip mode). */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('.pdp-mobile-media-thumb') : null;
+    if (!t) { return; }
+    var grid = document.querySelector('.pdp-image-grid.clx-gallery-fallback');
+    if (!grid) { return; }
+    var id = t.getAttribute('data-media-id');
+    if (!id) { return; }
+    var item = grid.querySelector('.pdp-media-item[data-media-id="' + id + '"]');
+    if (item && item.classList.contains('is-visible')) {
+      grid.scrollLeft += item.getBoundingClientRect().left - grid.getBoundingClientRect().left;
+    }
+  });
+})();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Celeste Swatch Expander",
+  "tag": "section",
+  "class": "clx-swatch-expander-section",
+  "settings": [
+    { "type": "paragraph", "content": "Collapses the PDP colour swatches behind a '+ more colors' toggle. Place anywhere on the product template — it targets the buy-box swatch grid automatically and renders nothing visible itself." },
+    { "type": "range", "id": "visible_rows", "min": 1, "max": 4, "step": 1, "label": "Colour rows shown before collapse", "default": 2, "info": "The last cell of the final row becomes the + tile. The per-row count is read from the grid itself, so this stays correct at every screen width." },
+    { "type": "range", "id": "max_visible", "min": 0, "max": 16, "step": 1, "label": "Override: fixed swatch count (desktop)", "default": 0, "info": "0 = follow the row setting above." },
+    { "type": "range", "id": "max_visible_mobile", "min": 0, "max": 16, "step": 1, "label": "Override: fixed swatch count (mobile)", "default": 0, "info": "0 = follow the row setting above." }
+  ],
+  "presets": [ { "name": "Celeste Swatch Expander" } ]
+}
+{% endschema %}
+

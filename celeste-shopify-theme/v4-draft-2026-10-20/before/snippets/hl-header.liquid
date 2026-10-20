@@ -1,0 +1,645 @@
+{%- comment -%}
+  snippets/hl-header.liquid: Halara-style site header, shared by the Halara product page, collection page and bag.
+  Measurements: reference/audit/collection-diff.md (items 1-3), reference/audit/bag-diff.md (items 5-11, 58).
+  - Mobile (<1024): fixed 42px bar: back, menu | wordmark (or page title) | account, search, bag.
+    The optional green announcement ticker sits under it and scrolls away with the page.
+  - Desktop: announcement ticker (optional) above a 114px header (60px top row + 54px category row). The header stays
+    pinned; scrolling down hides the top row so only the category row stays (it then shows a round logo, a search pill
+    and the bag). Scrolling up brings the top row back.
+  - Menu drawer (left, 322px) with a search field and +/- sub-menus. In-page search layer with trending links,
+    live product suggestions (/search/suggest.json) and "More To Love" products.
+  - The theme's header group is hidden while this header is on the page (body:has(.hl-hdr)).
+  - The bag link goes to the Halara bag through snippets/hl-bag-router.liquid (it catches [data-cart-toggle]).
+  Params:
+    menu (link list handle; default halara-inspired-menu, then main-menu)
+    title (page title shown instead of the wordmark, e.g. 'Bag')
+    page ('bag' hides the account icon on mobile and makes the bag icon inert)
+    announcement (true shows the green ticker)
+    coll_view (alternate collection template added to collection links; default canvas-sidebar, 'none' to skip)
+{%- endcomment -%}
+{%- liquid
+  assign hl_menu_handle = menu | default: 'halara-inspired-menu'
+  assign hl_menu = linklists[hl_menu_handle]
+  if hl_menu.links.size == 0
+    assign hl_menu = linklists['main-menu']
+  endif
+  assign hl_trending = linklists['pill-shop']
+  comment
+    Journey audit round 12 (decision 3 + free gift): the hardcoded shipping-protection handle dies with the add-on,
+    so the test becomes "does this line ship". A line with requires_shipping == false is not merchandise and is not
+    counted; the free gift DOES ship and IS counted, so 5 paid items plus the gift read "6" (Halara H6).
+  endcomment
+  assign hl_count = 0
+  for item in cart.items
+    unless item.requires_shipping == false
+      assign hl_count = hl_count | plus: item.quantity
+    endunless
+  endfor
+  assign hl_is_bag = false
+  if page == 'bag'
+    assign hl_is_bag = true
+  endif
+  assign hl_logo_letter = shop.name | slice: 0 | upcase
+  comment
+    Journey audit 2026-09-19 (round 2): the logo, Home and back fallback went to the Celeste home page, which links back into
+    Halara pages (4 of 27 real Halara shoppers left from there). Theme setting "Halara pages" > hl_home_url.
+  endcomment
+  assign hl_home_url = settings.hl_home_url | default: '/collections/bestsellers'
+  assign hl_view = coll_view | default: 'canvas-sidebar'
+  assign hl_view_q = '?view=' | append: hl_view
+  if hl_view == 'none'
+    assign hl_view_q = ''
+  endif
+  assign hl_offer_url = routes.collections_url | append: '/leggings' | append: hl_view_q
+  comment
+    The announcement ticker links to the offer landing page (Halara's pattern: the offer name is the page title).
+  endcomment
+  assign hl_offer_landing = routes.collections_url | append: '/leggings?view=offer'
+  comment
+    OFFER CLAIMS SWITCH. The tier discounts (Buy 2 -10% / Buy 3+ -20% on the leggings collection) are
+    currently scoped to one customer record in Shopify, so a logged-out shopper does not get them. Set this to false
+    to drop every tier claim from the ticker until the discounts are open to all customers.
+  endcomment
+  assign hl_offers_live = true
+-%}
+{%- capture hl_icon_search -%}<svg width="20" height="21" viewBox="0 0 20 21" aria-hidden="true"><circle cx="8.6" cy="8.6" r="7.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m14.2 14.4 5 5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>{%- endcapture -%}
+{%- capture hl_icon_bag -%}<svg width="16" height="21" viewBox="0 0 16 21" aria-hidden="true"><path d="M1.2 6.2h13.6v11.9a2.2 2.2 0 0 1-2.2 2.2H3.4a2.2 2.2 0 0 1-2.2-2.2z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M4.7 8.6V4.4a3.3 3.3 0 0 1 6.6 0v4.2" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>{%- endcapture -%}
+
+{%- if announcement -%}
+  <div class="hl-ann" data-hl-ann role="region" aria-label="Announcements">
+    <div class="hl-ann__track" data-hl-ann-track>
+      {%- comment -%} Halara's ticker order (shipping policy, free-shipping threshold, then perks), with this store's true
+        terms only: no app points exist here, so that Halara line is still not copied. Round 12: the free-gift line
+        IS copied, because the tier now exists - sections/hl-bag.liquid awards the gift at gift_threshold on the
+        post-discount, ships-only subtotal. The $149 is written out here exactly as $75+ is on the line above; if the
+        bag setting moves, move this with it. "Details" opens the gift's own product page, which states the terms.
+        Nothing may advertise a "Buy 4+" rung: that discount was deactivated (W1/W2). {%- endcomment -%}
+      {%- comment -%}
+        COUPON SLIDE. Halara runs the countdown BEFORE the claim (a shared campaign clock); here it
+        runs AFTER it, because the shopper asked for the claim to start their own timer.
+
+        Every value below is the real one, checked against Shopify rather than copied from Halara:
+          CELESTE50  $50.00 off, minimum subtotal $199.00, ACTIVE, ends 2026-10-02T07:00:00Z
+        so the deadline is min(claim + window, that end) - a claim can never promise more time than
+        the discount actually has. Past the end the slide does not render at all.
+
+        Nothing is attached to the cart here, and that is deliberate: the Order Confirmation step
+        already applies the best eligible tier automatically (cart.review.json coupon_tier1/2 =
+        CELESTE30 @ $159, CELESTE50 @ $199), so claiming is a promise the store already keeps.
+        Attaching a code here as well would risk applying it twice over on two screens.
+      {%- endcomment -%}
+      {%- liquid
+        assign cpn_code   = 'CELESTE50'
+        assign cpn_reward = '$50 OFF'
+        assign cpn_terms  = 'ON ORDERS $199+'
+        assign cpn_ends   = '2026-10-02T07:00:00Z'
+        assign cpn_hours  = 72
+      -%}
+      <p class="hl-ann__item hl-ann__item--cpn" data-hl-cpn
+         data-code="{{ cpn_code }}" data-ends="{{ cpn_ends }}" data-window-hours="{{ cpn_hours }}">
+        <span class="hl-ann__cpn hl-ann__cpn--offer" data-hl-cpn-offer>
+          <span class="hl-ann__cpn-left">
+            <span class="hl-ann__cpn-title">{{ cpn_reward }}</span>
+            <span class="hl-ann__cpn-sub">{{ cpn_terms }}</span>
+          </span>
+          <button type="button" class="hl-ann__claim" data-hl-cpn-claim>CLAIM</button>
+        </span>
+        <span class="hl-ann__cpn hl-ann__cpn--timer" data-hl-cpn-timer hidden>
+          <span class="hl-ann__cpn-left">
+            <span class="hl-ann__cpn-title">NOTICE!</span>
+            <span class="hl-ann__cpn-sub">Your {{ cpn_reward | downcase }} coupon expires in</span>
+          </span>
+          <span class="hl-ann__cpn-clock" data-hl-cpn-clock aria-live="off"></span>
+        </span>
+      </p>
+      <p class="hl-ann__item"><span>Shipping policy</span><a href="{{ routes.root_url }}policies/shipping-policy">Details</a></p>
+      <p class="hl-ann__item"><span>Free standard shipping $75+</span><a href="{{ routes.root_url }}policies/shipping-policy">Details</a></p>
+      <p class="hl-ann__item"><span>Free gift on orders $149+</span><a href="{{ routes.collections_url }}/bestsellers">Details</a></p>
+      <p class="hl-ann__item"><span>Buy 2, 10% off | Buy 3, 20% off bestsellers</span><a href="{{ routes.collections_url }}/bestsellers">Details</a></p>
+      <p class="hl-ann__item"><span>30-day return policy</span><a href="{{ routes.root_url }}policies/refund-policy">Details</a></p>
+    </div>
+  </div>
+{%- endif -%}
+
+<header class="hl-hdr{% if announcement %} hl-hdr--ann{% endif %}{% if hl_is_bag %} hl-hdr--bag{% endif %}" data-hl-hdr>
+  {%- if hl_is_bag -%}
+    {%- comment -%}
+      Cart simplification 2026-10-05: on the bag this is True Classic's drawer header -
+      the wordmark and a single X, nothing else. Their h46 / bg rgb(250,250,250) /
+      padding 15px / border-bottom 1px rgb(219,219,219), wordmark 70x15 at x=15,
+      close 24x24 on the right. Every other page keeps the full header below.
+    {%- endcomment -%}
+    <div class="hl-hdr__drawer">
+      <a class="hl-hdr__wordmark" href="{{ hl_home_url }}" aria-label="{{ shop.name | escape }} home">{{ shop.name }}</a>
+      <button type="button" class="hl-hdr__drawer-close" data-hl-hdr-back aria-label="{{ 'accessibility.close' | t | default: 'Close' }}">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 1.5l13 13M14.5 1.5l-13 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  {%- else -%}
+  <div class="hl-hdr__bar">
+    <div class="hl-hdr__left">
+      <button type="button" class="hl-hdr__btn hl-hdr__back hl-hdr__m" data-hl-hdr-back aria-label="Back">
+        <svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="true"><path d="M10 1 1.4 9.5 10 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="hl-hdr__btn hl-hdr__menu" data-hl-hdr-menu aria-label="Menu" aria-expanded="false" aria-controls="hl-hdr-menu">
+        <svg class="hl-hdr__m" width="19" height="19" viewBox="0 0 19 19" aria-hidden="true"><path d="M0 1.6h19M0 9.6h19M0 17.6h19" stroke="currentColor" stroke-width="1.3"/></svg>
+        <span class="hl-hdr__d hl-hdr__text">Explore</span>
+      </button>
+      <a class="hl-hdr__d hl-hdr__text hl-hdr__home" href="{{ hl_home_url }}">Home</a>
+    </div>
+    {%- if title != blank -%}
+      <h1 class="hl-hdr__title">{{ title }}</h1>
+    {%- else -%}
+      <a class="hl-hdr__logo" href="{{ hl_home_url }}" aria-label="{{ shop.name | escape }} home">{{ shop.name | upcase }}</a>
+    {%- endif -%}
+    <div class="hl-hdr__right">
+      <a class="hl-hdr__btn hl-hdr__account{% if hl_is_bag %} hl-hdr__d{% endif %}" href="{% if customer %}{{ routes.account_url }}{% else %}{{ routes.account_login_url }}{% endif %}" aria-label="Account">
+        <svg width="22" height="21" viewBox="0 0 22 21" aria-hidden="true"><circle cx="11" cy="6.1" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.3 20.3c.6-4.9 4.6-8 9.7-8s9.1 3.1 9.7 8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </a>
+      <button type="button" class="hl-hdr__btn hl-hdr__search" data-hl-search-open aria-label="Search" aria-controls="hl-search" aria-expanded="false">{{ hl_icon_search }}</button>
+      {%- if hl_is_bag -%}
+        <span class="hl-hdr__btn hl-hdr__bag" role="img" aria-label="Bag, {{ hl_count }} items">{{ hl_icon_bag }}<span class="hl-hdr__count{% if hl_count == 0 %} is-empty{% endif %}" data-hl-count>{{ hl_count }}</span></span>
+      {%- else -%}
+        <a class="hl-hdr__btn hl-hdr__bag" href="{{ routes.cart_url }}" data-cart-toggle aria-label="Bag, {{ hl_count }} items">{{ hl_icon_bag }}<span class="hl-hdr__count{% if hl_count == 0 %} is-empty{% endif %}" data-hl-count>{{ hl_count }}</span></a>
+      {%- endif -%}
+    </div>
+  </div>
+  {%- endif -%}
+  {%- if hl_menu.links.size > 0 and hl_is_bag != true -%}
+    <div class="hl-hdr__nav hl-hdr__d">
+      <a class="hl-hdr__mini-logo" href="{{ hl_home_url }}" aria-label="{{ shop.name | escape }} home" tabindex="-1">{{ hl_logo_letter }}</a>
+      <nav class="hl-hdr__nav-scroll" aria-label="Categories">
+        <ul role="list">
+          {%- for link in hl_menu.links -%}<li><a href="{{ link.url }}{% if link.type == 'collection_link' and link.object.handle != 'bestsellers' %}{{ hl_view_q }}{% endif %}"{% if link.active %} aria-current="page"{% endif %}>{{ link.title }}</a></li>{%- endfor -%}
+        </ul>
+      </nav>
+      <div class="hl-hdr__mini-right">
+        <button type="button" class="hl-hdr__pill" data-hl-search-open tabindex="-1" aria-label="Search">{{ hl_icon_search }}<span>Search</span></button>
+        {%- if hl_is_bag -%}
+          <span class="hl-hdr__btn hl-hdr__bag" aria-hidden="true">{{ hl_icon_bag }}<span class="hl-hdr__count{% if hl_count == 0 %} is-empty{% endif %}" data-hl-count>{{ hl_count }}</span></span>
+        {%- else -%}
+          <a class="hl-hdr__btn hl-hdr__bag" href="{{ routes.cart_url }}" data-cart-toggle tabindex="-1" aria-label="Bag, {{ hl_count }} items">{{ hl_icon_bag }}<span class="hl-hdr__count{% if hl_count == 0 %} is-empty{% endif %}" data-hl-count>{{ hl_count }}</span></a>
+        {%- endif -%}
+      </div>
+    </div>
+  {%- endif -%}
+</header>
+
+<div class="hl-hdr-menu" id="hl-hdr-menu" data-hl-hdr-sheet hidden>
+  <div class="hl-hdr-menu__mask" data-hl-hdr-close></div>
+  <nav class="hl-hdr-menu__panel" aria-label="Menu">
+    <form class="hl-hdr-menu__search" action="{{ routes.search_url }}" method="get" role="search">
+      <button type="submit" aria-label="Search">{{ hl_icon_search }}</button>
+      <input type="search" name="q" aria-label="Search" autocomplete="off">
+      <input type="hidden" name="type" value="product">
+    </form>
+    <ul role="list" class="hl-hdr-menu__list">
+      {%- for link in hl_menu.links -%}
+        <li>
+          {%- if link.links.size > 0 -%}
+            <details>
+              <summary><span>{{ link.title }}</span><i aria-hidden="true"></i></summary>
+              <ul role="list">
+                <li><a href="{{ link.url }}{% if link.type == 'collection_link' and link.object.handle != 'bestsellers' %}{{ hl_view_q }}{% endif %}">All {{ link.title }}</a></li>
+                {%- for child in link.links -%}<li><a href="{{ child.url }}{% if child.type == 'collection_link' %}{{ hl_view_q }}{% endif %}">{{ child.title }}</a></li>{%- endfor -%}
+              </ul>
+            </details>
+          {%- else -%}
+            <a href="{{ link.url }}{% if link.type == 'collection_link' and link.object.handle != 'bestsellers' %}{{ hl_view_q }}{% endif %}">{{ link.title }}</a>
+          {%- endif -%}
+        </li>
+      {%- endfor -%}
+    </ul>
+  </nav>
+  <button type="button" class="hl-hdr-menu__close" data-hl-hdr-close aria-label="Close menu">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="m1.5 1.5 15 15m0-15-15 15" stroke="currentColor" stroke-width="1.6"/></svg>
+  </button>
+</div>
+
+<div class="hl-search" id="hl-search" data-hl-search hidden role="dialog" aria-modal="true" aria-label="Search">
+  <div class="hl-search__inner">
+    <form class="hl-search__bar" action="{{ routes.search_url }}" method="get" role="search" data-hl-search-form>
+      <span class="hl-search__icon" aria-hidden="true">{{ hl_icon_search }}</span>
+      <input class="hl-search__input" type="search" name="q" placeholder="Looking for something?" aria-label="Search products" autocomplete="off" data-hl-search-input>
+      <input type="hidden" name="type" value="product">
+      <button type="button" class="hl-search__cancel" data-hl-search-close>Cancel</button>
+    </form>
+    <div class="hl-search__results" data-hl-search-results hidden aria-live="polite"></div>
+    <div class="hl-search__home" data-hl-search-home>
+      {%- if hl_trending.links.size > 0 -%}
+        <p class="hl-search__heading">Trending</p>
+        <ul class="hl-search__trending" role="list">
+          <li><a href="{{ hl_offer_url }}">Leggings<sup>Hot</sup></a></li>
+          {%- for link in hl_trending.links limit: 8 -%}
+            <li><a href="{{ link.url }}{% if link.type == 'collection_link' and link.object.handle != 'bestsellers' %}{{ hl_view_q }}{% endif %}">{{ link.title }} Leggings{% if forloop.index <= 3 %}<sup>Hot</sup>{% endif %}</a></li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+      {%- assign hl_love = collections['best-sellers'] -%}
+      {%- if hl_love.products_count > 0 -%}
+        <p class="hl-search__heading">More To Love</p>
+        <ul class="hl-search__grid" role="list">
+          {%- for p in hl_love.products limit: 4 -%}
+            <li>
+              <a href="{{ p.url }}" class="hl-search__card">
+                <span class="hl-search__media">{%- if p.featured_image -%}{{ p.featured_image | image_url: width: 400 | image_tag: loading: 'lazy', widths: '200,400', sizes: '(min-width: 1024px) 220px, 50vw', alt: p.title }}{%- endif -%}</span>
+                <span class="hl-search__price"><b>{{ p.price | money }}</b>{%- if p.compare_at_price > p.price -%}<s>{{ p.compare_at_price | money }}</s>{%- endif -%}</span>
+                <span class="hl-search__name">{{ p.title }}</span>
+              </a>
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{{ 'hl-chrome.css' | asset_url | stylesheet_tag }}
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Figtree:wght@700;800&family=Mukta:wght@300;400;500;700&display=swap');
+  body:has(.hl-hdr) .shopify-section-group-header-group { display: none !important; }
+  body:has(.hl-hdr) { padding-top: 42px !important; }
+  body:has(.hl-hdr--ann) { padding-top: 82px !important; }
+  .hl-hdr, .hl-hdr-menu, .hl-search, .hl-ann { font-family: 'Mukta', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  .hl-hdr *, .hl-hdr-menu *, .hl-search *, .hl-ann * { box-sizing: border-box; }
+  .hl-hdr {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: #fff; color: #121212;
+    box-shadow: 0 15px 10px -10px rgba(0,0,0,.05); transition: transform .3s ease;
+  }
+  .hl-hdr a, .hl-hdr-menu a, .hl-search a, .hl-ann a { color: inherit; text-decoration: none; }
+  .hl-hdr button, .hl-hdr-menu button, .hl-search button {
+    background: none; border: 0; margin: 0; padding: 0; color: inherit; font: inherit; cursor: pointer;
+    min-height: 0; min-width: 0; box-shadow: none; letter-spacing: 0; text-transform: none; border-radius: 0;
+  }
+  .hl-hdr__bar { position: relative; height: 42px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; }
+  .hl-hdr__left, .hl-hdr__right { display: flex; align-items: center; }
+  .hl-hdr__btn { display: inline-flex; align-items: center; justify-content: center; height: 37px; color: #121212; flex: none; }
+  .hl-hdr__back { width: 27px; height: 35px; justify-content: flex-start; padding-left: 8px !important; box-sizing: content-box; }
+  .hl-hdr__menu { width: 35px; height: 35px; }
+  .hl-hdr__account { width: 38px; }
+  .hl-hdr__search { width: 36px; }
+  .hl-hdr__bag { position: relative; width: 32px; justify-content: flex-start; padding-left: 8px; }
+  .hl-hdr__logo {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; color: #121212;
+    font-family: 'DM Sans', 'Mukta', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: .08em;
+  }
+  .hl-hdr__title {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 160px; margin: 0; text-align: center;
+    font: 700 20px/33px 'Figtree', 'Mukta', sans-serif; letter-spacing: normal; color: #030303; text-transform: none;
+  }
+  .hl-hdr__count {
+    position: absolute; top: 2px; left: 20px; min-width: 15px; height: 15px; padding: 0 2px; border-radius: 50%;
+    background: #E55B5E; color: #fff; font: 700 13px/15px 'Figtree', 'Mukta', sans-serif; text-align: center; letter-spacing: 0;
+  }
+  .hl-hdr__count.is-empty { display: none; }
+  .hl-hdr__d { display: none !important; }
+
+  /* announcement ticker: mobile = under the fixed header, scrolls away */
+  .hl-ann { position: absolute; top: 42px; left: 0; right: 0; z-index: 4; height: 40px; overflow: hidden; background: #244317; color: #fff; }
+  .hl-ann__track { transition: transform .45s ease; }
+  .hl-ann__item { height: 40px; margin: 0; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 4px; font: 500 12px/18px 'Mukta', sans-serif; text-transform: uppercase; letter-spacing: 0; color: #fff; }
+  .hl-ann__item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hl-ann__item a { flex: none; font-size: 13px; font-weight: 500; text-decoration: underline !important; color: #fff !important; }
+  /* Coupon slide. Two states in one slide - the offer with its CLAIM pill, and, once claimed, the
+     countdown. Type and the pill are Halara's measured values: title 12px/500, sub 9px/400, pill
+     #F6EFE9 with radius 20px and 5px/16px padding. */
+  /* Halara colours the bar PER SLIDE, not once for the whole ticker - it visibly changes as it
+     rotates. The promo slides are theme1 (#244317, the green .hl-ann already uses); the coupon
+     slide is black (Halara's theme5/theme6 background, #000000) with white text and a WHITE pill
+     with #333 text rather than the cream one. Theme table: bundle module 37574. */
+  .hl-ann__item--cpn { justify-content: stretch; padding: 0 16px; text-transform: none;
+    background: #000000; color: #fff; }
+  .hl-ann__cpn { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+  .hl-ann__cpn[hidden] { display: none; }
+  .hl-ann__cpn-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; }
+  .hl-ann__cpn-title { font: 500 12px/14px 'Mukta', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hl-ann__cpn-sub { font: 400 9px/11px 'Mukta', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hl-ann__cpn-clock { flex: none; font: 400 12px/14px 'Mukta', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hl-ann__claim { flex: none; border: 0; cursor: pointer; background: #FFFFFF; color: #333333;
+    border-radius: 20px; padding: 5px 16px; font: 500 12px/14px 'Mukta', sans-serif; white-space: nowrap; }
+  .hl-ann__claim[disabled] { opacity: .7; cursor: default; }
+  /* Toast: Halara's is rgba(0,0,0,.7) with white text, centred. */
+  .hl-cpn-toast { position: fixed; left: 50%; top: 45%; transform: translate(-50%,-50%); z-index: 9999;
+    max-width: 78vw; padding: 14px 22px; border-radius: 4px; background: rgba(0,0,0,.7); color: #fff;
+    font: 400 15px/21px 'Mukta', sans-serif; text-align: center; pointer-events: none; }
+  @media (min-width: 1024px) { .hl-ann__item--cpn { justify-content: center; }
+    .hl-ann__cpn { flex: 0 1 auto; gap: 20px; } }
+
+  /* menu drawer */
+  .hl-hdr-menu { position: fixed; inset: 0; z-index: 1000; }
+  .hl-hdr-menu[hidden] { display: none !important; }
+  .hl-hdr-menu__mask { position: absolute; inset: 0; background: rgb(44,47,48); opacity: .59; }
+  .hl-hdr-menu__panel { position: absolute; inset: 0 auto 0 0; width: min(322px, 100vw - 60px); background: #fff; padding: 28px 16px 24px; overflow-y: auto; overscroll-behavior: contain; }
+  .hl-hdr-menu__search { display: flex; align-items: center; gap: 10px; height: 30px; border-bottom: 1px solid #121212; margin: 0 0 30px; }
+  .hl-hdr-menu__search button { display: inline-flex; color: #121212; }
+  .hl-hdr-menu__search input { flex: 1; min-width: 0; height: 28px; border: 0 !important; outline: 0; padding: 0 !important; background: transparent !important; box-shadow: none !important; font: 400 15px 'Mukta', sans-serif; color: #121212; }
+  .hl-hdr-menu__search:focus-within { border-bottom-color: #244317; }
+  .hl-hdr-menu__search input:focus-visible, .hl-search__input:focus-visible { outline: none; }
+  .hl-search__bar { border-bottom: 1px solid transparent; }
+  .hl-search__bar:focus-within { border-bottom-color: #244317; }
+  .hl-hdr-menu__list, .hl-hdr-menu__list ul { list-style: none; margin: 0; padding: 0; }
+  .hl-hdr-menu__list > li > a, .hl-hdr-menu__list summary {
+    display: flex; align-items: center; padding: 16px 0; font: 500 16px/20.8px 'Mukta', sans-serif; text-transform: uppercase; color: #252A2B; cursor: pointer; list-style: none;
+  }
+  .hl-hdr-menu__list summary::-webkit-details-marker { display: none; }
+  .hl-hdr-menu__list summary i { position: relative; width: 11px; height: 11px; margin-left: 2px; }
+  .hl-hdr-menu__list summary i::before, .hl-hdr-menu__list summary i::after { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: #848484; }
+  .hl-hdr-menu__list summary i::after { transform: rotate(90deg); transition: transform .2s; }
+  .hl-hdr-menu__list details[open] summary i::after { transform: none; }
+  .hl-hdr-menu__list ul a { display: block; padding: 12.5px 14px; font: 400 14px/18px 'Mukta', sans-serif; text-transform: uppercase; color: #121212; }
+  .hl-hdr-menu__close {
+    position: absolute; top: 9px; left: min(331px, 100vw - 51px); width: 38px; height: 38px; border-radius: 50% !important;
+    background: #333 !important; color: #fff !important; display: inline-flex !important; align-items: center; justify-content: center;
+  }
+
+  /* search layer */
+  .hl-search { position: fixed; inset: 0; z-index: 1001; background: #fff; overflow-y: auto; overscroll-behavior: contain; color: #121212; }
+  .hl-search[hidden] { display: none !important; }
+  .hl-search__inner { padding: 16px 16px 40px; max-width: 1200px; margin: 0 auto; }
+  .hl-search__bar { display: flex; align-items: center; gap: 12px; height: 44px; margin-bottom: 25px; }
+  .hl-search__icon { display: inline-flex; flex: none; }
+  .hl-search__input {
+    flex: 1; min-width: 0; height: 28px; border: 0 !important; outline: 0; padding: 0 !important; background: transparent !important;
+    box-shadow: none !important; font: 400 16px 'Mukta', sans-serif; color: #121212; -webkit-appearance: none; appearance: none;
+  }
+  .hl-search__input::placeholder { color: #BDBDBD; }
+  .hl-search__input::-webkit-search-cancel-button { -webkit-appearance: none; }
+  .hl-search__cancel { flex: none; font: 400 15px 'Mukta', sans-serif !important; color: #121212 !important; }
+  .hl-search__heading { margin: 0 0 25px; font: 700 20px/1.2 'Figtree', 'Mukta', sans-serif; letter-spacing: normal; color: #121212; }
+  .hl-search__trending { list-style: none; margin: 0 0 40px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .hl-search__trending a { display: flex; align-items: flex-start; min-height: 36px; font: 400 15px/20px 'Mukta', sans-serif; color: #252A2B; }
+  .hl-search__trending sup { margin-left: 5px; font: 400 9px/1 'Mukta', sans-serif; color: #B40A0A; top: 0; }
+  .hl-search__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 3px; }
+  .hl-search__card { display: flex; flex-direction: column; }
+  .hl-search__media { display: block; aspect-ratio: 4 / 5; background: #ECECEC; overflow: hidden; }
+  .hl-search__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hl-search__price { display: flex; gap: 5px; align-items: baseline; margin: 10px 0 3px 6px; }
+  .hl-search__price b { font: 700 14px/15px 'Mukta', sans-serif; color: #121212; }
+  .hl-search__price s { font: 400 12px/14px 'Mukta', sans-serif; color: #333; }
+  .hl-search__name { margin-left: 6px; font: 400 12px/14.4px 'Mukta', sans-serif; color: #121212; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hl-search__results { margin-bottom: 30px; }
+  .hl-search__row { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #F2F2F2; }
+  .hl-search__row img { width: 56px; height: 70px; object-fit: cover; background: #ECECEC; flex: none; }
+  .hl-search__row-title { font: 400 14px/18px 'Mukta', sans-serif; color: #121212; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hl-search__row-price { margin-top: 4px; font: 700 14px 'Mukta', sans-serif; color: #121212; }
+  .hl-search__all { display: inline-flex; margin-top: 16px; height: 40px; align-items: center; padding: 0 24px; border-radius: 9999px; background: #244317; color: #fff !important; font: 500 14px 'Mukta', sans-serif; }
+  .hl-search__empty { font: 400 14px 'Mukta', sans-serif; color: #747474; }
+  html.hl-hdr-lock, html.hl-hdr-lock body { overflow: hidden !important; }
+  .hl-hdr :focus-visible, .hl-hdr-menu :focus-visible, .hl-search :focus-visible { outline: 2px solid #1A73E8; outline-offset: 2px; }
+
+  @media (min-width: 1024px) {
+    body:has(.hl-hdr) { padding-top: 114px !important; }
+    body:has(.hl-hdr--ann) { padding-top: 154px !important; }
+    .hl-hdr--ann { top: var(--hl-hdr-top, 40px); }
+    .hl-hdr.is-up { transform: translateY(-60px); }
+    .hl-hdr__m { display: none !important; }
+    .hl-hdr__d { display: inline-flex !important; }
+    .hl-hdr__account.hl-hdr__d { display: inline-flex !important; }
+    .hl-hdr__bar { height: 60px; padding: 0 20px 0 30px; border-bottom: 1px solid #ECECEC; }
+    .hl-hdr__left { gap: 35px; }
+    .hl-hdr__menu { width: auto; height: 44px; }
+    .hl-hdr__text { font: 500 15px/20px 'Mukta', sans-serif; color: #333; }
+    .hl-hdr__right { gap: 6px; }
+    .hl-hdr__btn { height: 44px; width: 40px; }
+    .hl-hdr__bag { width: 36px; padding-left: 10px; }
+    .hl-hdr__count { top: 6px; left: 22px; }
+    .hl-hdr__logo { font-size: 20px; letter-spacing: .06em; }
+    .hl-hdr__title { width: auto; }
+    .hl-hdr__nav { display: flex !important; align-items: center; height: 54px; position: relative; }
+    .hl-hdr__nav-scroll { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .hl-hdr__nav-scroll::-webkit-scrollbar { display: none; }
+    .hl-hdr__nav ul { display: flex; justify-content: center; align-items: center; gap: 0; list-style: none; margin: 0 auto; padding: 0 24px; width: max-content; min-width: 100%; }
+    .hl-hdr__nav-scroll a { display: block; padding: 0 15px; font: 700 14px/54px 'Mukta', sans-serif; color: #121212; white-space: nowrap; }
+    .hl-hdr__nav-scroll a:hover, .hl-hdr__nav-scroll a[aria-current] { text-decoration: underline !important; text-underline-offset: 4px; }
+    .hl-hdr .hl-hdr__mini-logo, .hl-hdr .hl-hdr__mini-right { display: none !important; }
+    .hl-hdr.is-up .hl-hdr__mini-logo {
+      display: inline-flex !important; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; margin-left: 30px; padding: 0;
+      border-radius: 50%; background: #244317; color: #fff; font: 700 15px/1 'Figtree', sans-serif;
+    }
+    .hl-hdr.is-up .hl-hdr__mini-right { display: flex !important; flex: none; align-items: center; gap: 10px; padding-right: 20px; }
+    .hl-hdr.is-up .hl-hdr__nav ul { justify-content: flex-start; }
+    .hl-hdr__pill { display: inline-flex !important; align-items: center; gap: 8px; width: 170px; height: 30px; padding: 0 12px !important; border-radius: 15px !important; background: #F5F5F5 !important; color: #999 !important; font: 400 13px 'Mukta', sans-serif !important; }
+    .hl-ann { top: 0; }
+    .hl-ann__item { font-size: 13px; }
+    .hl-hdr-menu__close { left: 331px; }
+    .hl-search { inset: 0 0 auto 0; max-height: 100vh; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+    .hl-search::after { content: none; }
+    .hl-search__inner { padding: 24px 40px 40px; }
+    .hl-search__trending { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .hl-search__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 15px; }
+    .hl-search__price b { font-size: 16px; }
+    .hl-search__price s, .hl-search__name { font-size: 14px; line-height: 16px; }
+  }
+</style>
+<script>
+  (() => {
+    if (window.__hlHdr) return;
+    window.__hlHdr = true;
+    // the snippet can be rendered again (theme editor, Section Rendering API); keep the first copy of each layer
+    document.querySelectorAll('.hl-hdr').forEach((el, i) => { if (i) el.remove(); });
+    const hdr = document.querySelector('[data-hl-hdr]');
+    const ann = document.querySelector('[data-hl-ann]');
+    const sheet = document.querySelector('[data-hl-hdr-sheet]');
+    const menuBtn = document.querySelector('[data-hl-hdr-menu]');
+    const search = document.querySelector('[data-hl-search]');
+    const input = document.querySelector('[data-hl-search-input]');
+    const results = document.querySelector('[data-hl-search-results]');
+    const home = document.querySelector('[data-hl-search-home]');
+    const desk = matchMedia('(min-width: 1024px)');
+    // fixed/absolute layers live at the top of <body> so no transformed or positioned section can offset them
+    const skip = document.querySelector('.skip-to-content');
+    const first = skip ? skip.nextSibling : document.body.firstChild;
+    [ann, hdr].forEach((el) => { if (el) document.body.insertBefore(el, first); });
+    if (ann && hdr) document.body.insertBefore(ann, hdr);
+    [sheet, search].forEach((el) => { if (el) document.body.appendChild(el); });
+    let opener = null;
+    const lock = (on) => document.documentElement.classList.toggle('hl-hdr-lock', on);
+    const keep = [hdr, ann, sheet, search].filter(Boolean);
+    const SEL = '.hl-hdr, .hl-ann, .hl-hdr-menu, .hl-search';
+    const dedupe = () => document.querySelectorAll(SEL).forEach((el) => { if (!keep.includes(el)) el.remove(); });
+    let pending = false;
+    new MutationObserver((muts) => {
+      if (pending) return;
+      const hit = muts.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.(SEL) || n.querySelector?.(SEL))));
+      if (!hit) return;
+      pending = true;
+      requestAnimationFrame(() => { pending = false; dedupe(); });
+    }).observe(document.body, { childList: true, subtree: true });
+
+    const setMenu = (open) => {
+      if (!sheet) return;
+      if (open) opener = document.activeElement;
+      sheet.hidden = !open;
+      menuBtn && menuBtn.setAttribute('aria-expanded', String(open));
+      lock(open);
+      if (open) sheet.querySelector('input, a, summary, button')?.focus({ preventScroll: true });
+      else opener?.focus?.({ preventScroll: true });
+    };
+    const setSearch = (open) => {
+      if (!search) return;
+      if (open) opener = document.activeElement;
+      search.hidden = !open;
+      document.querySelectorAll('[data-hl-search-open]').forEach((b) => b.setAttribute('aria-expanded', String(open)));
+      lock(open);
+      if (open) input?.focus({ preventScroll: true });
+      else opener?.focus?.({ preventScroll: true });
+    };
+    menuBtn?.addEventListener('click', () => setMenu(true));
+    document.querySelectorAll('[data-hl-hdr-close]').forEach((el) => el.addEventListener('click', () => setMenu(false)));
+    document.querySelectorAll('[data-hl-search-open]').forEach((el) => el.addEventListener('click', () => setSearch(true)));
+    document.querySelector('[data-hl-search-close]')?.addEventListener('click', () => setSearch(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (sheet && !sheet.hidden) setMenu(false);
+      if (search && !search.hidden) setSearch(false);
+    });
+    document.querySelector('[data-hl-hdr-back]')?.addEventListener('click', () => {
+      const ref = document.referrer;
+      if (ref && new URL(ref).origin === location.origin && history.length > 1) history.back(); else location.href = {{ hl_home_url | json }};
+    });
+
+    // live product suggestions
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let timer, seq = 0;
+    const suggest = async (q) => {
+      const id = ++seq;
+      if (!q) { results.hidden = true; results.innerHTML = ''; home.hidden = false; return; }
+      try {
+        const r = await fetch(`{{ routes.predictive_search_url }}.json?q=${encodeURIComponent(q)}&resources[type]=product&resources[limit]=8`, { headers: { Accept: 'application/json' } });
+        const data = await r.json();
+        if (id !== seq) return;
+        const items = (data.resources && data.resources.results && data.resources.results.products) || [];
+        const all = `{{ routes.search_url }}?type=product&q=${encodeURIComponent(q)}`;
+        results.innerHTML = items.length
+          ? items.map((p) => `<a class="hl-search__row" href="${esc(p.url)}">${p.image ? `<img src="${esc(p.image)}${p.image.includes('?') ? '&' : '?'}width=120" alt="" loading="lazy">` : ''}<span><span class="hl-search__row-title">${esc(p.title)}</span><span class="hl-search__row-price">${esc(p.price ? `$${Number(p.price).toFixed(2)}` : '')}</span></span></a>`).join('') + `<a class="hl-search__all" href="${all}">View all results</a>`
+          : `<p class="hl-search__empty">No results for “${esc(q)}”.</p>`;
+        results.hidden = false;
+        home.hidden = true;
+      } catch (e) { /* keep the trending list */ }
+    };
+    input?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => suggest(input.value.trim()), 250); });
+
+    // desktop: the top row hides while scrolling down; the category row stays
+    let lastY = window.scrollY, ticking = false;
+    const onScroll = () => {
+      ticking = false;
+      const y = window.scrollY;
+      if (hdr) {
+        if (ann && desk.matches) hdr.style.setProperty('--hl-hdr-top', `${Math.max(0, 40 - y)}px`);
+        const up = desk.matches && y > 154 && y > lastY;
+        const down = !desk.matches || y < lastY - 4 || y <= 154;
+        if (up) hdr.classList.add('is-up'); else if (down) hdr.classList.remove('is-up');
+        document.body.classList.toggle('hl-hdr-up', hdr.classList.contains('is-up'));
+      }
+      lastY = y;
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+    (desk.addEventListener ? desk.addEventListener('change', onScroll) : desk.addListener(onScroll));
+    onScroll();
+
+    // coupon slide: claim -> toast -> the shopper's own countdown
+    (function () {
+      var slide = document.querySelector('[data-hl-cpn]');
+      if (!slide) return;
+      var KEY = 'hl-cpn-claim';
+      var code = slide.getAttribute('data-code') || '';
+      var campaignEnd = Date.parse(slide.getAttribute('data-ends') || '') || 0;
+      var windowMs = (parseFloat(slide.getAttribute('data-window-hours')) || 72) * 3600000;
+      var offer = slide.querySelector('[data-hl-cpn-offer]');
+      var timer = slide.querySelector('[data-hl-cpn-timer]');
+      var clock = slide.querySelector('[data-hl-cpn-clock]');
+      var btn = slide.querySelector('[data-hl-cpn-claim]');
+      var tick = null;
+
+      function drop() {                       // campaign over: the slide must not linger
+        if (tick) clearInterval(tick);
+        if (slide.parentNode) slide.parentNode.removeChild(slide);
+      }
+      function read() {
+        try { var v = JSON.parse(localStorage.getItem(KEY) || 'null');
+              return (v && v.code === code && v.deadline > Date.now()) ? v : null; }
+        catch (e) { return null; }
+      }
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      function paint(deadline) {
+        var ms = deadline - Date.now();
+        if (ms <= 0) { drop(); return; }
+        var s = Math.floor(ms / 1000);
+        var d = Math.floor(s / 86400); s -= d * 86400;
+        var h = Math.floor(s / 3600);  s -= h * 3600;
+        var m = Math.floor(s / 60);    s -= m * 60;
+        /* Halara's format, zero-padded to two: "6 DAYS : 11 : 31 : 14". The day part is dropped
+           below a day rather than printing "0 DAYS", which reads as already expired. */
+        clock.textContent = (d > 0 ? d + (d === 1 ? ' DAY : ' : ' DAYS : ') : '') +
+                            pad(h) + ' : ' + pad(m) + ' : ' + pad(s);
+      }
+      function runTimer(deadline) {
+        offer.hidden = true; timer.hidden = false;
+        paint(deadline);
+        if (tick) clearInterval(tick);
+        tick = setInterval(function () { paint(deadline); }, 1000);
+      }
+      function toast(msg) {
+        var el = document.createElement('div');
+        el.className = 'hl-cpn-toast';
+        el.setAttribute('role', 'status');
+        el.textContent = msg;
+        document.body.appendChild(el);
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2200);
+      }
+
+      if (campaignEnd && Date.now() >= campaignEnd) { drop(); return; }
+
+      var saved = read();
+      if (saved) { runTimer(saved.deadline); }
+      else if (btn) {
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          /* The claim may not outlive the discount itself. */
+          var deadline = Date.now() + windowMs;
+          if (campaignEnd && deadline > campaignEnd) deadline = campaignEnd;
+          try { localStorage.setItem(KEY, JSON.stringify({ code: code, deadline: deadline })); } catch (e) {}
+          toast('Successfully claimed.');
+          runTimer(deadline);
+          document.dispatchEvent(new CustomEvent('hl:coupon-claimed',
+            { detail: { code: code, deadline: deadline } }));
+        });
+      }
+    })();
+
+    // announcement ticker
+    const track = document.querySelector('[data-hl-ann-track]');
+    if (track && track.children.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let i = 0;
+      const n = track.children.length;
+      setInterval(() => { i = (i + 1) % n; track.style.transform = `translateY(${-40 * i}px)`; }, 3000);
+    }
+
+    // footer menus as accordions on mobile (Halara)
+    const footerSetup = () => {
+      document.querySelectorAll('footer.footer .footer__column:not(.footer__column--newsletter)').forEach((col) => {
+        const title = col.querySelector('.footer__column-title');
+        if (!title || title.dataset.hlAcc) return;
+        title.dataset.hlAcc = '1';
+        title.setAttribute('role', 'button');
+        title.setAttribute('tabindex', '0');
+        title.setAttribute('aria-expanded', 'false');
+        const toggle = () => { const open = col.classList.toggle('hl-open'); title.setAttribute('aria-expanded', String(open)); };
+        title.addEventListener('click', toggle);
+        title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', footerSetup); else footerSetup();
+    window.addEventListener('load', footerSetup);
+
+    // keep the count in sync (round 12: a line that does not ship is not a bag item; the free gift is)
+    document.addEventListener('cart:updated', (e) => {
+      const cart = e.detail && e.detail.cart;
+      if (!cart || !cart.items) return;
+      const n = cart.items.filter((i) => i.requires_shipping !== false).reduce((s, i) => s + i.quantity, 0);
+      document.querySelectorAll('.hl-hdr__count').forEach((el) => { el.textContent = n; el.classList.toggle('is-empty', n === 0); });
+      document.querySelectorAll('.hl-hdr__bag[aria-label]').forEach((el) => el.setAttribute('aria-label', `Bag, ${n} items`));
+    });
+  })();
+</script>
+
