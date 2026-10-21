@@ -255,9 +255,22 @@ The PDP gallery already carries purpose-shot assets. Manifest with URLs:
 Covers 0:00–0:08: frame-0 garment, the pull-back, the fit turn. Everything after 0:09 is either
 real footage or edit-pass graphics.
 
-> **Selected take: v4** (720p/5s look test, job `9b55d60d`), owner's pick 2026-10-21. Prompt:
-> `scratchpad/short1/prompt_look5s_v4.txt`; references: 3 face stills + 1 full-length figure still +
-> the black PDP hero. The 13s version of this prompt is `prompt_open.txt`.
+> **DELIVERED 2026-10-21.** `short1_opener_1080p13s_h264.mp4` — 1080×1920, 13.04s, 24fps,
+> H.264/AAC 48k. Rendered at 1080p/13s for **208 credits** from `prompt_final13s.txt`, which is the
+> v4 blocks (owner's pick, look-test job `9b55d60d`) plus the full choreography.
+>
+> **References:** 3 face stills + 1 full-length figure still + the black PDP hero.
+>
+> **QA — all gates passed:** macro opens on the waistband front panel with the flatlock seam
+> readable · camera retreats straight, stays in front · the 360° turn executes cleanly · the forward
+> bend holds with the knit under tension and reads as a fit test · deep matte black with no sheen ·
+> waistband never rolls, through both the turn and the bend · side pocket visible on the profile ·
+> identity and figure consistent · no generated text or logos.
+>
+> **Two notes.** The API returned **HEVC/32k** despite the export line asking for H.264 — transcoded
+> to H.264/48k for delivery, and that is the file above. And the opening macro passes close to the
+> inseam junction in the first frames; it is far less prominent than earlier takes but worth
+> watching at full speed before this goes to spend.
 
 ```
 ACTIVE REFERENCES
