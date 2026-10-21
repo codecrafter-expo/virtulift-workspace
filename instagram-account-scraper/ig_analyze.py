@@ -30,7 +30,8 @@ SHEET_COLS, SHEET_ROWS = 3, 3
 
 
 def account_dir(account):
-    return ROOT / "data" / account
+    # Handles ending in .ai would match the repo's **/*.ai deny rule; see ig_scrape.py.
+    return ROOT / "data" / account.replace(".", "_")
 
 
 def run(cmd):

@@ -48,7 +48,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--account", required=True)
     args = ap.parse_args()
-    adir = ROOT / "data" / args.account
+    adir = ROOT / "data" / args.account.replace(".", "_")  # see ig_scrape.py
 
     bundle = json.loads((adir / "analysis_input.json").read_text(encoding="utf-8"))
     idx = {i["shortcode"]: i for i in

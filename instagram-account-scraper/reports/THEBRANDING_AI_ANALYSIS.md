@@ -13,7 +13,7 @@ Link in bio: a Gumroad product (`thebrandingai.gumroad.com/l/vcnwgl`) selling 5,
 | Downloaded | 100/100 `.mp4`, 442 MB, all 720x1080, all with audio |
 | Metadata | 100/100 captions, durations, comment counts, view counts — zero fetch failures |
 | Visual read | 93/100 contact sheets read frame by frame (9 stills each) |
-| Transcripts | 5/100 — WhisperX wedged part-way; see "Not finished" at the end |
+| Transcripts | 100/100, WhisperX small on GPU, zero failures (22.3 min) |
 
 Every number below is measured, not estimated. Like counts are the one thing
 Instagram withholds from a logged-out fetch, so they are absent rather than guessed.
@@ -121,6 +121,45 @@ carry no borrowed viral clip and no proof counters — just screen recordings of
 tool. They underperform the median by ~53%. Whatever those placements paid, they
 cost roughly 40K views each against format.
 
+## What the transcripts settle
+
+With all 100 voiceovers transcribed, the claim above — that the clip carries the
+reach and the commentary does not — is testable rather than asserted. It survives.
+
+**The size of the proof the script cites does not predict reach.** 74 of the 100
+scripts quote a donor view count. Grouped by how big that number is:
+
+| donor number cited | n | median views |
+|---|---|---|
+| under 5M | 14 | 84,000 |
+| 5M – 20M | 25 | 85,300 |
+| 20M – 50M | 20 | 103,000 |
+| 50M+ | 15 | 74,000 |
+
+Flat and non-monotonic. Citing a 90M-view donor does nothing for you that a
+7M-view donor does not.
+
+**Script shape does not predict reach either.** Speech rate (median 178 wpm) splits
+80,200 slow vs 69,000 fast. Script length splits 86,750 / 69,000 / 67,300 across
+three bands with no order to it. And the hooks are barely distinct in the first
+place: six 4-word openings account for 26 of the 100 reels.
+
+**One apparent effect turned out to be a measurement artifact, and it is worth
+recording because it nearly made it into this report.** Grouping by hook length
+showed reels with an opener of eight words or fewer at a median of 342,000 against
+76,850 for long openers — a 4.4x gap, holding donor size constant. It is not real.
+The "hook" is the first ASR segment, and in those reels the first thing on the
+audio track is *the borrowed clip's own dialogue*, not the account's narration:
+"Look.", "And I'm feeling good", "You can trust everybody." That last one is the
+bank-counter clip in #42, which the contact sheet had already shown. So the group
+was selecting for reels that open on loud donor audio, measured on n=9, two of
+which are breakouts — drop those two and the median falls to 104,000. Against
+76,850 for the thirty long-opener reels in the same band, with three of those
+thirty above 342,000, there is nothing left.
+
+The script is a delivery mechanism. Nothing measurable about how it is written
+moves the number.
+
 ## How it is produced
 
 The donor library is small and **recycled**. The same borrowed clips reappear
@@ -166,24 +205,20 @@ The parts that are not rights-encumbered and that the data supports:
 6. Do **not** expect a tool-demo or product-explainer cut to perform like the
    organic format — on this account that pattern cost half the median reach, twice.
 
-## Not finished
+## Limits of this data
 
-Transcription of the spoken voiceover completed for only 5 of 100 videos. The
-WhisperX CLI stalled on a 100-file invocation; I replaced it with
-`transcribe_batch.py` (loads the model once, writes each result as it lands,
-resumable) but that run was still loading when I wrapped up. Re-running
-
-```bash
-C:/Users/keita/.venvs/video-edit/Scripts/python.exe transcribe_batch.py --account thebranding.ai --model small
-```
-
-picks up where it left off and fills in the remaining 95; then
-`python ig_analyze.py bundle --account thebranding.ai` folds them into
-`analysis_input.json`. Nothing above depends on the transcripts — the findings
-come from the measured metrics, the 100 captions and the 93 contact sheets — but
-the spoken scripts would let you compare voiceover hook phrasing against reach,
-which is the one analysis the current data cannot support.
-
-Seven contact sheets (#35, #78, #79, #85, #91, #94, #99) were not read frame by
-frame; all seven are mid-band performers (43K–255K) and their captions place them
-inside the same template.
+- **Like counts are absent, not zero.** Instagram withholds them from a logged-out
+  fetch, so the parser writes `null`. Comment counts and view counts are real.
+- **No absolute post dates.** Embeds drop `taken_at_timestamp`; recency here is
+  grid order, which is reliable for ordering but not for dating or cadence.
+- **Seven contact sheets** (#35, #78, #79, #85, #91, #94, #99) were not read frame
+  by frame. All seven are mid-band (43K–255K) and their captions and transcripts
+  place them inside the same template.
+- **Transcripts are ASR** on hard-cut edits over music, and the first segment
+  frequently belongs to the borrowed clip rather than the narration — as the hook
+  test above found the hard way. Treat segment boundaries and brand-name spellings
+  as approximate.
+- **n = 100, with five posts holding 53% of the reach.** Every cut in this report
+  is a median with its group size printed, and the small groups are flagged where
+  they appear. Nothing here is a controlled experiment; the account varies the
+  donor clip and the script together, and only the donor clip tracks the outcome.

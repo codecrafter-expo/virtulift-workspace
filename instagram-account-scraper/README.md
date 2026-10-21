@@ -58,8 +58,14 @@ unless `--force` is passed, so an interrupted run resumes for free.
 
 ## Layout
 
+The directory is the handle with dots turned into underscores
+(`thebranding.ai` → `thebranding_ai`). That is not cosmetic: the repo's
+`.gitignore` denies `**/*.ai` for Illustrator files, so a handle ending in `.ai`
+makes the whole data directory match and the dataset silently stops being tracked.
+Slugging the directory is the fix; weakening the deny block is not.
+
 ```
-data/<account>/
+data/<account-slug>/
   shortcodes.json       post index, newest first, with grid view counts
   raw_embed/<sc>.html   cached embed pages (the scrape's source of truth)
   posts.json            parsed metadata + ffprobe media facts

@@ -59,7 +59,10 @@ MEDIA_HEADERS = [
 
 
 def account_dir(account):
-    return ROOT / "data" / account
+    # "thebranding.ai" -> "thebranding_ai". The repo .gitignore denies **/*.ai for
+    # Illustrator files, and a handle ending in .ai makes the whole data directory
+    # match it, so the dataset silently stops being tracked.
+    return ROOT / "data" / account.replace(".", "_")
 
 
 def curl(url, out_path, headers, timeout=120):

@@ -26,7 +26,7 @@ def main():
     ap.add_argument("--device", default="cuda")
     args = ap.parse_args()
 
-    adir = ROOT / "data" / args.account
+    adir = ROOT / "data" / args.account.replace(".", "_")  # see ig_scrape.py
     tdir = adir / "transcripts"
     tdir.mkdir(parents=True, exist_ok=True)
     wavs = sorted((adir / "audio").glob("*.wav"))
