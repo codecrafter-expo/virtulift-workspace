@@ -80,18 +80,34 @@ which is the whole point of the method.
 
 ## Live-site copy that conflicts
 
-Flagging these as found, not fixing them here.
+**These were investigated on 21 Oct 2026 against the live store — see
+[06-PDP-COPY-CONFLICTS.md](06-PDP-COPY-CONFLICTS.md) for the evidence and the exact change list.
+Two of the flags below were wrong as first written and are corrected here.**
 
-**"Free Complimentary Shipping & Returns"** appears in the PDP delivery block. The workspace policy
-record states the actual policy is **return-and-rebuy, with no free exchanges**, and that
-"free exchanges" copy is false. **No creative in this set mentions exchanges.** The on-page line
-should be reviewed separately.
+**Shipping threshold — corrected.** I first flagged this as the page over-promising free shipping. It
+is the reverse. The store runs an **unconditional $0.00 Standard rate** for US orders at the location
+this product ships from, so free shipping applies at any cart value. The announcement bar and the
+PDP delivery widget (`FREE`, and `$9.99` for express) are **accurate**. What is stale is the
+**`$75` threshold, which appears in six separate settings on the product template** and tells a
+$49.95 shopper they do not qualify for a benefit they already have.
 
-**Shipping threshold contradiction.** The announcement bar reads an unconditional `BUY 1, GET 1 FREE +
-FREE SHIPPING`, while the same page carries `Free shipping on Orders Over $75` — against a $49.95
-BOGO order, which is under $75. The delivery block did show free standard shipping at that price, so
-the threshold line may be stale. Worth resolving, because an ad promising free shipping that the cart
-then charges for is the expensive version of this bug.
+**"Free exchanges" — corrected.** This string is **not on this PDP.** The actual PDP line is
+`Free Complimentary Shipping & Returns`, which says nothing about exchanges, and free returns is
+defensible because the refund policy does provide a return label. The free-exchanges problem is
+recorded against the **Klaviyo welcome series (E5/E7)** and was not verified in this pass.
+
+**The real returns problem, found during that check.** The refund policy says verbatim *"We cannot
+accept returns on sale items or gift cards."* This product sells at **$49.95 against a $59.95
+compare-at** — a sale item — while the PDP promises a `Free 30 Day Money Back Guarantee` in three
+places. Nearly every product in the store carries a compare-at price, so the published policy
+contradicts the on-page guarantee catalogue-wide. The PDP also claims a **"fit guarantee"** that
+exists in no policy and has no process behind it.
+
+**The Shipping Policy page is wrong in four of five lines** — it lists Economy $4.99, Standard $7.99,
+Express $25 and a $75 free-shipping threshold, none of which match the live rates.
+
+**None of the six creative pieces in this set states a shipping threshold, a returns promise, an
+exchange, or a guarantee.** That was deliberate, and it is why none of them needs rewriting now.
 
 **Offer-string drift.** The offer is expressed in at least four places (the discount function, the PDP
 pill, the announcement bar and a JS scrubber) and they have drifted before. **None of the six pieces

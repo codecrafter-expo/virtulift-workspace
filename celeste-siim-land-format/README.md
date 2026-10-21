@@ -12,7 +12,8 @@ Captured 20–21 October 2026. Nothing here is published.
 | [02-THE-METHOD.md](02-THE-METHOD.md) | The transferable formula, and the two places copying him directly would fail here |
 | [03-SHORTS.md](03-SHORTS.md) | Three shorts, shot-by-shot with timecodes, VO and on-screen text |
 | [04-INSTAGRAM.md](04-INSTAGRAM.md) | Three posts, slide-by-slide, with captions written to post as-is |
-| [05-CLAIMS-AND-RISKS.md](05-CLAIMS-AND-RISKS.md) | **Read before shooting.** What's safe to claim, what isn't, and where the live site contradicts itself |
+| [05-CLAIMS-AND-RISKS.md](05-CLAIMS-AND-RISKS.md) | **Read before shooting.** What's safe to claim and what isn't |
+| [06-PDP-COPY-CONFLICTS.md](06-PDP-COPY-CONFLICTS.md) | Live-store investigation of the PDP copy conflicts, with the exact change list |
 | `data/` | Raw evidence — 96 ranked shorts, one transcript, 12 captions, the PDP capture |
 
 ## The short version
