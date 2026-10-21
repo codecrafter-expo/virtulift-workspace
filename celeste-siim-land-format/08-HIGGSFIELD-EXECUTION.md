@@ -431,8 +431,21 @@ band pinched with a hand in frame) and black `hero`.
 > **Frame 0 reuses the Short 1 opener** for its first five seconds, so the garment is in motion
 > before the board wipes on — the frame-0 rule satisfied with footage already paid for.
 >
-> **Still to add: the voiceover.** The captions carry the content, so it is usable silent, but the
-> format wants narration. Flat TTS reads monotone — vary prosody per beat or record it.
+> **Narrated.** `short3_FINAL.mp4` — **2:02**, H.264/AAC 48k, normalised to −16 LUFS / −1.5 dBTP.
+> Eleven lines through `text2speech_v2` with `variant: elevenlabs`, voice **Brielle** (preset
+> `a00bc7f3`), **0.45 credits a line, ~5 for the whole track**. Swapping voice is one id and ~5
+> credits.
+>
+> **The board follows the audio, not the other way round.** The first mix overran on five lines and
+> the closing CTA ran 5s past the end — it would have been cut off mid-sentence. Rather than speeding
+> the narration up (which is what produces the rushed read this format can't afford), the card
+> landings were recomputed from the measured line durations and the board re-rendered: 122.5s
+> instead of 110s. `build_board.py` now reads `timings.json`, so swapping the voice re-derives the
+> layout automatically. `mix_vo.py` prints a per-line fit check and derives total length from the
+> video.
+>
+> **Two script edits for the spoken version:** "mmHg" → "millimetres of mercury", and the gusset
+> line says "the seam" rather than "the crotch seam".
 >
 > **Card QA:** seven of nine are strong. The waistband cross-section reads more as a folded band
 > than a cut edge, and the gusset shot is abstract — both fine at 196px tile size, neither would

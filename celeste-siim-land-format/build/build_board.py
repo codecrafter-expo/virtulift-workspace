@@ -2,7 +2,10 @@ import subprocess, sys, os
 from PIL import Image, ImageDraw, ImageFont
 
 CARDS, OUT = sys.argv[1], sys.argv[2]
-W, H, FPS, DUR = 1080, 1920, 24, 105.0
+import json as _json
+_T = _json.load(open(sys.argv[3], encoding="utf-8"))
+W, H, FPS = 1080, 1920, 24
+DUR = _T["board_dur"]
 BG, PANEL = (20, 20, 20), (30, 30, 30)
 BOLD = "C:/Windows/Fonts/arialbd.ttf"
 
@@ -13,7 +16,7 @@ LABEL_W = 250
 CARD = 196
 
 # card -> (tier row, land time in board-video seconds, caption)
-ITEMS = [
+ITEMS_BASE = [
  (0,  3.0, "Side pockets that actually fit a phone"),
  (0, 15.0, "No front seam"),
  (0, 27.0, "A tall multi-layer waistband"),
@@ -24,7 +27,8 @@ ITEMS = [
  (4, 79.0, '"Compression" with no number'),
  (4, 89.0, "Sizing down for more hold"),
 ]
-END_CARD_AT = 99.0
+ITEMS = [(r, _T["cards"][i], c) for i, (r, _t, c) in enumerate(ITEMS_BASE)]
+END_CARD_AT = _T["end_card"]
 
 def row_y(i): return ROW_TOP + i * (ROW_H + GAP)
 
