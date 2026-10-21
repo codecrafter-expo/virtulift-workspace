@@ -415,41 +415,25 @@ band pinched with a hand in frame) and black `hero`.
 
 # Short 3 — the nine tier cards
 
-> **DELIVERED 2026-10-21.** `short3_tier_ranking.mp4` — 1080×1920, **1:50**, 24fps, H.264.
-> The only one of the three that is a complete video: no presenter, no filmed demos.
+> **APPROVED 2026-10-21 — `short3_FINAL_owned.mp4`.** 1080×1920, **1:06**, 24fps, H.264/AAC 48k,
+> −16.7 LUFS / −1.5 dBTP. **43 cuts at 1.53s.** Opens full-length on the garment, closes on the
+> pocket card with LINK BELOW. No black frames.
 >
-> **Cost: ~32 credits.** Nine cards at 3.5 each on `imagegen_2_0` (which resolves to **GPT Image 2**,
-> and supports `background: transparent` as well as a white seamless). The board itself is a local
-> PIL→ffmpeg render and costs nothing — statics plus code is roughly **1/7th the price of one video
-> clip**.
+> **The tier board was cut.** The owner called it boring and it was never part of the format — it was
+> my invention. Replaced with the **loop-reset hook** from REEL 094 of the thebranding.ai study: one
+> unresolved question ("the one everyone asks for is the one that ruins the pair"), reset by each of
+> the nine items, resolved on the last. That keeps the product in frame 0, which the delayed-reveal
+> hooks in the same study would have broken.
 >
-> **Build:** `scratchpad/scripts/build_board.py` composites the cards into five colour-coded rows
-> with an ease-out landing animation and burned-in captions, piping raw frames to ffmpeg rather than
-> writing ~2,500 PNGs. Cards land at 3/15/27/41/51/59/69/79/89s inside the board segment, then the
-> board holds complete and the end card runs.
+> **Pacing:** script rewritten to 4–6s an item (from 11–14s) plus 1.15× tempo with pitch preserved.
+> Writing shorter did more than the tempo did.
 >
-> **Frame 0 reuses the Short 1 opener** for its first five seconds, so the garment is in motion
-> before the board wipes on — the frame-0 rule satisfied with footage already paid for.
+> **B-roll is owned and cleared**, not stock — see
+> [build/OWNED-FOOTAGE-NOTES.md](build/OWNED-FOOTAGE-NOTES.md). 22 logo-checked UGC clips, the
+> 40-image PDP gallery, 10 Celeste UltraSculpt statics and the 9 product cards.
 >
-> **Narrated.** `short3_FINAL.mp4` — **2:02**, H.264/AAC 48k, normalised to −16 LUFS / −1.5 dBTP.
-> Eleven lines through `text2speech_v2` with `variant: elevenlabs`, voice **Brielle** (preset
-> `a00bc7f3`), **0.45 credits a line, ~5 for the whole track**. Swapping voice is one id and ~5
-> credits.
->
-> **The board follows the audio, not the other way round.** The first mix overran on five lines and
-> the closing CTA ran 5s past the end — it would have been cut off mid-sentence. Rather than speeding
-> the narration up (which is what produces the rushed read this format can't afford), the card
-> landings were recomputed from the measured line durations and the board re-rendered: 122.5s
-> instead of 110s. `build_board.py` now reads `timings.json`, so swapping the voice re-derives the
-> layout automatically. `mix_vo.py` prints a per-line fit check and derives total length from the
-> video.
->
-> **Two script edits for the spoken version:** "mmHg" → "millimetres of mercury", and the gusset
-> line says "the seam" rather than "the crotch seam".
->
-> **Card QA:** seven of nine are strong. The waistband cross-section reads more as a folded band
-> than a cut edge, and the gusset shot is abstract — both fine at 196px tile size, neither would
-> survive being hero'd.
+> **Build:** `build/normalise_owned.py` + `build/assemble_fastcut.py`, VO script at
+> `build/vo-script-v2.tsv`, whitelist at `build/adtest-video-whitelist.txt`.
 
 The tier board itself is a **motion-graphics build in the edit**, not a generation. What Higgsfield
 makes is the nine feature cards that land on it.
