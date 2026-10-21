@@ -41,6 +41,10 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 `Gym Shark` · `lululemon-scrape` · `leggings-research` · `supplement-listing-teardown` · `Product Page Build`
 
+`instagram-account-scraper` — whole-account Instagram scraper (index → metadata → videos →
+contact sheets + transcripts). Run against `@thebranding.ai`; media files stay local, data and
+findings are tracked.
+
 ## Video / content
 
 | Project | What it is |
