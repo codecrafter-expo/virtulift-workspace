@@ -168,6 +168,27 @@ higgsfield generate create seedance_2_5 \
   with `generate cost` before firing rather than trusting a written figure.
 - The validator **intermittently rejects valid calls** ("Unsupported validation rules… could not be
   evaluated"). It is flaky, not a limit — **resubmit unchanged.**
+
+### The content filter will bite this product category
+
+The first look test came back `status: "nsfw"` and produced nothing. **Activewear plus macro framing
+plus a body is a combination the filter reads badly**, even with a wholly unremarkable prompt. Expect
+it, and write around it from the start.
+
+**Rejections are refunded** — the 35 credits were charged at 06:20 and returned at 06:23, balance
+unchanged. So iterating against the filter is free; only the wall-clock hurts.
+
+What tripped it, and the fixes now in the prompts:
+
+| Trigger | Replace with |
+|---|---|
+| `EXTREME MACRO of the waistband V-seam and the top edge of the side pocket` | `EXTREME MACRO of the flat front panel of the waistband at the natural waist` — move the macro off the hip and onto fabric |
+| `revealing her hips, then her torso` | `revealing her waist, then her torso` |
+| No framing guardrail | A `SUBJECT` block declaring it product photography of a garment, plus a RULES line: modest framing, camera at or above waist height, no low angles, no close framing on the seat or hips, no isolation of any body part, every wide frame shows her head to feet |
+
+The irony is that these constraints make the creative *better*: "the subject of every frame is the
+garment and its construction" is exactly the frame-0 rule restated, and it is what the Meta data says
+sells.
 - Statics use **`imagegen_2_0`** (the clothing static model), not `nano_banana_2`.
 
 **The three rules that decide the render:**
