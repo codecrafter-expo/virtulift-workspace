@@ -90,7 +90,13 @@ TOPHAT_MIN = 22          # minimum top-hat response to even consider a pixel
 TOPHAT_MIN_G = 18
 AREA_MIN, AREA_MAX = 5, 420
 SIDE_MIN, SIDE_MAX = 3, 40
-ASPECT_MIN, ASPECT_MAX = 0.15, 6.0
+# A brand mark is COMPACT - the four-point sparkle measures 14x7, the circular
+# waistband tag 17x15. A zipper, a seam and a hem are long and thin. Letting the
+# garment mask reach high enough to include the waistband also lets it touch the
+# bottom of a jacket on a full-body shot, and this is what keeps a zipper's
+# highlights out of the detector when that happens: nothing longer than about twice
+# its own width counts as a logo.
+ASPECT_MIN, ASPECT_MAX = 0.45, 2.2
 RING = 9                 # how far outside the blob the fabric is sampled
 RING_MAX_MEAN = 140
 RING_MAX_STD = 22

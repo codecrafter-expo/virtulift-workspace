@@ -49,6 +49,18 @@ SAMPLE_FPS = 10.0
 # -hip distance. High-rise leggings sit well above the hip joint and the brand mark
 # is usually ON that band, so this cannot be zero.
 WAIST_LIFT = 0.34
+# Shoulder-to-hip is a good scale only while the pose fit is good, and on a tight
+# rear view it is not: MediaPipe still returns shoulders at full confidence but
+# compresses the skeleton, reporting a 132px torso on a clip whose waistband is
+# 156px above the hip line. The mask then began at mid-buttock, and a white circular
+# brand tag measured at y=325 on that waistband was never seen in a single frame.
+#
+# Hip WIDTH comes from two landmarks that are both plainly visible in exactly those
+# shots, and scales with the zoom the way the torso estimate fails to. The lift is
+# the larger of the two readings, so a confident full-body pose is unaffected - on a
+# full-body test clip it moved the waistband by 10px - while a close-up gets the
+# lift it actually needs.
+HIP_WIDTH_LIFT = 0.95
 SIDE_PAD = 0.035         # fraction of frame width added either side of the legs
 PERSON_THRESH = 0.55     # selfie-segmenter confidence for "this pixel is a person"
 MASK_DILATE = 9          # px, so a mark right on the garment edge is still inside
@@ -103,8 +115,12 @@ def waist_polygon(lm, W, H):
         return None
 
     hip_y = (lh[1] + rh[1]) / 2.0
-    sh_y = (ls[1] + rs[1]) / 2.0 if min(lsv, rsv) > 0.3 else hip_y - 0.18 * H
-    waist_y = hip_y - WAIST_LIFT * max(1.0, hip_y - sh_y)
+    hip_w = abs(lh[0] - rh[0])
+    lift = HIP_WIDTH_LIFT * hip_w
+    if min(lsv, rsv) > 0.3:
+        sh_y = (ls[1] + rs[1]) / 2.0
+        lift = max(lift, WAIST_LIFT * max(1.0, hip_y - sh_y))
+    waist_y = max(0.0, hip_y - lift)
 
     # Ankles are often out of frame; fall back to the bottom edge rather than
     # cutting the legs off halfway.
