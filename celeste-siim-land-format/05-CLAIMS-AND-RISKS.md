@@ -1,0 +1,138 @@
+# Claims, gaps and risks
+
+Read before shooting or publishing anything in [03-SHORTS.md](03-SHORTS.md) or
+[04-INSTAGRAM.md](04-INSTAGRAM.md).
+
+This method's entire advantage is that the receipts are real. That cuts both ways: borrowing the
+*grammar* of evidence while standing on unverified claims is worse than making no claim at all,
+because it invites the check.
+
+---
+
+## Safe to use — observed on the live PDP, 21 Oct 2026
+
+Captured in mobile view (iPhone 13, 390×664) as `CelesteQAbot`. Raw:
+[`data/celeste-pdp-facts.json`](data/celeste-pdp-facts.json).
+
+| Fact | Where it comes from |
+|---|---|
+| $49.95, compare-at $119.90 | Price block + 50 variant offers in structured data |
+| Buy 1, Get 1 Free | Announcement bar + on-page offer module |
+| 30-day money-back guarantee; returns within 30 days | Delivery/returns block |
+| XS (0/2) → 4XL (24/26) | Size selector |
+| 7/8 and Full length; petite, regular, long, tall | Length selector + description |
+| Triple-layer "sandwich" waistband | Product highlights + description |
+| Two side pockets, phone-depth | Bullets + highlights |
+| No front seam, double-layered gusset | Description |
+| Four-way stretch, cool-touch, moisture-wicking | Fit & features |
+| "Fits true to size — size up for more compression" | Size selector helper text |
+| Fit split: 78% true size / 12% small / 10% large | Reviews module |
+| Model is 5'9" wearing size S | Gallery badge |
+| 6 colourways (black, brown, grey, navy, red, sage) | Swatches |
+
+All three shorts and all three posts are built on this column only.
+
+---
+
+## Do NOT build a claim on these
+
+### 1. Fabric composition — contradicted three ways
+
+| Source | Claim |
+|---|---|
+| Live Celeste PDP | **68% nylon / 32% elastane** |
+| Supplier listing *(per the Schwartz dossier)* | **92% / 8%** |
+| Photographed garment label, review `R31XS6CEE96END` | **77% polyester / 23% spandex** |
+
+The workspace's own research marks this disagreement as **unresolved**. No creative should state a
+composition. None of the six pieces here does — Short 1 deliberately argues that opacity is a
+*tension* property rather than a fabric-thickness one, which is both true and avoids the landmine.
+
+### 2. "Perfected through over 50 tests"
+
+Marketing copy in the PDP highlights block with no record behind it. Short 3 references the band as
+triple-layer (structural, visible, demonstrable) and never cites the test count.
+
+### 3. "1.5× the stretch of regular leggings"
+
+No defined baseline, no method. Unusable as stated. If it is wanted, it needs a measured span against
+a named comparison pair.
+
+### 4. The review count — 4.6 from 10,837+
+
+Per the workspace record, the provenance of this figure and the on-page review cards is **unbacked**,
+with a standing instruction not to alter or remove them. Treat as display furniture, not as evidence.
+
+**This also touches the fit split.** The 78/12/10 figure is derived from the same review set, and all
+three of IG 1, IG 2 and Short 1 lean on it. It is the strongest usable number on the page and it is
+internally consistent with the sizing advice — but **confirm it is computed from real review data
+before it goes in a paid ad.** If it cannot be stood up, the scripts still work: cut the stat line and
+keep the mechanism, which is the part that does the persuading.
+
+### 5. Health, medical or body-change claims — hard stop
+
+"Tummy control" is a garment category, not an outcome. Short 2 and all three captions state the limit
+explicitly: *it redistributes and holds; it changes the contour line while worn; it does not change
+your body.* Keep that line in. It is simultaneously the compliance guardrail and the trust mechanic —
+which is the whole point of the method.
+
+---
+
+## Live-site copy that conflicts
+
+Flagging these as found, not fixing them here.
+
+**"Free Complimentary Shipping & Returns"** appears in the PDP delivery block. The workspace policy
+record states the actual policy is **return-and-rebuy, with no free exchanges**, and that
+"free exchanges" copy is false. **No creative in this set mentions exchanges.** The on-page line
+should be reviewed separately.
+
+**Shipping threshold contradiction.** The announcement bar reads an unconditional `BUY 1, GET 1 FREE +
+FREE SHIPPING`, while the same page carries `Free shipping on Orders Over $75` — against a $49.95
+BOGO order, which is under $75. The delivery block did show free standard shipping at that price, so
+the threshold line may be stale. Worth resolving, because an ad promising free shipping that the cart
+then charges for is the expensive version of this bug.
+
+**Offer-string drift.** The offer is expressed in at least four places (the discount function, the PDP
+pill, the announcement bar and a JS scrubber) and they have drifted before. **None of the six pieces
+here hard-codes an offer** beyond the end cards. Verify live before adding one.
+
+---
+
+## Evidence base and its gaps
+
+**YouTube — strong.** All 96 shorts on the channel pulled with view counts via the innertube
+continuation API; the top 10 is a real ranking, not an estimate. One full transcript (the 2:00 debunk)
+plus direct observation of the tier-list build and the on-screen-receipt technique.
+
+**Transcripts — thin.** Only one of the top ten. YouTube rate-limited (HTTP 429) after the first, and
+backoff retries didn't clear it. The beat map is drawn from that one transcript, cross-checked against
+96 ranked titles, the visual grammar, and 12 full Instagram captions that run the same structure in
+text. That triangulation is solid, but **a second and third transcript would harden it** and is worth
+retrying on another day or another IP.
+
+**Instagram — genuinely limited, and it should be stated plainly.** Instagram serves a logged-out
+visitor **12 of 2,835 posts**, and `web_profile_info` returns `require_login: true`. **Like and view
+counts are not publicly available.** Public mirrors are dead or 403; search engines haven't indexed
+the account. Comment counts from the embed are the only public engagement signal, so the "top 10" in
+[01-TEARDOWN.md](01-TEARDOWN.md) is *12 recent posts ranked by comments*, not a career ranking — it is
+labelled that way there too.
+
+The caption *method* is not affected by this gap: all 12 captions run the identical nine-part
+structure, so the formula is well evidenced even though the ranking is not. **To get a true all-time
+top 10 would require logging into Instagram, which I have not done.** If that ranking matters,
+the cleanest route is the account's own Professional Dashboard / Insights export, which gives real
+reach and save numbers rather than inferred ones.
+
+---
+
+## Operational notes
+
+- **Any script or automated browser that loads the storefront must tag as `CelesteQAbot`.** The PDP
+  capture here imported `celeste_qa_ua`; untagged runs land in Shopify Analytics as real shoppers and
+  drag the conversion rate. Note the Claude browser pane is *not* covered by the module.
+- **Nothing here is published.** These are files on a branch. Shooting, posting and any spend are
+  separate decisions — and the standing order is that no Celeste surface goes live without explicit
+  approval.
+- **Run organic before paid.** That is his loop, and it is the cheaper way to find out which of the
+  three hooks actually holds.
