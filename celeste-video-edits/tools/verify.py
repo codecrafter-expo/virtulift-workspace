@@ -86,10 +86,32 @@ def overlap_px(plate_meta, audit_in, W, H):
                   ('offer', 0.0, plate_meta['offer_top'],
                    0.70, plate_meta['offer_bottom'])]
 
+    # Only real captions count. OCR reports every scrap of text it thinks it sees,
+    # and on fabric and furniture that includes things like 'E300', 'OOFE' and 'AWH'
+    # at 0.5 confidence for half a frame. Three clips were reported as covering the
+    # creator's caption on the strength of exactly that noise. These are the same
+    # thresholds the placer uses to decide what is worth avoiding, so the check and
+    # the placement now agree about what a caption is.
+    # Confidence and size alone were not enough. OCR also hallucinates short strings
+    # out of body and background shapes - 'AWH', 'RIE', 'Eser' - at 0.6 confidence
+    # in boxes 14-18% of frame HIGH, which sail past a size floor. What separates
+    # them from a caption is that a caption RECURS: the one real collision in the
+    # set, "ON SALE FOR $25 for 3 more days", was read 25 times in the same place,
+    # while every hallucination was read exactly once.
+    cands = [b for b in audit_in.get('boxes', [])
+             if b.get('conf', 0) >= 0.55 and b['fh'] >= 0.010
+             and (b['t1'] - b['t0']) >= 0.40]
+    strong = []
+    for b in cands:
+        near = sum(1 for o in cands
+                   if abs(o['fy'] - b['fy']) < 0.02 and abs(o['fx'] - b['fx']) < 0.04)
+        if near >= 3:
+            strong.append(b)
+
     worst = []
     for name, bx0, by0, bx1, by1 in blocks:
         px = 0.0
-        for b in audit_in.get('boxes', []):
+        for b in strong:
             ix0, iy0 = max(bx0, b['fx']), max(by0, b['fy'])
             ix1, iy1 = min(bx1, b['fx'] + b['fw']), min(by1, b['fy'] + b['fh'])
             if ix1 > ix0 and iy1 > iy0:
@@ -134,10 +156,15 @@ def one(args):
         # that is exactly what the first version of the muting produced: a chain of
         # afades that silenced the whole clip and passed every check above it. The
         # creator's voice is the asset; if most of it has gone, say so.
+        # ...but only where something was actually muted. Where no span was cut the
+        # audio is a straight copy, so a short transcript is the two models hearing
+        # the same track differently, not lost speech - and reporting that buries
+        # the real case in noise.
         src_audit = load_audit(audit_dir, vid)
+        muted_any = bool(src_audit.get('halara_spoken'))
         said_before = len((src_audit.get('audio', {}) or {}).get('text', '') or '')
         said_after = len(aud.get('text', '') or '')
-        if said_before > 80 and said_after < said_before * 0.55:
+        if muted_any and said_before > 80 and said_after < said_before * 0.55:
             fails.append('speech lost: %d chars transcribed, source had %d'
                          % (said_after, said_before))
 

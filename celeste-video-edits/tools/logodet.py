@@ -127,7 +127,44 @@ def ring_saturation(bgr, rx0, ry0, rx1, ry1):
     return float(cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[:, :, 1].mean())
 
 
-def blobs_in(gray, bgr, garment, scale, kern):
+def caption_rects(audit, W, H, fps, n_frames):
+    """Per-frame rectangles covering the creator's own burned-in captions.
+
+    A caption printed over the legs sits inside the garment mask, and the detector
+    cannot tell a bright letter on black fabric from a bright mark on black fabric.
+    On one clip it painted the word "to" out of "leggings designed to define your
+    curves" for more than half the runtime. The audit already knows where every
+    caption is and when, so those pixels are simply taken off the table.
+
+    Only recurring, confident, readable boxes count - the same test the placer and
+    the verifier use - so OCR's hallucinated letterforms do not carve holes in the
+    garment mask instead.
+    """
+    boxes = audit.get('boxes', [])
+    cell = {}
+    for b in boxes:
+        cell[(int(b['fy'] / 0.02), int(b['fx'] / 0.04))] =             cell.get((int(b['fy'] / 0.02), int(b['fx'] / 0.04)), 0) + 1
+    rects = [[] for _ in range(n_frames + 1)]
+    pad = int(0.012 * W)
+    for b in boxes:
+        if b.get('conf', 0) < 0.55 or b['fh'] < 0.010 or (b['t1'] - b['t0']) < 0.40:
+            continue
+        gy, gx = int(b['fy'] / 0.02), int(b['fx'] / 0.04)
+        if sum(cell.get((gy + dy, gx + dx), 0)
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1)) < 3:
+            continue
+        x0 = max(0, int(b['fx'] * W) - pad)
+        y0 = max(0, int(b['fy'] * H) - pad)
+        x1 = min(W, int((b['fx'] + b['fw']) * W) + pad)
+        y1 = min(H, int((b['fy'] + b['fh']) * H) + pad)
+        f0 = max(0, int(b['t0'] * fps) - 2)
+        f1 = min(n_frames, int(b['t1'] * fps) + 2)
+        for fi in range(f0, f1 + 1):
+            rects[fi].append((x0, y0, x1, y1))
+    return rects
+
+
+def blobs_in(gray, bgr, garment, scale, kern, caps=()):
     """Candidate marks in one frame, already filtered by context."""
     H, W = gray.shape
     tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, kern)
@@ -158,6 +195,9 @@ def blobs_in(gray, bgr, garment, scale, kern):
         cy_i = min(H - 1, max(0, int(y + h * 0.5)))
         cx_i = min(W - 1, max(0, int(x + w * 0.5)))
         if garment is None or garment[cy_i, cx_i] == 0:
+            continue
+        if any(rx0 <= cx_i <= rx1 and ry0 <= cy_i <= ry1
+               for rx0, ry0, rx1, ry1 in caps):
             continue
 
         r = int(RING * scale)
@@ -345,6 +385,11 @@ def one(args):
         # the two stay in step. Nothing is written yet, because the temporal test
         # needs frames on both sides of the one it is judging.
         gar = cv2.VideoCapture(garment_mask) if garment_mask else None
+        audit_p = os.path.join(HERE, 'data', 'audit', vid + '.json')
+        caps = []
+        if os.path.exists(audit_p):
+            caps = caption_rects(json.load(open(audit_p, encoding='utf-8')),
+                                 W, H, fps, n_total)
         raw = []
         while True:
             ok, frame = cap.read()
@@ -356,7 +401,8 @@ def one(args):
                 if okg and gf is not None:
                     gm = gf[:, :, 0] if gf.ndim == 3 else gf
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            raw.append(blobs_in(gray, frame, gm, scale, kern))
+            raw.append(blobs_in(gray, frame, gm, scale, kern,
+                                caps[len(raw)] if len(raw) < len(caps) else ()))
         cap.release()
         if gar is not None:
             gar.release()

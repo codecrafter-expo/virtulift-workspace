@@ -73,6 +73,14 @@ HOLD_SECONDS = 2.0
 L_SHOULDER, R_SHOULDER = 11, 12
 L_HIP, R_HIP = 23, 24
 L_ANKLE, R_ANKLE = 27, 28
+# Hands and feet sit INSIDE the leg polygon whenever the arms hang down or the
+# shoes are on the ground, and they are not leggings. Review found the creator's
+# fingernails erased off her hand at three points of one clip, and the pale heel
+# labels taken off both boots in another. Both are cut out of the mask by landmark.
+HANDS = (15, 16, 17, 18, 19, 20, 21, 22)     # wrists, pinkies, index, thumbs
+FEET = (29, 30, 31, 32)                      # heels and foot index
+HAND_R = 0.62        # cut radius, as a multiple of hip width
+FOOT_R = 0.55
 
 
 def build_landmarker():
@@ -125,14 +133,24 @@ def waist_polygon(lm, W, H):
     # Ankles are often out of frame; fall back to the bottom edge rather than
     # cutting the legs off halfway.
     (la, lav), (ra, rav) = pt(L_ANKLE), pt(R_ANKLE)
+    # Stop AT the ankle, not past it. The old 2% overshoot reached into shoes and
+    # boots, which is how a pair of heel labels got erased.
     bottom = max(la[1], ra[1]) if min(lav, rav) > 0.3 else float(H)
-    bottom = min(float(H), bottom + 0.02 * H)
+    bottom = min(float(H), bottom)
 
     pad = SIDE_PAD * W
     x0 = min(lh[0], rh[0], la[0], ra[0]) - pad
     x1 = max(lh[0], rh[0], la[0], ra[0]) + pad
-    return np.array([[x0, waist_y], [x1, waist_y], [x1, bottom], [x0, bottom]],
+    poly = np.array([[x0, waist_y], [x1, waist_y], [x1, bottom], [x0, bottom]],
                     np.int32)
+
+    cuts = []
+    for group, factor in ((HANDS, HAND_R), (FEET, FOOT_R)):
+        for i in group:
+            p, v = pt(i)
+            if v > 0.3:
+                cuts.append((int(p[0]), int(p[1]), max(6, int(factor * hip_w))))
+    return poly, cuts
 
 
 def one(vid, src, out_dir, mask_dir):
@@ -164,6 +182,7 @@ def one(vid, src, out_dir, mask_dir):
     n_held = 0
     coverage = []
     last_poly = None
+    last_cuts = None
     last_t = -1e9
     hold = HOLD_SECONDS
     while True:
@@ -179,14 +198,16 @@ def one(vid, src, out_dir, mask_dir):
                 pres = land.detect_for_video(image, ts)
             except Exception:
                 pres = None
-            poly = None
+            poly = cuts = None
             if pres is not None and pres.pose_landmarks:
-                poly = waist_polygon(pres.pose_landmarks[0], W, H)
+                got = waist_polygon(pres.pose_landmarks[0], W, H)
+                if got is not None:
+                    poly, cuts = got
             if poly is not None:
-                last_poly, last_t = poly, t
+                last_poly, last_cuts, last_t = poly, cuts, t
                 n_pose += 1
             elif last_poly is not None and (t - last_t) <= hold:
-                poly = last_poly
+                poly, cuts = last_poly, last_cuts
                 n_held += 1
 
             if poly is None:
@@ -209,6 +230,8 @@ def one(vid, src, out_dir, mask_dir):
                 except Exception:
                     person = np.full((H, W), 255, np.uint8)
                 current = cv2.dilate(cv2.bitwise_and(legs, person), kern)
+                for cx, cy, r in (cuts or ()):
+                    cv2.circle(current, (cx, cy), r, 0, -1)
             if current.any():
                 n_with += 1
             coverage.append(float((current > 0).mean()))

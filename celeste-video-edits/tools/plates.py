@@ -79,7 +79,7 @@ BANDS = 24
 # background lettering is none of those. Anything that fails is still counted, at a
 # fraction of the weight, because a block sitting over a busy shelf is not ideal
 # either - it just is not a collision.
-CAP_CONF, CAP_H, CAP_DWELL = 0.55, 0.010, 0.40
+CAP_CONF, CAP_H, CAP_DWELL, CAP_RECUR = 0.55, 0.010, 0.40, 3
 INCIDENTAL_WEIGHT = 0.30
 
 
@@ -129,10 +129,31 @@ def caption_occupancy(audit):
     """
     dur = max(1e-6, audit.get('duration') or 0)
     cover = [0.0] * BANDS
-    for b in audit.get('boxes', []):
+    boxes = audit.get('boxes', [])
+    # Recurrence counted once, on a grid, instead of comparing every box with every
+    # other box. The pairwise version was O(n^2) on clips with thousands of OCR
+    # boxes and turned a plate rebuild into a ten-minute job.
+    cell = {}
+    for b in boxes:
+        key = (int(b['fy'] / 0.02), int(b['fx'] / 0.04))
+        cell[key] = cell.get(key, 0) + 1
+
+    def recurs(b):
+        gy, gx = int(b['fy'] / 0.02), int(b['fx'] / 0.04)
+        return sum(cell.get((gy + dy, gx + dx), 0)
+                   for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
+    for b in boxes:
         span = max(0.0, b['t1'] - b['t0'])
         strong = (b.get('conf', 0) >= CAP_CONF and b['fh'] >= CAP_H
                   and span >= CAP_DWELL)
+        if strong:
+            # A caption RECURS. OCR hallucinates short strings out of body and
+            # background shapes - 'AWH', 'RIE', 'Eser' - at 0.6 confidence in boxes
+            # 14-18% of frame high, which clear every threshold above. Each of those
+            # was read exactly once; the one real caption that collided with a block
+            # in this set was read 25 times in the same place.
+            strong = recurs(b) >= CAP_RECUR
         w = 1.0 if strong else INCIDENTAL_WEIGHT
         y0, y1 = b['fy'] * BANDS, (b['fy'] + b['fh']) * BANDS
         for k in range(BANDS):
@@ -207,12 +228,41 @@ def place_wordmark(audit, subject):
                   audit, subject, W_WORDMARK, DRIFT_WORDMARK)
 
 
+# The scrim is wider than the type it carries, and it dims whatever is under it.
+# One clip came back with the creator's own caption washed from solid white to
+# mid-grey for its whole runtime - not covered, but degraded. Dimming is a much
+# smaller harm than obscuring, so the scrim's reach is costed too, at a quarter of
+# the weight: enough to prefer a position that keeps a caption clean, not enough to
+# drag the block away from the reference geometry on its own.
+W_SCRIM = (3.0, 0.0, 0.0, 0.0)
+SCRIM_LEAD = 0.09
+
+
 def place_offer(audit, subject, wordmark_top, wordmark_h):
     """Start at the reference geometry, move only as far as the frame forces."""
     floor = max(0.250, wordmark_top + wordmark_h + 0.030)   # never crowd the wordmark
     home = max(OFFER_REF[0], floor)
-    return search(floor, 0.680, home, OFFER_HEIGHT,
-                  audit, subject, W_OFFER, DRIFT_OFFER)
+
+    def total(y):
+        bottom = y + OFFER_HEIGHT
+        scrim_end = 1.0 if bottom >= 0.80 else min(1.0, bottom + 0.12)
+        return (span_cost(audit, subject, y, bottom, W_OFFER)
+                + span_cost(audit, subject, max(0.0, y - SCRIM_LEAD), scrim_end,
+                            W_SCRIM))
+
+    best, best_c = home, 1e9
+    y = floor
+    cands = [home]
+    while y <= 0.680:
+        cands.append(round(y, 4))
+        y += 0.004
+    for c in cands:
+        if c < floor or c > 0.680:
+            continue
+        v = total(c) + DRIFT_OFFER * abs(c - home)
+        if v < best_c - 1e-9:
+            best, best_c = c, v
+    return best, round(best_c, 3)
 
 
 # ---------------------------------------------------------------- rendering
@@ -245,7 +295,40 @@ def scrim_for(d, y0, y1):
     ramp(y1 * H, min(float(H), (y1 + trail) * H), 1.4, invert=True)
 
 
-def build(audit, subject):
+BRIGHT_BEHIND = 132      # mean luma, 0-255, above which the wordmark needs a halo
+
+
+def background_luma(src_dir, vid, y0, y1, samples=24):
+    """Mean brightness of the footage behind the wordmark, over the whole clip.
+
+    Sampled rather than exhaustive: the question is whether this clip is broadly
+    light or broadly dark behind the title, not what any single frame does.
+    """
+    import cv2
+    path = os.path.join(src_dir, vid + '.mp4')
+    cap = cv2.VideoCapture(path)
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    if not n or not h:
+        cap.release()
+        return 0.0
+    step = max(1, n // samples)
+    a, b = int(y0 * h), max(int(y0 * h) + 1, int(y1 * h))
+    vals, i = [], 0
+    while len(vals) < samples:
+        ok = cap.grab()
+        if not ok:
+            break
+        if i % step == 0:
+            ok, f = cap.retrieve()
+            if ok and f is not None:
+                vals.append(float(cv2.cvtColor(f[a:b], cv2.COLOR_BGR2GRAY).mean()))
+        i += 1
+    cap.release()
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def build(audit, subject, bright_behind=False):
     f_hero = font_for_cap(CONDENSED, HERO_CAP)
     f_sub = font_for_cap(BOLD, SUB_CAP)
     f_cta = font_for_cap(BOLD, CTA_CAP)
@@ -288,9 +371,20 @@ def build(audit, subject):
     # exactly, and the wordmark gets a two-part shadow instead: a near-opaque one at
     # blur 3 that draws an edge around every glyph, under a soft one at blur 12 that
     # lifts it off whatever is behind. Still no bar, still cream.
+    # On a pale ceiling the wordmark is cream on cream and the glyph shadows are not
+    # enough - two clips came back from review with the brand title unreadable for
+    # most of their runtime, which fails the one thing it has to do. Where the
+    # footage behind it is bright, a third shadow pass goes on: very low alpha, very
+    # wide blur, so it reads as a faint vignette rather than a bar and stays off the
+    # 'high impact' line. Measured per clip, so dark clips are untouched and only
+    # the ones that need it change.
+    wm_passes = [(120, 12), (235, 3)]
+    if bright_behind:
+        wm_passes.insert(0, (105, 30))
+
     shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     for layer, passes in ((of_layer, ((200, 9),)),
-                          (wm_layer, ((120, 12), (235, 3)))):
+                          (wm_layer, tuple(wm_passes))):
         alpha = layer.split()[3]
         for a, blur in passes:
             s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
@@ -325,6 +419,8 @@ def main():
     ap.add_argument('--audit', default=os.path.join(HERE, 'data', 'audit'))
     ap.add_argument('--subject', default=os.path.join(HERE, 'data', 'subject'))
     ap.add_argument('--out', default=os.path.join(HERE, 'data', 'plates'))
+    ap.add_argument('--src', default=None,
+                    help='source clips; enables the bright-background halo test')
     ap.add_argument('--only', default=None)
     a = ap.parse_args()
 
@@ -342,13 +438,21 @@ def main():
         audit = json.load(open(ap_, encoding='utf-8'))
         subject = json.load(open(sp_, encoding='utf-8'))
         audit['_occ'] = caption_occupancy(audit)
-        plate, meta = build(audit, subject)
+        bright = False
+        if a.src:
+            f = font_for_cap(BOLD, WORDMARK_CAP)
+            h = (cap_h(f) + 10) / float(H)
+            wm, _ = place_wordmark(audit, subject)
+            luma = background_luma(a.src, vid, wm, wm + h)
+            bright = luma >= BRIGHT_BEHIND
+        plate, meta = build(audit, subject, bright)
+        meta['bg_luma_bright'] = bool(bright)
         plate.save(os.path.join(a.out, vid + '.png'))
         index[vid] = meta
-        print('%s  wordmark %.3f (%+.3f, cost %.2f)  offer %.3f (%+.3f, cost %.2f) %s'
-              % (vid, meta['wordmark_top'], meta['wordmark_moved'], meta['wordmark_cost'],
-                 meta['offer_top'], meta['offer_moved'], meta['offer_cost'],
-                 meta['scrim_mode']))
+        print('%s  wordmark %.3f (%+.3f)  offer %.3f (%+.3f)  %s%s'
+              % (vid, meta['wordmark_top'], meta['wordmark_moved'],
+                 meta['offer_top'], meta['offer_moved'], meta['scrim_mode'],
+                 '  +halo' if meta.get('bg_luma_bright') else ''))
     with open(os.path.join(a.out, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump(index, f, indent=1)
     print('wrote %d plates' % len(index))
