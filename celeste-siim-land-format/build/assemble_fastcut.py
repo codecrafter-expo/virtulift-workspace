@@ -34,7 +34,7 @@ for idx,(n, chip, label, col) in enumerate(ITEMS):
     d = dur(os.path.join(VO, f"vo_{n}.mp3"))
     start = t
     # the item's own card anchors it; stock supplies the movement
-    if idx == 0:        pool = [openers[4], stock[0], openers[1], stock[1], stock[2]]
+    if idx == 0:        pool = [openers[0], stock[0], openers[1], stock[1], stock[2]]  # o00 = standing full-length, NOT the rear macro
     elif idx == 10:     pool = [openers[3], cards[0], openers[4]]
     else:
         c = cards[(idx-1) % len(cards)]
