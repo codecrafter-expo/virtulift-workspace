@@ -6,7 +6,9 @@ sitting on dark, almost featureless fabric. What makes it findable is not its sh
 but its context: a small, sharp, BRIGHT thing in the middle of a large, smooth, DARK
 thing, which moves with the body rather than with the room.
 
-Four conditions, all of which must hold:
+It is found in two steps. tools/garment.py says WHERE the leggings are, frame by
+frame, from MediaPipe pose landmarks intersected with a person segmentation. Only
+pixels inside that mask are considered here. Then, on those pixels:
 
   small      a white top-hat isolates features smaller than the structuring element,
              which is the exact inverse of the morphological opening that removes
@@ -55,111 +57,54 @@ MOTION_SAMPLES = 72      # frames used to learn where the clip moves
 TOPHAT_K = 21            # structuring element; features wider than this survive opening
 TOPHAT_MIN = 22          # minimum top-hat response to even consider a pixel
 
-# These three numbers were set by measuring, on one frame of 7577221092314451231, the
-# logo against the three cabinet knobs that the first version kept mistaking for it:
+# WHAT IS A LOGO IS NOW ANSWERED IN TWO PARTS.
 #
-#            w x h   area  ring_mean  ring_std
-#   logo     14x7      51       65.7       3.1
-#   knob a   17x18    231       82.5      10.1
-#   knob b   17x18    233       75.1       5.6
-#   knob c   26x18    194       44.4      18.0
+# WHERE: tools/garment.py marks out the leggings themselves, from the waistband to
+# the ankles, using MediaPipe pose landmarks intersected with a person segmentation.
+# A detection outside that mask is not considered at all. Everything below is only
+# asked about pixels that are already known to be ON the garment.
 #
-# Brightness, contrast and smoothness all overlap. AREA is what separates them: a
-# knob is a solid disc four times the size of a four-point star. Capping area at 150
-# removes all three knobs and every other candidate in that frame, and leaves the
-# logo as the only survivor.
-AREA_MIN, AREA_MAX = 5, 150
-SIDE_MIN, SIDE_MAX = 3, 26
-ASPECT_MIN, ASPECT_MAX = 0.2, 5.0
-
-# Area alone still let the knobs through whenever the camera moved far enough to
-# shrink them. SHAPE is what finally separates the two, and it does so at any scale:
-# the Halara mark is a four-point star, which is concave and spindly, while a knob is
-# a disc. Circularity (4*pi*area / perimeter^2) is 1.0 for a perfect circle.
+# This replaced five proxy rules - a top-of-frame "sky" zone, a stationary-fixture
+# clusterer, a motion floor, a circularity test and a hard area cap - every one of
+# which was a stand-in for the question the mask now answers directly. Reviewing the
+# renders those proxies produced is what forced this: they erased a creator's eye, a
+# jacket zipper, a ceiling smoke alarm, a stroller wheel, a shirt snap, a wall
+# ornament and a caption emoji, while leaving real waistband marks on thirteen clips.
 #
-#            circularity   fill
-#   logo            0.59   0.55
-#   knob a          0.89   0.76
-#   knob b          0.95   0.76
+# WHAT: because the mask excludes faces, rooms and furniture, the remaining tests can
+# be much more generous than they were, and the misses close. The numbers below are
+# deliberately looser than the versions they replace:
 #
-# Below AREA_FOR_SHAPE the perimeter of a handful of pixels is too noisy to mean
-# anything, so the test is simply not applied - those blobs are too small to read as
-# anybody's brand anyway.
-CIRC_MAX = 0.72
-AREA_FOR_SHAPE = 20
+#            was    now    why
+#   tophat    22     18    faint marks on mid-grey fabric were under the old floor
+#   area   5-150  5-420    a circular waistband tag is far bigger than a sparkle
+#   side    3-26   3-40    likewise
+#   contrast  28     22    a mark on taupe or maroon has less to work with
+#   ring std  14     22    jersey has folds, seams and shadow; a wall does not
+#   ring mean 100    140    leggings are not always black
+#   ring sat   70    110    maroon and earthy brown are legitimate garment colours
+#
+# The cost of a false positive is also lower now: it can only ever land on the
+# leggings, where the fill is a morphological open-and-close over a few pixels of
+# fabric and is invisible.
+TOPHAT_MIN_G = 18
+AREA_MIN, AREA_MAX = 5, 420
+SIDE_MIN, SIDE_MAX = 3, 40
+ASPECT_MIN, ASPECT_MAX = 0.15, 6.0
 RING = 9                 # how far outside the blob the fabric is sampled
-RING_MAX_MEAN = 100      # the fabric has to be dark
-RING_MAX_STD = 14        # ...and smooth. Jersey, not a wood-grain cabinet door.
-RING_MAX_P95 = 150       # nothing bright may be touching it. A sneaker has a small
-                         # dark-rimmed highlight that passes mean and std, because the
-                         # rest of the shoe sits just outside the ring - the 95th
-                         # percentile is what notices the shoe.
-RING_MAX_SAT = 70        # and the fabric is neutral: black, grey, earthy brown. The
-                         # rim of a teal jar is not.
-CONTRAST_MIN = 28        # blob mean minus ring mean
-MAX_FRAC = 0.085         # a box may never exceed this fraction of frame width
+RING_MAX_MEAN = 140
+RING_MAX_STD = 22
+RING_MAX_P95 = 200
+RING_MAX_SAT = 110
+CONTRAST_MIN = 22
+MAX_FRAC = 0.12          # a box may never exceed this fraction of frame width
 MASK_PAD = 4             # grow the mask so the opening covers the mark's soft edge
-MASK_MAX_FRAC = 0.012    # if more than this share of a frame is masked, mask nothing:
-                         # something has gone wrong and a big patch is a visible one
-
-# Motion was a hard gate in the first version and it threw the logo away. On a
-# handheld clip the camera moves the whole frame, the creator happens to be still in
-# the shot where the waistband is clearest, and the mark scored 0.94x the frame's
-# median - below a 1.30x threshold that was only ever meant to catch furniture. It is
-# kept as a weak floor: something with NO motion at all, in a clip that has motion,
-# is bolted to the room. Everything else is decided by area and by the ring.
-MOTION_ABS_MIN = 1.0
-
-# ...which left the other half of the problem: things bolted to the room. Reviewing
-# all 85 contact sheets turned up whole clips whose every detection was a smoke
-# alarm, a ceiling vent or a highlight on a dark wall - one of them masked in 61% of
-# its frames. They pass every per-frame test there is, because at a glance they ARE
-# small bright compact marks on smooth dark neutral surfaces.
-#
-# Two rules, and between them they covered every false positive in the set.
-#
-# SKY. Leggings are worn below the waist. In a standing try-on the waistband never
-# reaches the top eighth of the frame, and everything that was found up there turned
-# out to be a ceiling: fan motors, downlights, a smoke alarm, a vent. Measured on the
-# clips that were wrong, those marks sat at y 0.02-0.07; the real logo on
-# 7577221092314451231 sits at 0.34-0.40. There is a lot of daylight between them.
-#
-# STILL. Of what is left, anything that holds the same few pixels for a large part of
-# the clip, in a part of the frame that barely moves, belongs to the room. The marks
-# this catches scored 0.9-2.9px of spread at 0.09-0.29 relative motion; the real logo
-# spreads 8.6-12.3px at 1.00-1.15, because it travels with the hips. The cluster also
-# has to be big, so that a logo glimpsed for a few frames can never qualify.
-#
-# An earlier version measured spread against an estimate of the camera's own motion,
-# on the theory that a fixture is stationary in the ROOM rather than in the frame.
-# Phase correlation on these clips was too noisy to pay for itself: it pushed a wall
-# fixture's spread from 0.9px to 10.3px and stopped it being caught at all. Raw frame
-# coordinates, with the sky rule to cover what drifts, do the job.
-SKY_ZONE = 0.12          # fraction of frame height that cannot hold a garment logo
-FIXTURE_SPREAD = 5.0     # px at 540 wide: radius the cluster stays inside
-FIXTURE_MIN_N = 20       # detections, so a brief glimpse of a real logo never applies
-FIXTURE_MOTION = 0.60    # local motion over frame median, below which it is scenery
-FIXTURE_LINK = 9.0       # px: how close two detections must be to be one cluster
+MASK_MAX_FRAC = 0.012    # if more than this share of a frame is masked, mask nothing
 
 TRACK_GAP = 3            # frames a mark may vanish for and still be the same mark
 TRACK_RADIUS = 26        # px it may travel between frames
 TRACK_MIN_HITS = 4
 KEEP_TRACKS = 10
-
-
-def motion_map(grays):
-    """Where the clip moves, accumulated over evenly spaced frames.
-
-    Blurred, because a one-pixel edge of motion is camera shake and a hip is forty
-    pixels wide.
-    """
-    if len(grays) < 2:
-        return None
-    acc = np.zeros(grays[0].shape, np.float32)
-    for a, b in zip(grays, grays[1:]):
-        acc += cv2.absdiff(a, b).astype(np.float32)
-    acc /= max(1, len(grays) - 1)
-    return cv2.GaussianBlur(acc, (0, 0), 7)
 
 
 def ring_saturation(bgr, rx0, ry0, rx1, ry1):
@@ -176,11 +121,11 @@ def ring_saturation(bgr, rx0, ry0, rx1, ry1):
     return float(cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[:, :, 1].mean())
 
 
-def blobs_in(gray, bgr, scale, mmap, mmed, kern):
+def blobs_in(gray, bgr, garment, scale, kern):
     """Candidate marks in one frame, already filtered by context."""
     H, W = gray.shape
     tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, kern)
-    _, mask = cv2.threshold(tophat, TOPHAT_MIN, 255, cv2.THRESH_BINARY)
+    _, mask = cv2.threshold(tophat, TOPHAT_MIN_G, 255, cv2.THRESH_BINARY)
     n, labels, stats, cents = cv2.connectedComponentsWithStats(mask, 8)
 
     out = []
@@ -198,23 +143,16 @@ def blobs_in(gray, bgr, scale, mmap, mmed, kern):
         if w > MAX_FRAC * W or h > MAX_FRAC * W:
             continue
 
-        if (y + h * 0.5) < SKY_ZONE * H:
-            continue
         comp = labels[y:y + h, x:x + w] == i
         if comp.sum() == 0:
             continue
         blob_mean = float(gray[y:y + h, x:x + w][comp].mean())
 
-        circ = None
-        if area >= AREA_FOR_SHAPE * scale * scale:
-            cnts, _ = cv2.findContours((comp.astype(np.uint8)) * 255,
-                                       cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-            if cnts:
-                c = max(cnts, key=cv2.contourArea)
-                per = cv2.arcLength(c, True)
-                circ = 4 * np.pi * area / max(1.0, per * per)
-                if circ > CIRC_MAX:
-                    continue
+        # On the garment by construction, or not considered.
+        cy_i = min(H - 1, max(0, int(y + h * 0.5)))
+        cx_i = min(W - 1, max(0, int(x + w * 0.5)))
+        if garment is None or garment[cy_i, cx_i] == 0:
+            continue
 
         r = int(RING * scale)
         ry0, ry1 = max(0, y - r), min(H, y + h + r)
@@ -235,78 +173,12 @@ def blobs_in(gray, bgr, scale, mmap, mmed, kern):
         if ring_sat > RING_MAX_SAT:
             continue
 
-        local = float(mmap[ry0:ry1, rx0:rx1].mean()) if mmap is not None else 0.0
-        rel = local / max(1e-3, mmed)
-        if mmed > MOTION_ABS_MIN and local < MOTION_ABS_MIN:
-            continue
-
         out.append({'x': int(x), 'y': int(y), 'w': int(w), 'h': int(h),
                     'cx': float(cents[i][0]), 'cy': float(cents[i][1]),
                     'contrast': round(blob_mean - ring_mean, 1),
                     'ring_mean': round(ring_mean, 1), 'ring_std': round(ring_std, 1),
-                    'ring_sat': round(ring_sat, 1),
-                    'circ': round(circ, 2) if circ is not None else None,
-                    'motion': round(local, 2), 'motion_rel': round(rel, 2)})
+                    'ring_sat': round(ring_sat, 1)})
     return out
-
-
-def drop_fixtures(frames, scale):
-    """Remove detections that belong to the room rather than to the garment.
-
-    Clusters every detection in the clip by position, then discards a cluster that
-    is simultaneously stationary, long-lived and quiet. Returns the filtered frames
-    and a record of what was dropped, so the decision is reviewable rather than
-    silent.
-    """
-    n = max(1, len(frames))
-    clusters = []            # each: [sum_x, sum_y, count, frames_set, motions, xs, ys]
-    link = FIXTURE_LINK * scale
-    for fi, blobs in enumerate(frames):
-        for b in blobs:
-            sx, sy = b['cx'], b['cy']
-            hit = None
-            for c in clusters:
-                if abs(c[0] / c[2] - sx) <= link and abs(c[1] / c[2] - sy) <= link:
-                    hit = c
-                    break
-            if hit is None:
-                clusters.append([sx, sy, 1, {fi}, [b['motion_rel']], [sx], [sy],
-                                 [(b['cx'], b['cy'])]])
-            else:
-                hit[0] += sx
-                hit[1] += sy
-                hit[2] += 1
-                hit[3].add(fi)
-                hit[4].append(b['motion_rel'])
-                hit[5].append(sx)
-                hit[6].append(sy)
-                hit[7].append((b['cx'], b['cy']))
-
-    dropped = []
-    bad = []
-    for c in clusters:
-        cx, cy = c[0] / c[2], c[1] / c[2]
-        spread = max(max(abs(x - cx) for x in c[5]), max(abs(y - cy) for y in c[6]))
-        persist = len(c[3]) / float(n)
-        motion = sum(c[4]) / len(c[4])
-        if (c[2] >= FIXTURE_MIN_N and spread <= FIXTURE_SPREAD * scale
-                and motion < FIXTURE_MOTION):
-            bad.append(set(c[7]))
-            dropped.append({'cx': round(cx, 1), 'cy': round(cy, 1),
-                            'spread': round(spread, 1), 'persist': round(persist, 3),
-                            'motion_rel': round(motion, 2), 'n': c[2]})
-    if not bad:
-        return frames, dropped
-    # Discard by identity, not by position: the cluster's own detections are known,
-    # and re-matching them by a frame-space radius would be the same mistake the
-    # stabilisation was added to fix.
-    doomed = set()
-    for s in bad:
-        doomed |= s
-    out = []
-    for blobs in frames:
-        out.append([b for b in blobs if (b['cx'], b['cy']) not in doomed])
-    return out, dropped
 
 
 def temporal_support(frames, window=2, need=2, radius=22):
@@ -388,7 +260,6 @@ def summarise(tracks, W, H):
             'contrast': round(float(np.mean([h['contrast'] for h in hs])), 1),
             'ring_mean': round(float(np.mean([h['ring_mean'] for h in hs])), 1),
             'ring_std': round(float(np.mean([h['ring_std'] for h in hs])), 1),
-            'motion_rel': round(float(np.mean([h['motion_rel'] for h in hs])), 2),
             'travel': round(travel, 1),
             'mid': {'t': round(mid['t'], 2), 'x': mid['x'], 'y': mid['y'],
                     'w': mid['w'], 'h': mid['h'],
@@ -443,9 +314,14 @@ def contact_sheet(path, tracks, out_png, fps, pad=16, cell=160, cols=8):
 
 
 def one(args):
-    vid, src, out, sheet_dir, mask_dir = args
+    vid, src, out, sheet_dir, mask_dir, garment_dir = args
     path = os.path.join(src, vid + '.mp4')
     try:
+        # No garment mask means this pass cannot say where the leggings are, and the
+        # safe answer is to touch nothing rather than fall back to guessing.
+        garment_mask = os.path.join(garment_dir, 'mask', vid + '.mkv')
+        if not os.path.exists(garment_mask):
+            garment_mask = None
         cap = cv2.VideoCapture(path)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
@@ -459,38 +335,29 @@ def one(args):
         kern = cv2.getStructuringElement(cv2.MORPH_RECT,
                                          (int(TOPHAT_K * scale) | 1,) * 2)
 
-        # Pass one: learn where the clip moves. The gate needs the whole clip before
-        # any single frame can be judged, so this cannot share the detection sweep.
-        mstep = max(1, n_total // MOTION_SAMPLES) if n_total else 10
-        grays, idx = [], 0
-        while len(grays) < MOTION_SAMPLES:
-            if not cap.grab():
-                break
-            if idx % mstep == 0:
-                ok, f = cap.retrieve()
-                if ok and f is not None:
-                    grays.append(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY))
-            idx += 1
-        mmap = motion_map(grays)
-        mmed = float(np.median(mmap)) if mmap is not None else 0.0
-        del grays
-
-        # Pass two: detect on every frame. Nothing is written yet, because the
-        # temporal test needs frames on both sides of the one it is judging.
-        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        # Detect on every frame, reading the garment mask alongside the source so
+        # the two stay in step. Nothing is written yet, because the temporal test
+        # needs frames on both sides of the one it is judging.
+        gar = cv2.VideoCapture(garment_mask) if garment_mask else None
         raw = []
         while True:
             ok, frame = cap.read()
             if not ok or frame is None:
                 break
+            gm = None
+            if gar is not None:
+                okg, gf = gar.read()
+                if okg and gf is not None:
+                    gm = gf[:, :, 0] if gf.ndim == 3 else gf
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            raw.append(blobs_in(gray, frame, scale, mmap, mmed, kern))
+            raw.append(blobs_in(gray, frame, gm, scale, kern))
         cap.release()
+        if gar is not None:
+            gar.release()
 
-        # Pass three: throw away the room, corroborate what is left, then paint.
-        # No video is read here - the mask is made entirely from the boxes.
-        kept, fixtures = drop_fixtures(raw, scale)
-        steady = temporal_support(kept)
+        # Corroborate, then paint. No video is read here - the mask is made
+        # entirely from the boxes.
+        steady = temporal_support(raw)
         os.makedirs(mask_dir, exist_ok=True)
         mask_path = os.path.join(mask_dir, vid + '.mkv')
         enc = subprocess.Popen(
@@ -529,7 +396,7 @@ def one(args):
         rec = {'id': vid, 'width': W, 'height': H, 'fps': round(fps, 3),
                'frames': fi, 'frames_masked': n_masked, 'detections': n_det,
                'raw_detections': sum(len(b) for b in raw),
-               'fixtures_dropped': fixtures,
+               'garment_mask': bool(garment_mask),
                'mask': os.path.relpath(mask_path, HERE).replace('\\', '/'),
                'tracks': trs}
         if n_masked == 0:
@@ -554,6 +421,7 @@ def main():
     ap.add_argument('--src', required=True)
     ap.add_argument('--out', default=os.path.join(HERE, 'data', 'logos'))
     ap.add_argument('--sheet', action='store_true')
+    ap.add_argument('--garment', default=os.path.join(HERE, 'data', 'garment'))
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--only', default=None)
     ap.add_argument('--force', action='store_true')
@@ -570,7 +438,8 @@ def main():
     print('logo scan for %d of %d' % (len(todo), len(ids)), flush=True)
     done = 0
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = [ex.submit(one, (i, a.src, a.out, sheets, masks)) for i in todo]
+        futs = [ex.submit(one, (i, a.src, a.out, sheets, masks, a.garment))
+                for i in todo]
         for f in as_completed(futs):
             vid, ok, msg = f.result()
             done += 1

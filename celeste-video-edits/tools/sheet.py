@@ -46,11 +46,23 @@ def duration(path):
         return 0.0
 
 
+LABEL_H = 22
+
+
 def label(img, text):
-    cv2.rectangle(img, (0, 0), (img.shape[1], 22), (0, 0, 0), -1)
-    cv2.putText(img, text, (5, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
+    """Caption the cell BELOW the frame, never on top of it.
+
+    The first version drew the label bar over the top 22px of each cell. On a 300px
+    wide cell that is the top 4% of the frame - exactly where the wordmark sits when
+    it is placed at the top. Three reviewers independently reported "CELESTE L'AMOUR
+    missing entirely" on clips where it was present and perfectly legible in the MP4.
+    A review tool that hides the thing under review is worse than no review tool.
+    """
+    out = np.zeros((img.shape[0] + LABEL_H, img.shape[1], 3), np.uint8)
+    out[:img.shape[0]] = img
+    cv2.putText(out, text, (5, img.shape[0] + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
                 (255, 255, 255), 1, cv2.LINE_AA)
-    return img
+    return out
 
 
 def tile(cells, cols):

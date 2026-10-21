@@ -61,7 +61,14 @@ WORDMARK_MIN = 0.022         # and it may go UP as well as down. Several clips b
                              # wordmark to a third of the way down the frame, which
                              # is not "top middle" by any reading. Above the caption
                              # is both nearer home and more obviously the top.
-WORDMARK_MAX = 0.300         # how far down it may be pushed and still read as "top"
+# How far down it may be pushed and still read as "top middle", which is what the
+# brief asked for. This was 0.300, and on five clips the placer used all of it to
+# dodge a face - stranding the wordmark a quarter of the way down the frame, across
+# a creator's chest. Three separate reviewers called those out as misplaced, and on
+# a pale sweatshirt the cream type was close to unreadable as well. A face in the
+# top band is a smaller problem than a wordmark that is no longer at the top, so the
+# band is now tight and the face weight below does the work of choosing within it.
+WORDMARK_MAX = 0.105
 
 BANDS = 24
 
