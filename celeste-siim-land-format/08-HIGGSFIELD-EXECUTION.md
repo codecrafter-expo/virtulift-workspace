@@ -44,17 +44,26 @@ actually run.
 
 The best creative Celeste has ever run is *"UGC - Latina Testimonial via Halara"* — **61 of 98
 lifetime Meta purchases**, and the top three spenders in the account are copies of it. The instinct
-to rebuild from it is right. The constraint is that the woman in it is **@vivianinvegas**, it is her
-**Halara affiliate** footage, and rights are unresolved.
+to rebuild from it is right. The woman in it is **@vivianinvegas**.
 
-**Two different things get confused here, so they're separated:**
+> **Rights status: CLEARED 2026-10-21, owner-stated.** The owner confirms her footage is cleared for
+> commercial Celeste use **including AI-generated derivatives**. Recorded in
+> `BrandSearch-pipeline/Ad Copy Engine/inputs/brief.json` (`creatives.rights_status`) and in that
+> folder's `RENDERS_REPORT.md`. No licence document is on file — add the path to both when available.
 
-| | Verdict |
+So the creator side is open: her likeness may be used as a reference, and a Soul ID may be trained on
+her. **One constraint survives the clearance**, and it is a different rights-holder:
+
+| | Status |
 |---|---|
-| Face-swap her footage and ship it | **No.** Swapping the face leaves her body, her movement, her voice, her performance and Halara's garment in a Celeste ad. The rights position is unchanged, and `Making Creatives/CLAUDE.md` rule 6 is explicit: competitor footage is **reference only, never shipped**. |
-| Use the footage as a **structural and casting reference**, generate everything fresh | **Yes.** That is what "reference only" means. Body type is castable, not protectable. Set, wardrobe, framing and pacing are all reproducible. |
+| Use her likeness / train a Soul ID on her | **Open**, per the recorded clearance above. |
+| Use her as a structural and casting reference, generate fresh | **Open**, and still the cleanest — it depends on no grant at all. |
+| Ship frames of the **Halara footage itself** | **Still blocked.** The clearance covers the creator, not Halara. That clip is her Halara affiliate content showing a Halara garment, and `Making Creatives/CLAUDE.md` rule 6 holds independently: competitor footage is reference only, never shipped. Live ad copy already carries a flagged takedown risk on "Fall in love with HALARA styles". |
 
-Everything below is the second one.
+**The practical read:** generate her, don't recut her. A Soul ID trained on her, wearing the
+UltraSculpt garment, on footage you made, is covered by the clearance and carries no Halara
+exposure. Recutting the original clip is the one route that still isn't clean — and it is also the
+one that puts a competitor's garment in a Celeste ad.
 
 ### What the winner actually does — measured
 
