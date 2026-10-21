@@ -424,6 +424,40 @@
        of them the free pair. These property names are the ones assets/sb-pdp.js already
        writes on the live page, so sections/sb-cart.liquid reads this bag the same way it
        reads that one. */
+    /* ------------------------------------------------------------------
+       A FETCH NOBODY HAS WRAPPED.
+
+       assets/hl-drawer.js patches window.fetch store-wide and sends every successful
+       /cart/add.js to goToBag(), which calls location.assign('/cart?view=halara'). That
+       is the owner's own 2026-09-30 decision and it still stands on a phone. From 768px
+       up the owner asked for a drawer instead, and a drawer cannot open on a page that is
+       leaving - so the add goes out on a fetch taken from a blank same-origin iframe,
+       which that patch never touched. about:blank inherits this origin, so the session
+       cookie rides along exactly as it would on window.fetch.
+
+       The iframe is kept until the request settles, because removing it tears down the
+       context the request belongs to. If anything here fails we fall back to the page's
+       own fetch, which means a navigation rather than a drawer - the add still happens,
+       which is the part that matters. */
+    var DRAWER_MIN = 768;
+    function wantsDrawer() {
+      return (window.innerWidth || document.documentElement.clientWidth || 0) >= DRAWER_MIN;
+    }
+    function cleanFetch() {
+      try {
+        var f = document.createElement('iframe');
+        f.setAttribute('aria-hidden', 'true');
+        f.setAttribute('tabindex', '-1');
+        f.style.cssText = 'position:absolute;width:0;height:0;border:0;opacity:0;left:-9999px';
+        document.documentElement.appendChild(f);
+        var w = f.contentWindow;
+        if (!w || typeof w.fetch !== 'function') { f.remove(); return null; }
+        return {call: w.fetch.bind(w), drop: function () {
+          try { f.remove(); } catch (e) {}
+        }};
+      } catch (e) { return null; }
+    }
+
     function addBothPairs(e) {
       var v1 = findVariant(state.paid);
       var v2 = findVariant(state.free);
@@ -445,7 +479,12 @@
         base._sb_ship = ship.label;
         base._sb_eta = ship.eta;
       }
-      fetch('/cart/add.js', {
+      /* Phone: the ordinary fetch, so hl-drawer.js sees the add and takes the shopper to
+         the bag page exactly as it does today - mobile is not being changed. Tablet and
+         desktop: the unwrapped fetch, so nothing navigates and the drawer can open. */
+      var clean = wantsDrawer() ? cleanFetch() : null;
+      var send = clean ? clean.call : window.fetch.bind(window);
+      send('/cart/add.js', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({items: [
@@ -467,10 +506,25 @@
           }).catch(function () {});
         }
         document.dispatchEvent(new CustomEvent('sb:cart:changed', {bubbles: true}));
-        document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+        if (clean) {
+          /* The drawer is sections/sb-cart.liquid, rendered on this template and opened by
+             assets/sb-cart.js, which reads /cart.js for itself. If it is somehow not on
+             the page there is nothing to open, so go to the bag rather than swallow the
+             add and leave the shopper looking at an unchanged page. */
+          if (document.querySelector('[data-sb-cart]')) {
+            document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+          } else {
+            note('no drawer on the page');
+            window.location.href = '/cart';
+          }
+        } else {
+          document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+        }
       }).catch(function (err) {
         note('failed ' + err);
         window.location.href = '/cart';          // never swallow the add silently
+      }).then(function () {
+        if (clean) setTimeout(clean.drop, 4000);
       });
       return true;
     }

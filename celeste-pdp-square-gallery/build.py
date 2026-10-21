@@ -166,12 +166,20 @@ compare = read(os.path.join(HERE, "src", "compare_length.liquid")).rstrip("\n")
 # the copy, because it reads `card.description` and the metafield stores `desc`. That is a
 # gap in the DATA, and tools/fix_highlight_descriptions.py closes it there.
 
-# load the scoped stylesheet, last thing before the schema
+# load the scoped stylesheet, last thing before the schema.
+#
+# assets/sb-cart.css rides along with it. The bag drawer is rendered on these
+# templates now (see the sb-cart section below), but layout/theme.liquid only loads
+# its stylesheet behind `sb_page`, which is keyed to the simple-bogo template - which
+# is why a previous attempt put an unstyled list at the foot of the product page.
+# Emitting it from the section keeps the fix inside files this project owns: no shared
+# layout edit, and a template without this section is untouched.
+BAG_CSS = "{{ 'sb-cart.css' | asset_url | stylesheet_tag }}"
 assert body.count("{% schema %}") == 1
 body = body.replace(
     "{% schema %}",
-    "%s\n\n{%%- render '%s', focus: section.settings.sq_focus -%%}\n\n{%% schema %%}"
-    % (compare, STYLES), 1)
+    "\n".join(["%s", "%s", "", "{%%- render '%s', focus: section.settings.sq_focus -%%}",
+               "", "{%% schema %%}"]) % (compare, BAG_CSS, STYLES), 1)
 
 # ---------------------------------------------------------------- 2. the schema
 m = re.search(r"\{% schema %\}(.*?)\{% endschema %\}", body, re.S)
@@ -484,13 +492,29 @@ sec["block_order"] = [b[0] for b in BENEFITS] + sec["block_order"]
 tpl["sections"][NEW_KEY] = sec
 tpl["order"] = [NEW_KEY if k == OLD_KEY else k for k in tpl["order"]]
 
-# NO sb_cart section on these templates. It was added so the drawer could open in place,
-# but the store-wide bag router sends every add to /cart before any drawer can show, so it
-# was never reached - and layout/theme.liquid only loads assets/sb-cart.css behind
-# `sb_page`, which is keyed to simple-bogo, so the thing rendered raw at the bottom of the
-# product page: a giant check mark and an unstyled list. The bag itself is unaffected:
-# /cart already renders sb-cart for any cart carrying _sb_set, which is what these pages
-# write, and that was verified end to end.
+# THE BAG DRAWER, back on these templates - 2026-10-21, at the owner's word: desktop and
+# tablet open a drawer instead of leaving for the bag page. Mobile is untouched and still
+# goes to /cart.
+#
+# It was removed once because of two things, and both are now dealt with rather than
+# worked around:
+#
+#   1. assets/hl-drawer.js patches window.fetch store-wide and sends EVERY successful
+#      /cart/add.js to goToBag(), which navigates - so no drawer could ever show. The
+#      picker now performs the add on a fetch taken from a blank same-origin iframe, which
+#      that patch never wrapped, so nothing navigates and the page opens the drawer itself.
+#      Below 768px it deliberately uses the ordinary patched fetch, so the phone keeps the
+#      behaviour it has today. See src/pair_script.liquid.
+#   2. layout/theme.liquid only loads assets/sb-cart.css behind `sb_page`, so the drawer
+#      rendered raw. The section emits that stylesheet itself now (BAG_CSS above).
+#
+# Rendered here rather than from the layout, it is a DRAWER: sections/sb-cart.liquid only
+# takes its page form when template.name == 'cart'. No settings are given, so it gets the
+# schema defaults - the same ones the static render on /cart runs with, which is what
+# resolves the upsell by handle.
+BAG_KEY = "clx_bag_drawer"
+tpl["sections"][BAG_KEY] = {"type": "sb-cart", "settings": {}}
+tpl["order"] = tpl["order"] + [BAG_KEY]
 
 # Two templates off one section, so the two ways of choosing a colour can be compared
 # side by side on two products: photo cards, and the plain colour dots a collection card uses.
