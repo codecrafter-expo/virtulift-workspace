@@ -219,7 +219,11 @@ def one(args):
         cmd += ['-filter_complex', fc, '-map', '[v]']
         if has_audio:
             cmd += ['-map', '[a]' if mute else '0:a']
-        cmd += ['-c:v', 'libx264', '-preset', 'slow', '-crf', str(CRF),
+        # Measured on a 44s clip: the filter chain is 78s of the work and the encode
+        # is the rest - 72s at `slow`, 29s at `medium`. At a fixed CRF the preset
+        # buys file size, not quality, and a few percent of file size is not worth
+        # an extra hour across the set.
+        cmd += ['-c:v', 'libx264', '-preset', 'medium', '-crf', str(CRF),
                 '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '4.0']
         if has_audio:
             cmd += ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']

@@ -250,31 +250,57 @@ def build(audit, subject):
     offer_top, offer_cost = place_offer(audit, subject, mark_top, mark_h)
     tops = [offer_top + d for d in OFFER_DELTA]
 
-    ink = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(ink)
-
-    # wordmark - centred, letterspaced, baseline = cap top + cap height
+    # The two blocks are drawn on separate layers first, purely so each one's real
+    # ink bounding box can be measured. Verification compares those boxes against the
+    # creator's captions; comparing against the full frame width instead would report
+    # a collision whenever anything at all shared a row with the centred wordmark.
+    wm_layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    dw = ImageDraw.Draw(wm_layer)
     track = WORDMARK_TRACK * cap_h(f_mark)
     tw = tracked_width(f_mark, WORDMARK, track)
-    draw_tracked(d, ((W - tw) / 2.0, mark_top * H + cap_h(f_mark)),
+    draw_tracked(dw, ((W - tw) / 2.0, mark_top * H + cap_h(f_mark)),
                  WORDMARK, f_mark, CREAM, track)
 
-    # offer block - left aligned, baseline = cap top + cap height, per the reference
+    of_layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    do = ImageDraw.Draw(of_layer)
     for (text, key, fill), top in zip(ROWS, tops):
         f = fonts[key]
-        d.text((LEFT, top * H + cap_h(f)), text, font=f, fill=fill, anchor='ls')
+        do.text((LEFT, top * H + cap_h(f)), text, font=f, fill=fill, anchor='ls')
+
+    ink = Image.alpha_composite(wm_layer, of_layer)
 
     scrim = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     scrim_for(ImageDraw.Draw(scrim), tops[0], tops[-1] + OFFER_BOTTOM_PAD)
 
     # Every glyph carries its own blurred black backing. This is what lets the
     # wordmark sit over a bright window or a white wall with no bar behind it.
-    sh = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    sh.paste((0, 0, 0, 200), (0, 0, W, H), ink.split()[3])
-    sh = sh.filter(ImageFilter.GaussianBlur(9))
+    # Shadow has to be scaled to the type it carries. The reference's blur of 9 is
+    # tight against a 118px cap and reads as a contact shadow; against the 30px cap
+    # of the wordmark the same blur is a vague cloud, and cream on a white ceiling
+    # came out barely legible. The offer block therefore keeps the reference value
+    # exactly, and the wordmark gets a two-part shadow instead: a near-opaque one at
+    # blur 3 that draws an edge around every glyph, under a soft one at blur 12 that
+    # lifts it off whatever is behind. Still no bar, still cream.
+    shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    for layer, passes in ((of_layer, ((200, 9),)),
+                          (wm_layer, ((120, 12), (235, 3)))):
+        alpha = layer.split()[3]
+        for a, blur in passes:
+            s = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+            s.paste((0, 0, 0, a), (0, 0, W, H), alpha)
+            shadow = Image.alpha_composite(shadow, s.filter(ImageFilter.GaussianBlur(blur)))
 
-    plate = Image.alpha_composite(Image.alpha_composite(scrim, sh), ink)
+    plate = Image.alpha_composite(Image.alpha_composite(scrim, shadow), ink)
+
+    def frac_bbox(layer):
+        b = layer.getbbox()
+        if not b:
+            return None
+        return [round(b[0] / W, 4), round(b[1] / H, 4),
+                round(b[2] / W, 4), round(b[3] / H, 4)]
+
     meta = {
+        'wordmark_ink': frac_bbox(wm_layer), 'offer_ink': frac_bbox(of_layer),
         'wordmark_top': round(mark_top, 4), 'wordmark_cost': mark_cost,
         'wordmark_moved': round(mark_top - WORDMARK_HOME, 4),
         'offer_top': round(offer_top, 4), 'offer_cost': offer_cost,

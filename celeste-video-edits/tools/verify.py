@@ -74,11 +74,17 @@ def overlap_px(plate_meta, audit_in, W, H):
     the output being twice the size of the source.
     """
     blocks = []
-    wm_h = 0.030
-    blocks.append(('wordmark', 0.0, plate_meta['wordmark_top'],
-                   1.0, plate_meta['wordmark_top'] + wm_h))
-    blocks.append(('offer', 0.0, plate_meta['offer_top'],
-                   0.70, plate_meta['offer_bottom']))
+    wm = plate_meta.get('wordmark_ink')
+    of = plate_meta.get('offer_ink')
+    if wm:
+        blocks.append(('wordmark',) + tuple(wm))
+    if of:
+        blocks.append(('offer',) + tuple(of))
+    if not blocks:                                    # plate built before ink bboxes
+        blocks = [('wordmark', 0.0, plate_meta['wordmark_top'],
+                   1.0, plate_meta['wordmark_top'] + 0.030),
+                  ('offer', 0.0, plate_meta['offer_top'],
+                   0.70, plate_meta['offer_bottom'])]
 
     worst = []
     for name, bx0, by0, bx1, by1 in blocks:
