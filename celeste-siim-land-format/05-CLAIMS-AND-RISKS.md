@@ -121,16 +121,20 @@ here hard-codes an offer** beyond the end cards. Verify live before adding one.
 continuation API; the top 10 is a real ranking, not an estimate. One full transcript (the 2:00 debunk)
 plus direct observation of the tier-list build and the on-screen-receipt technique.
 
-**Transcripts — now two, and they agree.** #8 (*Do 10 Squats Replace 30 min of Walking*, 2:00) and
-#3 (*Don't Believe the Cardio Myth*, 1:45) — two independent myth corrections that run the same nine
-beats. The second one sharpened four things rather than contradicting anything; the refinements are
-in [01-TEARDOWN.md](01-TEARDOWN.md) and [02-THE-METHOD.md](02-THE-METHOD.md).
+**Transcripts — three, across two archetypes.** #8 (*Do 10 Squats Replace 30 min of Walking*, 2:00)
+and #3 (*Don't Believe the Cardio Myth*, 1:45) are independent myth corrections running the same nine
+beats. #5 (*Why Kiwis Are a GOATED Fruit*, 2:03) is a **listicle**, and it runs a different shape —
+no steelman, no pivot, the de-hype distributed into every item, and a closing CTA. Both maps are in
+[02-THE-METHOD.md](02-THE-METHOD.md); Short 3 runs on the listicle one.
 
-YouTube rate-limited (HTTP 429) on the remaining eight and three rounds of backoff across several
-hours did not clear it — it is IP-level, not a pacing problem. Two matching transcripts plus 96
-ranked titles, the observed visual grammar and 12 Instagram captions running the same structure in
-text is enough to build on. **Retry from another network if you want a third**; it would confirm
-rather than change.
+The third transcript also **corrected a claim** made from the first two: an outro CTA is
+archetype-dependent, not absent. That correction is marked in [01-TEARDOWN.md](01-TEARDOWN.md) and a
+CTA beat has been added to Short 3.
+
+YouTube rate-limited (HTTP 429) on the remaining seven and several rounds of backoff did not clear it
+— it is IP-level, not a pacing problem. Three transcripts across two archetypes, plus 96 ranked
+titles, the observed visual grammar and 12 Instagram captions, is a sound base. **Retry from another
+network for a fourth**; it would most likely confirm rather than change.
 
 **Instagram — genuinely limited, and it should be stated plainly.** Instagram serves a logged-out
 visitor **12 of 2,835 posts**, and `web_profile_info` returns `require_login: true`. **Like and view

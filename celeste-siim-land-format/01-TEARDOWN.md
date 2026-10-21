@@ -105,11 +105,32 @@ corrected rule instead. **One rule or three numbered steps — both work; vaguen
 He also closes on a personal arc rather than a CTA: "As I improved my cardio, I also started to
 enjoy it a lot more, and it didn't ruin my physique." No subscribe ask, no link.
 
-> **Remaining gap.** Two of the top ten, not more. YouTube rate-limited (HTTP 429) on the rest and
-> three rounds of backoff over several hours did not clear it — it is IP-level. Two transcripts from
-> two different videos agreeing beat-for-beat, plus 96 ranked titles, the observed visual grammar and
-> 12 Instagram captions running the same structure in text, is enough to rely on. A third would add
-> little; retry from another network if you want it.
+### And a third, from a different archetype
+
+[`data/transcript-kiwi-listicle.json3`](data/transcript-kiwi-listicle.json3) — #5, *Why Kiwis Are a
+GOATED Fruit*, 49K views, 2:03. Not a debunk, so it tests the map rather than repeating it. **The
+listicle runs a different structure**, and it is worth having both:
+
+- **No steelman, no pivot.** There is nothing to correct, so those two beats simply don't exist. The
+  hook states the claim and promises enumeration: *"Here are seven human research-backed reasons
+  why."* Note the evidence tier is declared **inside the hook** — "human research-backed."
+- **The de-hype moves inside every item** instead of occupying one slot. Four of the seven carry
+  their own caveat, including the very first and strongest one: *"This wasn't a controlled trial, but
+  other studies have found similar results"* · *"in adults who had low vitamin C levels"* ·
+  *"slightly more than eating an apple"* · *"although it doesn't reliably prevent infections."*
+- **Every item carries a dose and a duration.** "Two kiwis before bed", "two golden kiwis per day",
+  "three kiwis a day for eight weeks". Never a bare claim — always a quantity and a time.
+- **Then the specific numbers:** 35% faster to sleep, 13% longer.
+
+**This also corrects a line in the section below.** He *does* use an outro CTA on YouTube — this one
+ends on "take the health assessment in our top 1% health community, link in the description." The
+two myth corrections close on a protocol and a personal arc instead. So an outro CTA is archetype-
+dependent, not absent. The Instagram comment-keyword finding is unaffected.
+
+> **Remaining gap.** Three of the top ten. YouTube rate-limited (HTTP 429) on the other seven and
+> several rounds of backoff did not clear it — it is IP-level. Three transcripts across **two
+> distinct archetypes**, plus 96 ranked titles, the observed visual grammar and 12 Instagram
+> captions, is a sound base. Retry from another network if you want a fourth.
 
 ### Visual grammar
 
@@ -186,7 +207,9 @@ space arguing *against* his own headline. That is what buys him the one claim he
 
 Worth listing, because these are the defaults for the category he is beating:
 
-- No "hey guys," no intro, no outro, no subscribe ask inside the short
+- No "hey guys," no intro, no subscribe ask inside the short. *(An outro CTA to his community does
+  appear on the listicle archetype — see the kiwi transcript above. The debunks close on a protocol
+  instead.)*
 - No urgency, no countdown, no scarcity
 - No link in the caption — the CTA is a comment keyword, which keeps engagement on-platform
 - No round numbers without a source

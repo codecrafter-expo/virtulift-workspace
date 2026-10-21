@@ -99,6 +99,30 @@ confirmed the map beat-for-beat:
   legging that means *your* wear-test number, not an industry statistic everyone already has.
 - **The protocol is one rule or three numbered steps.** Both work. Vagueness doesn't.
 
+### The listicle variant — when there's nothing to correct
+
+A third transcript (#5, *Why Kiwis Are a GOATED Fruit*, 49K) shows the map has a second shape. Short
+3, the tier ranking, runs on **this** one, not the debunk map:
+
+| % of runtime | Beat |
+|---|---|
+| 0–5% | **Claim + the count, with the evidence tier declared in the hook** — "seven *human research-backed* reasons" |
+| 5–90% | **The numbered items.** Each one: the domain → the dose and duration → the specific number → **its own caveat** |
+| 90–95% | **Recap** — list the domains back |
+| 95–100% | **CTA** |
+
+Two rules carry straight across to a legging:
+
+- **Every item gets a dose and a duration.** He never says "kiwis help you sleep" — he says "two
+  kiwis before bed, fell asleep 35% faster". The legging equivalent is "sit for 60 seconds, then
+  check the band," never "it doesn't roll."
+- **The de-hype distributes into every item** rather than sitting in one block. Four of his seven
+  carry their own caveat, including the first and strongest. In Short 3 that is why two of our own
+  features sit below Godtier and why an industry-wide word gets called junk.
+
+Unlike the debunks, this archetype **closes on a CTA.** That also matches Celeste's own winning-video
+rule, where the sellers end on "link below."
+
 **Hook rule:** the title must pose a question the viewer *cannot answer in their own head*. Use the
 exclusion ("that are not sugar"), the question mark ("Do 10 squats…?"), or the withheld variable
 ("…if you skip this"). If the title contains its own answer, it caps out around half the reach — his

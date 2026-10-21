@@ -110,6 +110,12 @@ on the right third from 0:20. Board stays on screen the whole video. This mirror
 | 1:24 | **"Compression" with no number** | **Junk** | "Junk. It's an adjective. Nobody publishes mmHg on a $50 legging, us included — so treat the word as decoration and judge the band instead." |
 | 1:34 | **Sizing down for more hold** | **Junk** | "Junk, and it's the one that costs people money. Sizing down stretches the seat, and a stretched seat is a sheer seat. If you want more compression, size *up*." |
 | 1:44 | Board complete, hold | | "Part two is the fabric claims — and that one's going to annoy some people. Which of these did I get wrong?" |
+| 1:50 | Product end card | | "The three Godtier ones are all in this pair — link below." |
+
+> **The CTA is deliberate here and absent from Shorts 1 and 2.** The listicle archetype closes on a
+> CTA (the kiwi transcript ends on "link in the description"); the two debunk archetypes close on a
+> corrected protocol instead. That split also matches Celeste's own winning-video rule, where the
+> sellers end on "link below."
 
 **Why this one should work.** The tier board is a persistent scoreboard that holds retention between
 items — his best-performing structural trick. Ranking two of our *own* features below Godtier, and
