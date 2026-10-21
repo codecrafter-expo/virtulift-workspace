@@ -45,6 +45,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 | Project | What it is |
 |---|---|
+| `celeste-video-edits` | The 85 ad-test UGC clips rebuilt as Celeste ads: Halara removed from speech, screen and garment; Celeste L'Amour and the BOGO block placed per clip |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
