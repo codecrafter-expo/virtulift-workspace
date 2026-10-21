@@ -209,29 +209,6 @@ the job that the words were doing, and passes.
 This matters beyond this shoot: the casting line in **The presenter** section above is written for a
 human reading a brief, not for a prompt. Do not paste it into one.
 
-### The third trigger: negation does not help
-
-The most expensive one to rediscover. v4 passed. v5 added only *prohibitive* camera rules — "never
-descends toward her hips, her thighs or the inner-leg seam", "never sees the seat" — and came back
-`nsfw`. **The filter matches the anatomical terms, not the intent.** Writing a rule that forbids
-something still puts the word in the prompt, and the word is what gets scored.
-
-An audit of v5 found **19 body nouns, nearly all inside rules I had written to make the shot more
-modest.** Trying to be careful is what tripped it.
-
-**So express every camera constraint geometrically, with no anatomy at all:**
-
-| Don't write | Write |
-|---|---|
-| "never moves behind her, never sees her back" | "holds one fixed side for the whole take; does not arc, orbit or travel around the subject" |
-| "never descends toward her hips or thighs" | "the frame centre moves upward only — it never moves downward at any point" |
-| "no close framing on the seat or hips, no isolation of any body part" | "the composition is always centred on the complete garment rather than any detail of it" |
-| "starts at hip height, ends at chest height" | "begins level with the waistband and rises continuously" |
-
-Garment landmarks — *waistband*, *hem*, *side pocket*, *inner seam of the garment* — appear safe.
-Body nouns are not. **Audit the prompt for anatomical terms before every submit**; it is faster than
-a rejection cycle.
-
 ### Checking a result
 
 `result_url` is present as a **key** even on a rejected job, with a null value. Testing for the key
@@ -277,6 +254,10 @@ The PDP gallery already carries purpose-shot assets. Manifest with URLs:
 
 Covers 0:00–0:08: frame-0 garment, the pull-back, the fit turn. Everything after 0:09 is either
 real footage or edit-pass graphics.
+
+> **Selected take: v4** (720p/5s look test, job `9b55d60d`), owner's pick 2026-10-21. Prompt:
+> `scratchpad/short1/prompt_look5s_v4.txt`; references: 3 face stills + 1 full-length figure still +
+> the black PDP hero. The 13s version of this prompt is `prompt_open.txt`.
 
 ```
 ACTIVE REFERENCES
