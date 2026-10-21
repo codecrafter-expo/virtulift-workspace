@@ -26,7 +26,11 @@ Everything here follows that article; nothing is added to it.
 **Product:** UltraSculpt™ High-Rise Pocket Legging
 **Page:** https://celestelamour.com/products/ultrasculpt-everyday-legging-b2g1f-49-95
 **Handle:** `ultrasculpt-everyday-legging-b2g1f-49-95`
-**Price:** $49.95 (compare-at $59.99) · 11 colourways · XS–XL · 7/8 and Full length
+**Price:** $49.95 (compare-at **$59.95**) · **6 colourways** · **XS–XXL** · 7/8 and Full length
+> Corrected 2026-10-21 from **[references/colourways.md](references/colourways.md)**, which was
+> refreshed off the LIVE rendered page on 2026-10-14. The earlier figures here (compare-at $59.99,
+> 11 colourways, XS–XL) came from the variant payload and are wrong. Struck prices and size ranges
+> get burned into finished creative, so re-check them on the rendered page before any burn-in.
 **Offer:** **Buy 1 Get 1 Free** — 2 pairs for $49.95, an effective $24.98 each
 
 The landing page's own copy, feature list, materials and colourways are transcribed in
@@ -53,7 +57,7 @@ Then attach the product photo and a short description of what you sell, and ask 
 ```
 Follow the attached ad workflow for my product. Research customer reviews, competitors, buyer
 needs and objections, then make 5 static ads for this $49.95 UltraSculpt™ legging. It's designed
-for training, everyday wear and layering, in 11 colourways, XS–XL.
+for training, everyday wear and layering, in 6 colourways, XS–XXL.
 ```
 
 ---
