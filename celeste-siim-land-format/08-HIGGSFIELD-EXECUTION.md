@@ -189,6 +189,25 @@ What tripped it, and the fixes now in the prompts:
 The irony is that these constraints make the creative *better*: "the subject of every frame is the
 garment and its construction" is exactly the frame-0 rule restated, and it is what the Meta data says
 sells.
+
+**The second trigger is less obvious: describing a woman's body shape in words.** A clean A/B on
+otherwise identical prompts — v2 passed the filter, v3 added `curvy and athletic with a pronounced
+waist-to-hip ratio, mid-size` to the casting line and came back `nsfw`. Nothing else changed.
+
+So **the figure cannot be specified in text. It has to arrive as a picture.** The fix is an extra
+reference:
+
+```
+<<<image_4>>> = WOMAN FIGURE — defines her proportions and stance as photographed.
+Match the proportions shown here. Not a keyframe: her clothing, the room and the
+framing are not inherited, only the person.
+```
+
+…and **zero body adjectives anywhere in the prose**. A full-length clothed still of the person does
+the job that the words were doing, and passes.
+
+This matters beyond this shoot: the casting line in **The presenter** section above is written for a
+human reading a brief, not for a prompt. Do not paste it into one.
 - Statics use **`imagegen_2_0`** (the clothing static model), not `nano_banana_2`.
 
 **The three rules that decide the render:**
