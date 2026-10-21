@@ -14,6 +14,7 @@ Captured 20–21 October 2026. Nothing here is published.
 | [04-INSTAGRAM.md](04-INSTAGRAM.md) | Three posts, slide-by-slide, with captions written to post as-is |
 | [05-CLAIMS-AND-RISKS.md](05-CLAIMS-AND-RISKS.md) | **Read before shooting.** What's safe to claim and what isn't |
 | [06-PDP-COPY-CONFLICTS.md](06-PDP-COPY-CONFLICTS.md) | Live-store investigation of the PDP copy conflicts, with the exact change list |
+| [07-POLICY-EDITS-DRAFT.md](07-POLICY-EDITS-DRAFT.md) | Refund + shipping policy rewrites, drafted for review. Not applied |
 | `data/` | Raw evidence — 96 ranked shorts, one transcript, 12 captions, the PDP capture |
 
 ## The short version
