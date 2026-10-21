@@ -40,6 +40,91 @@ actually run.
 
 ---
 
+## The presenter — casting from the winner, without the creator
+
+The best creative Celeste has ever run is *"UGC - Latina Testimonial via Halara"* — **61 of 98
+lifetime Meta purchases**, and the top three spenders in the account are copies of it. The instinct
+to rebuild from it is right. The constraint is that the woman in it is **@vivianinvegas**, it is her
+**Halara affiliate** footage, and rights are unresolved.
+
+**Two different things get confused here, so they're separated:**
+
+| | Verdict |
+|---|---|
+| Face-swap her footage and ship it | **No.** Swapping the face leaves her body, her movement, her voice, her performance and Halara's garment in a Celeste ad. The rights position is unchanged, and `Making Creatives/CLAUDE.md` rule 6 is explicit: competitor footage is **reference only, never shipped**. |
+| Use the footage as a **structural and casting reference**, generate everything fresh | **Yes.** That is what "reference only" means. Body type is castable, not protectable. Set, wardrobe, framing and pacing are all reproducible. |
+
+Everything below is the second one.
+
+### What the winner actually does — measured
+
+720×1280, 29.57s, 30 fps, **one continuous take, zero cuts** (no scene change above a 0.25
+threshold). The camera is **locked off at roughly waist height** — a kitchen counter and espresso
+machine sit fixed in the background the whole time. The "shot changes" are *her moving toward and
+away from a static camera and turning*, not edits.
+
+| Time | What's in frame |
+|---|---|
+| 0–2s | 3/4 front, full body head-to-shin, hand on hip. **Comment-reply bubble on screen from frame 0** |
+| ~3s | **Rear fit view**, full body. Bubble still up |
+| ~5s | Steps in — waist-and-torso crop, head cropped off top, **both hands smoothing the waistband** |
+| ~8–11s | Back to full body front, talking, hand gestures |
+| ~14–17s | **Rear fit view** again, turning and glancing over the shoulder |
+| ~20s | Mid-body front, hands at the waistband |
+| ~24s | Closer, chest-up, talking |
+| ~28s | Full body front, hand on hip |
+
+**Her face is readable in roughly three of ten sampled frames.** The hero moments are the waistband
+close-up and the two rear fit views. This is the same conclusion the Meta data reached from the other
+direction: face-first creative posted the account's highest hook rates (51%, 59%) and sold **zero**.
+The face is the least load-bearing element in the whole video.
+
+### The transferable spec
+
+**Set.** Bright white domestic kitchen: white shaker cabinets, white counter, a chrome espresso
+machine and a few plain canisters at counter height, pale wood floor. Flat even daylight, no
+practical lamps, no window in frame.
+
+**Wardrobe.** White off-shoulder long-sleeve cropped top over a black sports bra, black high-waisted
+leggings, white sneakers. The light top against black leggings is what makes the waistband line
+read at phone size — keep that contrast whatever else changes.
+
+**Camera.** Locked off, waist height, no handheld, no zoom, no cuts. She changes the framing by
+walking in and out and turning.
+
+**Casting — the figure.** Describe it functionally, the way you'd brief any casting call: *curvy
+athletic build, pronounced waist-to-hip ratio, mid-size, long dark hair, late twenties.* That is a
+body type, not a likeness, and it is legitimately the part worth keeping — the rear fit views are a
+third of the runtime and they are what the garment claim rests on.
+
+**Hook.** The comment-reply bubble is a **graphics element**, free to reproduce: a rounded white
+card at upper-left, chest height, with a small avatar circle and two lines of text answering
+"which leggings?". It is on screen at frame 0. Rebuild it in the edit — it was never generated.
+
+**What does not carry over:** her face, her voice, her specific performance, and any frame of her
+footage.
+
+### Soul ID — the synthetic presenter
+
+Build the recurring presenter once, from **generated** faces, and reuse her across every piece.
+That is what Higgsfield Soul ID is for, and it gives you the consistency you were reaching for with
+a real-person reference, with nothing to license.
+
+1. Generate 6–10 portrait stills of a **synthetic** woman matching the casting line above —
+   `imagegen_2_0`, varied angles and expressions, neutral background.
+2. **Confirm she resolves to no real person** before training: reverse-image-search two of the
+   stills. A generated face that happens to land on a public figure is the one failure mode here.
+3. Train the Soul ID on that set.
+4. Use it as the `WOMAN` reference in the Short 1 and Short 2 prompts, replacing the PDP-model line.
+
+**Then the Short 1 and Short 2 prompts change in exactly one place** — the `@Image 2 = WOMAN` line
+and its `--image` argument. Every other block stays as written.
+
+**Until the Soul ID exists, run the prompts garment-only** — macro, flat-lay and detail work with no
+person in frame. That is most of what those two clips already do, and it matches the frame-0 rule.
+
+---
+
 ## Settings
 
 ```bash
@@ -109,7 +194,8 @@ ACTIVE REFERENCES
 colourway, wide high-rise sandwich waistband, side pocket, flatlock seams, streamlined shaping
 seam, no front seam. 100% match at every distance. Unbranded.
 Not a keyframe: framing, background and lighting are not inherited.
-@Image 2 = WOMAN — defines her face, hair and build only. Not a keyframe.
+@Image 2 = WOMAN — the trained synthetic Soul ID. Defines her face, hair and build only. Not a
+keyframe. (Omit this reference entirely and run garment-only until the Soul ID exists.)
 Zero video references, zero audio references.
 
 STYLE
@@ -191,8 +277,10 @@ Export the specified vertical duration at 1080x1920, 24 fps, H.264, progressive,
 pixels, with AAC audio at 48 kHz and no clipping.
 ```
 
-**References:** `--image` black `hero` (GARMENT) and black `photo-05` or the model's face from
-`hero` (WOMAN). One colourway only.
+**References:** `--image` black `hero` (GARMENT) plus the **synthetic Soul ID** (WOMAN). One
+colourway only. Do **not** use the PDP model's face as the WOMAN reference — she is a real person in
+brand photography, and the workspace record is explicit that a Celeste watermark does not establish
+rights to a likeness.
 
 **Why the opening is written that way.** The skill records that "opens on the product close" is read
 by the model as a *medium* shot and it drifts sideways. Naming the hardware, saying "filling the
