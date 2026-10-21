@@ -45,6 +45,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 | Project | What it is |
 |---|---|
+| `higgsfield-pulls` | Dated pulls of finished Higgsfield renders — gallery + manifest per day; the `.mp4` files stay local |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
