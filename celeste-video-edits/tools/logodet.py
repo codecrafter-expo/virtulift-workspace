@@ -109,6 +109,38 @@ MASK_MAX_FRAC = 0.012    # if more than this share of a frame is masked, mask no
 # kept as a weak floor: something with NO motion at all, in a clip that has motion,
 # is bolted to the room. Everything else is decided by area and by the ring.
 MOTION_ABS_MIN = 1.0
+
+# ...which left the other half of the problem: things bolted to the room. Reviewing
+# all 85 contact sheets turned up whole clips whose every detection was a smoke
+# alarm, a ceiling vent or a highlight on a dark wall - one of them masked in 61% of
+# its frames. They pass every per-frame test there is, because at a glance they ARE
+# small bright compact marks on smooth dark neutral surfaces.
+#
+# Two rules, and between them they covered every false positive in the set.
+#
+# SKY. Leggings are worn below the waist. In a standing try-on the waistband never
+# reaches the top eighth of the frame, and everything that was found up there turned
+# out to be a ceiling: fan motors, downlights, a smoke alarm, a vent. Measured on the
+# clips that were wrong, those marks sat at y 0.02-0.07; the real logo on
+# 7577221092314451231 sits at 0.34-0.40. There is a lot of daylight between them.
+#
+# STILL. Of what is left, anything that holds the same few pixels for a large part of
+# the clip, in a part of the frame that barely moves, belongs to the room. The marks
+# this catches scored 0.9-2.9px of spread at 0.09-0.29 relative motion; the real logo
+# spreads 8.6-12.3px at 1.00-1.15, because it travels with the hips. The cluster also
+# has to be big, so that a logo glimpsed for a few frames can never qualify.
+#
+# An earlier version measured spread against an estimate of the camera's own motion,
+# on the theory that a fixture is stationary in the ROOM rather than in the frame.
+# Phase correlation on these clips was too noisy to pay for itself: it pushed a wall
+# fixture's spread from 0.9px to 10.3px and stopped it being caught at all. Raw frame
+# coordinates, with the sky rule to cover what drifts, do the job.
+SKY_ZONE = 0.12          # fraction of frame height that cannot hold a garment logo
+FIXTURE_SPREAD = 5.0     # px at 540 wide: radius the cluster stays inside
+FIXTURE_MIN_N = 20       # detections, so a brief glimpse of a real logo never applies
+FIXTURE_MOTION = 0.60    # local motion over frame median, below which it is scenery
+FIXTURE_LINK = 9.0       # px: how close two detections must be to be one cluster
+
 TRACK_GAP = 3            # frames a mark may vanish for and still be the same mark
 TRACK_RADIUS = 26        # px it may travel between frames
 TRACK_MIN_HITS = 4
@@ -166,6 +198,8 @@ def blobs_in(gray, bgr, scale, mmap, mmed, kern):
         if w > MAX_FRAC * W or h > MAX_FRAC * W:
             continue
 
+        if (y + h * 0.5) < SKY_ZONE * H:
+            continue
         comp = labels[y:y + h, x:x + w] == i
         if comp.sum() == 0:
             continue
@@ -214,6 +248,65 @@ def blobs_in(gray, bgr, scale, mmap, mmed, kern):
                     'circ': round(circ, 2) if circ is not None else None,
                     'motion': round(local, 2), 'motion_rel': round(rel, 2)})
     return out
+
+
+def drop_fixtures(frames, scale):
+    """Remove detections that belong to the room rather than to the garment.
+
+    Clusters every detection in the clip by position, then discards a cluster that
+    is simultaneously stationary, long-lived and quiet. Returns the filtered frames
+    and a record of what was dropped, so the decision is reviewable rather than
+    silent.
+    """
+    n = max(1, len(frames))
+    clusters = []            # each: [sum_x, sum_y, count, frames_set, motions, xs, ys]
+    link = FIXTURE_LINK * scale
+    for fi, blobs in enumerate(frames):
+        for b in blobs:
+            sx, sy = b['cx'], b['cy']
+            hit = None
+            for c in clusters:
+                if abs(c[0] / c[2] - sx) <= link and abs(c[1] / c[2] - sy) <= link:
+                    hit = c
+                    break
+            if hit is None:
+                clusters.append([sx, sy, 1, {fi}, [b['motion_rel']], [sx], [sy],
+                                 [(b['cx'], b['cy'])]])
+            else:
+                hit[0] += sx
+                hit[1] += sy
+                hit[2] += 1
+                hit[3].add(fi)
+                hit[4].append(b['motion_rel'])
+                hit[5].append(sx)
+                hit[6].append(sy)
+                hit[7].append((b['cx'], b['cy']))
+
+    dropped = []
+    bad = []
+    for c in clusters:
+        cx, cy = c[0] / c[2], c[1] / c[2]
+        spread = max(max(abs(x - cx) for x in c[5]), max(abs(y - cy) for y in c[6]))
+        persist = len(c[3]) / float(n)
+        motion = sum(c[4]) / len(c[4])
+        if (c[2] >= FIXTURE_MIN_N and spread <= FIXTURE_SPREAD * scale
+                and motion < FIXTURE_MOTION):
+            bad.append(set(c[7]))
+            dropped.append({'cx': round(cx, 1), 'cy': round(cy, 1),
+                            'spread': round(spread, 1), 'persist': round(persist, 3),
+                            'motion_rel': round(motion, 2), 'n': c[2]})
+    if not bad:
+        return frames, dropped
+    # Discard by identity, not by position: the cluster's own detections are known,
+    # and re-matching them by a frame-space radius would be the same mistake the
+    # stabilisation was added to fix.
+    doomed = set()
+    for s in bad:
+        doomed |= s
+    out = []
+    for blobs in frames:
+        out.append([b for b in blobs if (b['cx'], b['cy']) not in doomed])
+    return out, dropped
 
 
 def temporal_support(frames, window=2, need=2, radius=22):
@@ -394,9 +487,10 @@ def one(args):
             raw.append(blobs_in(gray, frame, scale, mmap, mmed, kern))
         cap.release()
 
-        # Pass three: corroborate, then paint. No video is read here - the mask is
-        # made entirely from the boxes.
-        steady = temporal_support(raw)
+        # Pass three: throw away the room, corroborate what is left, then paint.
+        # No video is read here - the mask is made entirely from the boxes.
+        kept, fixtures = drop_fixtures(raw, scale)
+        steady = temporal_support(kept)
         os.makedirs(mask_dir, exist_ok=True)
         mask_path = os.path.join(mask_dir, vid + '.mkv')
         enc = subprocess.Popen(
@@ -434,6 +528,8 @@ def one(args):
         trs = summarise(track(per_frame, fps), W, H)
         rec = {'id': vid, 'width': W, 'height': H, 'fps': round(fps, 3),
                'frames': fi, 'frames_masked': n_masked, 'detections': n_det,
+               'raw_detections': sum(len(b) for b in raw),
+               'fixtures_dropped': fixtures,
                'mask': os.path.relpath(mask_path, HERE).replace('\\', '/'),
                'tracks': trs}
         if n_masked == 0:
