@@ -121,11 +121,16 @@ here hard-codes an offer** beyond the end cards. Verify live before adding one.
 continuation API; the top 10 is a real ranking, not an estimate. One full transcript (the 2:00 debunk)
 plus direct observation of the tier-list build and the on-screen-receipt technique.
 
-**Transcripts — thin.** Only one of the top ten. YouTube rate-limited (HTTP 429) after the first, and
-backoff retries didn't clear it. The beat map is drawn from that one transcript, cross-checked against
-96 ranked titles, the visual grammar, and 12 full Instagram captions that run the same structure in
-text. That triangulation is solid, but **a second and third transcript would harden it** and is worth
-retrying on another day or another IP.
+**Transcripts — now two, and they agree.** #8 (*Do 10 Squats Replace 30 min of Walking*, 2:00) and
+#3 (*Don't Believe the Cardio Myth*, 1:45) — two independent myth corrections that run the same nine
+beats. The second one sharpened four things rather than contradicting anything; the refinements are
+in [01-TEARDOWN.md](01-TEARDOWN.md) and [02-THE-METHOD.md](02-THE-METHOD.md).
+
+YouTube rate-limited (HTTP 429) on the remaining eight and three rounds of backoff across several
+hours did not clear it — it is IP-level, not a pacing problem. Two matching transcripts plus 96
+ranked titles, the observed visual grammar and 12 Instagram captions running the same structure in
+text is enough to build on. **Retry from another network if you want a third**; it would confirm
+rather than change.
 
 **Instagram — genuinely limited, and it should be stated plainly.** Instagram serves a logged-out
 visitor **12 of 2,835 posts**, and `web_profile_info` returns `require_login: true`. **Like and view

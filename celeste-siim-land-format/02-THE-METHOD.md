@@ -87,6 +87,18 @@ Times are from his 2:00 debunk. Hold the proportions, not the exact seconds.
 
 **Runtime target: 75–150 seconds.** Not 15. Nine of his top ten run over 1:15.
 
+**Four refinements from the second transcript** (#3, *Don't Believe the Cardio Myth*, 62K), which
+confirmed the map beat-for-beat:
+
+- **The steelman can face either way.** Concede what the *viral claim* gets right, or what the
+  *skeptic* gets right — but concede something, with the reason, before you turn. Never dismiss first.
+- **De-hype at least twice, and once *before* your own claim.** He qualifies his position at 0:16,
+  ahead of making it, and again at 0:54 refusing the maximalist reading. It is a recurring move, not
+  a single slot at 55–65%.
+- **The payload is a number nobody else is citing** — a study figure or your own measurement. For a
+  legging that means *your* wear-test number, not an industry statistic everyone already has.
+- **The protocol is one rule or three numbered steps.** Both work. Vagueness doesn't.
+
 **Hook rule:** the title must pose a question the viewer *cannot answer in their own head*. Use the
 exclusion ("that are not sugar"), the question mark ("Do 10 squats…?"), or the withheld variable
 ("…if you skip this"). If the title contains its own answer, it caps out around half the reach — his

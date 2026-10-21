@@ -77,6 +77,40 @@ timestamps:
 
 No intro. No "hey guys." No channel branding. The first words are the claim.
 
+### Cross-checked against a second transcript
+
+[`data/transcript-cardio-myth.json3`](data/transcript-cardio-myth.json3) — #3, *Don't Believe the
+Cardio Myth*, 62K views, 1:45. A second, independent myth correction. The beat map above survives it
+intact, and four things sharpen:
+
+**1. The steelman has two forms.** In the squats video he steelmans the *viral claim* ("sounds
+amazing… the best deal in the world"). Here he steelmans the *skeptic*: "Yes, people who do a lot of
+cardio are usually thinner, but that's because it's their sport." Either way the move is identical —
+**concede what the other side gets right, and give the reason, before turning.** Never dismiss first.
+
+**2. De-hyping is not one slot — it recurs.** He de-hypes at 0:16, *before* making his own case
+("Obviously, you should do both strength training and cardio, but when compared directly…"), and
+again at 0:54 refusing the maximalist reading ("The combination… is better than either one alone").
+It appears at least twice per video, and at least once *ahead* of his own claim.
+
+**3. The payload beat is a number nobody else is citing.** In the squats video it's a study figure
+(8,700 steps, 60% lower mortality). Here it's his own body — "my VO2 max was 60, which is very high
+not only for my age, but also in terms of my physique." Study number or personal number, the slot is
+the same and it sits at 75–88% of runtime.
+
+**4. The protocol is sometimes counted out loud.** "First, do strength training regularly. Second,
+consume enough calories and protein… And third, do cardio." The squats video closes on a single
+corrected rule instead. **One rule or three numbered steps — both work; vagueness doesn't.**
+
+He also closes on a personal arc rather than a CTA: "As I improved my cardio, I also started to
+enjoy it a lot more, and it didn't ruin my physique." No subscribe ask, no link.
+
+> **Remaining gap.** Two of the top ten, not more. YouTube rate-limited (HTTP 429) on the rest and
+> three rounds of backoff over several hours did not clear it — it is IP-level. Two transcripts from
+> two different videos agreeing beat-for-beat, plus 96 ranked titles, the observed visual grammar and
+> 12 Instagram captions running the same structure in text, is enough to rely on. A third would add
+> little; retry from another network if you want it.
+
 ### Visual grammar
 
 Observed directly by playing the videos.
