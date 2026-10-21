@@ -144,15 +144,28 @@ higgsfield generate create seedance_2_5 \
   --resolution 1080p \
   --duration 13 \
   --mode omni_reference \
-  --draft=true \
   --image <ref1> --image <ref2>
 ```
 
 - **Model `seedance_2_5`.** Do not substitute — the skill records it as the single biggest
   determinant of whether output reads as an ad or as slop.
 - **`--image`**, not `--image-references`.
-- **Draft first**, always: `--draft=true` is **36 credits** at any resolution; promote with
-  `draft_job_id`. Full 1080p/13s is **156 credits**.
+- **`--draft=true` does not work on this model.** It is listed in `model get seedance_2_5` as a
+  boolean param, but both `generate cost` and `generate create` return `Error: Not found` with it
+  set — three attempts, 2026-10-21. The `celeste-leggings-ads` skill's "36 credits, promote with
+  `draft_job_id`" line is stale. **Use a cheaper render config as the draft instead**, which is
+  almost certainly what that 36-credit figure always was:
+
+| Resolution | Duration | Credits | Use |
+|---|---:|---:|---|
+| 480p | 5s | **15** | throwaway composition check |
+| **720p** | **5s** | **35** | **the look test** — validates colour, garment match and the opening move |
+| 720p | 13s | 91 | full choreography at low cost |
+| 1080p | 5s | 80 | — |
+| **1080p** | **13s** | **208** | **the final** |
+
+  Measured 2026-10-21 with 5 reference images. Note 208, not the 156 the skill records — price it
+  with `generate cost` before firing rather than trusting a written figure.
 - The validator **intermittently rejects valid calls** ("Unsupported validation rules… could not be
   evaluated"). It is flaky, not a limit — **resubmit unchanged.**
 - Statics use **`imagegen_2_0`** (the clothing static model), not `nano_banana_2`.
@@ -505,21 +518,22 @@ is the one competitors won't match.
 
 Draft-first, as the skill prescribes.
 
-| Item | Model | Drafts | Finals | Credits |
+Rebuilt on the measured ladder above (720p/5s look tests at 35, 1080p/13s finals at 208).
+
+| Item | Model | Look tests | Final | Credits |
 |---|---|---|---|---|
-| Short 1 opening | `seedance_2_5` | 3 × 36 | 1 × 156 | 264 |
-| Short 2 opening | `seedance_2_5` | 3 × 36 | 1 × 156 | 264 |
-| Short 1 + 2 macros (2 clips) | `seedance_2_5` | 4 × 36 | 2 × 156 | 456 |
+| Short 1 opening | `seedance_2_5` | 3 × 35 | 1 × 208 | 313 |
+| Short 1 waistband macro | `seedance_2_5` | 2 × 35 | 1 × 208 | 278 |
+| Short 2 opening | `seedance_2_5` | 3 × 35 | 1 × 208 | 313 |
+| Short 2 band macro | `seedance_2_5` | 2 × 35 | 1 × 208 | 278 |
 | Short 3 — 9 tier cards | `imagegen_2_0` | — | 9 statics | static rate |
 | IG 1 — 2 slides | `imagegen_2_0` | — | 2 statics | static rate |
 | IG 2 — 3 slides | `imagegen_2_0` | — | 3 statics | static rate |
 | IG 3 | — | — | — | **0** |
 
-**≈984 credits of video** plus 14 statics, assuming three drafts per clip. The skill's own
-benchmark is ~$100 for a full six-format set including iteration, against $100–200 for a single
-creator-made ad. **The money goes into iteration — budget for drafts, not for first tries.**
-
-I have not run any of these. Nothing is generated until you say so.
+**≈1,182 credits of video** plus 14 statics, assuming 2–3 look tests per clip. Against a balance of
+**8,758**, that is comfortable. **The money goes into iteration — budget for the look tests, not for
+first tries.**
 
 ## QA gates before promoting a draft
 
