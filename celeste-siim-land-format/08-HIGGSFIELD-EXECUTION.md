@@ -415,6 +415,29 @@ band pinched with a hand in frame) and black `hero`.
 
 # Short 3 — the nine tier cards
 
+> **DELIVERED 2026-10-21.** `short3_tier_ranking.mp4` — 1080×1920, **1:50**, 24fps, H.264.
+> The only one of the three that is a complete video: no presenter, no filmed demos.
+>
+> **Cost: ~32 credits.** Nine cards at 3.5 each on `imagegen_2_0` (which resolves to **GPT Image 2**,
+> and supports `background: transparent` as well as a white seamless). The board itself is a local
+> PIL→ffmpeg render and costs nothing — statics plus code is roughly **1/7th the price of one video
+> clip**.
+>
+> **Build:** `scratchpad/scripts/build_board.py` composites the cards into five colour-coded rows
+> with an ease-out landing animation and burned-in captions, piping raw frames to ffmpeg rather than
+> writing ~2,500 PNGs. Cards land at 3/15/27/41/51/59/69/79/89s inside the board segment, then the
+> board holds complete and the end card runs.
+>
+> **Frame 0 reuses the Short 1 opener** for its first five seconds, so the garment is in motion
+> before the board wipes on — the frame-0 rule satisfied with footage already paid for.
+>
+> **Still to add: the voiceover.** The captions carry the content, so it is usable silent, but the
+> format wants narration. Flat TTS reads monotone — vary prosody per beat or record it.
+>
+> **Card QA:** seven of nine are strong. The waistband cross-section reads more as a folded band
+> than a cut edge, and the gusset shot is abstract — both fine at 196px tile size, neither would
+> survive being hero'd.
+
 The tier board itself is a **motion-graphics build in the edit**, not a generation. What Higgsfield
 makes is the nine feature cards that land on it.
 
