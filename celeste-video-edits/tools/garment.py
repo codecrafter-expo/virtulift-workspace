@@ -82,6 +82,26 @@ FEET = (29, 30, 31, 32)                      # heels and foot index
 HAND_R = 0.62        # cut radius, as a multiple of hip width
 FOOT_R = 0.55
 
+# THE MASK MUST BE THE LEGGINGS, NOT THE OUTFIT.
+#
+# Pose and segmentation together give a waist-to-ankle region of the person, and
+# review showed that is still too much: the top of it reaches a sweatshirt hem, a
+# leather jacket, a t-shirt print and bare skin, and the detector duly erased a
+# letter out of "COLORADO", a patch off a jacket, and a creator's bare foot.
+# Raising or lowering the waistband only trades one of those against missing the
+# waistband tag it exists to catch.
+#
+# So the region is TRIMMED by colour instead. The middle of the mask - mid-thigh,
+# centre - is leggings in every clip in this set, whatever the shot. Its median
+# colour in Lab is the reference, and pixels too far from it in hue or too far from
+# it in lightness are dropped. Skin, a grey sweatshirt over black leggings, brown
+# boots and a printed graphic all fail one or the other. Shading does not: a fold
+# changes L a great deal and a and b hardly at all, which is why the lightness band
+# is wide and the chroma radius is tight.
+TRIM_CHROMA = 22     # max distance in the a/b plane from the leggings' own colour
+TRIM_LIGHT = 44       # max |L - L_median|; a fold is darker, a lighter top is not
+TRIM_MIN_PX = 400    # below this the sample is too small to characterise anything
+
 
 def build_landmarker():
     from mediapipe.tasks import python as mp_python
@@ -151,6 +171,36 @@ def waist_polygon(lm, W, H):
             if v > 0.3:
                 cuts.append((int(p[0]), int(p[1]), max(6, int(factor * hip_w))))
     return poly, cuts
+
+
+def trim_to_fabric(mask, bgr):
+    """Drop anything in the mask that is not the colour of the leggings.
+
+    The reference is taken from the middle of the mask itself - mid-thigh, centre -
+    which is leggings in every clip here regardless of framing, so nothing has to be
+    assumed about what colour the leggings are.
+    """
+    ys, xs = np.nonzero(mask)
+    if ys.size < TRIM_MIN_PX:
+        return mask
+    y0, y1 = np.percentile(ys, [30, 70])
+    x0, x1 = np.percentile(xs, [25, 75])
+    core = ((ys >= y0) & (ys <= y1) & (xs >= x0) & (xs <= x1))
+    if core.sum() < TRIM_MIN_PX:
+        core = np.ones_like(ys, bool)
+
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    samp = lab[ys[core], xs[core]].astype(np.float32)
+    L0, a0, b0 = np.median(samp, axis=0)
+
+    sub = lab.astype(np.float32)
+    da = sub[:, :, 1] - a0
+    db = sub[:, :, 2] - b0
+    keep = ((da * da + db * db) <= TRIM_CHROMA * TRIM_CHROMA) &            (np.abs(sub[:, :, 0] - L0) <= TRIM_LIGHT)
+    out = cv2.bitwise_and(mask, (keep.astype(np.uint8)) * 255)
+    # Close pinholes the threshold punches in otherwise-continuous fabric.
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    return cv2.morphologyEx(out, cv2.MORPH_CLOSE, k)
 
 
 def one(vid, src, out_dir, mask_dir):
@@ -229,9 +279,11 @@ def one(vid, src, out_dir, mask_dir):
                     person = (conf >= PERSON_THRESH).astype(np.uint8) * 255
                 except Exception:
                     person = np.full((H, W), 255, np.uint8)
-                current = cv2.dilate(cv2.bitwise_and(legs, person), kern)
+                current = cv2.bitwise_and(legs, person)
                 for cx, cy, r in (cuts or ()):
                     cv2.circle(current, (cx, cy), r, 0, -1)
+                current = trim_to_fabric(current, frame)
+                current = cv2.dilate(current, kern)
             if current.any():
                 n_with += 1
             coverage.append(float((current > 0).mean()))

@@ -227,7 +227,7 @@ def blobs_in(gray, bgr, garment, scale, kern, caps=()):
     return out
 
 
-def temporal_support(frames, window=2, need=2, radius=22):
+def temporal_support(frames, window=3, need=2, fill=7, radius=22):
     """Keep only detections that the neighbouring frames agree about, then smear
     what survives across the same window.
 
@@ -257,7 +257,7 @@ def temporal_support(frames, window=2, need=2, radius=22):
     out = [[] for _ in range(n)]
     for i in range(n):
         for b in kept[i]:
-            for j in range(max(0, i - window), min(n, i + window + 1)):
+            for j in range(max(0, i - fill), min(n, i + fill + 1)):
                 out[j].append(b)
     return out
 
