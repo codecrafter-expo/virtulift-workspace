@@ -2,6 +2,8 @@
 
 Planning proposal only. Budget is a ceiling, not an instruction to spend everything. No campaigns or paid generations have been started.
 
+Only A01 has advanced to the detailed [30-second production workflow](a01-production-v2/index.html). The other nine concepts and the staged exploration allocations below remain unchanged; they are not instructions to produce or launch everything now. A01 version 2 replaces the original A01 timing and script.
+
 ## Unit economics from the owner's inputs
 
 | Per BOGO order | Amount / basis |
@@ -10,17 +12,22 @@ Planning proposal only. Budget is a ceiling, not an instruction to spend everyth
 | Two garments | $17.98 = 2 × $8.99 |
 | Payment fees | $1.74855 = 2.9% × $49.95 + $0.30; calculator assumption, not a newly verified processor contract |
 | Returns/refunds allowance | $2.00 per order, provided by owner |
-| Shipping/fulfillment | $0 modeled; confirm whether already included in unit COGS |
-| Contribution before ads | $28.22145, displayed as $28.22 |
-| Break-even CPA | $28.22 before fixed overhead and any missing costs |
-| Break-even merchandise ROAS | 1.76993, displayed as 1.77 |
-| CPA for $10 contribution after ads | At most $18.22; corresponding ROAS about 2.74 |
+| Shipping/fulfillment | $0, confirmed by owner |
+| AutoDS purchase-tax allowance | $2.00 per two-pair order, provisional estimate separate from the $2 returns allowance |
+| Contribution before ads | $26.22145, displayed as $26.22 |
+| Break-even CPA | $26.22 before fixed overhead, production costs and any other missing costs |
+| Break-even merchandise ROAS | About 1.90493, displayed as 1.90 |
+| CPA for $10 contribution after ads | At most $16.22145; corresponding ROAS about 3.07926 |
 | Proposed initial working target | 3.0 ROAS / $16.65 CPA |
-| Contribution after ads at 3.0 | $11.57 per order after the stated variable costs and allowance; not accounting profit |
+| Contribution after ads at 3.0 | $9.57145 per order after the stated variable costs and allowances; not accounting profit and below a $10 contribution target |
 
-The $30.22 / 1.65 figures in the screenshot predate the added $2 reserve. Do not keep using them as the revised thresholds. Sales tax is not merchandise revenue. Include both pairs even though one is free. Separate production costs and fixed overhead when assessing overall profitability.
+The $30.22 / 1.65 figures in the screenshot predate the $2 returns reserve; the later $28.22 / 1.77 figures still excluded purchase tax. Both are superseded by this provisional tax-inclusive plan. Customer-collected sales tax is not merchandise revenue. Supplier purchase tax is a cost. Include both pairs even though one is free. Separate production costs and fixed overhead when assessing overall profitability.
 
-If shipping/fulfillment adds $3 per order, pre-ad contribution becomes $25.22 and break-even ROAS about 1.98. If it adds $5, contribution becomes $23.22 and break-even ROAS about 2.15. The 3.0 working target is an economic target, not a predicted result.
+The read-only [AutoDS audit](a01-production-v2/autods-cost-audit.json) opened one historical two-unit $17.98 purchase with $1.58 labeled Taxes. Seven comparable historical customer single-pair rows at $8.99 displayed Fee/Tax of $0.81–$0.98; these were not all separately itemized. Two rows belonging to the same historical order are not independent customer orders. The owner test order is excluded from the comparable customer summary and performance metrics. These records are not a completed current $49.95 BOGO cohort, and the historical supplier child differs from the current anchor. The rounded $2 allowance is provisional; actual tax varies with purchase/jurisdiction and must be reconciled against launch orders.
+
+With actual supplier purchase tax **T**, contribution before ads is **$28.22145 − T**. Break-even merchandise ROAS is **$49.95 ÷ ($28.22145 − T)**. The AutoDS 3% Fees field is a profit-model field, not evidence of another charge; do not add it to the existing 2.9% + $0.30 payment-fee assumption. Free shipping, free 30-day returns and the 100% money-back guarantee are owner-confirmed customer terms. The $2 return allowance remains a planning estimate, not proof the actual cost of those terms will be $2.
+
+The 3.0 working ROAS target is an economic target, not a forecast. If the required outcome is at least $10 contribution per order after ads, use the stricter $16.22 CPA / approximately 3.08 ROAS threshold under the current allowances.
 
 ## Budget releases
 
@@ -43,7 +50,7 @@ Secondary diagnostics: first-three-second retention, average watch time, outboun
 
 Proposed operational rules, requiring no spend now:
 
-1. A broken destination, inaccurate garment or incorrect two-pair total stops the affected ad before more traffic. Fix the underlying issue; do not infer creative failure.
+1. A broken destination, inaccurate garment, incorrect two-pair total or mismatch with the confirmed free-shipping/returns/guarantee terms stops the affected ad before more traffic. Fix the underlying issue; do not infer creative failure.
 2. If a cell spends roughly three target CPAs with no purchases (about $50 at the $16.65 target), pause for a funnel check after the chosen conversion-reporting lag. This is a loss-control trigger, not a statistical loser declaration. Do not keep spending toward $600 simply because it was allocated.
 3. Treat fewer than ten purchases as directional. Even ten or thirty purchases is not automatic statistical certainty. A full decision needs a mature measurement window, current attribution data and the uncertainty of the purchase-rate estimate.
 4. Spend between the target CPA and break-even CPA can produce some contribution, but does not meet the target. Diagnose before expanding. Above break-even, do not scale on attractive engagement metrics.

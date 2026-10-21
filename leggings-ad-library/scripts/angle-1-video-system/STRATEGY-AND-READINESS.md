@@ -1,6 +1,6 @@
 # Angle 1 — a complete creative foundation for the first video campaign
 
-Prepared 20 October 2026. U.S. English. Fully AI-generated UGC-style brand ads. Ten scripts are prepared; no generation, ad spend, campaign launch, Shopify edit or public website deployment occurred.
+Prepared 20 October 2026. U.S. English. Fully AI-generated UGC-style brand ads. Ten concepts are prepared; only A01 has advanced to a detailed production specification. Start with [A01 version 2](a01-production-v2/index.html); its [package.json](a01-production-v2/package.json) supersedes the original A01 script and timing. The other nine concepts remain unchanged. A completed specification is not a generated video or an advertising launch.
 
 ## The decision
 
@@ -10,7 +10,7 @@ Prepared 20 October 2026. U.S. English. Fully AI-generated UGC-style brand ads. 
 
 This carries forward the decision dossier and landing-page proposal. Appearance is the main wanted result. Comfort is the condition that makes the result useful throughout ordinary life. Coverage answers a purchase objection. Pockets add practical usefulness. BOGO closes the product case. Ten different executions develop this one relationship; they are not ten unrelated angles.
 
-Start with A01, A02 and A09. A01 makes the appearance/comfort relationship visible in an ordinary situation. A02 states the wardrobe trade-off in a few words. A09 addresses the buyer's belief that shaping might mean restriction. The strongest opening concept is A01, **Life does not happen standing still**, because its visual action earns attention without promising a body transformation.
+Develop A01 first. A01, A02 and A09 remain the proposed first screening group once production and launch requirements are met. A01 makes the appearance/comfort relationship visible in an ordinary situation. A02 states the wardrobe trade-off in a few words. A09 addresses the buyer's belief that shaping might mean restriction. The strongest opening concept is A01, **Life does not happen standing still**, because its visual action earns attention without promising a body transformation.
 
 The exact-product evidence is strongest for softness, repeat wear and pockets. The shaping-led choice also relies on the owner's explicit instruction to accept tummy control, strong shaping and opacity for this session. That instruction remains honored. It is not a physical-test record or a demonstrated winning ad angle. Comfort-first remains the most useful future challenger if purchase results or return reasons undermine this lead.
 
@@ -26,12 +26,13 @@ The exact-product evidence is strongest for softness, repeat wear and pockets. T
 | Live-ad comments | Partial | Captured Facebook comments exist; paid-delivery attribution and inaccessible replies remain gaps. More scraping is not a prerequisite to this script set. |
 | Desire comparison and first angle | Complete as a reasoned starting decision | The angle has not won against comfort-first in a controlled purchase test. |
 | Awareness and sophistication | Working hypotheses established | Target category/result-aware shoppers unfamiliar with Celeste. Do not equate cold traffic with unaware or label the entire market stage five. |
-| Landing-page strategic copy | Complete proposal; current hero partly aligned | Current public V3 repeats smoothing/comfort. Product options, construction explanation and service promises still need alignment. |
-| Ten scripts, shot lists, prompts and copy | Complete | Each has a distinct format, same appeal, source mapping, page match, reference requirement and CTA. |
+| Landing-page strategic copy | Complete proposal; captured hero partly aligned | The saved destination capture repeats smoothing/comfort. Product options, construction explanation and service promises still need alignment; this document is not a fresh storefront verification. |
+| Ten scripts, shot lists, prompts and copy | Concept bank complete; A01 developed further | Each has a distinct format and the same appeal. A01 version 2 now governs its exact script, reference map, shot timing, sound, captions and end card. The other nine remain exploration concepts. |
 | Product image inputs | Available | Exact SINOPHANT side/pocket and front/back images are located and visually inspected. No need to resend them. |
-| Character identity and original reference masters | To produce | Create an original fictional adult character and the first 28-second master in Higgsfield. This is the next production action. |
+| Character identity and original reference masters | To produce | A01 version 2 specifies a 30-second master: five moving clips and one eight-second still insert. Approve the exact voice before motion; lip-sync S01, then use narration. |
 | Empirical garment performance proof | Not supplied by AI renders | Generated motion illustrates the accepted promise. It cannot establish a measured wear test or a customer's experience. No script pretends otherwise. |
-| Offer economics | Calculated with a shipping assumption | $8.99 per pair, both pairs included, modeled payment fee, $2 returns allowance. Shipping/fulfillment at $0 remains an unconfirmed input. |
+| Offer and service terms | Owner confirmed | Two pairs for $49.95; free shipping; free 30-day returns; 100% money-back guarantee. Public policy/checkout alignment remains implementation work. |
+| Offer economics | Updated with a provisional AutoDS tax allowance | $8.99 per pair; owner-confirmed $0 shipping/fulfillment; modeled payment fee; separate $2 returns allowance and $2 AutoDS tax allowance. Planning contribution before ads is $26.22145; actual purchase tax varies. |
 | Test budget | Owner provided | $10,000 total planning ceiling, released in stages. This is not permission to spend it now. |
 | Purchase/ROAS validation and scaling | Not yet performed | The plan supplies decision rules and feedback structure, not guaranteed conversion or an endless number of winners. |
 
@@ -49,7 +50,7 @@ The exact-product evidence is strongest for softness, repeat wear and pockets. T
 | Verbalization follows the idea | Different questions, action openings, sensory framing and situations express the same appeal. The 38 treatments are options, not 38 mandatory ads. | Ch. 4, printed 51–58 / PDF 67–74 |
 | Creative planning and personality | An approachable everyday staple is coherent with the evidence. Elite training, medical recovery and extreme compression are different promises. | Ch. 5, printed 59–68 / PDF 75–84 |
 
-Part II is a toolbox: Intensification shows fresh aspects of the same wanted result; Identification supplies a believable wardrobe role; Gradualization builds acceptance; Mechanization explains real construction; Redefinition makes the second pair useful; Camouflage supplies familiar creator-video language without a fake independent endorsement. Concentration is held because no comparative superiority has been established. Reinforcement means compatible ideas strengthening one another, not merely matching a word to a picture. Apply Verification, Reinforcement, Interweaving, Sensitivity, Momentum and Mood during editing. Not every technique belongs in every 28-second ad.
+Part II is a toolbox: Intensification shows fresh aspects of the same wanted result; Identification supplies a believable wardrobe role; Gradualization builds acceptance; Mechanization explains real construction; Redefinition makes the second pair useful; Camouflage supplies familiar creator-video language without a fake independent endorsement. Concentration is held because no comparative superiority has been established. Reinforcement means compatible ideas strengthening one another, not merely matching a word to a picture. Apply Verification, Reinforcement, Interweaving, Sensitivity, Momentum and Mood during editing. Not every technique belongs in every short ad.
 
 ## Desire comparison and contradictions
 
@@ -80,32 +81,36 @@ These are qualitative interpretations of recorded customer language, not measure
 
 The visual starts with the presenter sitting down. This creates a useful criterion: flattering leggings also belong in ordinary movement. The next shots explain the high waist and soft stretch, then return to the complete outfit and the offer. Keep the source garment, body proportions and light stable. There is no simulated before/after, pass/fail score, squeeze gauge or testimonial claim.
 
+The canonical 30-second sequence is: seated hook and brand at 0–5; silhouette at 5–10; soft movement at 10–14; phone insertion at 14–18; walking and BOGO at 18–22; held product/end card at 22–30. The phone enters the pocket after sitting and before walking. Generate five clips and one still; do not generate motion for the final eight-second card. Approve and time V01 first, use the specified S01 lip-sync handoff, and keep the remaining speech as narration. The clean master preserves the approved voice but has no caption/end-card typography; the finished ad adds the exact text layers. Ad Multiplier becomes available after that master exists and is optional for the control ad.
+
 The label UGC describes the casual visual style here. The speaker is an original AI brand presenter. She can state approved product facts and ask useful shopping questions. She should not say she bought, tested, washed, reordered or wore the leggings for a day. This lets the campaign sound natural without inventing a customer.
 
 Use one character and black leggings for the first three concepts so product/character changes do not obscure the creative comparison. Expand casting and colors later with accurate product references. This creative choice is not a demographic conclusion about the buyer population.
 
-## Current destination checks — 20 October
+## Saved destination checks — 20 October, before the new service confirmation
 
-The live read returned product ID 8021469331507, $49.95, six colors, two lengths and eight individual size labels. This is not proof of the intended supplier child mapping. The current page uses the smoothing/comfort hero, but also says triple-layer sandwich waistband, an all-day result and a 30-day money-back guarantee. The shipping banner advertises free shipping while the shipping policy grants it from $75; the refund policy excludes sale items and requires eligible goods to be unworn/unused.
+The saved live read returned product ID 8021469331507, $49.95, six colors, two lengths and eight individual size labels. This is not proof of the intended supplier child mapping. That capture uses the smoothing/comfort hero, but also says triple-layer sandwich waistband, an all-day result and a 30-day money-back guarantee. Its shipping banner advertises free shipping while its shipping policy grants it from $75; its refund policy excludes sale items and requires eligible goods to be unworn/unused. These remain historical capture findings, not a claim that the site has been freshly rechecked or corrected.
 
 Before paid traffic, reconcile these four items:
 
 1. Match each offered Shopify variant to the actual supplier garment and size. Do not silently fulfill one construction with another.
 2. Verify two selected pairs produce the intended $49.95 merchandise total; independently selectable colors/sizes must work if advertised. No cart was modified in this audit.
 3. Confirm the actual construction or remove unsupported triple-layer/sandwich language. The new scripts use only high waist and soft stretch.
-4. Decide BOGO shipping and return eligibility, then align PDP, policy and checkout. The scripts omit free shipping, a money-back guarantee and urgency until terms support them.
+4. Implement the owner-confirmed free shipping, free 30-day returns and 100% money-back guarantee consistently across PDP, policy and checkout. Settle the return-period start and partial-BOGO return handling without inventing extra ad promises. A01 version 2 now includes the confirmed services and guarantee; it adds no urgency or delivery-speed promise.
 
 The source captures are in destination-check/. These are read-only checks, not fixes or checkout certification.
 
 ## Exactly what is needed from the owner
 
-Already supplied: U.S. English; fully AI-generated UGC; SINOPHANT family; two pairs for $49.95; $8.99 per pair; $2 per-order returns allowance; $10,000 total planning budget; accepted shaping and opacity premises. Do not ask for these again.
+Already supplied: U.S. English; fully AI-generated UGC; SINOPHANT family; two pairs for $49.95; $8.99 per pair; $0 shipping/fulfillment cost; free shipping; free 30-day returns; 100% money-back guarantee; $2 per-order returns allowance; $10,000 total planning budget; accepted shaping and opacity premises. Do not ask for these again.
+
+The read-only [AutoDS cost audit](a01-production-v2/autods-cost-audit.json) confirmed $1.58 tax on one historical two-unit $17.98 purchase. Seven historical customer single-pair rows at $8.99 displayed Fee/Tax of $0.81–$0.98. These are an operating-cost proxy, not a current BOGO cohort or a fixed nationwide tax. A separate provisional $2 per-order AutoDS tax allowance now informs the plan. The AutoDS 3% profit-model field is not added on top of the payment-fee assumption.
 
 Still needed before launch:
 
-- Confirm whether shipping and fulfillment are included in the $8.99 unit cost. If not, provide the per-order extra cost; the model updates directly.
-- Decide the customer-facing BOGO shipping and returns terms, including a one-pair return. The current policies conflict with the PDP.
+- Settle the implementation details for the confirmed services: when the 30-day period begins and how a one-pair BOGO return is handled. Align the destination; the saved policies predate the new confirmation.
 - Confirm the final supplier-to-store variant mapping and which destination will receive traffic once aligned. Current V3 remains the intended URL; no new destination is invented.
+- Reconcile actual supplier purchase tax on launch orders against the provisional $2 allowance. No new fixed-rate tax guess is needed from the owner.
 
 Production choices can proceed without another questionnaire: propose the fictional adult presenter and exact existing product references, then show the first character/master for visual review. A different face, voice or body representation is an optional creative preference, not a research blocker. The actual generation-credit quote must be shown before paid generation; campaign activation is a separate action. No customer outreach is required for this first script set.
 

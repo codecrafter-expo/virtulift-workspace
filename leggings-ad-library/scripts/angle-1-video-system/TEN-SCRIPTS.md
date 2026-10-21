@@ -4,28 +4,28 @@ A smoother silhouette. Comfort you can live in.
 
 U.S. English · fully AI-generated UGC-style brand presentation · drafting premises accepted by owner. No media generated.
 
-Use the shared prompt in campaign.json plus the per-script delta, voiceover and shot list. Start the spoken CTA seven to eight seconds before the end; display the end card for the final five seconds.
+Use the shared prompt in campaign.json plus the per-script delta, voiceover and shot list. A01v2 has its exact 30-second production package and an eight-second end card. The other nine scripts retain draft timing; validate actual speech before production.
 
 ## A01 — Life does not happen standing still
 
-28 seconds | Conversational presenter with everyday movement | First screening batch
+30 seconds | Conversational presenter with everyday movement | First screening batch
 
 **Voiceover**
 
-Leggings have to work sitting down, too. These are Celeste L'Amour. A high waist for a smoother silhouette, with soft stretch for the rest of your day. Sitting, walking, heading out. A flattering pair that fits everyday plans, with pockets for the little things. Buy one, get one free. Two pairs for $49.95 at Celeste L'Amour.
+Leggings have to work sitting down, too. Meet Celeste L'Amour. A high waist for a smoother look. Soft stretch that moves with you. And yes, pockets for your phone. Buy one, get one free. Two pairs for forty-nine ninety-five. Free shipping. Free thirty-day returns. Shop now.
 
 **Shot plan**
 
-- 0–3s: Presenter draws a chair into frame, then sits naturally. Hook appears. No pass/fail stamp or pretend test.
-- 3–7s: Stand and turn slightly; waist-to-ankle view of the actual reference design. Introduce brand.
-- 7–12s: Macro waistband and soft fabric movement; no cutaway anatomy or invented layers.
-- 12–18s: Same presenter walking toward door, picking up keys. Preserve normal garment folds.
-- 18–23s: Phone placed in visible side pocket; shoe and jacket detail. No claim of universal retention.
-- 23–28s: Two folded pairs and approved end card; spoken BOGO CTA.
+- 0–5s: Sit down, without a spectacle. 0.00-0.35s: recognize the viewer with a small attentive look, no theatrical smile. 0.35-1.90s: bend knees and hips naturally and sit on the visible seat; no chair dragging. 1.90-3.25s: settle, feet grounded, shoulders relaxed; deliver the end of the hook. 3.40-4.90s: say the brand introduction with a modest smile. No belly touch or waistband pull.
+- 5–10s: Show the silhouette and the real waist. 5.00-6.25s: hold a natural front view with neutral posture. 6.25-8.25s: one small quarter-turn to her left so the right outer-thigh pocket and high waistband can read. 8.25-10.00s: settle at that three-quarter angle. Do not arch back, suck in, pull fabric, pose provocatively, or move the tee.
+- 10–14s: Make the soft stretch understandable. 10.00-10.65s: hold seam map clearly. 10.65-12.65s: shift weight gently from left foot to right, bending the unweighted knee slightly. Fabric makes small natural creases then relaxes. 12.65-14.00s: settle. Do not stretch the waistband away, grab skin or perform a compression test.
+- 14–18s: One phone, one useful pocket. 14.00-14.80s: right hand picks up the single phone. 14.80-15.25s: bring it upright, screen toward thigh, bottom edge pointing down. 15.25-16.75s: slide it once into the actual right outer-thigh pocket; do not stretch or enlarge the opening. 16.75-18.00s: release the phone and lower right hand. Upper phone edge may remain naturally visible.
+- 18–22s: Move into the offer. 18.00-18.40s: glance toward the doorway. 18.40-20.70s: take three ordinary grounded steps toward it, staying in frame. 20.70-22.00s: settle near the still-closed door. No bag, keys, jacket, running or extra gestures. Pocket fabric moves naturally; no guarantee of motionless phone.
+- 22–30s: Two pairs, one clear decision. 22.00-30.00s: hold the approved still product plate for eight seconds in the editor. Do not generate fake movement or a third pair. Overlay the approved end card in the editor; no video generation is necessary for this held insert.
 
 **Overlays**
 
-A smoother silhouette / Comfort for everyday plans / Buy 1, get 1 free / Two pairs · $49.95
+Leggings have to work sitting down, too. / A smoother silhouette. / Comfort you can live in. / Pockets for your phone. / Buy 1, get 1 free / Two pairs · $49.95 / Free shipping / Free 30-day returns / 100% money-back guarantee / Shop now
 
 **Why / Schwartz**
 
@@ -41,15 +41,15 @@ Hero promise; high-waist/soft-stretch section; everyday-use bridge; two-pair sel
 
 **Reference required**
 
-Fresh A01 28-second master. Existing older-product clips cannot supply this complete chair-to-door sequence.
+New original A01v2 30-second master, five motion clips plus an eight-second held product plate. Detailed production package: a01-production-v2/index.html.
 
 **Higgsfield prompt delta**
 
-Use the A01 six-shot chair-to-door master. Keep the opening chair action natural and unhurried. Show the same garment at every cut. Deliver the exact A01 voiceover with a warm, matter-of-fact tone. The motion illustrates everyday wear; add no measured-test graphics. Begin the spoken CTA seven to eight seconds before the end; display the end card for the final five seconds.
+Follow the complete A01v2 production package. Same exact garment, fictional presenter, fixed room and exact voice. Shot times 0–5/5–10/10–14/14–18/18–22/22–30. Phone enters after the seated scene and before walking. Lip-sync S01 using its exact 0–5s voice slice. Typography is added in editing. First create the master; Ad Multiplier is optional for a later one-hook challenger.
 
 **Accompanying ad text**
 
-Leggings have to work sitting down, too. High-waisted tummy shaping, soft stretch and side pockets for everyday outfits. Buy 1, get 1 free: two pairs for $49.95. Choose your pairs at Celeste L'Amour.
+Leggings have to work sitting down, too. A high waist for a smoother look, soft stretch that moves with you, and pockets for your phone. Buy 1, get 1 free: two pairs for $49.95. Free shipping. Free 30-day returns. 100% money-back guarantee. Shop Celeste L'Amour. AI-generated presenter.
 
 Headline: A smoother silhouette. Everyday comfort.
 
