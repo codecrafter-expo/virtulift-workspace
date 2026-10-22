@@ -48,6 +48,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
+| `halara-logo-removal` | De-brands sourced UGC: cuts spoken/on-screen Halara and paints the waistband logo out of every frame |
 | `celeste-ad-library` | Next.js review library: original ads, observed runtime, copy and Celeste regeneration versions; Vercel preview only |
 | `leggings-ad-library` | Static ad research site with Dashboard, Library, Favorites, Higgsfield, Live ad data, and Foreplay Static Winners tabs |
 | `TrueCrimeDoc` | Long-form true-crime docs. Bottleneck is FOIA latency |
