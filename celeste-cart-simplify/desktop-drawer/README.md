@@ -1,6 +1,7 @@
-# Desktop drawer — the bag renders as a right-hand drawer above 990px
+# Desktop drawer — the bag renders as a right-hand drawer above 768px
 
-**Built 2026-10-22. Nothing is published. The live theme was not written to.**
+**Built 2026-10-22. LIVE on `146022301747` since 2026-10-22, written file-by-file with the
+owner's explicit approval. No theme was published.** Rollback is one command — see below.
 
 | | |
 |---|---|
@@ -252,6 +253,18 @@ python verify_live.py                                     # 3. prove it on live
 ```
 
 Rollback, at any point: `python publish_to_live.py --restore --i-have-approval`.
+
+### Done — 2026-10-22
+
+All four files written to `146022301747`, drift gate clean, `live-backup/` holds the exact bytes
+that were there before. Read-back matched on every file. `verify_live.py` then reported
+**ALL CHECKS PASSED — 37 of 37**, against the same script that had found 15 failures on live an
+hour earlier, so the pass is a real one and not a rubber stamp.
+
+Checked separately on live after the write: the v3-0 PDP's "+ ADD TO BAG" **stays on the product
+page** and opens sb-cart in place at 440 × 900, with no `--page` class and no JS errors — the
+navigation seen on the sandbox was that sandbox's own `clx-square-pdp` drift and did not come
+across, which is exactly why the files were written to live rather than the sandbox published.
 
 `publish_to_live.py` is a separate script from `push_desktop_drawer.py` on purpose, so a live write
 is never one flag away from a sandbox push. Before writing a byte it:

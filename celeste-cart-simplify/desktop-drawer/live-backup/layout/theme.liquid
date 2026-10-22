@@ -1,0 +1,473 @@
+<!doctype html>
+<html
+  lang="{{ request.locale.iso_code }}"
+  dir="{% if request.locale.iso_code == 'ar' or request.locale.iso_code == 'he' %}rtl{% else %}ltr{% endif %}"
+  {%- comment -%}
+    The `motion-on` class is applied by theme.js, never rendered here. Every
+    [data-reveal] element starts hidden in base.css under that class name; if
+    it were set on the server and the JS bundle ever failed to load, the
+    whole page would stay invisible. Gating the class behind a successful JS
+    boot means a script failure degrades to "no animation," never to "no
+    content."
+  {%- endcomment -%}
+  class="{% if settings.motion_page_transition %}page-fade{% endif %}"
+  data-motion-enabled="{{ settings.motion_enabled }}"
+>
+  <head>
+ {%- capture ecom_header_content -%}{%- render 'ecom_header' -%}{%- endcapture -%}{%- unless ecom_header_content contains 'Liquid error' -%}{{ ecom_header_content }}{%- endunless -%}
+    <meta charset="utf-8">
+{%- comment -%}
+  CELESTE:AD-REDIRECT:START
+  Sends one product URL to another, for live ads that cannot be edited.
+
+  WHY THIS AND NOT A URL REDIRECT. Shopify serves a URL redirect only when the path would
+  otherwise 404. The path here belongs to an ACTIVE product, so a redirect created in the
+  admin is simply never reached - that was created, fetched and watched to fail on
+  2026-10-20; tools/redirect_old_legging.py reproduces it in one run. The handles cannot
+  be swapped either, because the two products are not interchangeable: the old one has
+  286 variants across 29 colours and the V3 design is built for six curated ones.
+
+  So this is a client-side redirect, and it is the only mechanism left that needs neither
+  the ads nor the handles touched. What that costs, stated plainly: it is not a 301, so
+  it passes no SEO authority, and there is a brief moment before it fires. It sits
+  immediately after <meta charset> - before any stylesheet, script or markup - so that
+  moment is as short as the browser allows.
+
+  Four things it is careful about:
+    - the query string and hash come along, so utm, fbclid and every ad parameter
+      survive the hop and attribution is not lost
+    - location.replace, not location.href, so Back returns to the ad rather than
+      bouncing through this page forever
+    - it does nothing in the theme editor, or the page could not be edited
+    - ?noredirect=1 reaches the original page, for anyone who needs to see it
+
+  TO TURN IT OFF: blank clx_rd_from below. That is the whole switch.
+{%- endcomment -%}
+{%- assign clx_rd_from = '/products/ultrasculpt-everyday-legging-b2g1f-49-95' -%}
+{%- assign clx_rd_to = '/products/ultrasculpt-high-waisted-tummy-control-leggings-v3-0' -%}
+{%- if clx_rd_from != blank and request.path == clx_rd_from and request.design_mode != true -%}
+<script>
+  (function () {
+    try {
+      var q = window.location.search || '';
+      if (q.indexOf('noredirect') > -1) { return; }
+      window.location.replace({{ clx_rd_to | json }} + q + (window.location.hash || ''));
+    } catch (e) {}
+  }());
+</script>
+<noscript><meta http-equiv="refresh" content="0; url={{ clx_rd_to }}"></noscript>
+{%- endif -%}
+{%- comment -%} CELESTE:AD-REDIRECT:END {%- endcomment -%}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    {%- comment -%}
+      Best Seller Clone journey scope. Must run before first paint and before any journey CSS,
+      so it sits immediately after <meta charset>. Publishes html.bsc-on + window.HL_BSC.
+    {%- endcomment -%}
+    {%- render 'bsc-journey-flag' -%}
+    {%- comment -%} The Halara templates are white/grey pages, so the browser toolbar must not tint lavender (reference/audit/layout-diff.md P-6). {%- endcomment -%}
+    {%- comment -%}
+      'review' is templates/cart.review.json, the Order Confirmation step. Without it that page fell
+      through to the else-branch and rendered the full store shell: the lavender announcement bar, the
+      Celeste header and body{background:#F4F1F8} behind a page that is white and grey by design.
+    {%- endcomment -%}
+    {%- assign hl_templates = 'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address,square-hero,square-hero-v2,square-hero-v3' | split: ',' -%}
+
+    {%- comment -%}
+      ==========================================================================================
+      THE SHELL IS NOT A TEMPLATE OPT-IN ANY MORE. IT IS THE DEFAULT.
+
+      Audited every page type on this theme 2026-09-26. Six of them still rendered the lavender
+      store shell because the Halara treatment was keyed to a list of template SUFFIXES, and these
+      pages have none: the home page, SEARCH RESULTS, /pages/*, /policies/*, the blog and the 404.
+      A shopper searching for a product - which is the single most common way into this catalogue -
+      landed on #F4F1F8 with the Celeste header, then hit white on the collection they clicked into.
+
+      Worse, snippets/hl-header.liquid is what loads assets/hl-chrome.css, and hl-chrome.css is what
+      hides the OTHER two cart surfaces. On every page in that list the theme's <cart-drawer> and the
+      gs-cd drawer were live and reachable, so the bag icon could open a cart this build does not own.
+
+      hl_bare_pages is therefore the set of page types that render NO Halara header of their own, and
+      the layout renders one for them below. The Halara PDP, the Halara collection grid and hl-bag
+      each render their own and are deliberately absent from this list - rendering a second header
+      on those pages is the one way this change could break something.
+
+      'cart' is in hl_shell but NOT in hl_bare_pages: hl-bag renders the header, but it does so from
+      inside a section, which the browser only reaches after parsing the page, so the bag flashed the
+      lavender shell first. It now gets the same pre-paint suppression as everything else.
+      ==========================================================================================
+    {%- endcomment -%}
+    {%- assign hl_bare_pages = 'index,search,page,policy,blog,article,404,list-collections,password,customers/account,customers/login,customers/register,customers/order,customers/addresses,customers/reset_password,customers/activate_account' | split: ',' -%}
+    {%- assign hl_layout_header = false -%}
+    {%- assign hl_shell = false -%}
+    {%- if hl_templates contains template.suffix -%}
+      {%- assign hl_shell = true -%}
+    {%- endif -%}
+    {%- if hl_bare_pages contains request.page_type -%}
+      {%- assign hl_shell = true -%}
+      {%- assign hl_layout_header = true -%}
+    {%- endif -%}
+    {%- if request.page_type == 'cart' -%}
+      {%- assign hl_shell = true -%}
+    {%- endif -%}
+    {%- if hl_shell -%}
+      <meta name="theme-color" content="#ffffff">
+      {%- comment -%}
+        Journey audit 2026-09-19: the Halara header hides the Celeste header group and the lavender body from
+        inside its section, which the browser only reaches after parsing up to 2 MB of HTML, so shoppers saw the
+        purple Celeste header over a blank lavender page for seconds (worst on a card tap from the collection).
+        Hide both before first paint instead. If a page on these templates ever renders without .hl-hdr, the
+        script puts the Celeste header back.
+      {%- endcomment -%}
+      <style id="hl-first-paint">html:not(.hl-no-hdr) .shopify-section-group-header-group{display:none!important}html:not(.hl-no-hdr) body{background:#fff}</style>
+      {%- comment -%}
+        Journey audit round 12 (piece 3): marketing pop-ups off on the Halara shells at phone width only.
+        Measured at 390x664 on the Halara PDP: the Klaviyo sign-up form took the whole viewport over the gallery
+        and the buy box, and Klaviyo also sets .klaviyo-prevent-body-scroll on <body>, so the page could not be
+        scrolled past it. This is a THEME-side suppression: the Klaviyo app embed, its lists, flows and forms are
+        untouched, and the form still runs on desktop and on every non-Halara template (the branch above scopes
+        this block to hl_templates). "html body" raises specificity above Klaviyo's own bare-class rules, which are
+        injected at runtime and would otherwise win on source order over a <style> in <head>; this is the same
+        shape sections/hl-checkout.liquid already uses in production. Shopify's cookie-consent banner is left
+        alone. Undo: delete the single <style id="hl-no-klaviyo"> line below.
+      {%- endcomment -%}
+      <style id="hl-no-klaviyo">@media (max-width:767px){html body div[class*="kl-private-reset-css"],html body [class*="klaviyo-form"],html body .klaviyo-form{display:none!important}html body[class*="klaviyo-prevent-body-scroll"],html[class*="klaviyo-prevent-body-scroll"] body{overflow:auto!important;position:static!important;top:auto!important}}</style>
+      <script>document.addEventListener('DOMContentLoaded',function(){if(!document.querySelector('.hl-hdr,.hl-rv'))document.documentElement.classList.add('hl-no-hdr')});</script>
+    {%- else -%}
+      <meta name="theme-color" content="{{ settings.color_schemes.scheme-1.settings.background | default: '#ffffff' }}">
+    {%- endif -%}
+    {%- comment -%}
+      ==========================================================================================
+      SIMPLE BOGO PDP (templates/product.simple-bogo.json).
+
+      This template draws the entire page - its own red bar, its own header with its own bag
+      button, its own footer, its own sticky add bar and its own cart drawer - to the brief in
+      UltraSculpt-PDP-simple-BOGO.pdf. So the layout stands down for it: the header group, the
+      footer group, the Halara bag router, the Halara drawer and the two pop-up embeds are all
+      skipped below, each behind `unless sb_page`.
+
+      Gating them is not tidiness. hl-drawer.js patches window.fetch and XMLHttpRequest to open
+      the Halara bag on EVERY add site-wide, and hl-bag-router.liquid takes over cart links and
+      bag toggles in the capture phase. Left in place, one tap on "Add 2 pairs to bag" would open
+      two different bags over each other.
+      ==========================================================================================
+    {%- endcomment -%}
+    {%- assign sb_page = false -%}
+    {%- if template.suffix == 'simple-bogo' -%}{%- assign sb_page = true -%}{%- endif -%}
+
+    {%- comment -%}
+      THE CART PAGE BELONGS TO WHOEVER FILLED THE CART.
+
+      Shopify's checkout puts a cart icon in its header, and it points at /cart.
+      A shopper who added on the Simple BOGO page, went to checkout and tapped
+      it landed on the Halara bag instead - a different design, a different item
+      count (it collapses the free pair, so two pairs read as "Your Items (1)"),
+      a "buy $20.10 more for free shipping" line against a page that promises
+      free shipping, and a $4.95 Shipping protection line added on arrival that
+      took the cart from $49.95 to $54.90.
+
+      So when the cart carries a line this template built - the _sb_set property
+      that sections/sb-cart.liquid writes on every add - /cart renders THAT bag
+      instead. hl-bag is not rendered at all, which is what stops the $4.95 line
+      being added: it is hl-bag's own script that adds it.
+
+      Scoped to carts that are ours. Every other cart on the store reaches the
+      Halara bag exactly as before.
+    {%- endcomment -%}
+    {%- assign sb_bag_cart = false -%}
+    {%- if template.name == 'cart' -%}
+      {%- for sb_item in cart.items -%}
+        {%- if sb_item.properties._sb_set != blank -%}
+          {%- assign sb_bag_cart = true -%}
+          {%- break -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- if sb_bag_cart -%}{%- assign sb_page = true -%}{%- endif -%}
+    {%- if sb_page -%}
+      {%- comment -%} base.css paints <body> lavender; this page is white. {%- endcomment -%}
+      <style id="sb-first-paint">body{background:#fff}</style>
+    {%- endif -%}
+
+    <link rel="canonical" href="{{ canonical_url }}">
+
+    {%- comment -%}
+      MERGE 2026-09-28: 96x96 + the sizes attribute is MAIN's (live) favicon, kept.
+      HALARA CART v2 carried the 32x32 line WITHOUT sizes - byte-identical to the pre-MAIN
+      baseline in OLDLIVE/AMZ/HALARAv1 - because its layout was branched before MAIN's
+      2026-09-26 favicon edit. That was an accidental revert, not a change, so MAIN wins here.
+    {%- endcomment -%}
+    {%- if settings.brand_favicon != blank -%}
+      <link rel="icon" type="image/png" sizes="96x96" href="{{ settings.brand_favicon | image_url: width: 96, height: 96 }}">
+      <link rel="apple-touch-icon" href="{{ settings.brand_favicon | image_url: width: 180, height: 180 }}">
+    {%- endif -%}
+
+    <link rel="preconnect" href="https://cdn.shopify.com" crossorigin>
+
+    {%- comment -%}
+      font_url raises an error when a font setting has nothing to resolve,
+      and an uncaught error inside <head>
+ {%- capture ecom_header_content -%}{%- render 'ecom_header' -%}{%- endcapture -%}{%- unless ecom_header_content contains 'Liquid error' -%}{{ ecom_header_content }}{%- endunless -%} prints as stray text and stops
+      parsing right there — every stylesheet queued after it never loads.
+      Checking family first keeps a blank or broken font setting from taking
+      the rest of the page down with it.
+    {%- endcomment -%}
+    {%- if settings.type_body_font != blank and settings.type_body_font.family != blank -%}
+      <link rel="preconnect" href="https://fonts.shopifycdn.com" crossorigin>
+      {%- unless settings.type_body_font.system? -%}
+        {{ settings.type_body_font | font_url | preload_tag: as: 'font', crossorigin: 'anonymous' }}
+      {%- endunless -%}
+      {%- if settings.type_heading_font != blank and settings.type_heading_font.family != blank -%}
+        {%- unless settings.type_heading_font.system? -%}
+          {{ settings.type_heading_font | font_url | preload_tag: as: 'font', crossorigin: 'anonymous' }}
+        {%- endunless -%}
+      {%- endif -%}
+    {%- endif -%}
+
+    {%- comment -%}
+      Tokens are inlined rather than linked as a separate stylesheet, so
+      there is no extra render-blocking round trip before the rest of the
+      CSS can reference them.
+    {%- endcomment -%}
+    {% render 'css-variables' %}
+    {{ 'base.css' | asset_url | stylesheet_tag: preload: true }}
+    {% render 'meta-tags' %}
+
+    <script>
+      // Runs before first paint so anything sized off --vh never jumps once
+      // the real viewport height is known.
+      document.documentElement.style.setProperty('--vh', window.innerHeight * 0.01 + 'px');
+    </script>
+    <script src="{{ 'theme.js' | asset_url }}" defer></script>
+    <script src="{{ 'product-card-swatches.js' | asset_url }}" defer></script>
+
+    {%- comment -%}
+      Vuori PDP bundle. The test is CONTAINS, not ==, so the whole Vuori family
+      of templates gets it — product.vuori AND product.vuori-with-true-classic,
+      which is what the hero legging is assigned to. Under the old `== 'vuori'`
+      that second template rendered the Vuori section with none of its CSS or JS.
+      Liquid's `contains` against a nil suffix is false, so every other product
+      template still loads none of this (verified on a no-suffix product).
+
+      Order matters: pdp-pack.js LAST, after pdp-vuori.js. Deferred scripts run
+      in document order, so by the time pdp-pack boots, pdp-vuori has already
+      initialised and root.__pdpVuori exists for it to cooperate with.
+    {%- endcomment -%}
+    {%- if template.suffix contains 'vuori' -%}{{ 'pdp-vuori.css' | asset_url | stylesheet_tag }}{{ 'pdp-sheet.css' | asset_url | stylesheet_tag }}{{ 'pdp-quickview.css' | asset_url | stylesheet_tag }}{{ 'pdp-size-guide.css' | asset_url | stylesheet_tag }}{{ 'pdp-reviews.css' | asset_url | stylesheet_tag }}{{ 'pdp-pack.css' | asset_url | stylesheet_tag }}<script src="{{ 'pdp-vuori.js' | asset_url }}" defer></script><script src="{{ 'pdp-sheet.js' | asset_url }}" defer></script><script src="{{ 'pdp-quickview.js' | asset_url }}" defer></script><script src="{{ 'pdp-size-guide.js' | asset_url }}" defer></script><script src="{{ 'pdp-reviews.js' | asset_url }}" defer></script><script src="{{ 'pdp-pack.js' | asset_url }}" defer></script>{%- endif -%}
+
+    {%- comment -%}
+      The Simple BOGO bundle, loaded after base.css so its rules win on equal specificity.
+      snippets/css-variables.liquid already emits @font-face for the heading font at 400 and at
+      the theme's own bold; the brief sets its prices and headings heavier than that, so the 700
+      and 800 cuts are requested here too. font_modify returns nil for a weight the family does
+      not publish, which is why each one is guarded rather than piped straight into font_face.
+    {%- endcomment -%}
+    {%- if sb_page -%}
+      {%- assign sb_h700 = settings.type_heading_font | font_modify: 'weight', '700' -%}
+      {%- assign sb_h800 = settings.type_heading_font | font_modify: 'weight', '800' -%}
+      {%- if sb_h700 -%}<style>{{ sb_h700 | font_face: font_display: 'swap' }}</style>{%- endif -%}
+      {%- if sb_h800 -%}<style>{{ sb_h800 | font_face: font_display: 'swap' }}</style>{%- endif -%}
+      {{ 'sb-pdp.css' | asset_url | stylesheet_tag }}
+      {{ 'sb-cart.css' | asset_url | stylesheet_tag }}
+      {{ 'sb-size-chart.css' | asset_url | stylesheet_tag }}
+    {%- endif -%}
+
+    {{ content_for_header }}
+
+    {%- if settings.advanced_custom_css != blank -%}
+      <style>{{ settings.advanced_custom_css }}</style>
+    {%- endif -%}
+    {%- comment -%}
+    Mory, 2026-10-04: the qty-3 A/B arm, for GA4. Self-cancelling - it loads nothing at all unless the
+    visitor has already been bucketed on one of the two test product pages, so it costs non-test
+    traffic nothing. Rendered site-wide rather than on the product page because the arm cookie is
+    site-wide, and the cart page needs it to report "reached checkout".
+  {%- endcomment -%}
+</head>
+
+  <body
+    class="template-{{ request.page_type | handle }}"
+    data-cart-type="{{ settings.cart_type }}"
+    data-reveal-style="{{ settings.motion_reveal_style }}"
+    data-prefetch="{{ settings.advanced_prefetch }}"
+  >
+    <a class="skip-to-content" href="#MainContent">{{ 'accessibility.skip_to_content' | t }}</a>
+
+    {%- comment -%} sb: the Simple BOGO template renders its own header. {%- endcomment -%}
+    {%- unless sb_page -%}{% sections 'header-group' %}{%- endunless -%}
+
+    {%- comment -%}
+      The Halara header for every page type that does not render one from inside its own section.
+      hl-header is self-contained - no section, no blocks - and it is what pulls in hl-chrome.css,
+      so this single line is also what takes the theme's cart-drawer and the gs-cd drawer out of
+      the document on these pages. See the hl_bare_pages note in <head>.
+    {%- endcomment -%}
+    {%- if hl_layout_header -%}{%- render 'hl-header', announcement: true -%}{%- endif -%}
+
+    <main id="MainContent" class="main-content" role="main" tabindex="-1">
+      {%- comment -%}
+        On a Simple BOGO cart the page's own section (hl-bag) is replaced rather
+        than hidden: left to render, its script runs and re-adds the $4.95 line
+        this page exists to keep out. content_for_layout is still in this layout,
+        which is all Shopify requires of it - it is simply not the thing being
+        shown on this one page.
+      {%- endcomment -%}
+      {%- if sb_bag_cart -%}
+        {%- section 'sb-cart' -%}
+      {%- else -%}
+        {{ content_for_layout }}
+      {%- endif -%}
+    </main>
+
+    {%- comment -%}
+      The cart drawer is a member of the footer group rather than living
+      here directly, purely so the Section Rendering API can target and
+      re-render it by id after every cart mutation.
+    {%- endcomment -%}
+    {%- comment -%} sb: the Simple BOGO template renders its own footer. {%- endcomment -%}
+    {%- unless sb_page -%}{% sections 'footer-group' %}{%- endunless -%}
+
+    {% render 'toast' %}
+
+    <script type="application/json" id="MasterThemeConfig">
+      {
+        "moneyFormat": {{ shop.money_format | json }},
+        "cartType": {{ settings.cart_type | json }},
+        "routes": {
+          "root": {{ routes.root_url | json }},
+          "cart": {{ routes.cart_url | json }},
+          "cartAdd": {{ routes.cart_add_url | json }},
+          "cartChange": {{ routes.cart_change_url | json }},
+          "cartUpdate": {{ routes.cart_update_url | json }},
+          "predictiveSearch": {{ routes.predictive_search_url | json }}
+        },
+        "shipping": {
+          "enabled": {{ settings.shipping_bar_enabled | json }},
+          "threshold": {{ settings.shipping_bar_threshold | times: 100 | json }},
+          "progressText": {{ settings.shipping_bar_progress_text | json }},
+          "successText": {{ settings.shipping_bar_success_text | json }}
+        },
+        "motion": {
+          "enabled": {{ settings.motion_enabled | json }},
+          "style": {{ settings.motion_reveal_style | json }},
+          "stagger": {{ settings.motion_stagger | json }}
+        },
+        "strings": {
+          "addToCart": {{ 'products.product.add_to_cart' | t | json }},
+          "addedToCart": {{ 'products.product.added_to_cart' | t | json }},
+          "soldOut": {{ 'products.product.sold_out' | t | json }},
+          "unavailable": {{ 'products.product.unavailable' | t | json }},
+          "cartError": {{ 'sections.cart.error' | t | json }}
+        }
+      }
+    </script>
+  {%- capture ecom_footer_content -%}{%- render 'ecom_footer' -%}{%- endcapture -%}{%- unless ecom_footer_content contains 'Liquid error' -%}{{ ecom_footer_content }}{%- endunless -%}
+    {%- comment -%}
+      sb: the Simple BOGO page renders its own header, footer and bag, so the
+      bag modules further down stay gated. The capture suite is different: it
+      patches neither fetch nor XMLHttpRequest and owns its own scroll lock, so
+      it cannot open a second bag over this page. Ungated on 2026-10-15 with the
+      owner's approval, because this PDP is where every CTA now points and
+      gating it meant ad and organic traffic landing here saw no capture at all.
+      justuno-embed stays gated - though Justuno also loads here on its own as a
+      Shopify app block, which this layout cannot gate either way.
+    {%- endcomment -%}
+    {%- render 'celeste-capture' -%}
+    {%- unless sb_page -%}
+      {%- render 'justuno-embed' -%}
+    {%- endunless -%}
+    {%- comment -%}
+      Journey audit 2026-09-22: free-gift guard. The gift is a $0.00 listing that the Halara bag adds once the
+      payable subtotal reaches the threshold. Because the listing is reachable by URL, a cart can acquire it without
+      qualifying; this sweeps it back out on every page that is not the Halara bag (which runs its own, richer
+      version). Keep GIFT_MIN in step with gift_threshold in templates/cart.halara.json and the ticker's "$149".
+    {%- endcomment -%}
+    <script>
+      (function () {
+        // NOT a theme setting: settings.gift_threshold does not exist in settings_schema.json, so this always
+        // fell back to the literal. Stated plainly so nobody edits a setting expecting this to follow.
+        // It must hold the LOWEST gift threshold; a cart at or above it may legitimately hold a gift.
+        var GIFT_MIN = 14900;   // keep in step with gift_threshold in templates/cart.halara.json
+        var PREFIX = 'celeste-free-gift-';
+        // The Halara bag owns the sweep on its own page. The CHECKOUT STEP must be excluded too: it renders
+        // data-hl-co, not data-hl-bag-root, so the sweep used to run there - and because the step lives at
+        // /cart?view=hl-checkout, pathname starts with /cart, so it would also location.reload() a shopper
+        // mid-address-form. Never on a page the shopper is filling in.
+        if (document.querySelector('[data-hl-bag-root], [data-hl-co]')) return;
+        var sweeping = false;
+        function sweep() {
+          if (sweeping) return;
+          sweeping = true;
+          fetch('/cart.js', { headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (c) {
+              var gifts = (c.items || []).filter(function (i) {
+                return i.final_price === 0 && i.handle && i.handle.indexOf(PREFIX) === 0;
+              });
+              if (!gifts.length) return null;
+              // A discount code makes total_price LOWER than the base the bag qualifies on (the bag adds code
+              // allocations back). Testing the raw total here would snatch away a gift the shopper had earned, so
+              // when a code is applied we leave it to the bag, which has the whole picture. The abuse case this
+              // sweep exists for - a $0 line added from the listing's URL - never involves a code.
+              if ((c.discount_codes || []).some(function (d) { return d.applicable; })) return null;
+              if (c.total_price >= GIFT_MIN) return null;           // earned: leave it alone
+              return Promise.all(gifts.map(function (g) {
+                return fetch('/cart/change.js', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: g.key, quantity: 0 })
+                });
+              })).then(function () {
+                // Only the plain cart page, never a ?view= surface that holds a form.
+                if (location.pathname.indexOf('/cart') === 0 && !location.search) location.reload();
+              });
+            })
+            .catch(function () {})
+            .then(function () { sweeping = false; });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep);
+        else sweep();
+      })();
+    </script>
+  {%- comment -%}
+    hl 2026-09-26: the Halara bag is the only bag. Rendering the router in the layout means every page -
+    search, collections, home, 404, any product template - sends cart links and the header bag toggle to
+    /cart?view=halara instead of opening whichever drawer that template happens to carry. The script
+    self-guards with window.__hlBagRouter, so templates that already render it are unaffected, and its
+    ajax add-to-cart hijack stays scoped to '.shopify-section.shopdev, [data-hl-bag-scope]'.
+  {%- endcomment -%}
+  {%- comment -%} sb: the Simple BOGO page owns its own bag; the router would re-point it. {%- endcomment -%}
+  {%- unless sb_page -%}{%- render 'hl-bag-router' -%}{%- endunless -%}
+
+  {%- comment -%}
+    MERGE 2026-09-28: the router above and the drawer below are ADDITIVE, not alternatives.
+    MAIN added the router line at the end of <body> on 2026-09-26; HALARA CART v2's layout was
+    branched before that, so where MAIN has the router v2 had nothing, and v2's author put the
+    drawer there. Neither deleted the other's work. They do different jobs: the router owns CART
+    LINK and bag-toggle clicks (assets/hl-drawer.js registers no click handler on links at all),
+    the drawer owns what happens AFTER an add. assets/hl-chrome.css in v2 display:none's the
+    theme's <cart-drawer> and the gs-cd drawer, and says in its own comment that it may do so
+    BECAUSE the router re-points every cart link - so on the hl_bare_pages that now render
+    hl-header, dropping the router would hide every cart surface and route nothing.
+  {%- endcomment -%}
+  {%- comment -%}
+    THE CART DRAWER, on every page except the cart itself.
+    /cart already IS the bag; rendering the drawer there would put a second <hl-bag> on the page
+    and the two instances would fight over the same cart. Everywhere else it is the thing that
+    opens 75% of the way when something is added.
+  {%- endcomment -%}
+  {%- unless request.page_type == 'cart' -%}
+    {%- comment -%} sb: ditto - hl-drawer.js patches fetch and would open a second bag. {%- endcomment -%}
+    {%- unless sb_page -%}{%- section 'hl-drawer' -%}{%- endunless -%}
+  {%- endunless -%}
+
+  {%- comment -%}
+    The free-shipping progress ring. Collection pages only - it is a browse-time nudge, and on a
+    PDP the sticky add-to-bag already owns that corner. It hides itself on /cart via CSS, because
+    the bag page IS the bag. Shares assets/cl-offers.js with the offers strip, so one cart read
+    paints both.
+  {%- endcomment -%}
+  {%- if request.page_type == 'collection' -%}
+    {%- render 'cl-ship-ring' -%}
+  {%- endif -%}
+
+  </body>
+</html>
