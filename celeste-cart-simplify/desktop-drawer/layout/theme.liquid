@@ -289,13 +289,27 @@
       and 800 cuts are requested here too. font_modify returns nil for a weight the family does
       not publish, which is why each one is guarded rather than piped straight into font_face.
     {%- endcomment -%}
+    {%- comment -%}
+      THE BAG IS ON EVERY PAGE NOW - 2026-10-22.
+
+      sb-cart.css used to load only on the Simple BOGO pages, because that is the only place
+      the bag existed. It is the store's only cart now and is rendered at the end of <body>
+      on every page, so its stylesheet has to travel with it or the drawer opens as a column
+      of unstyled text - exactly the failure hl-drawer.liquid records for the Halara bag.
+
+      assets/sb-cart.js is NOT loaded here: sections/sb-cart.liquid loads it itself, deferred,
+      right after its own markup, which is what its `if (!root) return` guard needs.
+    {%- endcomment -%}
+    {{ 'sb-cart.css' | asset_url | stylesheet_tag }}
+    <script src="{{ 'sb-open-on-add.js' | asset_url }}" defer></script>
+
     {%- if sb_page -%}
       {%- assign sb_h700 = settings.type_heading_font | font_modify: 'weight', '700' -%}
       {%- assign sb_h800 = settings.type_heading_font | font_modify: 'weight', '800' -%}
       {%- if sb_h700 -%}<style>{{ sb_h700 | font_face: font_display: 'swap' }}</style>{%- endif -%}
       {%- if sb_h800 -%}<style>{{ sb_h800 | font_face: font_display: 'swap' }}</style>{%- endif -%}
       {{ 'sb-pdp.css' | asset_url | stylesheet_tag }}
-      {{ 'sb-cart.css' | asset_url | stylesheet_tag }}
+      {%- comment -%} sb-cart.css moved above, where it loads on every page. {%- endcomment -%}
       {{ 'sb-size-chart.css' | asset_url | stylesheet_tag }}
     {%- endif -%}
 
@@ -482,10 +496,31 @@
     and the two instances would fight over the same cart. Everywhere else it is the thing that
     opens 75% of the way when something is added.
   {%- endcomment -%}
-  {%- unless request.page_type == 'cart' -%}
-    {%- comment -%} sb: ditto - hl-drawer.js patches fetch and would open a second bag. {%- endcomment -%}
-    {%- unless sb_page -%}{%- section 'hl-drawer' -%}{%- endunless -%}
-  {%- endunless -%}
+  {%- comment -%}
+    THE ONE BAG, ON EVERY PAGE - 2026-10-22.
+
+    hl-drawer is gone from here. It was the Halara bag as a side panel, and it is a cart, so
+    under "there should be no other cart that is being used at all throughout the entire site"
+    it does not render anywhere any more. assets/hl-drawer.js is what patched window.fetch and
+    XMLHttpRequest to open on every add; assets/sb-open-on-add.js now does that for this bag,
+    so the number of things patching fetch on this store stays at one.
+
+    THE ONLY EXCEPTION IS THE CART PAGE, where the bag is rendered into <main> and IS the page.
+
+    It is tempting to also skip the templates that render this section themselves - simple-bogo,
+    and the square-hero family through their clx_bag_drawer block - and an earlier pass did
+    exactly that, by name. That was wrong, and the staging theme proved it: its copy-fixes work
+    had removed clx_bag_drawer from all three square-hero templates, so a name-based skip left
+    those pages with NO cart at all. Silent, and precisely the fault this change exists to fix.
+
+    So the layout always renders one. Where a template renders its own, the page carries two
+    [data-sb-cart] roots and sb-cart.js binds to the FIRST - the template's, which comes earlier
+    in the document. The second never receives is-open, and `.sb-cart` is display:none until it
+    does, so it is invisible; its deferred sb-cart.js re-entry returns at `if (window.SBCart)`.
+    Inert duplication on a handful of templates is the cheaper failure than a page that cannot
+    open a cart, and removing clx_bag_drawer / sb_cart from those four templates reclaims it.
+  {%- endcomment -%}
+  {%- unless sb_bag_cart -%}{%- section 'sb-cart' -%}{%- endunless -%}
 
   {%- comment -%}
     The free-shipping progress ring. Collection pages only - it is a browse-time nudge, and on a

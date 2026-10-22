@@ -24,11 +24,13 @@ FILES = {
     "assets/sb-cart.css":  "the Simple BOGO bag is a DRAWER again",
     "layout/theme.liquid": "_sb_addon COUNTS TOO",
     "assets/sb-cart.js":   "BOTH FIGURES ARE LINE TOTALS",
+    "assets/sb-open-on-add.js": "SB OPEN ON ADD",
+    "sections/footer-group.json": "quick-view-drawer",
 }
 # Shopify compiles a layout after an asset, so the layout goes last - a page rendered in
 # between would otherwise reference a stylesheet the CDN has not caught up with.
 ORDER = ["assets/hl-bag.css", "assets/hl-quick.css", "assets/sb-cart.css", "assets/sb-cart.js",
-         "layout/theme.liquid"]
+         "assets/sb-open-on-add.js", "sections/footer-group.json", "layout/theme.liquid"]
 
 env = {}
 for line in io.open("C:/Users/keita/OneDrive/Desktop/Claude Code/halara-pipeline/.env", encoding="utf-8"):
@@ -49,6 +51,19 @@ def api(method, path, payload=None):
         return json.load(urllib.request.urlopen(req))
     except urllib.error.HTTPError as e:
         sys.exit("HTTP %s on %s %s\n%s" % (e.code, method, path, e.read().decode()[:900]))
+
+
+def read_asset_or_blank(tid, key):
+    try:
+        req = urllib.request.Request(
+            "https://%s/admin/api/2024-10/themes/%d/assets.json?asset[key]=%s"
+            % (SHOP, tid, urllib.parse.quote(key)),
+            headers={"X-Shopify-Access-Token": TOKEN, "Content-Type": "application/json"})
+        return json.load(urllib.request.urlopen(req))["asset"]["value"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return ""
+        raise
 
 
 def read_asset(tid, key):
@@ -74,8 +89,11 @@ if target["role"] != "unpublished":
 plan = []
 for key in ORDER:
     marker = FILES[key]
-    live_copy = read_asset(live["id"], key)
-    have = read_asset(target_id, key)
+    # A file this build ADDS does not exist on live or on the target yet. read_asset would
+    # 404 and take the whole push with it, so a missing file is treated as empty: it cannot
+    # be a third party's edit, because there is nothing there to be edited.
+    live_copy = read_asset_or_blank(live["id"], key)
+    have = read_asset_or_blank(target_id, key)
     if restore:
         plan.append((key, live_copy, "restore live's copy (%d B, was %d B)" % (len(live_copy), len(have))))
         continue

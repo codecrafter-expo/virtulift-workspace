@@ -368,15 +368,64 @@ owner's call, made with the alternative in front of them.
 | `/cart`, `?view=halara`, `?view=review` | sb-cart, `hl-bag` absent |
 | JS errors | none in any case |
 
-## NOT DONE — the drawer that opens on add
+## The drawer that opens on add — done
 
-Every cart **page** is now sb-cart, but on product and collection pages `hl-drawer` and
-`gs-cart-drawer` are still in the DOM, and `hl-drawer` is what opens the Halara bag on an add for
-the `bsc-on` journey. Making sb-cart the drawer site-wide means rendering it from the layout on
-every page and pointing adds at `window.SBCart.open()`, then taking the others out. That touches
-every page on the store, so it is a build of its own.
+This was the other half of "no other cart anywhere". Every cart **page** was already this bag;
+product and collection pages still had `hl-drawer` and `gs-cart-drawer` in the DOM, and
+`hl-drawer` is what opened the Halara bag on an add.
 
-Still to retire once that lands: `sections/hl-bag.liquid`, `sections/hl-drawer.liquid`,
-`sections/gs-cart-drawer.liquid`, `sections/cart-drawer.liquid`, `sections/tc-cart-drawer.liquid`,
-`sections/main-cart.liquid`, `snippets/pp-cart-drawer-v1-0-0.liquid`, and the spare cart templates
-(`cart.halara`, `cart.hl-checkout`, `cart.address`, `cart.purple-legacy`, `cart.review`).
+**The opener contract already existed.** `assets/sb-cart.js` listens for `sb:cart:open` and
+`sb:cart:changed`; nothing dispatched either outside the Simple BOGO pages. So `sb-cart.js` is
+untouched by this phase — a new `assets/sb-open-on-add.js` announces every add instead.
+
+It patches `window.fetch` and `XMLHttpRequest.prototype.open`, which is not a thing to do lightly.
+The justification is that adds happen through at least five code paths here and only some announce
+themselves — and `hl-drawer.js` already did exactly this and is being taken out of the layout by
+the same change. **The number of things patching fetch on this store stays at one.** Both wrappers
+are transparent, and a dispatch only follows a response that succeeded: a 422 (sold out, quantity
+refused) must not announce an add that did not happen. It also never fires on `/cart`, where the
+bag is the page and has already opened itself, and never on `/cart/update` or `/cart/change`, which
+are the bag's own writes made while it is open.
+
+### The guard that was wrong, and what the sandbox caught
+
+The first pass skipped the layout's render on templates that render the section themselves —
+`simple-bogo` and the `square-hero` family — by name. The staging theme proved that wrong: its
+copy-fixes work had **removed `clx_bag_drawer` from all three square-hero templates**, so the
+name-based skip left those pages with *no cart at all*. Silent, and exactly the fault this change
+exists to fix. (It is also why the v3-0 add navigates to `/cart` on that sandbox and opens in place
+on live.)
+
+So the layout always renders one, and the only exception is the cart page. Where a template renders
+its own, the page carries two roots and `sb-cart.js` binds to the first; the second never receives
+`is-open`, `.sb-cart` is `display:none` until it does, and the deferred script re-entry returns at
+`if (window.SBCart)`. **Measured on a simple-bogo product: 2 roots, 2 configs, and after an add
+exactly 1 visible / 1 open, panel at 440px, no JS errors.** Inert duplication on four templates is
+the cheaper failure than a page that cannot open a cart; removing `clx_bag_drawer` / `sb_cart` from
+those templates would reclaim it.
+
+### What no longer renders
+
+`hl-drawer` is gone from the layout. `cart-drawer` and `gs-cart-drawer` are out of
+`sections/footer-group.json` (`footer` and `quick-view-drawer` remain). `hl-bag` renders on no page.
+
+### Verified on the staged theme
+
+| | |
+|---|---|
+| home, collection, v3-0 PDP, search, policy | exactly one sb-cart root; no `hl-drawer`, `hl-bag`, `gs-cart-drawer`, `cart-drawer` or `tc-cart`; opener installed |
+| add from a collection page | bag **opens**, 440px right drawer, no JS errors |
+| a 422 add | leaves it shut |
+| duplicate-root template | 1 visible, 1 open, no JS errors |
+| cart page | one root, `hl-bag` absent, no JS errors |
+| 8 page types incl. 404 | render, no Liquid errors, no JS errors, footer intact off-cart |
+| the reviewed cart layout | unchanged — no quantity control, original upsell, $134.85 / $107.88 |
+
+### Still open
+
+`snippets/hl-bag-router.liquid` still rewrites cart links to `/cart?view=halara`. That is a link
+rewriter rather than a cart, and its target now renders this bag, so it is harmless — but a bag
+icon navigating to a page when a drawer is available on that page is worth a later look. The
+now-unused sections (`hl-bag`, `hl-drawer`, `gs-cart-drawer`, `cart-drawer`, `tc-cart-drawer`,
+`main-cart`, `pp-cart-drawer-v1-0-0`) and the spare cart templates are left in place, not deleted:
+nothing renders them, and leaving them makes this reversible.
