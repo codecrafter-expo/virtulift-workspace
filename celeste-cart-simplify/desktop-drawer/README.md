@@ -308,3 +308,73 @@ mid-push cannot reference a stylesheet the CDN has not caught up with.
 whose copy of any file is not live's, not this build's, and carries no desktop-drawer marker —
 so it cannot quietly bury someone else's edit. Publishing is the owner's action, by hand, in the
 Shopify admin.
+
+---
+
+# One cart — Phase 1 and 2a (2026-10-22). STAGED, NOT LIVE.
+
+Owner's instruction: *"for all products please use the cart that I have assigned to [the v3-0
+landing page] — there should be no other cart that is being used at all throughout the entire
+site."* Agreed sequencing: fix sb-cart first, then switch.
+
+Preview: https://celestelamour.com/cart?preview_theme_id=146566709299 — **live is untouched by this
+phase**; live still runs the drawer work published earlier today.
+
+## Why it could not just be switched on
+
+Forced onto ordinary carts, sb-cart rendered every product and its money was right to the cent —
+but it was built for a journey where every line is one unit, and it showed:
+
+| | before | now |
+|---|---|---|
+| quantity control | **none anywhere** | 1–20 select per ordinary line |
+| 3 units of a $44.95 legging | `$44.95` struck, `$107.88` bold | **`$134.85` struck, `$107.88`** |
+| upsell | one hardcoded tank, every cart in the store | first product in a collection not already held |
+
+`change(key, qty)` already existed and already posted a quantity — nothing rendered a control that
+called it. The struck figure was `r.compare / r.qty`, the price of ONE beside the cost of ALL:
+invisible at quantity 1, and above it a price that appeared to go *up*.
+
+## What each line gets, and why not all of them
+
+The free line and pair 1 of a BOGO set still carry **no** quantity control, for the reason the
+Remove buttons already differ: the free line is a bonus attached to a paid pair, not a purchase,
+and pair 1 is half of a two-line offer that nothing downstream re-pairs. "Remove both pairs" owns
+that line as it always has. **Verified: the BOGO journey renders exactly as before.**
+
+## The dynamic upsell
+
+A collection setting (`bestsellers` by default) publishes up to 6 products with their in-stock
+variants; the picker offers the first the shopper does not already hold, then matches colour and
+size within it. The single-product setting stays as the fallback, so an unset collection behaves
+exactly as before.
+
+Two traps the original file had already hit, and this had to as well: a collection picker **has no
+default**, and on `/cart` this section renders with defaults only — so without a handle fallback
+the pool would be empty on the one page this exists for. And only `available` variants are
+published, both to keep the inlined JSON down and so a sold-out colour never beats a stocked one
+from the next product.
+
+Verified: a cart holding the Everyday legging is offered the Scrunch; a cart holding the Scrunch is
+offered the Everyday. Neither is offered what it already holds.
+
+## Phase 2a — every cart page is this bag
+
+`layout/theme.liquid`'s property test is gone; `sb_bag_cart` is true for every cart page. The
+`_sb_set` / `_sb_addon` properties still draw the BOGO pair inside the bag, they just no longer
+decide *which* bag renders. Verified on `/cart`, `/cart?view=halara` and `/cart?view=review`: all
+three render sb-cart with a working quantity control and **`hl-bag` absent**.
+
+## NOT DONE — Phase 2b, the drawer that opens on add
+
+This is the rest of "no other cart anywhere", and it is not in this build. Every cart **page** is
+now sb-cart, but on product and collection pages `hl-drawer` and `gs-cart-drawer` are still in the
+DOM, and `hl-drawer` is what opens the Halara bag on an add for the `bsc-on` journey. Making
+sb-cart the drawer site-wide means rendering it from the layout on every page and pointing adds at
+`window.SBCart.open()`, then taking the others out. That touches every page on the store, so it is
+a decision and a build of its own.
+
+Still to retire once that lands: `sections/hl-bag.liquid`, `sections/hl-drawer.liquid`,
+`sections/gs-cart-drawer.liquid`, `sections/cart-drawer.liquid`, `sections/tc-cart-drawer.liquid`,
+`sections/main-cart.liquid`, `snippets/pp-cart-drawer-v1-0-0.liquid`, and the spare cart templates
+(`cart.halara`, `cart.hl-checkout`, `cart.address`, `cart.purple-legacy`, `cart.review`).

@@ -1,0 +1,314 @@
+{%- comment -%}
+  SIMPLE BOGO PDP - 9 of 9: the bag.
+  Pages 5 and 6 of the brief. It comes in from the right on desktop and fills
+  the screen on a phone, and it says three things: what was saved and that
+  shipping is free, that pair 2 is FREE, and that one tap adds the matching
+  tank.
+
+  THE UPSELL MATCHES THE LEGGING. Every variant of the tank is published into
+  the config below with its colour, size, price and compare-at, and
+  assets/sb-cart.js picks the one whose colour and size match what is already
+  in the bag. The tank carries 20 colours against the legging's 29, so an
+  exact match is not always available - hence fallback_colour, which is what
+  the card falls back to rather than showing nothing.
+
+  PRICING MODE. 'offer' renders the offer as the brief draws it: pair 2 at
+  zero, the saving and the total computed from the compare-at prices carried
+  on each line. 'cart' renders what Shopify will actually charge, taken from
+  the cart's own total. The two agree once a Buy 1 Get 1 Free discount exists
+  on the store, and the setting exists so this panel can never quietly be the
+  only place a number is true.
+{%- endcomment -%}
+
+{%- liquid
+  comment
+    THE TANK BY HANDLE WHEN THE PICKER IS EMPTY.
+
+    On the product template this section is configured in the template JSON and
+    the picker is set. Rendered from the layout for /cart it is a STATIC
+    section, which gets the schema's defaults - and a product picker has no
+    default, so `up` came back blank and the whole upsell went with it: no
+    card, no variants, enabled false. The handle below is the same product, so
+    both renders resolve to it.
+  endcomment
+  assign up = section.settings.upsell_product
+  if up == blank
+    assign up = all_products[section.settings.upsell_handle]
+  endif
+
+  comment
+    THE POOL BY HANDLE WHEN THE PICKER IS EMPTY - same trap as the product
+    picker above, and it matters more here. On /cart this section is STATIC, so
+    it gets the schema's defaults, and a collection picker has no default. Read
+    only from the picker, the pool would be empty on the one page this change
+    exists for, the JS would fall back to the single product, and the upsell
+    would still be one tank for the whole store.
+  endcomment
+  assign up_coll = section.settings.upsell_collection
+  if up_coll == blank
+    assign up_coll = collections[section.settings.upsell_collection_handle]
+  endif
+  assign ui = 0
+  assign usi = 0
+  for o in up.options_with_values
+    assign n = o.name | downcase
+    case n
+      when 'color', 'colour'
+        assign ui = forloop.index0
+      when 'size'
+        assign usi = forloop.index0
+    endcase
+  endfor
+-%}
+
+{%- capture upsell_variants -%}
+  [
+  {%- for v in up.variants -%}
+    {%- unless forloop.first -%},{%- endunless -%}
+    {"id": {{ v.id }}, "color": {{ v.options[ui] | json }}, "size": {{ v.options[usi] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": {{ v.available | json }}, "image": {{ v.image | default: up.featured_image | image_url: width: 300 | json }}}
+  {%- endfor -%}
+  ]
+{%- endcapture -%}
+
+{%- comment -%}
+  THE CANDIDATE POOL - 2026-10-22.
+
+  `upsell_variants` above is one product, which is what this bag needed while it
+  served one landing page. Site-wide that offered the same tank on every cart in
+  the store. `upsell_products` is the pool assets/sb-cart.js picks from: the
+  products of the collection set on the section, first one the shopper does not
+  already hold. Leave the collection unset and the block is empty, the JS falls
+  back to the single product above, and nothing changes.
+
+  ONLY AVAILABLE VARIANTS ARE PUBLISHED. The picker preferred sellable ones and
+  fell back to any, which on a pool this size would mean offering a sold-out
+  colour rather than a stocked one from the next product. It also keeps the
+  payload down - this JSON is inlined on every cart view.
+
+  A product with no Color option would otherwise take options[0] - whatever that
+  happens to be - as its colour and match against it. `has_col` emits "" instead,
+  so the picker skips straight to size.
+{%- endcomment -%}
+{%- capture upsell_products -%}
+  [
+  {%- assign up_limit = section.settings.upsell_limit | default: 6 -%}
+  {%- assign up_n = 0 -%}
+  {%- for p in up_coll.products -%}
+    {%- unless up_n < up_limit -%}{%- break -%}{%- endunless -%}
+    {%- assign pui = 0 -%}{%- assign pusi = 0 -%}{%- assign has_col = false -%}
+    {%- for o in p.options_with_values -%}
+      {%- assign n = o.name | downcase -%}
+      {%- if n == 'color' or n == 'colour' -%}{%- assign pui = forloop.index0 -%}{%- assign has_col = true -%}{%- endif -%}
+      {%- if n == 'size' -%}{%- assign pusi = forloop.index0 -%}{%- endif -%}
+    {%- endfor -%}
+    {%- assign vn = 0 -%}
+    {%- capture pvars -%}
+      {%- for v in p.variants -%}
+        {%- if v.available -%}
+          {%- if vn > 0 -%},{%- endif -%}
+          {"id": {{ v.id }}, "color": {% if has_col %}{{ v.options[pui] | json }}{% else %}""{% endif %}, "size": {{ v.options[pusi] | json }}, "price": {{ v.price }}, "compare": {{ v.compare_at_price | default: v.price }}, "available": true, "image": {{ v.image | default: p.featured_image | image_url: width: 300 | json }}}
+          {%- assign vn = vn | plus: 1 -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endcapture -%}
+    {%- if vn > 0 -%}
+      {%- if up_n > 0 -%},{%- endif -%}
+      {"id": {{ p.id }}, "title": {{ p.title | json }}, "hex": {{ p.metafields.custom.pdp_swatch_hex_map.value | json }}, "variants": [{{ pvars | strip_newlines | strip }}]}
+      {%- assign up_n = up_n | plus: 1 -%}
+    {%- endif -%}
+  {%- endfor -%}
+  ]
+{%- endcapture -%}
+
+{%- comment -%}
+  Rendered two ways. On the product page it is a drawer that slides in after an
+  add. On /cart it IS the page, so it carries sb-cart--page: open from the
+  start, no veil, and the close control becomes a way back to the product
+  rather than a way to dismiss the only thing on screen.
+{%- endcomment -%}
+{%- assign sb_as_page = false -%}
+{%- if template.name == 'cart' -%}{%- assign sb_as_page = true -%}{%- endif -%}
+<div class="sb-cart{% if sb_as_page %} sb-cart--page{% endif %}"
+     data-sb-cart{% if sb_as_page %} data-sb-cart-page{% endif %} aria-hidden="true">
+  <script type="application/json" data-sb-cart-config>
+    {
+      "moneyFormat": {{ shop.money_format | json }},
+      "freeShippingThreshold": {{ section.settings.free_shipping_threshold | times: 100 | round }},
+      "checkoutUrl": {{ '/checkout' | json }},
+      "sourceHex": {{ product.metafields.custom.pdp_swatch_hex_map.value | json }},
+      "pricingMode": {{ section.settings.pricing_mode | default: 'offer' | json }},
+      "blockedHandles": {{ section.settings.blocked_handles | default: '' | json }},
+      "upsell": {
+        {%- comment -%}
+          A pool on its own is enough to enable the card now. This used to
+          require the single product picker, so a collection-only setup would
+          have published a pool and then switched the whole card off.
+        {%- endcomment -%}
+        "enabled": {% if section.settings.upsell_on and up != blank or section.settings.upsell_on and up_coll.products.size > 0 %}true{% else %}false{% endif %},
+        "title": {{ up.title | default: '' | json }},
+        "excludeProductId": {{ up.id | default: 0 }},
+        "fallbackColor": {{ section.settings.upsell_fallback_colour | json }},
+        {%- comment -%}
+          Both swatch maps, so the bag can pick the tank colour CLOSEST to the
+          legging the shopper chose rather than dropping to a flat fallback.
+          They share thirteen colour names and the same hex for each, which is
+          what makes the comparison meaningful.
+        {%- endcomment -%}
+        "hex": {{ up.metafields.custom.pdp_swatch_hex_map.value | json }},
+        "kicker": {{ section.settings.upsell_kicker | json }},
+        "in_label": {{ section.settings.upsell_in | json }},
+        "size_label": {{ section.settings.upsell_size | json }},
+        "cta": {{ section.settings.upsell_cta | json }},
+        "variants": {% if up != blank %}{{ upsell_variants | strip_newlines | strip }}{% else %}[]{% endif %},
+        "products": {{ upsell_products | strip_newlines | strip }}
+      },
+      "strings": {
+        "title": {{ section.settings.title | json }},
+        "saved_prefix": {{ section.settings.saved_prefix | json }},
+        "saved_suffix": {{ section.settings.saved_suffix | json }},
+        "shipping_free": {{ section.settings.shipping_value | json }},
+        "shipping_else": {{ section.settings.shipping_value_else | json }},
+        "pair_one": {{ section.settings.pair_one | json }},
+        "offer_tag": {{ section.settings.offer_tag | json }},
+        "free": {{ section.settings.free_word | json }},
+        "remove": {{ section.settings.remove | json }},
+        "qty_label": {{ section.settings.qty_label | default: 'Quantity' | json }},
+        "remove_set": {{ section.settings.remove_set | json }},
+        "checkout": {{ section.settings.checkout | json }},
+        "empty": {{ section.settings.empty | json }},
+        "error": {{ section.settings.error | json }}
+      }
+    }
+  </script>
+
+  <button type="button" class="sb-cart__veil" data-sb-veil tabindex="-1" aria-label="{{ section.settings.close_label | escape }}"></button>
+
+  <div class="sb-cart__panel" data-sb-panel role="dialog" aria-modal="true" aria-label="{{ section.settings.title | escape }}">
+    <div class="sb-cart__head">
+      <h2 class="sb-cart__title" data-sb-cart-title>{{ section.settings.title | escape }}</h2>
+      {%- if sb_as_page -%}
+        {%- liquid
+          assign back_to = section.settings.back_url
+          if back_to == blank
+            assign back_product = all_products[section.settings.back_handle]
+            if back_product != blank
+              assign back_to = back_product.url
+            else
+              assign back_to = '/'
+            endif
+          endif
+        -%}
+        <a class="sb-cart__back" href="{{ back_to }}">{{ section.settings.back_label | escape }}</a>
+      {%- else -%}
+        <button type="button" class="sb-cart__x" data-sb-close aria-label="{{ section.settings.close_label | escape }}">&times;</button>
+      {%- endif -%}
+    </div>
+
+    <p class="sb-cart__won" data-sb-won hidden>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8.6 6 12.5 14 3.9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-sb-won-text></span>
+    </p>
+
+    <div class="sb-cart__scroll" data-sb-lines></div>
+
+    <div class="sb-cart__foot" data-sb-foot hidden>
+      {%- comment -%}
+        The row is green and reads FREE only when the bag has earned it - see
+        the note on qualifiesForFreeShipping in sb-cart.js.
+      {%- endcomment -%}
+      <div class="sb-cart__row sb-cart__row--free" data-sb-ship-row>
+        <span>{{ section.settings.shipping_label | escape }}</span>
+        <b data-sb-ship>{{ section.settings.shipping_value | escape }}</b>
+      </div>
+      <div class="sb-cart__row sb-cart__row--save">
+        <span>{{ section.settings.saved_label | escape }}</span>
+        <b data-sb-saved>—</b>
+      </div>
+      <div class="sb-cart__tot">
+        <span>{{ section.settings.total_label | escape }}</span>
+        <b data-sb-total>—</b>
+      </div>
+      <button type="button" class="sb-cart__go" data-sb-go>{{ section.settings.checkout | escape }}</button>
+      <p class="sb-cart__err" data-sb-cart-err role="alert"></p>
+      <p class="sb-cart__fine">{{ section.settings.fine_print | escape }}</p>
+    </div>
+  </div>
+</div>
+
+<script src="{{ 'sb-cart.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "BOGO · Bag",
+  "tag": "div",
+  "class": "sb-page",
+  "settings": [
+    {
+      "type": "select", "id": "pricing_mode", "label": "What the bag shows", "default": "offer",
+      "options": [
+        { "value": "offer", "label": "The offer as designed (pair 2 at zero)" },
+        { "value": "cart", "label": "What Shopify will charge" }
+      ],
+      "info": "The two agree once a Buy 1 Get 1 Free discount is live on the store. Until then 'the offer as designed' shows the brief's numbers and 'what Shopify will charge' shows the real ones."
+    },
+
+    { "type": "text", "id": "blocked_handles", "label": "Never carry these products", "default": "kaching-cart-toggle",
+      "info": "Comma-separated product handles. If one turns up in a bag this page built, it is removed again. kaching-cart-toggle is the theme cart drawer's $4.95 shipping protection, which it adds by default after every add - this template does not render that drawer, so this is a backstop." },
+
+    { "type": "header", "content": "Wording" },
+    { "type": "text", "id": "title", "label": "Panel title", "default": "Your bag" },
+    { "type": "text", "id": "close_label", "label": "Close button label", "default": "Close your bag" },
+    { "type": "text", "id": "saved_prefix", "label": "Confirmation, before the amount", "default": "Nice! You saved" },
+    { "type": "text", "id": "saved_suffix", "label": "Confirmation, after the amount", "default": "and shipping is free." },
+    { "type": "text", "id": "pair_one", "label": "First pair label", "default": "Pair 1" },
+    { "type": "text", "id": "offer_tag", "label": "Tag on the free pair", "default": "BUY 1, GET 1 FREE" },
+    { "type": "text", "id": "free_word", "label": "Free word", "default": "FREE" },
+    { "type": "text", "id": "remove", "label": "Remove link", "default": "Remove" },
+    { "type": "text", "id": "qty_label", "label": "Quantity label", "default": "Quantity",
+      "info": "Read out to screen readers; the control itself shows the number." },
+    { "type": "header", "content": "When the bag IS the page (/cart)" },
+    { "type": "text", "id": "back_label", "label": "Link back", "default": "Keep shopping" },
+    { "type": "url", "id": "back_url", "label": "Link back goes to",
+      "info": "Left empty it falls back to the product below, which is where the shopper came from." },
+    { "type": "text", "id": "back_handle", "label": "...otherwise this product, by handle",
+      "default": "ultrasculpt-everyday-legging-b2g1f-49-95" },
+    { "type": "text", "id": "remove_set", "label": "Remove link on a paid pair", "default": "Remove both pairs",
+      "info": "The free pair has no remove control of its own - it leaves with the pair it was given against, and this is the label that says so." },
+    { "type": "text", "id": "empty", "label": "Empty bag", "default": "Your bag is empty." },
+    { "type": "text", "id": "error", "label": "Something went wrong", "default": "Something went wrong. Please try again." },
+
+    { "type": "header", "content": "Totals" },
+    { "type": "text", "id": "shipping_label", "label": "Shipping row", "default": "Shipping" },
+    { "type": "text", "id": "shipping_value", "label": "Shipping value", "default": "FREE" },
+    { "type": "text", "id": "shipping_value_else", "label": "Shipping value when it is not free",
+      "default": "Calculated at checkout",
+      "info": "Shown when the bag holds no Buy 1 Get 1 Free pair and is under the threshold below - a bag with only the tank in it, for instance." },
+    { "type": "number", "id": "free_shipping_threshold", "label": "Free shipping over", "default": 75,
+      "info": "In dollars, for a bag that is NOT carrying the offer. The store's rate table is the thing that actually charges; this only decides what the bag says. 0 means never." },
+    { "type": "text", "id": "saved_label", "label": "Saving row", "default": "You saved" },
+    { "type": "text", "id": "total_label", "label": "Total row", "default": "Total" },
+    { "type": "text", "id": "checkout", "label": "Checkout button", "default": "CHECKOUT" },
+    { "type": "text", "id": "fine_print", "label": "Line under the button", "default": "Free returns for 30 days." },
+
+    { "type": "header", "content": "The matching tank" },
+    { "type": "checkbox", "id": "upsell_on", "label": "Offer a matching product", "default": true },
+    { "type": "collection", "id": "upsell_collection",
+      "label": "Where the offer comes from",
+      "info": "The bag offers the first product here that is not already in the cart. Leave empty to always offer the single product below." },
+    { "type": "text", "id": "upsell_collection_handle", "label": "...or by handle", "default": "bestsellers",
+      "info": "Used when the picker above is empty. The picker has no default, and on /cart this section renders with defaults only - so without a handle the pool would be empty on the cart page." },
+    { "type": "range", "id": "upsell_limit", "label": "Products to consider", "min": 1, "max": 12, "step": 1, "default": 6,
+      "info": "Each one publishes its in-stock variants into the page, so keep this no larger than it needs to be." },
+    { "type": "product", "id": "upsell_product", "label": "Single product (fallback)" },
+    { "type": "text", "id": "upsell_handle", "label": "Tank, by handle", "default": "ultrasculpt-twist-tank",
+      "info": "Used when the picker above is empty, which is the case wherever this bag is rendered outside its own template - /cart, for one. Keep the two pointing at the same product." },
+    { "type": "text", "id": "upsell_kicker", "label": "Kicker", "default": "MATCH YOUR LEGGINGS" },
+    { "type": "text", "id": "upsell_in", "label": "Before the colour", "default": "In" },
+    { "type": "text", "id": "upsell_size", "label": "Before the size", "default": "size" },
+    { "type": "text", "id": "upsell_cta", "label": "Add button", "default": "+ ADD" },
+    { "type": "text", "id": "upsell_fallback_colour", "label": "Colour to fall back to", "default": "Black",
+      "info": "Used when the tank does not come in the colour of the leggings in the bag." }
+  ],
+  "presets": [{ "name": "BOGO · Bag" }]
+}
+{% endschema %}
