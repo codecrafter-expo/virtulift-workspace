@@ -7,7 +7,7 @@
 | Base (live, MAIN) | `146022301747` — "Sep 29 - wallet button in place of PLACE ORDER" |
 | Staged on | `146566709299` — **"COPY FIXES from live Oct 21 (DO NOT PUBLISH)"** |
 | Preview | https://celestelamour.com/cart?view=halara&preview_theme_id=146566709299 |
-| Files changed | `assets/hl-bag.css`, `assets/hl-quick.css` — **CSS only**, both desktop-only |
+| Files changed | `assets/hl-bag.css`, `assets/hl-quick.css`, `assets/sb-cart.css` — **CSS only**, all three ≥768px only |
 
 Add something to the bag first or you land on the empty state:
 `https://celestelamour.com/cart/44936958115891:2,44369658052659:1` then open the preview URL.
@@ -98,23 +98,121 @@ place, no mask — matches the phone), **rail arrows** (one card per press, 0 �
 The `.hl-sheet` change-variant modal keeps its existing centred desktop sizing. Nothing in the TC row
 renders a trigger for it any more, so it is unreachable either way — left alone rather than deleted.
 
-## Known limit, deliberately not changed
+## Breakpoint: 768px, not 990px
 
-**768–989px still gets the old full-width page**, Complete Your Fit cards and all (473 × 671 at
-989px). 990px is the theme's own breakpoint, not one introduced here, and lowering it would change
-the tablet layout — outside what was asked for. Changing `990` to `768` in both files is the whole
-job if you want that band to match.
+990 was the theme's inherited boundary. Left there it stranded 768–989 — a part-width laptop
+window, a tablet in landscape — on the old full-bleed page with 473 × 671px cards: the same fault,
+at a narrower window. 440px of drawer still leaves 328px of scrim at 768, so the pattern holds down
+to where the phone layout takes over. **All three files share this breakpoint — if one moves, move
+the others**, or a sheet opens full-window over a 440px drawer somewhere in between.
 
-The scrim is **not clickable to close** — that would be JS, and this pass is CSS only. The X in the
-drawer header closes as it always did.
+`hl-bag.css`'s `@media (max-width: 989px)` phone tightening pass is deliberately *not* narrowed to
+match: from 768 to 989 both blocks now apply, which is right — the drawer is phone-width, so it
+should carry the phone's spacing.
+
+---
+
+# The Simple BOGO bag — the same treatment, one surface along
+
+## The second cart, and when a shopper gets it
+
+A shopper landing on **`/products/ultrasculpt-high-waisted-tummy-control-leggings-v3-0`** does not
+get the Halara bag at all. That product is on `templates/product.square-hero-v3.json`, whose
+`clx_bag_drawer` section is of type **`sb-cart`** — the Simple BOGO bag.
+
+`layout/theme.liquid` switches the whole store over to it per cart, not per page:
+
+```liquid
+{%- if template.name == 'cart' -%}
+  {%- for sb_item in cart.items -%}
+    {%- if sb_item.properties._sb_set != blank -%}{%- assign sb_bag_cart = true -%}
+```
+
+and then `{%- if sb_bag_cart -%}{%- section 'sb-cart' -%}{%- else -%}{{ content_for_layout }}`.
+Line 185 also sets `sb_page = true` from it, which is what skips the header group, the footer
+group, `hl-bag-router` and `hl-drawer` on that cart — so the two bags can never render together.
+
+**Traced on live, end to end**: the v3-0 "+ ADD TO BAG" posts two lines carrying
+`_sb_pair / _sb_offer / _sb_set / _sb_name / _sb_ship / _sb_eta`, the sb-cart drawer opens on the
+PDP, and **both `/cart` and `/cart?view=halara` then render sb-cart with `hl-bag` absent**. So
+"their cart is always this cart" already holds for that journey — with one gap, below.
+
+## What was wrong, and what changed
+
+`assets/sb-cart.css` already builds a proper drawer — `.sb-cart__panel` is
+`position: absolute; top/right/bottom: 0; max-width: 440px` with a veil and a slide-in — and that
+is what the PDP shows. On `/cart` the section adds `.sb-cart--page`, which deliberately undoes it:
+
+> "A drawer that slides over a page makes no sense when it IS the page: it sits in the flow,
+> centred, with no veil behind it and no way to dismiss it."
+
+That holds on a phone, where the panel fills the screen either way. It does not hold on a wide
+screen: the shopper meets this bag as a 440px panel from the right on the product page, and then
+the same bag re-frames itself as a 560px card floating in an empty window the moment they open
+`/cart`. Above 768px it now stays the drawer it was.
+
+| /cart, Simple BOGO bag | before | after |
+|---|---|---|
+| 1440 | 560px card, centred, `position: static` | **440 × 900 panel at x=1000**, veil behind |
+| 1024 | 560px card, centred | **440 × 800 at x=584** |
+| 768 | 560px card, centred | **440 × 900 at x=328** |
+| 767 | 560px card | **unchanged** |
+| 390 (phone) | full-screen panel | **unchanged** |
+
+**Safe against the JS.** The veil is shown again, but it is not a way out: `sb-cart.js`'s `shut()`
+opens with `if (asPage) return`, so its click handler, the close cross and Escape are all no-ops on
+`/cart` by design. `pointer-events: none` states that rather than offering a cursor on a dead
+control. "Keep shopping" is still the way back, and page mode never locks the document's scroll.
+Verified: no JS errors at any width, 2 lines rendered, totals and the upsell card unchanged.
+
+**The PDP drawer is untouched** — the new block only matches `.sb-cart--page`, which the product
+template never carries. Measured on live for comparison: panel 440 × 900 at x=1000, before and
+after, identical.
+
+## ACTION NEEDED — "always this cart" has one hole, and it is not CSS
+
+The switch keys on `_sb_set`. The sb-cart's **own upsell** — the "+ ADD" on MATCH YOUR LEGGINGS —
+adds its line with `{ _sb_addon: '1', _sb_cmp: … }` and **no `_sb_set`** (`assets/sb-cart.js:533`).
+
+So: add 2 pairs → add the matching tank → **"Remove both pairs"**, and the cart holds only an
+`_sb_addon` line. `sb_bag_cart` goes false and `/cart` renders the Halara bag instead — a different
+design, a different item count, and the $4.95 Shipping protection line that this page exists to
+keep out. **Reproduced on live**: a cart holding only that line renders `hl-bag`, confirmed by
+element probe.
+
+The fix is one line in `layout/theme.liquid` — match `_sb_addon` as well as `_sb_set` — but it is
+Liquid, not CSS, and it changes which bag renders for every cart on the store, so it is **flagged,
+not done**. Say the word.
+
+## Staging: the sandbox has its own drift, and it shows on this journey
+
+`146566709299`'s copies of the cart surface are byte-identical to live, so the previews above are
+live plus these three files. Its copies of the **square-hero PDP** are not:
+
+| File | live | sandbox |
+|---|---|---|
+| `sections/clx-square-pdp.liquid` | 334,161 B | 331,050 B |
+| `snippets/clx-square-pdp-styles.liquid` | 54,631 B | 49,069 B |
+| `templates/product.square-hero{,-v2,-v3}.json` | 61,978 / 61,981 / 62,627 B | −99 B each |
+
+That is the sandbox's own "COPY FIXES" work, and it has a visible effect: **on the sandbox the v3-0
+"+ ADD TO BAG" navigates to `/cart`, while on live it stays on the PDP and opens the drawer in
+place.** Reproduced twice on each. Nothing here causes it — these changes are CSS — but it means
+the *route into* the bag differs in the preview. Judge the PDP drawer on live, the cart page on the
+preview. The shop is at the **20-theme cap**, so there was no clean slot to duplicate live into.
+
+## Known limits, deliberately not changed
+
+The scrim is **not clickable to close** on either cart — that would be JS, and this pass is CSS
+only. The Halara drawer's X and the Simple BOGO bag's "Keep shopping" work as they always did.
 
 ## Rollback
 
 ```bash
-python push_desktop_drawer.py 146566709299 --restore   # writes live's copy of both files back
+python push_desktop_drawer.py 146566709299 --restore   # writes live's copy of all three files back
 ```
 
 `push_desktop_drawer.py` refuses any theme whose role is not `unpublished`, and refuses a target
-whose copy of either file is not live's, not this build's, and carries no desktop-drawer marker —
+whose copy of any file is not live's, not this build's, and carries no desktop-drawer marker —
 so it cannot quietly bury someone else's edit. Publishing is the owner's action, by hand, in the
 Shopify admin.

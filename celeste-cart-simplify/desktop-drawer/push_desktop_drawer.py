@@ -19,8 +19,9 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 HERE = os.path.dirname(os.path.abspath(__file__))
 # key -> the comment this build adds to it, which nothing else in the theme writes
 FILES = {
-    "assets/hl-bag.css":   "desktop: the bag IS the drawer",
+    "assets/hl-bag.css":   "the bag IS the drawer",
     "assets/hl-quick.css": "the quick-add sheet opens INSIDE the drawer",
+    "assets/sb-cart.css":  "the Simple BOGO bag is a DRAWER again",
 }
 
 env = {}
