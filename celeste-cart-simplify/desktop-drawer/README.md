@@ -237,6 +237,51 @@ preview. The shop is at the **20-theme cap**, so there was no clean slot to dupl
 The scrim is **not clickable to close** on either cart — that would be JS, and this pass is CSS
 only. The Halara drawer's X and the Simple BOGO bag's "Keep shopping" work as they always did.
 
+## Publishing to live
+
+**This writes four files into the theme that is already live. It does not publish a theme, and
+nothing in this folder ever will** — publishing is the owner's action, by hand, in the admin. The
+route matches round 19: write the files into `146022301747` rather than publishing a copy. That
+also avoids shipping the staging sandbox's unrelated `clx-square-pdp` drift.
+
+```bash
+cd celeste-cart-simplify/desktop-drawer
+python publish_to_live.py                                 # 1. pre-flight, reads only
+python publish_to_live.py --write --i-have-approval       # 2. the write
+python verify_live.py                                     # 3. prove it on live
+```
+
+Rollback, at any point: `python publish_to_live.py --restore --i-have-approval`.
+
+`publish_to_live.py` is a separate script from `push_desktop_drawer.py` on purpose, so a live write
+is never one flag away from a sandbox push. Before writing a byte it:
+
+1. confirms live is still `146022301747` — the theme these baselines came from;
+2. **drift gate** — every live file must still be byte-identical to `baseline/`, the pristine copy
+   this build was patched from, so a change made on live since is named rather than buried;
+3. **backs up** live's current copy of all four files to `live-backup/`. The shop is at the
+   20-theme cap, so a full duplicate as rollback is not available; these four files are the whole
+   change, so they are the whole rollback;
+4. writes the three stylesheets first and `layout/theme.liquid` **last**, so a page rendered
+   mid-write cannot reference a stylesheet the CDN has not caught up with;
+5. reads every file back, polling — asset reads are eventually consistent, and an immediate read
+   hands back the old body, which looks exactly like a failed write.
+
+`--write` and `--restore` both refuse unless `--i-have-approval` is on the same command line.
+
+### The verifier is known to catch this change
+
+`verify_live.py` asserts `Shopify.theme.role === 'main'` inside every measurement, so a stray
+`?preview_theme_id=` cookie cannot hand back a pass for the wrong theme (round 16 lost two
+measurements that way). All its traffic is tagged `CelesteQAbot`, so it stays out of the store's
+session and conversion numbers.
+
+Run against **unmodified live** on 2026-10-22 it reported **15 failures** — the 440px panel, the
+header seam, the 198px card and the page-scroll check at each of 1440/1024/768, both sb-cart
+widths, and `addon line only -> sb` — and passed everything that was already true: the phone
+layouts, every JS-error check, all seven page types, and the three cart-condition cases that
+already worked. So a clean run after the write means something.
+
 ## Rollback
 
 ```bash
