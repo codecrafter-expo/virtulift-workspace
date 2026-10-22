@@ -327,6 +327,37 @@ phase**; live still runs the drawer work published earlier today.
 | `assets/sb-cart.js` | two lines: both price figures are line totals |
 | `layout/theme.liquid` | one line: every cart page is this bag |
 
+## One row per unit — never stacked
+
+Owner: *"never stack multiple of the same product into one single item in the cart because it
+would mean that customers aren't able to remove items and they should be able to see each item in
+their cart."*
+
+Shopify merges identical variants into **one line item with a quantity** — that is server side and
+`/cart/add.js` does it whatever the bag asks for — so three pairs arrive as one line, qty 3. The
+split is therefore a rendering decision: a line of quantity N paints N rows, and each row's Remove
+takes **one unit** off rather than the whole line. The cart Shopify holds is unchanged; what the
+shopper sees and can act on is one row per item.
+
+**Per-unit money is read, not divided.** `item.final_price` is already the price of one — what this
+file trusts everywhere else, for the reason recorded in `read()` — and `r.compare` is `cmp * qty`
+by construction, so `r.compare / r.qty` is exactly `cmp`. No rounding is invented, and N rows
+always sum to the line. Verified: 3 rows at $44.95 → $35.96 summing to **$107.88**, equal to
+Shopify's total to the cent.
+
+The Remove handler re-reads the quantity from the cart rather than trusting the markup, so two
+quick taps cannot both decrement from the same stale number, and it floors at 0.
+
+**The BOGO rows are untouched**: pair 1 and its free twin are separate line items of quantity 1
+each, so they paint one row apiece exactly as before — "Remove both pairs" and the FREE tag intact,
+and no per-unit Remove on either.
+
+| | |
+|---|---|
+| 3 units | 3 rows, each with its own Remove, rows sum to the total |
+| Remove on one row | cart 3 → 2 units, two rows left, total re-rendered and matching |
+| BOGO pair | still 2 rows, Remove both pairs + FREE tag intact |
+
 ## The pricing fix
 
 The struck price was `r.compare / r.qty` — the price of ONE — printed beside `r.effective`, the

@@ -352,7 +352,17 @@
     }
     el.foot.hidden = false;
 
-    var html = rows.map(lineHtml).join('');
+    /* A line of quantity N paints N rows - see the note on lineHtml. flatMap is
+       avoided deliberately: this file is ES5 throughout and runs on the same
+       storefront as the rest of the theme. */
+    var html = '';
+    rows.forEach(function (r) {
+      if (r.qty > 1) {
+        for (var u = 0; u < r.qty; u++) html += lineHtml(r, u);
+      } else {
+        html += lineHtml(r);
+      }
+    });
     var up = pickUpsell(rows);
     if (up) html += upsellHtml(up);
     el.scroll.innerHTML = html;
@@ -362,8 +372,29 @@
     el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);
   }
 
-  function lineHtml(r) {
+  /* ONE ROW PER UNIT - 2026-10-22.
+
+     Owner: "never stack multiple of the same product into one single item in the
+     cart because it would mean that customers aren't able to remove items and they
+     should be able to see each item in their cart."
+
+     Shopify merges identical variants into ONE line item with a quantity - that is
+     server side and /cart/add.js does it whatever the bag asks for - so three pairs
+     arrive as one line, qty 3. The split is therefore a rendering decision: a line
+     of quantity N paints N rows, and each row's Remove takes ONE unit off rather
+     than the whole line. The cart Shopify holds is unchanged; what the shopper sees
+     and can act on is one row per item, which is what was asked for.
+
+     PER-UNIT MONEY IS READ, NOT DIVIDED. item.final_price is already the price of
+     one - it is what this file trusts everywhere else, for the reason recorded in
+     read() - and r.compare is cmp * qty by construction, so r.compare / r.qty is
+     exactly cmp. No rounding is invented, and N rows always sum to the line.
+
+     The BOGO rows are untouched by this: pair 1 and its free twin are separate line
+     items of quantity 1 each, so they paint one row apiece exactly as before. */
+  function lineHtml(r, unit) {
     var it = r.item;
+    var split = unit != null;
 
     /* BOTH FIGURES ARE LINE TOTALS - 2026-10-22.
 
@@ -377,12 +408,16 @@
        r.compare is already cmp * qty (see read), so dropping the division makes
        both sides the line: $134.85 struck, $107.88 charged. Nothing else about
        the row moves, and at quantity 1 the output is byte-identical to before. */
-    var right = r.free
-      ? '<s class="sb-line__was">' + money(r.compare) + '</s>' +
+    var was = split ? (r.compare / r.qty) : r.compare;
+    var now = split ? it.final_price : r.effective;
+    var isFree = split ? (it.final_price === 0) : r.free;
+
+    var right = isFree
+      ? '<s class="sb-line__was">' + money(was) + '</s>' +
         '<b class="sb-line__now sb-line__now--free">' + esc(S.free || 'FREE') + '</b>'
-      : (r.compare > r.effective
-          ? '<s class="sb-line__was">' + money(r.compare) + '</s>' : '') +
-        '<b class="sb-line__now">' + money(r.effective) + '</b>';
+      : (was > now
+          ? '<s class="sb-line__was">' + money(was) + '</s>' : '') +
+        '<b class="sb-line__now">' + money(now) + '</b>';
 
     /* WHAT CAN BE TAKEN OUT, AND WHAT GOES WITH IT.
 
@@ -408,6 +443,12 @@
           : '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
               esc(S.remove || 'Remove') + '</button>') +
         '</div>';
+    } else if (split) {
+      /* One unit off, not the line. data-sb-remove-one carries the quantity this
+         row was painted from, so a stale click after another tab changed the cart
+         cannot drive the line negative - change() is given a floor of 0. */
+      under = '<button type="button" class="sb-line__rm" data-sb-remove-one="' + esc(it.key) + '"' +
+        ' data-sb-qty-was="' + r.qty + '">' + esc(S.remove || 'Remove') + '</button>';
     } else {
       under = '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
         esc(S.remove || 'Remove') + '</button>';
@@ -619,6 +660,17 @@
     if (rmSet) { removeSet(rmSet.getAttribute('data-sb-remove-set')); return; }
     var rm = e.target.closest('[data-sb-remove]');
     if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }
+    /* One unit off a split line. The quantity is re-read from the cart rather
+       than trusted from the markup, so two quick taps cannot both decrement from
+       the same stale number; the attribute is only the fallback. */
+    var rmOne = e.target.closest('[data-sb-remove-one]');
+    if (rmOne) {
+      var key = rmOne.getAttribute('data-sb-remove-one');
+      var row = rowsNow.filter(function (x) { return x.item.key === key; })[0];
+      var have = row ? row.qty : parseInt(rmOne.getAttribute('data-sb-qty-was'), 10) || 1;
+      change(key, Math.max(0, have - 1));
+      return;
+    }
     var add = e.target.closest('[data-sb-add-upsell]');
     if (add) addUpsell(add);
   });
