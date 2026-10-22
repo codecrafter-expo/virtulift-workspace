@@ -484,74 +484,102 @@ html.hl-lock, html.hl-lock body { overflow: hidden; }
   font: 700 13px/1.3 var(--hl-body-font);
 }
 
-/* ---------------- desktop ---------------- */
-@media (min-width: 990px) {
-  .hl-bag { min-height: calc(100vh - 114px); padding-bottom: 0 !important; }
-  .hl-layout {
-    max-width: 1400px; margin: 0 auto; padding: 40px 10px 0;
-    display: grid; grid-template-columns: minmax(0, 1fr) 414px; column-gap: 20px; align-items: start;
-  }
-  .hl-bag.is-empty .hl-layout { grid-template-columns: minmax(0, 1fr); }
-  .hl-body { padding: 0; min-width: 0; }
-  .hl-pay--body { display: none; }
-  .hl-group { padding: 12px 20px 20px; }
-  .hl-empty__text { max-width: none; }
+/* ---------------- desktop and tablet: the bag IS the drawer ----------------
+   2026-10-22. Nothing below 768px is touched by this block.
 
-  /* summary card */
-  .hl-foot {
-    position: sticky; top: 134px; left: auto; right: auto; bottom: auto; z-index: 1; display: flex; flex-direction: column;
-    margin: 0; padding: 8px 30px 20px; border-radius: 5px; box-shadow: none; transition: top .3s ease;
-  }
-  body.hl-hdr-up .hl-foot { top: 74px; }
-  /* The bar becomes a sticky summary card here, so the coupon strip is no longer holding a measured 55px band -
-     it sits at the head of the card and sizes to its copy. Desktop was never measured at any width (§2.8:
-     "nothing between 501 and 1441"), so this is a layout decision, not a reproduction. */
-  .hl-coupon-strip { order: 0; min-height: 0; padding: 4px 0 10px; }
-  .hl-coupon-strip .hl-claim, .hl-coupon-strip__add { margin-right: 0; }
-  [data-hl-bag-root] .hl-details[hidden] { display: block !important; }
-  .hl-details { order: 1; padding: 0; }
-  .hl-details__head { display: none; }
-  .hl-details__list { margin: 0; padding: 0 0 5px; border-bottom: 1px solid #ECECEC; }
-  .hl-details__list dt, .hl-details__list dd { font-weight: 300; }
-  .hl-foot__row { order: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0; padding: 10px 0 0; }
-  .hl-foot__subtotal { grid-column: 1; grid-row: 1; height: auto; padding-left: 5px; pointer-events: none; font: 700 13px/21px var(--hl-body-font); color: #252A2B; }
-  .hl-foot__subtotal svg { display: none; }
-  .hl-foot__total { display: contents; }
-  .hl-foot__amount { grid-column: 2; grid-row: 1; padding-right: 5px; font-size: 18px; line-height: 21px; color: #252A2B; }
-  .hl-foot__saved { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; margin-top: 5px; padding: 0 5px; font: 700 13px/15px var(--hl-body-font); color: #E55B5E; }
-  .hl-foot__checkout { grid-column: 1 / -1; grid-row: 3; width: 100%; height: 51px; margin: 15px 0 0; font-size: 16px !important; }
-  .hl-foot__note { order: 4; min-height: 0; padding: 10px 0 0; font-size: 16px; font-weight: 400; line-height: 20.8px; color: #212121; }
-  .hl-pay--summary { order: 5; display: block; margin: 25px -15px 0; padding: 0; }
-  .hl-pay--summary .hl-pay__title { font-size: 13px; line-height: 30px; padding: 0 15px 0 10px; }
-  .hl-mask { display: none !important; }
+   BREAKPOINT: 768px, not the 990px this block used to carry. 990 was the theme's inherited
+   boundary, and leaving it there left 768-989 - a part-width laptop window, a tablet in
+   landscape - on the old full-bleed page with 473 x 671px Complete Your Fit cards: the very
+   fault this block exists to remove, just at a narrower window. 440px of drawer still leaves
+   328px of scrim at 768, so the pattern holds all the way down to where the phone layout takes
+   over. Owner's call, 2026-10-22.
 
-  /* recommendations: full width, 4.2 cards visible */
-  .hl-recs { max-width: 1400px; margin: 0 auto; padding: 0 10px 250px; }
-  .hl-recs__title { font-size: 26px; line-height: 31px; }
-  .hl-recs__track { padding: 0; scroll-behavior: smooth; }
-  .hl-rec { flex: 0 0 calc((100% - 40px) / 4.23); width: auto; }
-  .hl-rec__info { margin: 15px 3px 0 0; }
-  .hl-rec__price b { font-size: 16px; }
-  .hl-rec__price s { font-size: 14px; }
-  .hl-rec__label, .hl-rec__title { font-size: 14px; line-height: 16px; }
-  .hl-rec__label { margin: 0 0 4px; }
-  .hl-rec__title { margin: 0 0 10px; }
-  /* C38: no nth-child override either - the strip clips by overflow at every width. Desktop drops the pill
-     chrome from the +N chip and uses the larger type; see the mobile block for the C37 handoff guard. */
-  .hl-rec__more {
-    display: inline-flex; width: auto; height: auto; margin-left: -3px; border: 0; border-radius: 0;
-    background: none; box-shadow: none; font-size: 14px; line-height: 20px;
+   The phone tightening pass at `@media (max-width: 989px)` below is deliberately NOT narrowed to
+   match: from 768 to 989 both blocks now apply, which is correct - the drawer is phone-width, so
+   it should carry the phone's spacing. The two rules they share are restated at identical values.
+
+   Every product routes here. snippets/hl-bag-router.liquid sets BAG_URL = /cart?view=halara and
+   intercepts every cart link and bag toggle on the site in the capture phase, so this one page is
+   the cart for all of them - there is no second cart surface that could disagree with it. Styling
+   this page as a drawer is therefore what makes the drawer the cart everywhere.
+
+   WHAT THIS REPLACES: a 1400px two-column page - items left, a 414px sticky summary card right -
+   written before the True Classic rebuild. Three things had gone wrong with it since:
+
+     1. The summary-card rules re-ordered and re-styled a footer that is now the TC totals block,
+        so Total / Show Details / PROTECTED CHECKOUT were being laid out twice over.
+     2. `.hl-bag .hl-cyf__item` is `flex: 0 0 calc((100% - 8px) / 2)` - two cards across the rail
+        at ANY width, which is the owner's call from Phase 27. On a 1404px rail that makes every
+        Complete Your Fit card 698 x 952px. The blown-up photographs were that rule meeting a
+        full-page layout, not a broken image. At drawer width the same rule gives 198px cards.
+     3. The rail rules in this block still named `.hl-rec*`, which the rebuild renamed to
+        `.hl-cyf__*`. Zero elements matched them, so none of them did anything; they are deleted
+        rather than renamed, because the global `.hl-cyf__*` rules are the design and the drawer
+        is the width they were drawn for.
+
+   WHY IT IS THIS SHORT: the whole TC build (from ~line 655) carries NO media query - it is the
+   design at every width - and the only phone-only block is the 989px tightening pass at line 610.
+   So the drawer needs no reproduction of any of it. Pin the shell to the right of the viewport at
+   drawer width and the bag renders exactly as it does on a phone, with 65px more room.
+
+   Z-INDEX: the scrim takes 1 and the panel 9, both BELOW every layer the bag already stacks -
+   .hl-mask 10, .hl-foot 11, .hl-hdr 60, .hl-sheet 70, .hl-confirm 80, .hl-toast 90. So Show
+   Details still dims the items behind its panel exactly as it does on a phone, and no existing
+   z-index moves.
+
+   SPECIFICITY: hl-header.liquid's <style> and sections/hl-bag.liquid's trailing <style> both
+   render AFTER this file, so a tie goes to them. Every rule here that contends with one of
+   theirs is qualified with `body:has(hl-bag)` - the theme's own qualifier for this page - and
+   carries enough weight to win on specificity whatever the source order:
+     .hl-hdr.is-up (0,2,0)          <  body:has(hl-bag) .hl-hdr.hl-hdr--bag (0,2,2)
+     #MainContent:has(hl-bag) (1,0,1) <  body:has(hl-bag) #MainContent (1,0,2)
+   ------------------------------------------------------------------------------------------- */
+@media (min-width: 768px) {
+  :root { --hl-drawer-w: 440px; }
+
+  /* the dimmed page behind the panel */
+  body:has(hl-bag) { overflow: hidden; }
+  body:has(hl-bag)::after {
+    content: ''; position: fixed; inset: 0; z-index: 1;
+    background: rgba(12, 10, 9, .45); pointer-events: none;
   }
-  .hl-rec__swatches:has(.hl-rec__more--d) .hl-rec__more--m { display: none; }
-  .hl-rec__more--d { display: inline-flex; }
-  .hl-rec__fade { display: none; }
-  .hl-recs__nav {
-    display: inline-flex !important; position: absolute; top: 0; z-index: 2; width: 50px; height: 48px; margin-top: calc((100% - 40px) / 4.23 * 1.25 / 2 - 24px);
-    align-items: center; justify-content: center; border-radius: 50% !important; background: rgba(255,255,255,.75) !important; color: #121212;
+
+  /* the panel: the bag's own header bar, then the scrolling body, pinned right, full height.
+     `top` is left alone on the header so the announcement variant (.hl-hdr--ann, top 40px) still
+     sits where it puts itself; the 46px below is the measured height of the bag header bar. */
+  body:has(hl-bag) .hl-hdr.hl-hdr--bag {
+    right: 0; left: auto; width: var(--hl-drawer-w);
+    transform: none;                /* the scroll-away header has no place in a drawer */
+    box-shadow: none;
   }
-  .hl-recs__nav--prev { left: 10px; }
-  .hl-recs__nav--next { right: 10px; }
-  .hl-recs__nav[disabled] { display: none !important; }
+  body:has(hl-bag) #MainContent {
+    position: fixed; z-index: 9; top: 46px; right: 0; bottom: 0; left: auto;
+    width: var(--hl-drawer-w); overflow-y: auto; overscroll-behavior: contain;
+    background: #FFF !important;    /* beats #MainContent:has(hl-bag) { background: ... !important } */
+    /* The rule under the header bar is drawn on the PANEL, not as a border-bottom on the header.
+       A border there grows the header to 47px and the panel's 46px offset then laps it by a pixel;
+       the header's own height is set by its content, so there is no number here to keep in step. */
+    border-top: 1px solid rgb(219, 219, 219);
+    box-shadow: -8px 0 40px rgba(0, 0, 0, .18);
+  }
+  /* The panel is the full-height white surface now, so the bag stops forcing one of its own:
+     `min-height: calc(100vh - 42px)` plus the footer reserve on .hl-bag (line ~999) would be
+     taller than the panel on every screen and scroll a short cart for no reason. */
+  .hl-bag { min-height: 0; }
+
+  /* one column, and the footer goes back to being the fixed bar the TC build draws - now the
+     width of the panel instead of the width of the page. */
+  .hl-layout { display: block; max-width: none; margin: 0; padding: 0; }
+  body:has(hl-bag) .hl-foot {
+    position: fixed; top: auto; right: 0; bottom: 0; left: auto;
+    width: var(--hl-drawer-w); margin: 0; border-radius: 0;
+  }
+  body.hl-hdr-up .hl-foot { top: auto; }
+
+  /* The 989px tightening pass is phone-only BY VIEWPORT, but the drawer is phone-width, so the
+     two rules that would otherwise leave it looser here than on a phone are restated. Both have
+     to keep their !important: the shipping bar is also styled by the section's inline <style>. */
+  .hl-bsc-ship { padding-bottom: 6px !important; margin-bottom: 8px !important; }
 
   /* change-variant modal */
   .hl-sheet__panel {
@@ -572,7 +600,12 @@ html.hl-lock, html.hl-lock body { overflow: hidden; }
   .hl-vs__bar { grid-column: 2; margin: 0; padding: 12px 0 0; box-shadow: none; }
 
   .hl-confirm__box { max-width: 400px; }
-  .hl-toast { top: 319px; width: 324px; }
+  /* the toast confirms something that happened in the drawer, so it belongs over the drawer and
+     not in the middle of the dimmed half of the screen. */
+  .hl-toast {
+    left: auto; right: calc((var(--hl-drawer-w) - 324px) / 2); top: 319px;
+    width: 324px; transform: none;
+  }
 }
 
 

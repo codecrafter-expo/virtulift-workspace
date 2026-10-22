@@ -23,13 +23,12 @@ FILES = {
     "assets/hl-quick.css": "the quick-add sheet opens INSIDE the drawer",
     "assets/sb-cart.css":  "the Simple BOGO bag is a DRAWER again",
     "layout/theme.liquid": "_sb_addon COUNTS TOO",
-    "assets/sb-cart.js":   "THE QUANTITY SELECT, AND WHICH LINES GET ONE",
-    "sections/sb-cart.liquid": "THE CANDIDATE POOL",
+    "assets/sb-cart.js":   "BOTH FIGURES ARE LINE TOTALS",
 }
 # Shopify compiles a layout after an asset, so the layout goes last - a page rendered in
 # between would otherwise reference a stylesheet the CDN has not caught up with.
 ORDER = ["assets/hl-bag.css", "assets/hl-quick.css", "assets/sb-cart.css", "assets/sb-cart.js",
-         "sections/sb-cart.liquid", "layout/theme.liquid"]
+         "layout/theme.liquid"]
 
 env = {}
 for line in io.open("C:/Users/keita/OneDrive/Desktop/Claude Code/halara-pipeline/.env", encoding="utf-8"):

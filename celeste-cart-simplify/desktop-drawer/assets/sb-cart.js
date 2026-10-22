@@ -264,9 +264,9 @@
     return Math.sqrt(dl * dl + da * da + db * db);
   }
 
-  function nearestUpsellColour(sourceColour, hexMap) {
+  function nearestUpsellColour(sourceColour) {
     var from = (CFG.sourceHex || {})[sourceColour];
-    var map = hexMap || UP.hex || {};
+    var map = UP.hex || {};
     if (!from) return null;
     var best = null, bestD = Infinity;
     Object.keys(map).forEach(function (name) {
@@ -279,48 +279,13 @@
   /* Resolve which tank goes with the leggings already in the bag: the same
      colour when it exists, the nearest colour when it does not, and the same
      size throughout. Sellable variants are preferred at every step. */
-  /* WHICH PRODUCT TO OFFER - 2026-10-22.
-
-     The upsell used to be one product, published into the section config with
-     its variants, because this bag served one landing page. Site-wide that put
-     "Match your leggings - UltraSculpt Twist Tank" on every cart in the store,
-     including carts with no leggings in them.
-
-     UP.products is a pool now - the products of the collection set on the
-     section, each with its own variants and swatch map. The first candidate the
-     shopper does not already have is offered; the single-product config is kept
-     as the fallback so an empty or unset collection behaves exactly as before.
-
-     Already-in-the-cart is checked by product_id, so the pool can safely contain
-     the thing the shopper is looking at without ever offering it back to them. */
-  function pickUpsellProduct(rows) {
-    var pool = UP.products || [];
-    if (!pool.length) return null;
-    var held = {};
-    rows.forEach(function (r) { held[r.item.product_id] = true; });
-    for (var i = 0; i < pool.length; i++) {
-      var p = pool[i];
-      if (!p.variants || !p.variants.length) continue;
-      if (held[p.id]) continue;
-      if (p.id === UP.excludeProductId) continue;
-      return p;
-    }
-    return null;
-  }
-
   function pickUpsell(rows) {
-    if (!UP.enabled) return null;
+    if (!UP.enabled || !UP.variants || !UP.variants.length) return null;
     if (rows.some(function (r) { return r.addon; })) return null;
-
-    var chosen = pickUpsellProduct(rows);
-    var pool = chosen ? chosen.variants : UP.variants;
-    var hexMap = chosen ? chosen.hex : UP.hex;
-    if (!pool || !pool.length) return null;
 
     var lead = null;
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].item.product_id === UP.excludeProductId) continue;
-      if (chosen && rows[i].item.product_id === chosen.id) continue;
       if (rows[i].pair === '1') { lead = rows[i]; break; }
       if (!lead) lead = rows[i];
     }
@@ -333,6 +298,7 @@
       if (n === 'size') want.size = o.value;
     });
 
+    var pool = UP.variants;
     // A sellable variant beats an exact one that cannot be added.
     var best = function (list) {
       if (!list.length) return null;
@@ -342,22 +308,12 @@
       return best(pool.filter(function (v) { return v.color === colour && v.size === want.size; }));
     };
 
-    /* The title travels with the variant now, because the card used to print
-       UP.title whatever was picked - fine with one product, a lie with a pool. */
-    var pickedTitle = chosen ? chosen.title : UP.title;
-    var picked = byColourAndSize(want.color)
-      || byColourAndSize(nearestUpsellColour(want.color, hexMap))
+    return byColourAndSize(want.color)
+      || byColourAndSize(nearestUpsellColour(want.color))
       || byColourAndSize(UP.fallbackColor)
       || best(pool.filter(function (v) { return v.size === want.size; }))
       || best(pool)
       || pool[0];
-    if (!picked) return null;
-    return {
-      id: picked.id, color: picked.color, size: picked.size,
-      price: picked.price, compare: picked.compare,
-      available: picked.available, image: picked.image,
-      title: pickedTitle
-    };
   }
 
   /* --------------------------------------------------------------- paint */
@@ -406,47 +362,6 @@
     el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);
   }
 
-  /* THE QUANTITY SELECT, AND WHICH LINES GET ONE - 2026-10-22.
-
-     This bag was built for a journey where every line is one unit and the
-     quantity is the offer, so it rendered no quantity control at all. As the
-     store's only cart that left a shopper unable to change a quantity anywhere.
-     change(key, qty) already existed and already posts one; nothing rendered a
-     control that called it.
-
-     NOT every line gets one, for the same reason the Remove buttons differ:
-
-       - the FREE line is the bonus attached to a paid pair, not a purchase.
-         A quantity on it would let a shopper ask for two free pairs;
-       - PAIR 1 of a set with a twin is half of a two-line offer. Changing its
-         quantity alone desyncs the pair, and nothing downstream re-pairs it.
-         "Remove both pairs" owns that line, as it always has.
-
-     Everything else - an ordinary line, the upsell tank, anything a shopper
-     arrived with - gets the control. So the BOGO journey renders exactly as it
-     does today, and every other cart on the store gains a working quantity.
-
-     1..20 matches the ceiling hl-bag used, with the line's own quantity forced
-     into the list when stock or a merchant edit puts it above 20, so the select
-     can never silently show a different number from the one in the cart. */
-  function qtyHtml(r) {
-    var current = r.qty;
-    var opts = '';
-    var seen = false;
-    for (var n = 1; n <= 20; n++) {
-      if (n === current) seen = true;
-      opts += '<option value="' + n + '"' + (n === current ? ' selected' : '') + '>' + n + '</option>';
-    }
-    if (!seen) {
-      opts += '<option value="' + current + '" selected>' + current + '</option>';
-    }
-    return '<label class="sb-line__qtyw">' +
-      '<span class="sb-line__qtyl">' + esc(S.qty_label || 'Quantity') + '</span>' +
-      '<select class="sb-line__qty" data-sb-qty="' + esc(r.item.key) + '"' +
-        ' aria-label="' + esc(S.qty_label || 'Quantity') + '">' + opts + '</select>' +
-      '</label>';
-  }
-
   function lineHtml(r) {
     var it = r.item;
 
@@ -454,10 +369,14 @@
 
        The struck price was `r.compare / r.qty`, the price of ONE, printed
        beside `r.effective`, the cost of ALL of them. At quantity 1 those are
-       the same number so it never showed. At quantity 3 a $44.95 legging on a
-       volume break rendered "$44.95 struck, $107.88" - a unit price struck
-       against a line total, which reads as a price going UP. r.compare is
-       already cmp * qty, so dropping the division makes both sides the line. */
+       the same number, which is every line in the journey this bag was built
+       for, so it never showed. At quantity 3 a $44.95 legging on a volume break
+       rendered "$44.95 struck, $107.88" - a unit price struck against a line
+       total, which reads as a price going UP.
+
+       r.compare is already cmp * qty (see read), so dropping the division makes
+       both sides the line: $134.85 struck, $107.88 charged. Nothing else about
+       the row moves, and at quantity 1 the output is byte-identical to before. */
     var right = r.free
       ? '<s class="sb-line__was">' + money(r.compare) + '</s>' +
         '<b class="sb-line__now sb-line__now--free">' + esc(S.free || 'FREE') + '</b>'
@@ -490,11 +409,8 @@
               esc(S.remove || 'Remove') + '</button>') +
         '</div>';
     } else {
-      under = '<div class="sb-line__meta">' +
-        qtyHtml(r) +
-        '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
-          esc(S.remove || 'Remove') + '</button>' +
-        '</div>';
+      under = '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+        esc(S.remove || 'Remove') + '</button>';
     }
 
     return '' +
@@ -517,7 +433,7 @@
         '<div class="sb-up__row">' +
           (v.image ? '<img class="sb-up__img" src="' + esc(img(v.image, 160)) + '" alt="" loading="lazy" width="54" height="54">' : '') +
           '<div class="sb-up__mid">' +
-            '<p class="sb-up__t">' + titleHtml(v.title || UP.title) + '</p>' +
+            '<p class="sb-up__t">' + titleHtml(UP.title) + '</p>' +
             '<p class="sb-up__v">' + esc((UP.in_label || 'In') + ' ' + v.color + ', ' + (UP.size_label || 'size') + ' ' + v.size) + '</p>' +
             '<p class="sb-up__p"><b>' + money(v.price) + '</b> ' + was + '</p>' +
           '</div>' +
@@ -705,25 +621,6 @@
     if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }
     var add = e.target.closest('[data-sb-add-upsell]');
     if (add) addUpsell(add);
-  });
-
-  /* The quantity select. 'change' rather than 'input', so a keyboard user
-     arrowing through the list does not fire a cart write per step. change()
-     guards on `busy`, so the select is put back to the cart's own number if a
-     second one lands while the first is in flight - the alternative is a box
-     showing a quantity the cart does not hold. */
-  el.scroll.addEventListener('change', function (e) {
-    var sel = e.target.closest('[data-sb-qty]');
-    if (!sel) return;
-    var key = sel.getAttribute('data-sb-qty');
-    var want = parseInt(sel.value, 10);
-    if (!key || !(want >= 0)) return;
-    if (busy) {
-      var row = rowsNow.filter(function (r) { return r.item.key === key; })[0];
-      if (row) sel.value = row.qty;
-      return;
-    }
-    change(key, want);
   });
 
   el.go.addEventListener('click', function () {
