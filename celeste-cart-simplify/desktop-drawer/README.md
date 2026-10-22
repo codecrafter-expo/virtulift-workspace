@@ -7,7 +7,7 @@
 | Base (live, MAIN) | `146022301747` — "Sep 29 - wallet button in place of PLACE ORDER" |
 | Staged on | `146566709299` — **"COPY FIXES from live Oct 21 (DO NOT PUBLISH)"** |
 | Preview | https://celestelamour.com/cart?view=halara&preview_theme_id=146566709299 |
-| Files changed | `assets/hl-bag.css`, `assets/hl-quick.css`, `assets/sb-cart.css` — **CSS only**, all three ≥768px only |
+| Files changed | `assets/hl-bag.css`, `assets/hl-quick.css`, `assets/sb-cart.css` (CSS, ≥768px only) + `layout/theme.liquid` (one condition) |
 
 Add something to the bag first or you land on the empty state:
 `https://celestelamour.com/cart/44936958115891:2,44369658052659:1` then open the preview URL.
@@ -169,20 +169,51 @@ Verified: no JS errors at any width, 2 lines rendered, totals and the upsell car
 template never carries. Measured on live for comparison: panel 440 × 900 at x=1000, before and
 after, identical.
 
-## ACTION NEEDED — "always this cart" has one hole, and it is not CSS
+## "Always this cart" — the hole in it, now closed (`layout/theme.liquid`)
 
-The switch keys on `_sb_set`. The sb-cart's **own upsell** — the "+ ADD" on MATCH YOUR LEGGINGS —
-adds its line with `{ _sb_addon: '1', _sb_cmp: … }` and **no `_sb_set`** (`assets/sb-cart.js:533`).
+The switch keyed on `_sb_set` alone, but that was not the whole of "ours". The sb-cart's **own
+upsell** — the "+ ADD" on MATCH YOUR LEGGINGS — posts its line with `{ _sb_addon: '1', _sb_cmp: … }`
+and **no `_sb_set`** (`assets/sb-cart.js`, `addUpsell`).
 
-So: add 2 pairs → add the matching tank → **"Remove both pairs"**, and the cart holds only an
-`_sb_addon` line. `sb_bag_cart` goes false and `/cart` renders the Halara bag instead — a different
-design, a different item count, and the $4.95 Shipping protection line that this page exists to
-keep out. **Reproduced on live**: a cart holding only that line renders `hl-bag`, confirmed by
-element probe.
+So: add 2 pairs → add the matching tank → **"Remove both pairs"**. `removeSet()` clears every line
+carrying that `_sb_set` and the tank is all that is left. The test went false, and a shopper still
+mid-journey and one tap from checkout was handed the Halara bag — a different design, a different
+item count, and the $4.95 Shipping protection line this page exists to keep out.
 
-The fix is one line in `layout/theme.liquid` — match `_sb_addon` as well as `_sb_set` — but it is
-Liquid, not CSS, and it changes which bag renders for every cart on the store, so it is **flagged,
-not done**. Say the word.
+```liquid
+{%- if sb_item.properties._sb_set != blank or sb_item.properties._sb_addon != blank -%}
+```
+
+A line carrying `_sb_addon` was written by this bag just as surely as one carrying `_sb_set`, so it
+is read the same way. **Still scoped to carts that are ours**: both properties are written only by
+`sections/sb-cart.liquid` and `assets/sb-cart.js`, so no cart assembled anywhere else matches
+either, and the loop is still inside `{%- if template.name == 'cart' -%}`.
+
+### Checked first, because the guard could have made it worse
+
+`sb-cart.js` has an `ours` test of its own — `c.items.some(i => prop(i, '_sb_set'))`. Had it gated
+painting, this change would have swapped a wrong bag for an **empty** one. It does not: it sits
+inside `stripRiders()` and only gates removal of a blocked rider handle, returning the cart
+untouched otherwise. `row()` already reads `_sb_addon` and the sort already places upsell lines
+last, so an addon-only cart was always renderable — nothing reached it.
+
+### Verified on the staged theme
+
+| Cart | Expected | Rendered |
+|---|---|---|
+| addon line only — **the fix** | sb-cart | **sb-cart**, 1 line, $19.95 |
+| two `_sb_set` lines | sb-cart | sb-cart, 2 lines, $49.95 |
+| **no sb properties at all** | hl-bag | **hl-bag** — the rest of the store is untouched |
+| `_sb_set` + addon together | sb-cart | sb-cart, 3 lines, $69.90 |
+
+And the journey that produced the bug, walked end to end: 2 pairs ($49.95) → + tank ($69.90) →
+Remove both pairs (1 line, $19.95, cart holds only `_sb_addon`) → **reload `/cart`: still sb-cart**.
+No JS errors at any step.
+
+The bag stays honest in that state rather than carrying the offer's copy over: it reads
+*"Nice! You saved $4.00"* from the tank's own compare-at, and Shipping reverts to
+*"Calculated at checkout"* — correct, since $19.95 is under the $75 threshold — instead of
+repeating the journey's "shipping is free".
 
 ## Staging: the sandbox has its own drift, and it shows on this journey
 
@@ -209,8 +240,11 @@ only. The Halara drawer's X and the Simple BOGO bag's "Keep shopping" work as th
 ## Rollback
 
 ```bash
-python push_desktop_drawer.py 146566709299 --restore   # writes live's copy of all three files back
+python push_desktop_drawer.py 146566709299 --restore   # writes live's copy of all four files back
 ```
+
+Files go up in `ORDER` — the three stylesheets, then `layout/theme.liquid` last, so a page rendered
+mid-push cannot reference a stylesheet the CDN has not caught up with.
 
 `push_desktop_drawer.py` refuses any theme whose role is not `unpublished`, and refuses a target
 whose copy of any file is not live's, not this build's, and carries no desktop-drawer marker —

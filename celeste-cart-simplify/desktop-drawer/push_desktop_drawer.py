@@ -22,7 +22,11 @@ FILES = {
     "assets/hl-bag.css":   "the bag IS the drawer",
     "assets/hl-quick.css": "the quick-add sheet opens INSIDE the drawer",
     "assets/sb-cart.css":  "the Simple BOGO bag is a DRAWER again",
+    "layout/theme.liquid": "_sb_addon COUNTS TOO",
 }
+# Shopify compiles a layout after an asset, so the layout goes last - a page rendered in
+# between would otherwise reference a stylesheet the CDN has not caught up with.
+ORDER = ["assets/hl-bag.css", "assets/hl-quick.css", "assets/sb-cart.css", "layout/theme.liquid"]
 
 env = {}
 for line in io.open("C:/Users/keita/OneDrive/Desktop/Claude Code/halara-pipeline/.env", encoding="utf-8"):
@@ -66,7 +70,8 @@ if target["role"] != "unpublished":
     sys.exit("REFUSED: target role is %r, not 'unpublished'. Never write the live theme." % target["role"])
 
 plan = []
-for key, marker in FILES.items():
+for key in ORDER:
+    marker = FILES[key]
     live_copy = read_asset(live["id"], key)
     have = read_asset(target_id, key)
     if restore:
