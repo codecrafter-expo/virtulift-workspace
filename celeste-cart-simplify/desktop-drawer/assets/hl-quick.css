@@ -1,0 +1,434 @@
+/* ==========================================================================================
+   HL QUICK VIEW - the sheet the "+" opens.
+
+   Laid out to match the quick view already built on theme 145885134899
+   (sections/amz-quick-view.liquid): a large image with a thumbnail strip under it, then title,
+   rating, one row per option with its own instruction, a colour row that scrolls sideways with an
+   "N colors" count, the price, and a CTA that names whatever is still missing.
+
+   The first build here put a 96px thumbnail beside the text and stacked all 25 colours into a
+   five-row grid, which pushed the size row and the CTA below the fold on a phone. A single
+   scrolling colour row is what keeps the whole decision on one screen.
+   ========================================================================================== */
+.hl-qk {
+  --hl-qk-ink: #1a1a1a;
+  --hl-qk-mute: #5f5f68;
+  --hl-qk-line: #e3e3e6;
+  --hl-qk-cta: #1a1a1a;
+  padding: 0; border: 0; margin: auto auto 0;
+  width: 100%; max-width: 100%;
+  /* ONE HEIGHT FOR EVERY SHEET. The cart sheet, this quick view and the size guide all read
+     --hl-sheet-h, so opening one over another never changes the height under the shopper's hand.
+     The cart section publishes its own setting into this token; 85dvh is the default. */
+  height: var(--hl-sheet-h, 85dvh);
+  max-height: 92dvh;
+  border-radius: 14px 14px 0 0;
+  background: #fff; color: var(--hl-qk-ink);
+  font-family: var(--hl-body-font, inherit);
+  overflow: hidden;
+}
+.hl-qk::backdrop { background: rgba(0, 0, 0, .45); }
+.hl-qk:not([open]) { display: none; }
+.hl-qk[open] { display: flex; flex-direction: column; }
+@media (min-width: 750px) {
+  .hl-qk { max-width: 560px; margin: auto; border-radius: 14px; }
+}
+
+/* The quick view opens ON the product: no caption row, nothing above the image. The close button
+   floats over the top-right of the photo rather than sitting in a bar that pushed it down. */
+.hl-qk__inner { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.hl-qk > .hl-qk__inner > .hl-qk__close {
+  position: absolute; top: 12px; right: 12px; z-index: 3;
+  background: rgba(255, 255, 255, .92); box-shadow: 0 1px 4px rgba(0, 0, 0, .16);
+}
+.hl-qk__close--inline { position: static; box-shadow: none; }
+.hl-qk__head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 14px 16px 10px;
+}
+.hl-qk__eyebrow {
+  margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--hl-qk-mute);
+}
+.hl-qk__close {
+  flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: #f1f1f2; color: var(--hl-qk-ink);
+  font-size: 19px; line-height: 1; cursor: pointer;
+}
+.hl-qk__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 8px; }
+.hl-qk__body > .hl-qk__main:first-child { margin-top: 14px; }
+.hl-qk__foot {
+  flex: 0 0 auto; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--hl-qk-line); background: #fff;
+}
+.hl-qk__foot[hidden] { display: none; }
+
+/* ---------- media: big image, thumbs beneath ---------- */
+/* THE WHOLE IMAGE, NOT A CROP OF IT. object-fit: cover filled the box by cutting the model down to
+   a pair of ankles - the one thing the shopper is looking at was the part being thrown away.
+   contain shows the photograph as shot. The box keeps a fixed height so the rows beneath it do not
+   jump as the gallery changes, and 40dvh still leaves the first option row on screen at open. */
+.hl-qk__main {
+  width: 100%; height: 40dvh; background: #f1f1f2;
+  border-radius: 8px; overflow: hidden;
+}
+.hl-qk__main img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.hl-qk__thumbs {
+  display: flex; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none;
+  overflow-x: auto; scrollbar-width: none;
+}
+.hl-qk__thumbs::-webkit-scrollbar { display: none; }
+.hl-qk__thumbs li { flex: 0 0 56px; }
+.hl-qk__thumbs button {
+  display: block; width: 56px; height: 70px; padding: 0; overflow: hidden;
+  border: 1px solid var(--hl-qk-line); border-radius: 6px; background: #f1f1f2; cursor: pointer;
+}
+.hl-qk__thumbs button[aria-current="true"] { border-color: var(--hl-qk-ink); border-width: 2px; }
+.hl-qk__thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ---------- content ---------- */
+.hl-qk__title { margin: 14px 0 4px; font-size: 18px; font-weight: 700; line-height: 1.25; }
+.hl-qk__rating { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; font-size: 13px; }
+.hl-qk__stars { position: relative; display: inline-block; width: 80px; height: 16px; }
+.hl-qk__stars-bg, .hl-qk__stars-fg { position: absolute; inset: 0; overflow: hidden; }
+.hl-qk__stars-bg { color: #d8d8dc; }
+.hl-qk__stars-fg { color: #f5a623; }
+.hl-qk__rating-count { color: var(--hl-qk-mute); text-decoration: underline; }
+
+.hl-qk__row { margin-top: 16px; }
+.hl-qk__label {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin: 0 0 8px; font-size: 13px; font-weight: 600;
+}
+/* The instruction sits inside the label, exactly as the reference does: "Size: Choose a size." */
+.hl-qk__label em { font-style: normal; font-weight: 400; color: var(--hl-qk-mute); }
+.hl-qk__label .hl-qk__picked { font-weight: 700; color: var(--hl-qk-ink); }
+.hl-qk__count { flex: none; font-size: 12px; font-weight: 400; color: var(--hl-qk-mute); }
+
+.hl-qk__opts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Colours stay on ONE line and scroll. 25 swatches wrapped into a grid pushed the CTA off screen. */
+.hl-qk__opts--sw { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.hl-qk__opts--sw::-webkit-scrollbar { display: none; }
+
+.hl-qk__chip {
+  min-width: 48px; min-height: 40px; padding: 9px 12px;
+  border: 1px solid var(--hl-qk-line); border-radius: 6px; background: #fff;
+  color: var(--hl-qk-ink); font-size: 13px; line-height: 1; cursor: pointer;
+}
+.hl-qk__chip[aria-pressed="true"] { border-color: var(--hl-qk-ink); border-width: 2px; font-weight: 700; }
+/* Struck through rather than hidden: a shopper should see the size exists and has gone. */
+.hl-qk__chip.is-out {
+  color: #b9b9bd; cursor: default;
+  background: linear-gradient(to top left, transparent 47%, #ddd 47%, #ddd 53%, transparent 53%);
+}
+
+/* A COLOUR, NOT A PHOTOGRAPH OF THE GARMENT. Twenty-five thumbnails of the same leggings told a
+   shopper nothing at swatch size. The hex comes from snippets/hl-swatch-hex.liquid - the store's
+   canonical lookup, which returned a real colour for all 25 values with no grey fallback. The
+   selection ring is drawn on the button so the dot itself stays a clean circle. */
+.hl-qk__sw {
+  flex: 0 0 34px; width: 34px; height: 34px; padding: 3px;
+  border: 1px solid transparent; border-radius: 50%; background: none; cursor: pointer;
+}
+.hl-qk__dot {
+  display: block; width: 100%; height: 100%; border-radius: 50%;
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12);
+}
+.hl-qk__sw[aria-pressed="true"] { border-color: var(--hl-qk-ink); }
+.hl-qk__sw.is-out { opacity: .38; cursor: default; }
+
+/* Under the swatches, where the choosing ends. Beside the button it read as part of the CTA
+   rather than as the answer to the choices just made. */
+.hl-qk__price { margin: 18px 0 0; font-size: 22px; font-weight: 800; }
+/* The offer the product carries, in the red the bag already uses for offers. */
+.hl-qk__promo {
+  display: inline-block; margin: 8px 0 0; padding: 4px 10px; border-radius: 4px;
+  background: #FDECEC; color: #B63132; font-size: 12.5px; font-weight: 700;
+}
+.hl-qk__price s { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--hl-qk-mute); }
+.hl-qk__full { display: inline-block; margin: 10px 0 0; font-size: 12px; color: var(--hl-qk-mute); }
+.hl-qk__oos { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: #b63132; }
+
+.hl-qk__add {
+  width: 100%; min-height: 50px; border: 0; border-radius: 8px;
+  background: var(--hl-qk-cta); color: #fff; font-size: 14px; font-weight: 700;
+  letter-spacing: .04em; cursor: pointer;
+}
+.hl-qk__add:disabled { background: #d5d5d8; color: #fff; cursor: default; }
+
+.hl-qk__loading { display: grid; place-items: center; min-height: 260px; }
+.hl-qk__spin {
+  width: 26px; height: 26px; border: 2px solid var(--hl-qk-line);
+  border-top-color: var(--hl-qk-ink); border-radius: 50%; animation: hl-qk-spin .8s linear infinite;
+}
+@keyframes hl-qk-spin { to { transform: rotate(360deg); } }
+.hl-qk__err { padding: 40px 0; text-align: center; font-size: 13px; color: var(--hl-qk-mute); }
+
+/* ==========================================================================================
+   THE CROSS-SELL RAIL - "COMPLETE YOUR LOOK".
+   Card is image, then title, then price, with the "+" as a circle on the bottom-right OF THE
+   IMAGE. It sat on the corner of the whole card before, where it collided with the price.
+   ========================================================================================== */
+.hl-rec-wrap { position: relative; flex: 0 0 137px; width: 137px; min-width: 0; display: flex; }
+.hl-rec-wrap > .hl-rec { flex: 1 1 auto; width: 100%; }
+@media (min-width: 990px) {
+  .hl-rec-wrap { flex: 0 0 calc((100% - 40px) / 4.23); width: auto; }
+}
+
+/* Title above price, which is the reference's order and reads better in a narrow card. */
+.hl-rec-wrap .hl-rec__info { display: flex; flex-direction: column; }
+.hl-rec-wrap .hl-rec__title { order: 1; }
+.hl-rec-wrap .hl-rec__label { order: 2; }
+.hl-rec-wrap .hl-rec__price { order: 3; margin-top: 2px; }
+.hl-rec-wrap .hl-rec__swatches { order: 4; }
+
+/* The "+" must sit on the bottom-right OF THE IMAGE, and the image is a 4/5 box the full width
+   of the card - so its height is the card's own width x 1.25. Container query units give exactly
+   that without hardcoding a breakpoint: 100cqw is the wrapper's inline size, whatever it is on
+   this screen. The earlier attempt pinned the button to the bottom of the CARD, where it landed
+   on the price. */
+.hl-rec-wrap { container-type: inline-size; }
+.hl-rec__add {
+  position: absolute; z-index: 2;
+  right: 6px;
+  top: calc(100cqw * 1.25 - 40px);
+  width: 34px; height: 34px; display: grid; place-items: center;
+  padding: 0; border: 1px solid rgba(0, 0, 0, .08); border-radius: 50%;
+  background: #fff; color: #1a1a1a; font-size: 22px; font-weight: 400; line-height: 1;
+  cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
+}
+/* Anywhere container units are unavailable the button falls back to the card's bottom-right,
+   which is where it was before and is still usable. */
+@supports not (width: 1cqw) {
+  .hl-rec__add { top: auto; bottom: 8px; }
+}
+.hl-rec__add:hover { background: #1a1a1a; color: #fff; }
+.hl-rec__add:focus-visible { outline: 2px solid #1a1a1a; outline-offset: 2px; }
+
+
+/* ==========================================================================================
+   SIZE GUIDE, a second sheet over the quick view.
+   Its height is set in JS to the quick view's measured height so it does not jump as it opens;
+   these rules are the fallback for when there is nothing to measure.
+   ========================================================================================== */
+.hl-sg-sheet { height: var(--hl-sheet-h, 85dvh); }
+.hl-sg-sheet .hl-qk__body { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+.hl-qk__guide {
+  flex: none; padding: 0; border: 0; background: none;
+  font-size: 12px; font-weight: 400; color: var(--hl-qk-mute);
+  text-decoration: underline; cursor: pointer;
+}
+.hl-qk__guide:hover { color: var(--hl-qk-ink); }
+
+.hl-sg__controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.hl-sg__toggle { display: inline-flex; border: 1px solid var(--hl-qk-line); border-radius: 6px; overflow: hidden; }
+.hl-sg__toggle button {
+  min-height: 32px; padding: 0 11px; border: 0; background: #fff;
+  color: var(--hl-qk-mute); font-size: 12px; cursor: pointer;
+}
+.hl-sg__toggle button + button { border-left: 1px solid var(--hl-qk-line); }
+.hl-sg__toggle button[aria-pressed="true"] { background: var(--hl-qk-ink); color: #fff; font-weight: 700; }
+
+.hl-sg__block { margin-top: 18px; }
+.hl-sg__subtitle { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
+.hl-sg__note { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: var(--hl-qk-mute); }
+.hl-sg__wrap { overflow-x: auto; scrollbar-width: none; }
+.hl-sg__wrap::-webkit-scrollbar { display: none; }
+.hl-sg__wrap[hidden] { display: none; }
+
+.hl-sg__table { width: 100%; border-collapse: collapse; font-size: 12.5px; white-space: nowrap; }
+.hl-sg__table th, .hl-sg__table td {
+  padding: 9px 10px; border-bottom: 1px solid var(--hl-qk-line); text-align: left;
+}
+.hl-sg__table thead th { font-weight: 700; color: var(--hl-qk-ink); background: #fafafa; }
+.hl-sg__table tbody th { font-weight: 700; }
+.hl-sg__table td { color: var(--hl-qk-mute); }
+.hl-sg__table [hidden] { display: none; }
+
+/* OPTIONS THAT LEAVE THIS PRODUCT.
+   Capri, Pedal Pusher, the biker lengths and 1X/2X/3X are separate products in this catalogue, so
+   the chip that selects them swaps the whole sheet rather than picking a variant. It has to read
+   as a different KIND of control or a shopper cannot tell why the sheet changed underneath them -
+   hence the outline instead of the fill, and the chevron the PDP uses for the same idea. */
+.hl-qk__chip--away {
+  border-style: dashed;
+}
+.hl-qk__away {
+  margin-inline-start: .35em;
+  font-size: .85em;
+  opacity: .55;
+}
+.hl-qk__chip--away[aria-disabled="true"] .hl-qk__away { opacity: .3; }
+
+/* MODEL FIT + HOW TO MEASURE.
+   The PDP's size chart shows four blocks; this sheet rendered two, so the guide opened from the
+   cart was strictly poorer than the same guide on the product page - no model reference, and no
+   instructions for taking the measurements the tables ask for. Both were already on the metafield. */
+.hl-sg__model { display: flex; gap: 14px; align-items: flex-start; }
+.hl-sg__modelimg { width: 96px; height: auto; border-radius: 8px; flex: none; }
+.hl-sg__modelbody { min-width: 0; }
+.hl-sg__modeldetails { list-style: none; margin: .5em 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35em 1.1em; }
+.hl-sg__modeldetails li { display: flex; gap: .4em; font-size: .88rem; }
+.hl-sg__modeldetails span { opacity: .65; }
+.hl-sg__howtorow { display: flex; gap: 14px; align-items: flex-start; margin-block: .8em; }
+.hl-sg__howtoimg { width: 104px; height: auto; border-radius: 8px; flex: none; }
+.hl-sg__tips { margin: 0; min-width: 0; }
+.hl-sg__tips dt { font-weight: 600; font-size: .9rem; }
+.hl-sg__tips dd { margin: 0 0 .6em; font-size: .85rem; opacity: .8; line-height: 1.45; }
+@media (max-width: 420px) {
+  .hl-sg__model, .hl-sg__howtorow { gap: 10px; }
+  .hl-sg__modelimg { width: 76px; }
+  .hl-sg__howtoimg { width: 84px; }
+}
+.hl-sg__models { margin-top: .7em; font-size: .82rem; }
+.hl-sg__models th[scope="row"] { font-weight: 600; }
+
+/* ---------------------------------------------------------------------------
+   TRUE CLASSIC QUICK-ADD POPUP - numbers measured from their <quick-modal>, in
+   their own cart drawer at 375px, 2026-10-05.
+   --------------------------------------------------------------------------- */
+.hl-qk::backdrop { background: rgba(0, 0, 0, .5); }
+.hl-qk[open] { position: fixed; inset: 0; width: 100%; max-width: 100%; height: 100%;
+               max-height: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
+/* Their sheet sits 41px from the top of a 812px viewport - 771px tall - with only the
+   top corners rounded. */
+.hl-qk[open] > .hl-qk__inner { position: absolute; left: 0; right: 0; bottom: 0; top: 41px;
+                               background: #FFF; border-radius: 10px 10px 0 0; overflow: hidden; }
+.hl-qk__body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px 16px; }
+.hl-qk > .hl-qk__inner > .hl-qk__close { position: absolute; top: 12px; right: 12px; width: 32px;
+  height: 32px; border-radius: 50%; background: #FFF; border: 1px solid #000; color: rgb(12, 10, 9);
+  display: flex; align-items: center; justify-content: center; box-shadow: none; z-index: 2; }
+
+/* Paired gallery: two 4/5 images side by side = their 188 x 234 at this width. */
+.hl-qk__gallery { display: flex; gap: 0; margin: 0 -10px 10px; padding: 0; list-style: none;
+                  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.hl-qk__gallery::-webkit-scrollbar { display: none; }
+/* Their slide is a PAIR (grid 187.5px 187.5px), so one swipe moves TWO images. Snapping
+   per image would advance one at a time, which is the thing that looked wrong. */
+.hl-qk__g-slide { flex: 0 0 100%; display: grid; grid-template-columns: 1fr 1fr;
+                  scroll-snap-align: start; scroll-snap-stop: always; }
+.hl-qk__g-item { aspect-ratio: 4 / 5; background: rgb(219, 219, 219); overflow: hidden; display: block; }
+.hl-qk__g-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.hl-qk__title { margin: 0 0 12px; font-size: 25px; line-height: 25px; font-weight: 600; color: #000; }
+.hl-qk__promo { font-size: 14px; line-height: 21px; margin: 0 0 16px; }
+
+/* Social-proof row, from their .pdp-review-stats:
+   row flex gap 5px h24 14/16.8 w400; avatars 24px circles with a 2px white ring overlapping
+   by -8.4px; items after the first separated by a 1px rgb(12,10,9) rule with 5px padding;
+   the figures in <strong> at w700; one star, 15x15, fill rgb(255,191,91). */
+.hl-qk__rv { display: flex; align-items: center; gap: 5px; min-height: 24px; margin: 0 0 16px;
+             font-size: 14px; line-height: 16.8px; font-weight: 400; color: rgb(12, 10, 9); }
+.hl-qk__rv-avatars { display: flex; align-items: center; flex: none; }
+.hl-qk__rv-avatar { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #FFF;
+                    object-fit: cover; display: block; box-sizing: border-box; }
+.hl-qk__rv-avatar + .hl-qk__rv-avatar { margin-left: -8.4px; }
+.hl-qk__rv-list { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
+/* Their non-rating items are display:block - a flex item collapses the space between the
+   bold figure and its label, printing "250k+Customers". Only the rating item is flex. */
+.hl-qk__rv-item { display: block; padding: 0 5px; white-space: nowrap; }
+.hl-qk__rv-item--rating { display: flex; align-items: center; gap: 4px; padding: 0 5px 0 0; }
+.hl-qk__rv-value { display: inline; }
+.hl-qk__rv-item + .hl-qk__rv-item { border-left: 1px solid rgb(12, 10, 9); }
+.hl-qk__rv-value { font-weight: 700; display: inline; }
+.hl-qk__rv-star { width: 15px; height: 15px; color: rgb(255, 191, 91); flex: none; }
+
+/* Option groups sit 20px apart; the header is 20px tall, "Name:" then the choice in bold. */
+.hl-qk__row { margin: 0 0 20px; }
+.hl-qk__label { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                min-height: 20px; margin: 0 0 8px; font-size: 14px; line-height: 20px; }
+.hl-qk__label em { font-style: normal; font-weight: 700; color: rgb(12, 10, 9); }
+.hl-qk__label .hl-qk__picked { font-weight: 700; }
+.hl-qk__guide { font-size: 14px; line-height: 14px; text-decoration: underline;
+                background: none; border: 0; padding: 0; color: rgb(12, 10, 9); cursor: pointer; }
+.hl-qk__count { font-size: 14px; line-height: 14px; color: rgb(102, 102, 102); }
+
+/* Their selector buttons: 40px tall, min 32 wide, 1px rgb(219,219,219), radius 5px. */
+/* Their fieldset is flex-wrap: nowrap - every size sits on ONE line. Celeste's lists are
+   longer than theirs (7 lengths, 8 sizes vs their 9 waists), so the row scrolls sideways
+   instead of wrapping, which keeps the single line their layout depends on. */
+.hl-qk__opts { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto;
+               scrollbar-width: none; padding-bottom: 2px; }
+.hl-qk__opts::-webkit-scrollbar { display: none; }
+.hl-qk__opts > * { flex: none; }
+.hl-qk__chip { min-width: 32px; height: 40px; padding: 6px 10px; display: inline-flex;
+               align-items: center; justify-content: center; background: #FFF;
+               border: 1px solid rgb(219, 219, 219); border-radius: 5px;
+               font-size: 14px; line-height: 21px; font-weight: 400; color: rgb(12, 10, 9); }
+.hl-qk__chip[aria-pressed="true"] { border-color: rgb(12, 10, 9);
+                                    outline: 1px solid rgb(12, 10, 9); font-weight: 400; }
+
+/* Colour swatches: 28px circles, selected ring 2px solid rgb(181,71,8). */
+.hl-qk__opts--sw { gap: 8px; flex-wrap: wrap; overflow: visible; }
+/* flex-basis beats width: the original rule is `flex: 0 0 34px`, so it has to be restated. */
+.hl-qk__sw { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0;
+             background: none; box-sizing: border-box; }
+/* Their colour fill carries a 1px rgb(219,219,219) edge so a white swatch is still visible. */
+.hl-qk__dot { width: 28px; height: 28px; border-radius: 50%; display: block; box-sizing: border-box;
+              border: 1px solid rgb(219, 219, 219); box-shadow: none;
+              background-size: cover; background-position: center; }
+.hl-qk__sw[aria-pressed="true"] { outline: 2px solid rgb(181, 71, 8); outline-offset: 0; }
+
+/* Price: their struck is 17/23.8 in rgb(102,112,133), the final 23/32.2 w700. */
+.hl-qk__price { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px;
+                font-size: 23px; line-height: 32.2px; font-weight: 700; color: rgb(12, 10, 9); }
+.hl-qk__price s { margin: 0; font-size: 17px; line-height: 23.8px; font-weight: 400;
+                  color: rgb(102, 112, 133); }
+
+/* CTA inline, not a sticky footer: 44px tall, rgb(12,10,9), radius 5px, capitalized. */
+.hl-qk__foot { position: static; margin: 0 0 12px; padding: 0; border: 0; background: none; }
+/* min-height beats height: the original rule sets `min-height: 50px`. */
+.hl-qk__add { width: 100%; height: 44px; min-height: 44px; padding: 10px 12px; box-sizing: border-box;
+              background: rgb(12, 10, 9); color: #FFF; border: 0; border-radius: 5px;
+              font-size: 16px; line-height: 24px; font-weight: 700; letter-spacing: normal;
+              text-transform: capitalize; }
+.hl-qk__add:disabled { background: #d5d5d8; color: #FFF; }
+
+.hl-qk__full { display: block; margin: 0 0 20px 2px; padding: 0 0 16px;
+               font-size: 14px; line-height: 21px; text-decoration: underline; color: rgb(12, 10, 9); }
+
+/* --------------------------------------------------------------------------- PHASE 15
+   A failed load used to be a dead end - a sentence, and a sheet the shopper could only
+   close. It is a transient connection failure in every case seen, so it gets a button.
+   --------------------------------------------------------------------------- */
+.hl-qk__err {
+  padding: 24px 16px; text-align: center;
+  font-size: 14px; line-height: 20px; color: rgb(102, 102, 102);
+}
+.hl-qk__retry {
+  display: block; margin: 12px auto 0; padding: 10px 20px;
+  font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: #FFF; background: rgb(65, 65, 65);
+  border: 0; border-radius: 27px; cursor: pointer;
+}
+.hl-qk__retry:hover { background: rgb(12, 10, 9); }
+
+/* ---------------------------------------------------------------------------
+   DESKTOP: the quick-add sheet opens INSIDE the drawer - 2026-10-22.
+
+   The "+" on a Complete Your Fit card is only reachable from the bag, and on desktop the bag
+   is now a 440px drawer pinned right (assets/hl-bag.css, the min-width:990px block). This sheet
+   was still opening at the full width of the window: `.hl-qk[open] { inset: 0; width: 100% }`
+   above is the True Classic bottom-sheet spec, measured at 375px and written with NO media
+   query, so it also overrode the centred `max-width: 560px` modal at line 33 on every screen.
+   On a 1440px window that made each paired gallery image 720 x 900px.
+
+   This is the same defect the drawer fixes, one surface along, and it is PRE-EXISTING: live
+   renders it the same way today. Only the sheet's box moves - every measured number inside it
+   (gallery ratio, title, option rows, price, CTA) is untouched, and nothing below 990px is.
+
+   `top: 46px` is the drawer header bar, left standing above the sheet exactly as True Classic
+   leave theirs; `height: auto` is needed because the rule above sets `height: 100%`, which with
+   a top offset would run the sheet off the bottom of the screen.
+   --------------------------------------------------------------------------- */
+@media (min-width: 990px) {
+  .hl-qk[open] {
+    top: 46px; right: 0; bottom: 0; left: auto;
+    width: var(--hl-drawer-w, 440px); max-width: var(--hl-drawer-w, 440px);
+    height: auto; max-height: none;
+  }
+  /* the sheet already fills the dialog here, so its own 41px phone offset goes to 0 */
+  .hl-qk[open] > .hl-qk__inner { top: 0; border-radius: 0; }
+}
