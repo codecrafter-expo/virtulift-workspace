@@ -48,6 +48,23 @@ assert lines[info - 1].strip() == "</div>", "unexpected line before the info pan
 hero = read(os.path.join(HERE, "src", "hero_copy.liquid")).rstrip("\n").split("\n")
 lines = lines[:info - 1] + hero + lines[info - 1:]
 
+# THE SAME HERO BLOCK AGAIN, at the top of the right column - 2026-10-22, at the owner's
+# word: a desktop should read the way their phone does. Mobile and tablet have always
+# shown the name, rating, promise and benefits under the gallery while the theme's own
+# brand, title, price and rating row stay hidden; a desktop did the opposite. This prints
+# the captured block (src/hero_copy.liquid) as the first thing inside
+# .m-product-info--wrapper, and the stylesheet hides the theme's four blocks from 1024px
+# up, so the two widths finally show the same thing in the same order.
+#
+# Inside the wrapper rather than above it, because the wrapper is the flex column that
+# gives every block its rhythm - a sibling of it would have sat outside that spacing.
+WRAP = '<div class="m-product-info--wrapper">'
+assert lines.count(WRAP) == 1, "expected exactly one product-info wrapper"
+_w = lines.index(WRAP)
+lines = (lines[:_w + 1]
+         + ['<div class="clx-hero-at clx-hero-at--info">{{ sq_hero_html }}</div>']
+         + lines[_w + 1:])
+
 # the announcement bar is the first thing in the section, above the breadcrumbs and the
 # gallery, so it reads as a bar across the top of the page rather than a card in the flow
 CRUMBS = '<div class="pdp-breadcrumbs-wrap pdp-desktop-breadcrumbs">'
