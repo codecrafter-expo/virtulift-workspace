@@ -56,6 +56,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `johnmalek-memes` | Meme format pipeline |
 | `clip-playbook` | Streamer clip accounts |
 | `atkins-doc` | Health-content doc |
+| `comforter-master-angles` | Cloud-comforter master locked product stills pulled from source video; PNGs untracked, `extract_angles.py` regenerates them |
 
 ## Tooling
 
