@@ -1,8 +1,24 @@
-# Order 1212: exact leopard sourcing
+# Order 1212: approved Amazon Leopard mapping
+
+## Current result - October 22, 2026
+
+All 50 AutoDS mappings are saved and verified against Amazon US ASIN B0F6CK51BL: SINOPHANT, Full Length, Large-X-Large, Leopard. The user explicitly approved Leopard for the current order and permitted placeholder combinations for the remaining variants. This is an approved substitution, not an exact match to the original fuchsia construction.
+
+- Order #1212-44385640677427 now shows Pending, BUY B0F6CK51BL, quantity 1, item buy price $8.99, and no supplier order number. No purchase or fulfillment was submitted.
+- Reopened product Variants (50) and counted 50 persisted Buy IDs, all B0F6CK51BL. The current order's XL variant General dialog independently confirmed Amazon / United States / B0F6CK51BL.
+- Amazon import defaults were OFF before and after. AutoDS nevertheless enabled product-level Stock Monitoring and Price Monitoring on connection; both were turned OFF, saved, and confirmed OFF after reload.
+- AutoDS Auto Order was observed ON and was not changed. Review the other 49 placeholder mappings before any future orders; they all currently buy the same Leopard L-XL child.
+- AutoDS Save synchronized stale Shopify title, vendor, product type, and tags. Original Shopify values were restored. Final get_product comparison matched the pre-action snapshot across every returned field, including all 50 variants, SKUs, prices, inventories, description, images, and metadata.
+- Shopify order remains UNFULFILLED with zero fulfillments. Shipping, tax, delivery, and final supplier checkout total are not verified.
+- No support message was sent. The earlier manual sourcing request is not the source of this saved connection.
+- Machine-readable receipt: mapping-receipt-2026-10-22.json. Screenshots remain local and are not committed.
+- Re-check Shopify metadata after future AutoDS product saves because stale AutoDS fields may synchronize again.
+
+## Historical investigation - October 21, 2026
 
 Checked October 21, 2026 (America/New_York).
 
-Status: sourcing remains incomplete. No supplier mapping, purchase, or fulfillment was completed.
+Historical status at that time: sourcing remained incomplete. No supplier mapping, purchase, or fulfillment had been completed.
 
 ## Verified target
 
@@ -35,6 +51,6 @@ The original Halara product was found using the archived catalog slug and verifi
 - Price Monitoring and Stock Monitoring were observed OFF for Amazon US, Alibaba CN, and Shopify ALL before relevant actions. No monitoring switch was changed.
 - Final readback: sourcing request still In Progress; the exact AutoDS order shows Unmonitored, BUY N/A, and Review Sourcing/In Progress. Amazon US monitoring defaults were rechecked OFF at the end.
 
-## Resume
+## Historical resume plan (superseded)
 
-Review the AutoDS sourcing result when available and accept only the exact Black and Fuchsia Leopard Print / XL with the original construction and 7/8 length. Then map all 50 destination variants to that one verified supplier child as requested, verify monitoring OFF, and verify the saved connection before fulfilling only order #1212. The local JSON is a draft requirement map, not an uploadable or saved AutoDS mapping. Halara fulfillment would require resolving the supplier-cost exception and AutoDS compatibility.
+The prior Halara/fuchsia plan below is superseded by the user's Amazon selection and Leopard approval. mapping-plan-DRAFT.json remains historical only and must not be treated as the saved mapping. The current saved state is documented in mapping-receipt-2026-10-22.json. Purchase remains a separate step.
