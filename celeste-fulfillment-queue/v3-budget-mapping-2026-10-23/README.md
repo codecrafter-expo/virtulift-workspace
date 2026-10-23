@@ -8,7 +8,7 @@ Target: Shopify product 8021469331507, handle ultrasculpt-high-waisted-tummy-con
 
 - 18 exact Amazon children from the earlier plan were rechecked at item prices of $6.39-$8.99, covering 58 store variant rows.
 - 38 rows from the prior plan have no freshly verified supplier match within the cap. Their old MEJING candidates are retained for audit only, not accepted for import.
-- Taxes, supplier shipping and AutoDS fees have not been included. No landed-cost guarantee or ongoing price ceiling is configured.
+- The user confirmed that the $8.99 cap applies to the Amazon item price only. Tax, supplier shipping and AutoDS fees are excluded from this qualification. No ongoing price ceiling is configured; a checked price does not guarantee a future purchase price.
 - Existing fit caveats are carried into every row. A current price pass is not approval of a measurement gap, equivalent construction, or automated fulfillment.
 - Both storefront lengths remain associated with full-length candidates only because the prior user explicitly approved that compromise. Carbon to Navy and Evening Red to Burgundy are also prior approved choices.
 
@@ -22,6 +22,8 @@ The product's current description specifies nylon/elastane construction. SINOPHA
 - Walifrey Brown link B0D9NJDCVB opened actual child B0D9NJW9BW, 3X-Large, at $11.89. The requested 4XL was not verified by that navigation.
 - Leafigure Armygreen link B0F5H6CVWZ opened actual child B0F5H5Z16X, XX-Large Plus, at $10.79. The requested 4XL was not verified by that navigation.
 - A current Walifrey coupon article led to B0CBS423LL: Black S-M $7.99, most displayed colors $9.99 before coupons. Coupon availability is not proof AutoDS can obtain that price, and no coupon was applied.
+- MOREFEEL B0B2Z8KLRF displayed pocketed Black / Full Length / XX-Large Plus at $17.99. Displayed Navy Blue, Brown, Solid Amy Green and Dark Grey options were also above $8.99 at that selected size. This was not a complete audit of every MOREFEEL child.
+- Walifrey search link B0CR3MGVLW displayed actual child B0D8TF5T86, pocketed Black / 3X-Large, at $8.99. The live chart gives 3XL waist 37-42 and hips 49-54 inches, so it does not fully cover store 3XL waist 40-43 or store 2XL hips 46.5-49. Chart 2XL is waist 34-38 / hips 44-49; 4XL is waist 41-46 / hips 54-59. Kept as an unassigned lead, not a validated fit or saved mapping.
 - Amazon can reset a deep link to another size. Its option headings can also temporarily show a hovered value; checked radio controls and child ASINs were used to resolve this. Raw observations preserve superseded readings; build-audit.ps1 excludes redirects and uses the latest checked reading.
 
 ## AutoDS safety gate
@@ -30,7 +32,7 @@ The exact product's connection preview was opened, but final Connect was never s
 
 The preserved 19 October import receipt showed both monitoring flags enabled despite OFF supplier defaults. The 20 October investigation documented that discrepancy. This historical observation was not reproduced on the live target today.
 
-An isolated unpublished two-variant test was proposed to the user, explicitly noting that monitoring might briefly enable on that test. No approval was received during this audit, so no test product or connection was created.
+The user explicitly rejected the proposed isolated unpublished two-variant test: monitoring must never turn on, even temporarily. No test product or connection was created. Do not run that test, connect and then disable monitoring, or use an order connection as a workaround. No verified connection path that keeps both monitoring switches OFF throughout has been established.
 
 Current attempts to open supplier settings redirected to Marketplace; OFF defaults were therefore not freshly reverified today. No monitoring setting was changed or enabled by this run.
 

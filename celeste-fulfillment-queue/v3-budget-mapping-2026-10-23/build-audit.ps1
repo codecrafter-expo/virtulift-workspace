@@ -61,9 +61,10 @@ $rows = foreach ($r in $plan) {
         fit_comparison = $r.fit_comparison
         color_comparison = $r.color_comparison
         source_url = $r.source_url
-        landed_cost_status = 'UNVERIFIED_TAX_SHIPPING_AUTODS_FEES'
+        price_cap_basis = 'AMAZON_ITEM_PRICE_ONLY'
+        excluded_costs = 'TAX_SUPPLIER_SHIPPING_AUTODS_FEES'
         connection_status = 'NOT_SAVED'
-        monitoring_gate = 'NO_VERIFIED_OFF_BEFORE_CONNECT_PATH'
+        monitoring_gate = 'NO_VERIFIED_OFF_THROUGHOUT_CONNECTION_PATH'
     }
 }
 $passing = @($rows | Where-Object price_status -eq 'ITEM_PRICE_AT_OR_BELOW_8_99')
@@ -80,7 +81,13 @@ $summary = [ordered]@{
     shopify_mutations_this_run = 0
     monitoring_changes_this_run = 0
     purchases_this_run = 0
+    price_cap_usd = 8.99
+    price_cap_basis = 'AMAZON_ITEM_PRICE_ONLY'
+    excluded_costs = @('tax', 'supplier_shipping', 'autods_fees')
     price_cap_enforced = $false
+    monitoring_must_remain_off_throughout = $true
+    isolated_connection_test_authorized = $false
+    safe_connection_path_verified = $false
     validation = 'PASS: all 96 current variant IDs, option tuples and SKUs match prior plan; every accepted observed supplier option matches its planned color and size.'
 }
 if ($passing.Count -ne 58 -or $summary.current_item_price_pass_child_asins -ne 18) {
