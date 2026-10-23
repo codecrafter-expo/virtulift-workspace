@@ -1,0 +1,52 @@
+# V3.0 budget mapping audit
+
+Checked 23 October 2026. **Not connected. No AutoDS mappings were saved.**
+
+Target: Shopify product 8021469331507, handle ultrasculpt-high-waisted-tummy-control-leggings-v3-0. Live Shopify has 96 variants, 96 unique nonblank SKUs, status UNLISTED. AutoDS still shows the exact product as Untracked with 96 variations.
+
+## Current result
+
+- 18 exact Amazon children from the earlier plan were rechecked at item prices of $6.39-$8.99, covering 58 store variant rows.
+- 38 rows from the prior plan have no freshly verified supplier match within the cap. Their old MEJING candidates are retained for audit only, not accepted for import.
+- Taxes, supplier shipping and AutoDS fees have not been included. No landed-cost guarantee or ongoing price ceiling is configured.
+- Existing fit caveats are carried into every row. A current price pass is not approval of a measurement gap, equivalent construction, or automated fulfillment.
+- Both storefront lengths remain associated with full-length candidates only because the prior user explicitly approved that compromise. Carbon to Navy and Evening Red to Burgundy are also prior approved choices.
+
+The product's current description specifies nylon/elastane construction. SINOPHANT and SUNCLOVE are not established as the identical garment; the earlier mapping was an approved closest-match sourcing exercise, not proof of identical fabric or construction.
+
+## New plus-size leads and rejected shortcuts
+
+- SINOPHANT pocketed Black 3X-Large, B0F6CNLTXM: $8.49, purchasable. Chart waist 38-42 inches, hips 46-54. This does not fully cover store 2XL waist 37-39.5 or store 3XL waist 40-43.
+- SINOPHANT pocketed Black 4X-Large, B0F6CMH6WV: $7.58, purchasable. Chart waist 42-46, hips 55-60. Store 4XL hips start at 53.5, below that chart. Not silently assigned.
+- MEJING B0H9VDK9FW opened a Black 3X-Large Plus selection at $14.99 rather than the requested 4X-Large. Other displayed color offers were $16.99. Not a verified under-cap substitute.
+- Walifrey Brown link B0D9NJDCVB opened actual child B0D9NJW9BW, 3X-Large, at $11.89. The requested 4XL was not verified by that navigation.
+- Leafigure Armygreen link B0F5H6CVWZ opened actual child B0F5H5Z16X, XX-Large Plus, at $10.79. The requested 4XL was not verified by that navigation.
+- A current Walifrey coupon article led to B0CBS423LL: Black S-M $7.99, most displayed colors $9.99 before coupons. Coupon availability is not proof AutoDS can obtain that price, and no coupon was applied.
+- Amazon can reset a deep link to another size. Its option headings can also temporarily show a hovered value; checked radio controls and child ASINs were used to resolve this. Raw observations preserve superseded readings; build-audit.ps1 excludes redirects and uses the latest checked reading.
+
+## AutoDS safety gate
+
+The exact product's connection preview was opened, but final Connect was never submitted. There was no pre-save Stock Monitoring or Price Monitoring control on the inspected form.
+
+The preserved 19 October import receipt showed both monitoring flags enabled despite OFF supplier defaults. The 20 October investigation documented that discrepancy. This historical observation was not reproduced on the live target today.
+
+An isolated unpublished two-variant test was proposed to the user, explicitly noting that monitoring might briefly enable on that test. No approval was received during this audit, so no test product or connection was created.
+
+Current attempts to open supplier settings redirected to Marketplace; OFF defaults were therefore not freshly reverified today. No monitoring setting was changed or enabled by this run.
+
+AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. Applying $8.99 there would affect other Amazon products and multi-item orders; it was not changed. Maximum Loss alone is not a per-legging price cap. Force Resend can bypass protections and must not be used to evade the user's cap.
+
+## Sources and artifacts
+
+- Prior approved research and draft plan: ../sinophant-mapping-2026-10-20/connection-work/mapping-plan.json
+- Prior monitoring investigation: ../sinophant-mapping-2026-10-20/carbon-red-followup/monitoring-investigation.md
+- Current normalized audit: variant-audit-NOT-AN-IMPORT.csv
+- Exact fresh Shopify snapshot: shopify-live-baseline.json
+- Browser price observations: supplier-observations.json
+- Verification: validation.json
+- Official connection guide: https://help.autods.com/en/articles/13688541-untracked-products-connect-them-to-autods-automation
+- Official order-price safeguards: https://help.autods.com/en/articles/12700454-orders-page-settings-navigation-statuses-edit-filter-and-troubleshoot
+
+No supplier orders, messages, support requests, Shopify mutations, CSV imports, app permission changes or monitoring changes were performed.
+
+To reproduce the local audit, run powershell -File build-audit.ps1. This script only reads local snapshots and writes local audit outputs; it makes no network requests or store changes.
