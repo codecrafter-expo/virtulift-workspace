@@ -34,7 +34,11 @@ The preserved 19 October import receipt showed both monitoring flags enabled des
 
 The user explicitly rejected the proposed isolated unpublished two-variant test: monitoring must never turn on, even temporarily. No test product or connection was created. Do not run that test, connect and then disable monitoring, or use an order connection as a workaround. No verified connection path that keeps both monitoring switches OFF throughout has been established.
 
-Current attempts to open supplier settings redirected to Marketplace; OFF defaults were therefore not freshly reverified today. No monitoring setting was changed or enabled by this run.
+The later continuation resolved the settings-navigation problem using a desktop-width research tab. Amazon US Stock Monitoring and Price Monitoring were freshly verified OFF at 2026-10-23 23:45:11 UTC (7:45:11 PM America/New_York). No switch or settings Save was clicked. This verifies the supplier defaults, not the behavior of a future connection. The desktop connection preview also had no pre-save monitoring override; final Connect was not submitted. The target was then rechecked as Untracked with 96 variations.
+
+The continuation inspected 12 more Amazon listing families (14 selected-offer observations), but accepted no new matches. Current totals remain 58 price-pass draft rows and 38 unresolved rows. See followup-research.md for chart gaps and followup-readonly-research.json for sanitized observations. Displayed ASINs in that follow-up file are deliberately NOT verified child identities and must not be imported.
+
+Additional routes checked did not establish a safe connection method. AutoDS's documented Claude MCP connector supports Claude only and does not document an atomic untracked-variant mapping operation with monitoring disabled. The account also displayed Shopify Starter 500 with 1,690/500 variations; this is a potential capacity issue, not proof that this target's connection would fail. No plan, app permission, or account access was changed.
 
 AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. Applying $8.99 there would affect other Amazon products and multi-item orders; it was not changed. Maximum Loss alone is not a per-legging price cap. Force Resend can bypass protections and must not be used to evade the user's cap.
 
@@ -45,8 +49,12 @@ AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. 
 - Current normalized audit: variant-audit-NOT-AN-IMPORT.csv
 - Exact fresh Shopify snapshot: shopify-live-baseline.json
 - Browser price observations: supplier-observations.json
+- Follow-up research and exclusions: followup-research.md
+- Sanitized continuation observations and fresh OFF receipt: followup-readonly-research.json
 - Verification: validation.json
 - Official connection guide: https://help.autods.com/en/articles/13688541-untracked-products-connect-them-to-autods-automation
+- Official supplier defaults: https://help.autods.com/en/articles/16666683-lister-and-supplier-settings-what-to-configure-before-uploading-products
+- Official Claude connector scope: https://help.autods.com/en/articles/15505185-autods-claude-mcp-connector-connect-claude-to-your-autods-account-search-products-and-manage-your-store
 - Official order-price safeguards: https://help.autods.com/en/articles/12700454-orders-page-settings-navigation-statuses-edit-filter-and-troubleshoot
 
 No supplier orders, messages, support requests, Shopify mutations, CSV imports, app permission changes or monitoring changes were performed.
