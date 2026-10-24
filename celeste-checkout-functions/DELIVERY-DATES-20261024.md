@@ -1,4 +1,36 @@
-# Checkout arrival-date alignment — prepared, not released
+# Checkout arrival-date alignment — live and verified
+
+## Activation receipt (2026-10-24)
+
+User explicitly approved making the change live, the store-wide setting change,
+and product-page timezone alignment. Released `delivery-dates-live-20261024`:
+https://dev.shopify.com/dashboard/190245340/apps/416899530753/versions/1180194701313
+
+The initial draft below remains unreleased: it carried unrelated local app
+configuration differences. `shopify.app.delivery-dates.toml` preserves the
+previously active app URL, handle, embedded setting, scopes, redirect URL, and
+webhook version. No extension was removed and no permission scope was added.
+
+Shopify native Delivery estimates is now Off, verified in admin. Custom rolling
+arrival labels are active. Live V3 product clock now uses America/New_York.
+Its oversized section required extracting three unchanged scripts into snippets;
+the saved section is 255183 bytes. Script reconstruction tests prove extraction
+preserves their contents. Product source backup and size-safe rollback are in
+`../celeste-shopify-theme/delivery-dates-20261024/`.
+
+Live checkout QA at 2026-10-24 12:36 EDT verified:
+- Free shipping — Arrives Thu, October 29; $0.
+- Express shipping — Arrives Tue, October 27; $9.99.
+- Priority shipping — Arrives Mon, October 26; $35.
+- Free and express independently selectable, each matches the live product page.
+- Browser timezone America/Los_Angeles; desktop and 390px mobile; no horizontal overflow.
+- Separate CelesteQAbot cart cleared to zero items; no payment submitted or order placed.
+
+Screenshot and structured evidence: `../celeste-shopify-theme/delivery-dates-20261024/qa/`.
+Four checkout unit tests plus 28 browser-timezone/cutoff/DST/year-boundary parity
+comparisons pass. Compiled WASM test passed before release.
+
+## Original preparation record
 
 Requested product: https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v3-0
 
@@ -25,9 +57,9 @@ Unreleased Shopify version: delivery-dates-20261024
 https://dev.shopify.com/dashboard/190245340/apps/416899530753/versions/1180162818049
 
 Current released version / rollback: mm-handover-20261012.
-No live shipping settings or app release changed.
+At preparation time, no live shipping settings or app release had changed.
 
-## Activation dependencies
+## Activation dependencies (resolved above)
 
 1. User decision on disabling Shopify automated delivery dates, a store-wide
    setting. Otherwise native predictions conflict with custom arrival labels.
