@@ -44,6 +44,23 @@ AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. 
 
 ## Sources and artifacts
 
+### Closest-color and size review continuation
+
+Checked October 23, 2026, 8:01-8:18 PM EDT. The user authorized showing closest-size options for approval, not accepting measurement gaps or mapping them. See [closest-options-review.html](closest-options-review.html) for the visual comparison and [closest-options-observations.json](closest-options-observations.json) for sanitized selected-offer evidence.
+
+- OPHPY 3XL at $8.98 has a body chart covering store 2XL in Black, Dark Brown (Hot Fudge), Gray (Volcanic Ash), Navy (Carbon), Army Green (Grass Grey Green) and Wine (Evening Red): 12 review-only rows across both lengths. Wine XXL at $8.98 covers store Evening Red XL: 2 more rows.
+- OPHPY is not the same garment: 95% polyester / 5% spandex, visible front seam, 3.1/5 rating from 15 reviews. Initial 3XL shipping was $8.99; Wine XXL shipping was $7.99. Shipping and delivery must be rechecked per offer; displayed arrival was November 5-17. These tradeoffs require approval.
+- Black 3XL SINOPHANT $8.49 has a 1-inch upper-waist gap. Black 4XL SINOPHANT $7.58 has a 1.5-inch lower-hip mismatch; YUDSUD Black 4XL $7.99 instead has a 1-inch upper-hip gap. The two 4XL offers are alternatives for the same rows.
+- These are 18 unique review-only rows from the 38 unresolved, not 18 approved or mapped rows. The other 20 are five non-Black colors in 3XL/4XL across both lengths. The existing 58 price-pass draft rows and 38 unresolved totals remain unchanged pending approval and supplier identity verification.
+- Selected Amazon offer URLs and page-detail ASINs disagreed. Do not import the stale displayed ASIN. One Carbon capture that still showed Gray is explicitly rejected; a later Navy selection supersedes it.
+- Direct visual comparison found supplier Gray noticeably lighter than Volcanic Ash, Army Green darker than Grass Grey Green, Dark Brown warmer/lighter than Hot Fudge, Navy bluer than Carbon, and Wine redder than Evening Red. These are review-only nearest options found, not exact-color claims.
+- Live Shopify still has 96 variants and is UNLISTED. Its current title no longer has the V3.0 suffix; it was not renamed by this work. All 62 current product media were retrieved, including the six reference images used in the review.
+- Amazon US supplier defaults were freshly verified OFF at 2026-10-24 00:17:51 UTC (October 23, 8:17:51 PM EDT). No setting was changed. This receipt does not guarantee the behavior of a future connection.
+- CSV connection has no documented monitoring fields and automatically connects after import. No file was selected/uploaded. New-draft import creates a new listing rather than safely mapping the existing IDs. Neither route established the required OFF-from-creation guarantee.
+- A support question was prepared in autods-support-request-DRAFT-ONLY.md. It has not been sent; permission to contact support remains unresolved. No tests, mutations or purchases were performed.
+- closest-options-18-rows-NOT-AN-IMPORT.json joins these review-only options to the 18 existing Shopify variant IDs without altering the accepted audit or supplying unverified AutoDS Buy IDs. All options are explicitly not approved and not mapped.
+- Validation passed: 18 unique existing variant IDs, 10 option records representing nine color-size combinations, maximum new item price $8.98, report JavaScript syntax, and scoped secret/privacy scans. The local HTML could not be browser-previewed because file URLs are blocked in the browser tool. No localhost or alternate-browser workaround was used. All six source/store color image pairs were separately inspected at their public CDN URLs.
+
 - Prior approved research and draft plan: ../sinophant-mapping-2026-10-20/connection-work/mapping-plan.json
 - Prior monitoring investigation: ../sinophant-mapping-2026-10-20/carbon-red-followup/monitoring-investigation.md
 - Current normalized audit: variant-audit-NOT-AN-IMPORT.csv
