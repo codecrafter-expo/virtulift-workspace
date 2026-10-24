@@ -1,4 +1,5 @@
 // @ts-check
+import { datedRateTitle } from './delivery-date.js';
 
 /**
  * Celeste delivery customization
@@ -10,9 +11,12 @@
  *   Expedited (2 Business Days)       $25.00
  *   Priority (1 Business Day)         $35.00
  *
- * so this function NO LONGER RENAMES anything - a rate shows exactly the name
- * set in the admin. (The old renames added the buyer's city and, on non-US
- * rates, invented transit times.) It only tidies the list:
+ * From 2026-10-24 the three exact domestic names above receive rolling arrival
+ * labels using the V3 product page's 4/2/1 business-day timing and 14:00 cutoff.
+ * The clock comes from Shopify's store timezone. Other rates are not renamed.
+ * Activation requires disabling Shopify's separate automated date display;
+ * otherwise Shopify can show a second, conflicting prediction below the title.
+ * The function also tidies the list:
  *
  *   1. Hides exact duplicate titles, keeping the cheaper one - two identical
  *      names at different prices reads as a bug and stalls the decision.
@@ -58,6 +62,14 @@ export function cartDeliveryOptionsTransformRun(input) {
       }
     }
     const survivors = new Set([...cheapestByTitle.values()].map((o) => o.handle));
+    // Only these exact domestic rate names use the product-page delivery rule.
+    // Other services retain their original names and delivery terms.
+    for (const option of cheapestByTitle.values()) {
+      const title = datedRateTitle(option.title, option.amount, input?.shop?.localTime);
+      if (title) operations.push({ deliveryOptionRename: {
+        deliveryOptionHandle: option.handle, title,
+      } });
+    }
     for (const option of options) {
       if (!survivors.has(option.handle)) {
         operations.push({
