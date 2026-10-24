@@ -1,10 +1,22 @@
 # V3.0 budget mapping audit
 
-Checked 23 October 2026. **Not connected. No AutoDS mappings were saved.**
+Updated 24 October 2026. **Not connected. No AutoDS mappings were saved.**
+
+## Current approval status - October 24
+
+The user instructed: "use the pending and find 20 without an option". The 18 previously presented alternatives are now accepted into the local sourcing plan, including their disclosed tradeoffs. All nine primary Amazon selections were freshly read back in stock at $7.58-$8.98 on October 24, around 11:35-11:37 AM EDT. Black 4XL uses SINOPHANT as primary; YUDSUD remains a backup.
+
+Current counts: **58 prior candidates + 18 approved alternatives = 76 candidate/approved rows; 20 rows still have no qualifying option.** These are sourcing counts, not saved AutoDS mappings. The earlier 58 were not all re-priced in this turn.
+
+The remaining 20 are Hot Fudge, Volcanic Ash, Carbon, Evening Red and Grass Grey Green, in 3XL and 4XL, in both lengths. No additional size exception is implied by approving the original 18. See `approved-plan-96-NOT-AN-IMPORT.json`, `remaining-20-NOT-AN-IMPORT.json`, and `approval-2026-10-24.json`. Rebuild and validate with `node build-approved-plan.cjs`. Original review/audit JSON files below remain historical evidence.
+
+Monitoring must remain OFF throughout; no safe connection path has been established, no AutoDS contact is permitted, and no purchase was made. Live Shopify read on October 24 still returned 96 variants and UNLISTED status; this work did not mutate Shopify.
+
+Five supplier families were checked at selected-option level after approval: Leafigure, Amazon Essentials, Bluemaple, GYMGUN and FULLSOFT. None supplied a new qualifying row; see `search-after-approval-2026-10-24.md`. The AutoDS target still showed Untracked / 96 variations on the final read-only check.
 
 Target: Shopify product 8021469331507, handle ultrasculpt-high-waisted-tummy-control-leggings-v3-0. Live Shopify has 96 variants, 96 unique nonblank SKUs, status UNLISTED. AutoDS still shows the exact product as Untracked with 96 variations.
 
-## Current result
+## Original October 23 result (historical)
 
 - 18 exact Amazon children from the earlier plan were rechecked at item prices of $6.39-$8.99, covering 58 store variant rows.
 - 38 rows from the prior plan have no freshly verified supplier match within the cap. Their old MEJING candidates are retained for audit only, not accepted for import.
