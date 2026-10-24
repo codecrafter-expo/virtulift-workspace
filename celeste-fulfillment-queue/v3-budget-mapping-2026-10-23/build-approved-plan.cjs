@@ -6,10 +6,23 @@ const audit = read('variant-audit.json');
 const reviewed = read('closest-options-18-rows-NOT-AN-IMPORT.json');
 const approval = read('approval-2026-10-24.json');
 const labelApproval = read('label-based-options-2026-10-24.json');
+const capApproval = read('cap-increase-options-2026-10-24.json');
 const rejectedGarments = read('remaining-six-trouser-options-REVIEW-ONLY.json');
 assert.equal(rejectedGarments.approval_status, 'REJECTED_BY_USER_KEEP_FITTED_LEGGINGS');
 assert.equal(rejectedGarments.do_not_map, true);
 const labelByPair = new Map(labelApproval.offers.map(offer => [`${offer.store_color}|${offer.store_size}`, offer]));
+const capByPair = new Map(capApproval.offers.map(offer => [`${offer.store_color}|${offer.store_size}`, offer]));
+const capTargets = new Set(capApproval.target_color_size_pairs.map(({color, size}) => `${color}|${size}`));
+assert.deepEqual([...capTargets].sort(), ['Carbon|4XL', 'Grass Grey Green|4XL', 'Hot Fudge|4XL']);
+assert.equal(capApproval.amazon_item_price_cap_usd, 9.99);
+assert.equal(capByPair.size, capApproval.offers.length);
+for (const [pair, offer] of capByPair) {
+  assert(capTargets.has(pair) && !labelByPair.has(pair));
+  assert(offer.in_stock && offer.side_pockets && offer.fitted_leggings && !offer.coupon_required);
+  assert(offer.item_price_usd <= capApproval.amazon_item_price_cap_usd);
+  assert.equal(offer.supplier_size, '4X-Large');
+  assert.equal(offer.connection_status, 'NOT_SAVED');
+}
 assert.equal(labelByPair.size, labelApproval.offers.length);
 for (const offer of labelApproval.offers) {
   assert(offer.in_stock && offer.side_pockets && offer.item_price_usd <= labelApproval.amazon_item_price_cap_usd);
@@ -35,14 +48,20 @@ const rows = audit.map(row => {
   if (labelChoice) {
     return {...base, sourcing_status: 'APPROVED_LABEL_MATCH', approval_record: 'label-based-options-2026-10-24.json', selected_option: labelChoice, exact_autods_buy_id_verified: false, measurement_fit_verified: false, fit_rule: labelApproval.size_rule, supplier_length: labelApproval.supplier_length};
   }
+  const capChoice = capByPair.get(`${row.color}|${row.size}`);
+  if (capChoice) {
+    return {...base, sourcing_status: 'APPROVED_CAP_MATCH', approval_record: 'cap-increase-options-2026-10-24.json', selected_option: capChoice, amazon_item_price_cap_usd: capApproval.amazon_item_price_cap_usd, exact_autods_buy_id_verified: false, measurement_fit_verified: false, fit_rule: capApproval.size_rule, supplier_length: capApproval.supplier_length};
+  }
   assert(['3XL', '4XL'].includes(row.size) && row.color !== 'Black');
-  return {...base, sourcing_status: 'NO_QUALIFYING_OPTION', selected_option: null, required_construction: 'Fitted leggings with side pockets', rejected_option_record: 'remaining-six-trouser-options-REVIEW-ONLY.json', exact_autods_buy_id_verified: false};
+  assert(capTargets.has(`${row.color}|${row.size}`));
+  return {...base, sourcing_status: 'NO_QUALIFYING_OPTION', selected_option: null, amazon_item_price_cap_usd: capApproval.amazon_item_price_cap_usd, approval_record: 'cap-increase-options-2026-10-24.json', required_construction: 'Fitted leggings with side pockets', rejected_option_record: 'remaining-six-trouser-options-REVIEW-ONLY.json', exact_autods_buy_id_verified: false};
 });
 assert.equal(rows.length, 96);
 assert.equal(new Set(rows.map(row => row.shopify_variant_id)).size, 96);
-const counts = Object.fromEntries(['PRIOR_CANDIDATE', 'APPROVED_ALTERNATIVE', 'APPROVED_LABEL_MATCH', 'NO_QUALIFYING_OPTION'].map(status => [status, rows.filter(row => row.sourcing_status === status).length]));
-assert.deepEqual(counts, {PRIOR_CANDIDATE: 58, APPROVED_ALTERNATIVE: 18, APPROVED_LABEL_MATCH: 14, NO_QUALIFYING_OPTION: 6});
-for (const {color, size} of labelApproval.remaining_color_size_pairs) {
+const counts = Object.fromEntries(['PRIOR_CANDIDATE', 'APPROVED_ALTERNATIVE', 'APPROVED_LABEL_MATCH', 'APPROVED_CAP_MATCH', 'NO_QUALIFYING_OPTION'].map(status => [status, rows.filter(row => row.sourcing_status === status).length]));
+assert.deepEqual(counts, {PRIOR_CANDIDATE: 58, APPROVED_ALTERNATIVE: 18, APPROVED_LABEL_MATCH: 14, APPROVED_CAP_MATCH: 4, NO_QUALIFYING_OPTION: 2});
+assert.equal(rows.filter(row => capTargets.has(`${row.color}|${row.size}`)).length, 6);
+for (const {color, size} of capApproval.remaining_color_size_pairs) {
   assert.deepEqual(rows.filter(row => row.color === color && row.size === size && row.sourcing_status === 'NO_QUALIFYING_OPTION').map(row => row.length).sort(), ['7/8 Length', 'Full Length']);
 }
 const output = {product_id: '8021469331507', not_an_import_file: true, counts, saved_autods_mappings: 0, price_warning: 'Prices are dated observations, not a guaranteed future purchase ceiling.', rows};
