@@ -12,6 +12,10 @@ The user explicitly waived chart coverage for supplier-labelled 3XL/4XL while re
 
 The user subsequently increased the Amazon item-price cap to **$9.99 for those six unresolved rows only**. TANGNADE **J011 Navy / 4XL** and **J02 Army Green / 4XL** were selected and reopened at $9.99 / In Stock around **1:22-1:23 PM EDT**, with fitted construction and side pockets visibly confirmed. They cover four rows under the earlier full-length compromise. Shipping was separately $4.99. **Only Hot Fudge / Brown / 4XL, in both lengths, remains unresolved.** The tan J04 Khaki option is unassigned, not silently substituted. See [cap-9-99-search-2026-10-24.md](cap-9-99-search-2026-10-24.md) and `cap-increase-options-2026-10-24.json`. No account-wide AutoDS price setting was changed, no mapping was saved, and there was no AutoDS interaction or contact.
 
+### Latest Brown-only continuation
+
+The continuation completed by **4:24 PM EDT on October 24** checked twelve listing families/entries, including new DLOODA, JODGERUN and Stanpetix leads, additional GAYHAY brown shades, and 4XL-filtered Amazon Haul results. **No qualifying Brown 4XL offer at $9.99 or less was verified.** Walifrey Brown / 4XL was selected at **$11.88 / In Stock**, with fitted side pockets confirmed, but remains unassigned because it exceeds the cap. See [brown-4xl-continuation-2026-10-24.md](brown-4xl-continuation-2026-10-24.md). Counts remain 94 sourcing rows, two unresolved and zero saved AutoDS mappings. The existing plan was not changed or re-priced. No AutoDS interaction, monitoring change or contact occurred.
+
 ### Earlier searches under the $8.99 cap
 
 The user rejected the Generic Navy, Army Green and Khaki trouser alternatives: **"Keep searching for fitted leggings"**. Their historical observations remain in `remaining-six-trouser-options-REVIEW-ONLY.json`, now explicitly marked REJECTED_BY_USER_KEEP_FITTED_LEGGINGS and do_not_map. They are no longer selected or pending in the current plan. No new size-chart objection is being imposed.
