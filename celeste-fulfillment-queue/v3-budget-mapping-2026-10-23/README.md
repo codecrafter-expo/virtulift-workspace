@@ -57,9 +57,15 @@ Checked October 23, 2026, 8:01-8:18 PM EDT. The user authorized showing closest-
 - Live Shopify still has 96 variants and is UNLISTED. Its current title no longer has the V3.0 suffix; it was not renamed by this work. All 62 current product media were retrieved, including the six reference images used in the review.
 - Amazon US supplier defaults were freshly verified OFF at 2026-10-24 00:17:51 UTC (October 23, 8:17:51 PM EDT). No setting was changed. This receipt does not guarantee the behavior of a future connection.
 - CSV connection has no documented monitoring fields and automatically connects after import. No file was selected/uploaded. New-draft import creates a new listing rather than safely mapping the existing IDs. Neither route established the required OFF-from-creation guarantee.
-- A support question was prepared in autods-support-request-DRAFT-ONLY.md. It has not been sent; permission to contact support remains unresolved. No tests, mutations or purchases were performed.
+- A support question was prepared in autods-support-request-DRAFT-ONLY.md but was never sent. The user subsequently explicitly prohibited all AutoDS contact; the draft is retired and marked DO NOT SEND. No connection tests, saved mappings, settings changes or purchases were performed.
 - closest-options-18-rows-NOT-AN-IMPORT.json joins these review-only options to the 18 existing Shopify variant IDs without altering the accepted audit or supplying unverified AutoDS Buy IDs. All options are explicitly not approved and not mapped.
 - Validation passed: 18 unique existing variant IDs, 10 option records representing nine color-size combinations, maximum new item price $8.98, report JavaScript syntax, and scoped secret/privacy scans. The local HTML could not be browser-previewed because file URLs are blocked in the browser tool. No localhost or alternate-browser workaround was used. All six source/store color image pairs were separately inspected at their public CDN URLs.
+
+### No-support mapping recheck
+
+After the user repeated "never contact autods, pls map in autods", the existing target was rechecked as Untracked with 96 variations. Both Amazon US supplier defaults remained OFF. The manual setup's initial dialog still offered only URL/Product ID, source and warehouse. A source lookup for the prior Black supplier B0CKZ4X9Z2 opened the connection preview, which remained on loading placeholders; no final Connect or Import was submitted. The preview was exited and the target page restored.
+
+Fresh official documentation still described manual/CSV connection without an explicit pre-save monitoring override; available plugin search returned no AutoDS connector. The public API link redirected to the AutoDS homepage, not an executable documented mapping API. No supported OFF-from-creation path was established. Final supplier-default readback was OFF/OFF at 2026-10-24 01:56:48 UTC (October 23, 9:56:48 PM EDT). No support message or saved mapping was made. The user's instruction to map does not revoke the explicit requirement that monitoring never turn on.
 
 - Prior approved research and draft plan: ../sinophant-mapping-2026-10-20/connection-work/mapping-plan.json
 - Prior monitoring investigation: ../sinophant-mapping-2026-10-20/carbon-red-followup/monitoring-investigation.md

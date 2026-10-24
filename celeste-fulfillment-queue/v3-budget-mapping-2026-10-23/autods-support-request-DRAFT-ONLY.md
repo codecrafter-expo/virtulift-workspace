@@ -1,4 +1,6 @@
-# AutoDS technical question: draft only, not sent
+# AutoDS technical question: DO NOT SEND
+
+The user explicitly instructed on October 23, 2026: never contact AutoDS. This draft is retired and retained only as historical research. No message was sent. Do not use it to initiate support contact.
 
 Please answer this as a read-only technical investigation. Do not change any store, product, mapping, monitoring setting or plan; do not run a connection test or create a listing.
 
