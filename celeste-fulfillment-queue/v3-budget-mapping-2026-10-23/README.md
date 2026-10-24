@@ -44,6 +44,12 @@ AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. 
 
 ## Sources and artifacts
 
+### Further continuation, October 23 at 10:41 PM EDT
+
+See [continued-research-late.md](continued-research-late.md) for nine additional listing checks and new no-contact route investigation. The exact untracked target has no Bulk Edit control for pre-setting monitoring flags. Account pause and direct Buy ID/Regrab alternatives did not establish a valid OFF-from-creation route. No connection or test was made.
+
+Aymnlox Dark Gray 4XL at $8.59 and Blue 5XL at $7.99 are new price leads, not qualified mappings: the inspected listing lacks a usable measurement chart and warns that it runs small. Other checks failed fit evidence, available color, or garment-style requirements. Totals remain 58 earlier price-pass draft rows, 38 unresolved, and zero saved connections. Amazon US supplier defaults were verified OFF/OFF at 2026-10-24T02:41:35.252Z. No AutoDS contact was made.
+
 ### Additional no-contact alternatives, October 23 at 10:17 PM EDT
 
 The latest continuation checked a capability-level alternative, rather than repeating a connection import. The live Shopify product remains UNLISTED with 96 variants; AutoDS remains Untracked with 96 variations. No mappings were saved.
