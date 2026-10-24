@@ -44,6 +44,16 @@ AutoDS documents Maximum Purchase Order Price as a fixed supplier-wide setting. 
 
 ## Sources and artifacts
 
+### Additional no-contact alternatives, October 23 at 10:17 PM EDT
+
+The latest continuation checked a capability-level alternative, rather than repeating a connection import. The live Shopify product remains UNLISTED with 96 variants; AutoDS remains Untracked with 96 variations. No mappings were saved.
+
+- Plan-level removal: the official monitoring guide describes Import 200 as excluding monitoring. The inspected Shopify plan selector offered Starter 500, Advanced 1K, Advanced 2K and larger packages, not Import 200. Current account display remains Starter 500, 1690/500 variations. No independent monitoring add-on was shown in the inspected Add-ons list. No plan was selected, canceled or changed, and no product was deleted to fit a limit. This is not a verified available alternative for this account.
+- Marketplace route: the [official Marketplace FAQ](https://help.autods.com/en/articles/12699962-autods-marketplace-find-winning-products-and-reliable-suppliers) clarifies that catalog items and Drafts are not monitored, but monitoring can apply once imported to Products. Marketplace sourcing is therefore not a blanket OFF-from-creation exception. No supplier substitution or draft was created.
+- Six additional Amazon families were inspected: Generic, BLUEENJOY, Laite Hebe, FEYHAY, Ipletix and Hi Clasmix. None added a verified match for the unresolved rows. Generic's 5XL listing used a gathered waistband/scoop-pocket construction and unclear garment-versus-body hip measurements. BLUEENJOY, FEYHAY and Ipletix did not establish the needed body-size coverage. Laite Hebe Black pocketed 4XL at a displayed $7.99 repeated the known 1-inch upper-hip gap, with other colors showing See available options. Hi Clasmix's single pocketed offer was over cap; multipack unit prices were not treated as valid single-legging mappings.
+- Evidence is in alternative-route-recheck.json. Both Amazon US supplier monitoring switches were visibly OFF at 2026-10-24 02:17:54 UTC (October 23, 10:17:54 PM EDT). No changes, purchases, tests or AutoDS messages were made.
+- Totals are unchanged: 58 earlier price-pass draft rows, 38 unresolved rows, of which 18 have review-only alternatives and 20 have no qualifying review option from the research so far. There are still zero saved AutoDS connections for this target. No future Amazon item-price guarantee is configured.
+
 ### Closest-color and size review continuation
 
 Checked October 23, 2026, 8:01-8:18 PM EDT. The user authorized showing closest-size options for approval, not accepting measurement gaps or mapping them. See [closest-options-review.html](closest-options-review.html) for the visual comparison and [closest-options-observations.json](closest-options-observations.json) for sanitized selected-offer evidence.
