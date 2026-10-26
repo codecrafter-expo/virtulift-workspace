@@ -87,6 +87,15 @@ not have to work it out from four colour names.
 5. **No compare-at price**, so the promo pill stays hidden (it gates on compare-at *and*
    offer collection), and `offer_collection` still points at the Buy-2-Get-1-Free
    collection.
-6. The page has not been opened in a browser — Shopify's storefront rate limiter returned
-   429 on every `preview_theme_id` fetch. Build checks, the gate suite and Shopify's own
-   acceptance of the files all pass; the rendered page is unconfirmed.
+6. **The rendered page is unconfirmed, and not because of anything here.** Shopify is
+   currently returning `429 local_rate_limited` (`retry-after: 60`, via Cloudflare) for the
+   **CelesteQAbot** UA on *every* Celeste product page — the live V3 page included — with
+   or without `preview_theme_id`, on both domains, and it does not clear after five
+   minutes. `GET /robots.txt` with the same UA returns 200, so the storefront limiter is
+   doing it per path, not blocking the address. Any test script that labels itself per the
+   standing UA rule therefore cannot read a PDP at all at the moment; dropping the tag to
+   get a 200 would feed the run into Shopify's sessions and add-to-carts, so it was not
+   done. What *is* verified: `build.py`'s structural assertions, `test_gate.js` (14 checks),
+   and Shopify's own acceptance of the five files at `themeFilesUpsert`, which validates
+   Liquid and section schema on upload. Open the preview URL in a normal browser to
+   confirm the render.
