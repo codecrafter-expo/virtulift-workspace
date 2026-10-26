@@ -18,6 +18,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `celeste-cart-simplify` | True Classic cart replica. Patch script is **not idempotent** |
 | `celeste-checkout-functions` | Checkout UI extensions + Function activation |
 | `celeste-qty-break` | PDP quantity-break (B2G1F) form shaping |
+| `celeste-ultrasculpt-v5` | UltraSculpt V5.0 Buy-2-Get-2-Free PDP: four colour picks gated to supplier 4-pack combinations |
 | `celeste-shipping-function` | Shipping rate function |
 | `celeste-price-endings` | Sale `.95` / non-sale `.99` rule across variants |
 | `celeste-product-renames` | Title + handle rename pass, with rollback map |

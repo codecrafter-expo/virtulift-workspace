@@ -1,0 +1,604 @@
+<script data-clx-quad-js>
+(function () {
+  function init(root) {
+    if (!root || root.getAttribute('data-clx-ready')) return;
+    root.setAttribute('data-clx-ready', '1');
+
+    var sid = root.getAttribute('data-section-id');
+    var section = root.closest('[data-section-id="' + sid + '"].pp-section-' + sid) ||
+                  document.querySelector('.pp-section-' + sid) || document;
+
+    /* ---- the roles come from the markup, not from a constant ----
+       One step per pick, in order, each carrying its own role name and a free flag. The
+       first role is still called `paid` because the rest of the page - the gallery filter,
+       the variant swatches, the price block - listens for the paid colour and nothing
+       else. Renaming it would have meant touching all of that. */
+    var STEPS = Array.prototype.slice.call(root.querySelectorAll('[data-clx-step]'));
+    var ROLES = STEPS.map(function (s) { return s.getAttribute('data-clx-role'); });
+    var FREE = {};
+    STEPS.forEach(function (s) {
+      if (s.getAttribute('data-clx-isfree') === '1') FREE[s.getAttribute('data-clx-role')] = 1;
+    });
+    if (!ROLES.length) return;
+    var PAID_COUNT = ROLES.filter(function (r) { return !FREE[r]; }).length;
+
+    var state = {};
+    ROLES.forEach(function (r) { state[r] = null; });
+
+    function note(what) {
+      (window.__clxQuad = window.__clxQuad || []).push(what);
+      try {
+        var k = 'clxQuadLog';
+        sessionStorage.setItem(k, ((sessionStorage.getItem(k) || '') + '|' + what).slice(-600));
+      } catch (e) {}
+    }
+
+    /* ------------------------------------------------- the supplier combination gate
+       Every colour the shopper can pick has to arrive in a box the supplier actually
+       sells. The packs are fixed four-colour sets, so a free choice of four colours would
+       produce orders that cannot be filled from one pack. The allowed sets live on the
+       product (custom.pdp_allowed_colour_sets), not in here, so a change of supplier is a
+       data edit and not a theme deploy.
+
+       Order does not matter to the supplier, so a set is compared as a multiset: two
+       Blacks and a Navy is the same pack whichever rail they were chosen on. */
+    var SETS = [];
+    var PACKS = [];
+    try {
+      var ct = root.querySelector('[data-clx-combos]') || document.querySelector('[data-clx-combos]');
+      if (ct) {
+        var parsed = JSON.parse(ct.textContent);
+        (parsed && parsed.sets || []).forEach(function (s) {
+          if (s && s.colours && s.colours.length === ROLES.length) {
+            SETS.push(s.colours.slice().sort());
+            PACKS.push(s);
+          }
+        });
+      }
+    } catch (e) { SETS = []; PACKS = []; }
+    note('sets ' + SETS.length);
+
+    /* Which colours an allowed set still has left once `prefix` is taken out of it.
+       Returns null when no set can contain that prefix at all - that is what makes a
+       swatch unselectable. The first matching set wins, so the sets are listed on the
+       product in the order the owner wants them offered. */
+    function remainderFor(prefix) {
+      for (var i = 0; i < SETS.length; i++) {
+        var pool = SETS[i].slice();
+        var ok = true;
+        for (var j = 0; j < prefix.length; j++) {
+          var k = pool.indexOf(prefix[j]);
+          if (k < 0) { ok = false; break; }
+          pool.splice(k, 1);
+        }
+        if (ok) return {rest: pool, pack: PACKS[i]};
+      }
+      return null;
+    }
+
+    function prefixUpTo(idx) {
+      var out = [];
+      for (var i = 0; i < idx; i++) if (state[ROLES[i]]) out.push(state[ROLES[i]]);
+      return out;
+    }
+
+    /* The pack the current four picks add up to - used to tag the order lines so whoever
+       buys the stock knows which box to order, and to refuse an add that somehow does not
+       match a pack. */
+    function matchedPack() {
+      if (!SETS.length) return null;
+      var chosen = ROLES.map(function (r) { return state[r]; });
+      if (chosen.indexOf(null) >= 0) return null;
+      var hit = remainderFor(chosen);
+      return hit && hit.rest.length === 0 ? hit.pack : null;
+    }
+
+    function swatchFor(colour) {
+      var all = section.querySelectorAll('.pdp-color-swatch-grid [data-option-value], ' +
+                                         '.pdp-color-swatch-grid .pdp-color-swatch');
+      for (var i = 0; i < all.length; i++) {
+        var v = all[i].getAttribute('data-option-value') ||
+                all[i].getAttribute('data-swatch') ||
+                (all[i].getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v === colour) return all[i];
+      }
+      return null;
+    }
+
+    var browse = document.querySelector('[data-clx-browse-root]');
+
+    /* Move a swatch into view WITHIN ITS OWN RAIL, horizontally, and nothing else.
+       scrollIntoView walks every scrollable ancestor including the page, which on the
+       two-pick page hauled the whole thing down to the colour step while the shopper was
+       still looking at photographs. */
+    function nudgeIntoRail(el) {
+      var rail = el.parentElement;
+      while (rail && rail.scrollWidth <= rail.clientWidth) rail = rail.parentElement;
+      if (!rail || rail === document.body || rail === document.documentElement) return;
+      var r = el.getBoundingClientRect();
+      var b = rail.getBoundingClientRect();
+      var delta = 0;
+      if (r.left < b.left) delta = r.left - b.left;
+      else if (r.right > b.right) delta = r.right - b.right;
+      if (delta) rail.scrollBy({left: delta, behavior: 'smooth'});
+    }
+
+    var colourMedia = null;
+    var mediaTag = document.querySelector('[data-clx-colour-media]');
+    if (mediaTag) {
+      try { colourMedia = JSON.parse(mediaTag.textContent); } catch (e) { colourMedia = null; }
+    }
+
+    function fillStrip(role, colour) {
+      if (!colourMedia) return;
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip) return;
+      var urls = (colourMedia[colour] || []).slice(0, 8);
+      strip.innerHTML = urls.map(function (u, i) {
+        return '<img class="clx-alo__shot" src="' + u + '" alt="' +
+               String(colour).replace(/"/g, '') + '" loading="' + (i ? 'lazy' : 'eager') +
+               '" decoding="async">';
+      }).join('');
+      strip.scrollLeft = 0;
+      if (dots) {
+        dots.innerHTML = urls.map(function (_, i) {
+          return '<span class="clx-alo__dot' + (i ? '' : ' is-on') + '"></span>';
+        }).join('');
+      }
+    }
+
+    /* Repaint one step from state: the marked swatch, the name, the photo strip. */
+    function paintRole(role) {
+      var colour = state[role];
+      var label = root.querySelectorAll('[data-clx-picked="' + role + '"]');
+      Array.prototype.forEach.call(label, function (l) { l.textContent = colour || ''; });
+      var src = null;
+      root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
+        var on = c.getAttribute('data-clx-colour') === colour;
+        c.classList.toggle('is-on', on);
+        c.setAttribute('aria-checked', on ? 'true' : 'false');
+        if (on) { src = c.getAttribute('data-clx-img'); nudgeIntoRail(c); }
+      });
+      var pv = root.querySelector('[data-clx-preview="' + role + '"] [data-clx-preview-img]');
+      if (pv && src) { pv.src = src; pv.alt = colour; }
+      fillStrip(role, colour);
+    }
+
+    /* Grey out every colour that cannot start a pack from here. A disabled swatch keeps
+       its colour so the rail still reads as a palette, and says why in its title. */
+    function paintGate() {
+      if (!SETS.length) return;
+      ROLES.forEach(function (role, ri) {
+        var base = prefixUpTo(ri);
+        root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
+          var colour = c.getAttribute('data-clx-colour');
+          var ok = !!remainderFor(base.concat([colour]));
+          c.classList.toggle('is-blocked', !ok);
+          c.disabled = !ok;
+          c.setAttribute('aria-disabled', ok ? 'false' : 'true');
+          if (!ok) c.setAttribute('title', colour + ' - not available in a set with the colours above');
+          else c.setAttribute('title', colour);
+        });
+      });
+    }
+
+    function paintPack() {
+      var pack = matchedPack();
+      var el = root.querySelector('[data-clx-packname]');
+      if (el) el.textContent = pack ? (pack.label || '') : '';
+      var warn = root.querySelector('[data-clx-packwarn]');
+      if (warn) warn.hidden = !!pack || !SETS.length;
+      var btn = document.querySelector('[data-clx-atc]');
+      if (btn && SETS.length) {
+        var bad = !pack;
+        btn.classList.toggle('is-blocked', bad);
+        btn.setAttribute('aria-disabled', bad ? 'true' : 'false');
+      }
+    }
+
+    function syncPaidOut() {
+      document.dispatchEvent(new CustomEvent('clx:colour'));
+      if (browse) {
+        var name = browse.querySelector('[data-clx-browse-name]');
+        if (name) name.textContent = state[ROLES[0]];
+        browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+          var on = b.getAttribute('data-clx-browse') === state[ROLES[0]];
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+      }
+    }
+
+    function repaint() {
+      ROLES.forEach(paintRole);
+      paintGate();
+      paintPack();
+      priceOnButton();
+    }
+
+    /* A pick on rail `ri` keeps the rails before it and re-fills the ones after it from
+       whichever pack still fits. That is what stops the page deadlocking: with four free
+       rails and an exact-set rule, the first change away from all-black would have left
+       no legal value for anything. Choosing forwards and completing behind the shopper
+       means every state the page can reach is a pack the supplier sells. */
+    function choose(role, colour) {
+      var ri = ROLES.indexOf(role);
+      if (ri < 0) return;
+      var hit = SETS.length ? remainderFor(prefixUpTo(ri).concat([colour])) : null;
+      if (SETS.length && !hit) { note('blocked ' + role + '=' + colour); return; }
+      state[role] = colour;
+      if (hit) {
+        /* Fill the later rails from the leftover colours. Sorted already, so the fill is
+           stable - the same pick always produces the same four rails. */
+        hit.rest.forEach(function (col, k) {
+          var r = ROLES[ri + 1 + k];
+          if (r) state[r] = col;
+        });
+      }
+      repaint();
+      if (ri === 0) {
+        syncPaidOut();
+        var sw = swatchFor(colour);
+        if (sw) sw.click();                       // let the theme move the real variant
+      }
+    }
+
+    root.querySelectorAll('[data-clx-card]').forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (card.classList.contains('is-blocked')) return;
+        choose(card.getAttribute('data-clx-card'), card.getAttribute('data-clx-colour'));
+      });
+    });
+
+    if (browse) {
+      browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          choose(ROLES[0], b.getAttribute('data-clx-browse'));
+          nudgeIntoRail(b);
+        });
+      });
+    }
+
+    var grid = section.querySelector('.pdp-color-swatch-grid');
+    if (grid && window.MutationObserver) {
+      new MutationObserver(function () {
+        var on = grid.querySelector('.pdp-color-swatch.active, [aria-checked="true"]');
+        if (!on) return;
+        var v = on.getAttribute('data-option-value') || on.getAttribute('data-swatch') ||
+                (on.getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v && v !== state[ROLES[0]]) choose(ROLES[0], v);
+      }).observe(grid, {subtree: true, attributes: true,
+                        attributeFilter: ['class', 'aria-checked']});
+    }
+
+    /* ---- each rail says, out loud, that it scrolls ---- */
+    root.querySelectorAll('[data-clx-rail]').forEach(function (rail) {
+      var strip = rail.querySelector('.clx-pair__cards');
+      var more = rail.querySelector('[data-clx-railmore]');
+      var back = rail.querySelector('[data-clx-railback]');
+      if (!strip) return;
+      function mark() {
+        var hidden = strip.scrollWidth - strip.clientWidth - strip.scrollLeft;
+        rail.classList.toggle('is-end', hidden <= 2);
+        rail.classList.toggle('is-start', strip.scrollLeft <= 2);
+      }
+      function step(dir) {
+        return function (e) {
+          e.preventDefault();
+          var sw = strip.querySelector('.clx-alo__sw');
+          var gap = parseFloat(getComputedStyle(strip).columnGap) || 8;
+          var delta = sw ? Math.round(sw.getBoundingClientRect().width + gap) : 40;
+          strip.scrollBy({left: dir * delta, behavior: 'smooth'});
+        };
+      }
+      strip.addEventListener('scroll', mark, {passive: true});
+      window.addEventListener('resize', mark);
+      if (more) more.addEventListener('click', step(1));
+      if (back) back.addEventListener('click', step(-1));
+      mark();
+      setTimeout(mark, 400);
+      setTimeout(mark, 1600);
+    });
+
+    function wireStrip(role) {
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip || !dots) return;
+      strip.addEventListener('scroll', function () {
+        var w = strip.clientWidth || 1;
+        var i = Math.round(strip.scrollLeft / w);
+        Array.prototype.forEach.call(dots.children, function (d, j) {
+          d.classList.toggle('is-on', j === i);
+        });
+      }, {passive: true});
+    }
+    ROLES.forEach(wireStrip);
+
+    try {
+      sessionStorage.setItem('clxLastProduct', location.pathname + location.search);
+    } catch (e) {}
+
+    /* ---- the announcement bar rides under the header ---- */
+    function measureHeader() {
+      var hdr = document.querySelector(
+        '.hl-header, .shopify-section-header, header[role="banner"], #shopify-section-header, .hl-hdr');
+      var h = 0;
+      if (hdr) {
+        var cs = getComputedStyle(hdr);
+        if (cs.position === 'fixed' || cs.position === 'sticky') {
+          h = Math.max(0, Math.round(hdr.getBoundingClientRect().bottom));
+        }
+      }
+      document.documentElement.style.setProperty('--clx-hdr', h + 'px');
+      var bar = document.querySelector('.clx-annc');
+      document.documentElement.style.setProperty(
+        '--clx-annc', bar ? Math.round(bar.getBoundingClientRect().height) + 'px' : '0px');
+    }
+    measureHeader();
+    addEventListener('resize', measureHeader, {passive: true});
+    addEventListener('scroll', measureHeader, {passive: true});
+
+    /* ---- reveal the chosen colour's photographs past the theme's cap of six ---- */
+    function revealColour() {
+      var colour = state[ROLES[0]];
+      if (!colour) return;
+      var max = {{ section.settings.sq_gallery_max | default: 8 }};
+      var mine = {};
+      var shown = 0;
+      var items = document.querySelectorAll('.pdp-media-panel .pdp-media-item[data-media-alt]');
+      Array.prototype.forEach.call(items, function (el) {
+        var alt = el.getAttribute('data-media-alt') || '';
+        if (alt.indexOf(colour + ' - ') !== 0) return;
+        if (shown >= max) return;
+        shown++;
+        el.classList.add('is-visible');
+        var id = el.getAttribute('data-media-id');
+        if (id) mine[id] = 1;
+      });
+      var thumbs = document.querySelectorAll('.pdp-mobile-media-thumb[data-media-id]');
+      Array.prototype.forEach.call(thumbs, function (b) {
+        if (mine[b.getAttribute('data-media-id')]) b.classList.add('is-visible');
+      });
+    }
+    document.addEventListener('clx:colour', function () { setTimeout(revealColour, 80); });
+    addEventListener('resize', revealColour, {passive: true});
+    setTimeout(revealColour, 300);
+    setTimeout(revealColour, 1500);
+
+    document.documentElement.classList.add('clx-sqp-page');
+    document.body.classList.add('clx-sqp-page');
+
+    function money(cents) {
+      if (window.Shopify && typeof Shopify.formatMoney === 'function') {
+        try { return Shopify.formatMoney(cents, Shopify.money_format); } catch (e) {}
+      }
+      return '$' + (cents / 100).toFixed(2);
+    }
+
+    /* The button quotes the WHOLE bag: four pairs struck through at what four would have
+       cost, and beside it the two that are actually charged. The two-pick page multiplied
+       by two here; this multiplies by the counts the markup declares, so the same code
+       serves a two-pick and a four-pick page. */
+    function priceOnButton() {
+      var btn = document.querySelector('[data-clx-atc]');
+      if (!btn || !variants || !variants.length) return;
+      var v = findVariant(state[ROLES[0]]) || variants[0];
+      if (!v) return;
+      var unit = parseInt(v.price, 10);
+      var wasUnit = v.compare_at_price ? parseInt(v.compare_at_price, 10) : 0;
+      if (!isFinite(unit)) return;
+      var pay = unit * PAID_COUNT;
+      var was = (wasUnit > 0 ? wasUnit : unit) * ROLES.length;
+
+      var tag = btn.querySelector('.clx-atc-price');
+      if (!tag) {
+        tag = document.createElement('span');
+        tag.className = 'clx-atc-price';
+        btn.appendChild(tag);
+      }
+      tag.innerHTML = (was > pay ? '<s>' + money(was) + '</s>' : '') +
+                      '<b>' + money(pay) + '</b>';
+      if (!btn.querySelector('.clx-atc-arrow')) {
+        var arrow = document.createElement('span');
+        arrow.className = 'clx-atc-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '→';
+        btn.appendChild(arrow);
+      }
+    }
+
+    var atcForFlag = document.querySelector('[data-clx-atc]');
+    if (atcForFlag && window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          var past = !e.isIntersecting && e.boundingClientRect.top < 0;
+          document.documentElement.classList.toggle('clx-past-atc', past);
+          document.body.classList.toggle('clx-past-atc', past);
+        });
+      }, {threshold: 0}).observe(atcForFlag);
+    }
+
+    /* ---------------------------------------------------------------- bag */
+    var variants = [];
+    try {
+      variants = JSON.parse(document.getElementById('ProductJson-' + sid).textContent) || [];
+    } catch (e) { variants = []; }
+    var colourPos = parseInt(root.getAttribute('data-colour-position'), 10) || 1;
+
+    function chosen(pos) {
+      var el = section.querySelector(
+        '.pdp-option-selector.active[data-option-position="' + pos + '"]');
+      return el ? el.getAttribute('data-option-value') : null;
+    }
+    function findVariant(colour) {
+      for (var i = 0; i < variants.length; i++) {
+        var v = variants[i], ok = true;
+        for (var p = 1; p <= 3; p++) {
+          var want = p === colourPos ? colour : chosen(String(p));
+          if (want == null) continue;
+          if (String(v['option' + p]) !== String(want)) { ok = false; break; }
+        }
+        if (ok) return v;
+      }
+      return null;
+    }
+
+    var DRAWER_MIN = 768;
+    function wantsDrawer() {
+      return (window.innerWidth || document.documentElement.clientWidth || 0) >= DRAWER_MIN;
+    }
+    /* assets/hl-drawer.js patches window.fetch store-wide and sends every successful
+       /cart/add.js to the bag PAGE. From 768px up the owner asked for a drawer instead,
+       and a drawer cannot open on a page that is leaving - so the add goes out on a fetch
+       taken from a blank same-origin iframe, which that patch never touched. */
+    function cleanFetch() {
+      try {
+        var f = document.createElement('iframe');
+        f.setAttribute('aria-hidden', 'true');
+        f.setAttribute('tabindex', '-1');
+        f.style.cssText = 'position:absolute;width:0;height:0;border:0;opacity:0;left:-9999px';
+        document.documentElement.appendChild(f);
+        var w = f.contentWindow;
+        if (!w || typeof w.fetch !== 'function') { f.remove(); return null; }
+        return {call: w.fetch.bind(w), drop: function () {
+          try { f.remove(); } catch (e) {}
+        }};
+      } catch (e) { return null; }
+    }
+
+    /* One line of quantity 1 per pick, never one line of quantity four: Shopify merges
+       identical variants into a single line unless their properties differ, and the bag
+       has to be able to name which pairs are the free ones. The property names are the
+       ones assets/sb-pdp.js already writes, so sections/sb-cart.liquid reads this bag the
+       same way it reads the two-pick one. */
+    function addAllPairs(e) {
+      var pack = matchedPack();
+      if (SETS.length && !pack) {
+        note('no pack for ' + ROLES.map(function (r) { return state[r]; }).join('/'));
+        return false;
+      }
+      var picked = [];
+      for (var i = 0; i < ROLES.length; i++) {
+        var v = findVariant(state[ROLES[i]]);
+        if (!v) { note('no-variant ' + ROLES[i] + '=' + state[ROLES[i]]); return false; }
+        if (v.available === false) { note('sold-out ' + state[ROLES[i]]); return false; }
+        picked.push(v);
+      }
+
+      if (e && e.preventDefault) e.preventDefault();
+      note('adding ' + picked.map(function (v) { return v.id; }).join('+'));
+
+      var base = {
+        _sb_offer: {{ section.settings.sq_promo_offer_code | default: 'b2g2f' | json }},
+        _sb_set: Date.now().toString(36),
+        _sb_name: {{ selected_product.title | default: '' | json }}
+      };
+      /* Which supplier box fills this order. Underscore-prefixed, so the shopper never
+         sees it, but it is on the order line for whoever buys the stock. */
+      if (pack) {
+        if (pack.supplier_pack) base._sb_pack = pack.supplier_pack;
+        if (pack.label) base._sb_pack_label = pack.label;
+      }
+      var ship = window.__clxShipping;
+      if (ship) {
+        base._sb_ship = ship.label;
+        base._sb_eta = ship.eta;
+      }
+
+      var items = picked.map(function (v, i) {
+        var props = Object.assign({_sb_pair: String(i + 1)}, base);
+        if (FREE[ROLES[i]]) props._sb_free = '1';
+        return {id: v.id, quantity: 1, properties: props};
+      });
+
+      var clean = wantsDrawer() ? cleanFetch() : null;
+      var send = clean ? clean.call : window.fetch.bind(window);
+      send('/cart/add.js', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({items: items})
+      }).then(function (r) {
+        if (!r.ok) throw new Error('add failed ' + r.status);
+        note('added');
+        if (ship) {
+          fetch('/cart/update.js', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({attributes: {
+              'Delivery choice': ship.label, 'Estimated delivery': ship.eta}})
+          }).catch(function () {});
+        }
+        document.dispatchEvent(new CustomEvent('sb:cart:changed', {bubbles: true}));
+        if (clean) {
+          if (document.querySelector('[data-sb-cart]')) {
+            document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+          } else {
+            note('no drawer on the page');
+            window.location.href = '/cart';
+          }
+        } else {
+          document.dispatchEvent(new CustomEvent('sb:cart:open', {bubbles: true}));
+        }
+      }).catch(function (err) {
+        note('failed ' + err);
+        window.location.href = '/cart';          // never swallow the add silently
+      }).then(function () {
+        if (clean) setTimeout(clean.drop, 4000);
+      });
+      return true;
+    }
+
+    function atcClick(e) {
+      var hit = e.target && e.target.closest && e.target.closest('[data-clx-atc]');
+      if (!hit) return;
+      note('atc');
+      if (!addAllPairs(e)) {
+        /* A bag that cannot be built must not fall through to the theme's own form: that
+           posts ONE pair and the shopper pays full price for a quarter of the offer. */
+        if (SETS.length && !matchedPack()) {
+          if (e && e.preventDefault) e.preventDefault();
+          var warn = root.querySelector('[data-clx-packwarn]');
+          if (warn) { warn.hidden = false; warn.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+          return;
+        }
+        var f = hit.closest('form');
+        note('falling back to the form');
+        if (f) f.submit();
+      }
+    }
+    document.addEventListener('click', atcClick, true);
+
+    /* ---- opening state: the first allowed pack, so the page is never illegal ---- */
+    var first = root.querySelector('[data-clx-card="' + ROLES[0] + '"].is-on');
+    var startColour = first ? first.getAttribute('data-clx-colour') : null;
+    if (!startColour) {
+      var anyCard = root.querySelector('[data-clx-card="' + ROLES[0] + '"]');
+      startColour = anyCard ? anyCard.getAttribute('data-clx-colour') : null;
+    }
+    if (SETS.length) {
+      var open = remainderFor([startColour]) ? [startColour] : [];
+      var seed = remainderFor(open) || remainderFor([]);
+      if (seed) {
+        var fill = open.concat(seed.rest);
+        ROLES.forEach(function (r, i) { state[r] = fill[i] || startColour; });
+      } else {
+        ROLES.forEach(function (r) { state[r] = startColour; });
+      }
+    } else {
+      ROLES.forEach(function (r) { state[r] = startColour; });
+    }
+    repaint();
+    syncPaidOut();
+  }
+
+  function boot() {
+    document.querySelectorAll('[data-clx-quad]').forEach(init);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  document.addEventListener('shopify:section:load', boot);
+})();
+</script>
