@@ -113,15 +113,44 @@ def main():
         print("  %-42s  text %-3d (%d/%d frames)  audio %-3d  %s"
               % (name, len(th), seen, total, len(ah),
                  "CLEAN" if not th and not ah else "*** HITS ***"), flush=True)
+    # This globs the render folder, so a video that was never written is simply
+    # not seen - and "41 file(s); 0 with a hit" would read as a clean batch when
+    # three were blocked for having a confirmed mark nobody could locate. Check
+    # the folder against the roster instead of against itself.
+    batch = json.load(open(os.path.join(HERE, "batch2.json"), encoding="utf-8"))
+    present = {os.path.basename(p).split("_")[1]
+               for p in glob.glob(os.path.join(rdir, "*.mp4"))
+               if len(os.path.basename(p).split("_")) > 1}
+    # Two kinds of absent, and they must not share a line. Rank 33 is deleted
+    # from TikTok and has no source, so it will be absent forever; folding it in
+    # with the blocked ones would make the warning permanent, and a permanent
+    # warning is one nobody reads by the third run.
+    absent = [(m["rank"], str(m["vid"])) for m in sorted(batch, key=lambda x: x["rank"])
+              if str(m["vid"]) not in present]
+    nosrc = [(r, v) for r, v in absent
+             if not os.path.exists(os.path.join(HERE, "videos", v + ".mp4"))]
+    missing = [(r, v) for r, v in absent if (r, v) not in nosrc]
+
     rep["_covers"] = ("Brand TEXT in the picture and the brand SPOKEN in the audio. "
                       "It does NOT cover the printed garment glyph, which no reader "
                       "detects; that is the sweep's job and a clean result here is "
                       "not evidence about it.")
+    rep["_missing"] = [{"rank": r, "vid": v} for r, v in missing]
+    rep["_no_source"] = [{"rank": r, "vid": v} for r, v in nosrc]
     json.dump(rep, open(outp, "w"), indent=1)
     bad = [k for k, v in rep.items() if isinstance(v, dict)
            and (v.get("text_hits") or v.get("audio_hits"))]
     print("\n%d file(s); %d with a hit%s"
-          % (len(rep) - 1, len(bad), (": " + ", ".join(bad)) if bad else ""))
+          % (len(present), len(bad), (": " + ", ".join(bad)) if bad else ""))
+    if nosrc:
+        print("%d video(s) have no source and can never be rendered (expected): %s"
+              % (len(nosrc), ", ".join("#%d" % r for r, _ in nosrc)))
+    if missing:
+        print("%d of %d renderable video(s) have NO rendered file, so nothing above "
+              "says anything about them:" % (len(missing), len(batch) - len(nosrc)))
+        for r, v in missing:
+            print("   MISSING #%-3d %s" % (r, v))
+        print("This report is NOT a clean result for the batch until that is zero.")
 
 
 if __name__ == "__main__":
