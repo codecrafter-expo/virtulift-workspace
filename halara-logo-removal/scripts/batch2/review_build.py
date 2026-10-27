@@ -95,8 +95,28 @@ def batch2_items():
     return items
 
 
+def batch1_verdicts():
+    """Verify verdicts for the delivered renders, where they exist yet.
+
+    The verify stage runs well behind the look stage - the scheduler drains
+    every look agent before the first verifier - so at any moment some of these
+    sightings are judged and most are not. Three states, kept apart, because
+    collapsing "rejected" into "not yet looked at" would hide the good news and
+    collapsing "not yet" into "confirmed" would manufacture bad news.
+    """
+    out = {}
+    for l, r in journal(RUN_B):
+        if not l.startswith("verify:garment#") or not isinstance(r, dict):
+            continue
+        rank = int(l.split("#")[1].split("@")[0])
+        lo = int(l.split("@")[1])
+        out[(rank, lo)] = r
+    return out
+
+
 def batch1_items():
-    """First-pass sightings on the delivered renders. No verifier has seen these."""
+    """Sightings on the delivered renders, carrying a verdict where one exists."""
+    verd = batch1_verdicts()
     ren = {}
     for f in sorted(os.listdir(RENDERS)):
         m = re.match(r"(\d+)_(\d+)_clean\.mp4$", f)
@@ -114,13 +134,26 @@ def batch1_items():
             lo = s.get("frame_lo")
             if lo is None:
                 continue
+            v = verd.get((rank, int(lo)))
+            if v is None:
+                status, box, frame, reason = "UNVERIFIED", None, int(lo), ""
+            elif v.get("real"):
+                fr = v.get("frames") or [lo, lo]
+                b = v.get("box")
+                status = "SHIPPED"          # confirmed on a render already delivered
+                box = [int(x) for x in b] if b and len(b) == 4 else None
+                frame = int(fr[0])
+                reason = v.get("reason", "")
+            else:
+                status, box, frame = "rejected", None, int(lo)
+                reason = v.get("reason", "")
             items.append({
-                "rank": rank, "vid": vid, "status": "UNVERIFIED",
-                "path": path, "frame": int(lo),
+                "rank": rank, "vid": vid, "status": status,
+                "path": path, "frame": frame,
                 "f0": int(lo), "f1": int(s.get("frame_hi") or lo),
-                "box": None, "conf": s.get("confidence", ""),
+                "box": box, "conf": s.get("confidence", ""),
                 "what": s.get("what", ""), "where": s.get("where", ""),
-                "reason": "",
+                "reason": reason,
             })
     return items
 

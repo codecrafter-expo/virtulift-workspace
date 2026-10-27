@@ -72,6 +72,7 @@ def page(root, data):
          ".cap{font-size:12px;color:#9aa3ad;padding:4px 2px}",
          ".tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;margin-right:6px}",
          ".ok{background:#1e3a26;color:#8fe0a4}.un{background:#3a2a1e;color:#ffb37a}",
+         ".shipped{background:#4a1d1d;color:#ff9b8a;font-weight:700}.rej{background:#23262c;color:#7c8694}",
          ".sure{color:#ffd479}.possible{color:#8d96a0}",
          "</style></head><body>",
          "<h1>Halara mark review</h1>",
@@ -81,27 +82,37 @@ def page(root, data):
     for key, (title, status) in BATCH.items():
         items = data["batch2" if key.startswith("batch2") else "batch1"]
         cls = "note" if status == "confirmed" else "note bad"
+        if status != "confirmed":
+            n_ship = sum(1 for i in items if i.get("status") == "SHIPPED")
+            n_rej = sum(1 for i in items if i.get("status") == "rejected")
+            n_un = sum(1 for i in items if i.get("status") == "UNVERIFIED")
         blurb = ("Verified: a second agent re-examined each of these at full resolution "
                  "against the source video and confirmed the mark is really there. The box "
                  "is a separate claim and about half of them measured badly, so judge the mark, "
                  "not the box."
                  if status == "confirmed" else
-                 "NOT YET VERIFIED - these are first-pass reports on renders that have already "
-                 "been delivered. Nothing has re-examined them. On an already-de-branded render a "
-                 "small bright mark can also be the repair itself, which is what the verify pass "
-                 "exists to tell apart. It is queued in the review still running.")
+                 "<b>%d CONFIRMED unremoved marks on renders that have already been "
+                 "delivered</b>, %d rejected, %d not yet judged. The verify stage runs behind "
+                 "the look stage, so the confirmed count will grow. A rejected row is good news: "
+                 "on an already-de-branded render a small bright mark can be the repair itself, "
+                 "and that is what the verify pass tells apart." % (n_ship, n_rej, n_un))
         P += ["<h2>%s &mdash; %d sighting(s)</h2>" % (html.escape(title), len(items)),
               "<div class='%s'>%s</div>" % (cls, blurb)]
         byrank = collections.defaultdict(list)
         for it in items:
             byrank[it["rank"]].append(it)
         for rank in sorted(byrank):
-            g = sorted(byrank[rank], key=lambda q: q["frame"])
+            order = {"SHIPPED": 0, "UNVERIFIED": 1, "rejected": 2, "confirmed": 0}
+            g = sorted(byrank[rank],
+                       key=lambda q: (order.get(q.get("status"), 1), q["frame"]))
             P.append("<h3>Rank %d &mdash; %s &mdash; %d sighting(s)</h3>"
                      % (rank, html.escape(g[0]["vid"]), len(g)))
             for it in g:
-                tag = ("<span class='tag ok'>confirmed</span>" if status == "confirmed"
-                       else "<span class='tag un'>unverified</span>")
+                st = it.get("status", status)
+                tag = {"confirmed": "<span class='tag ok'>confirmed</span>",
+                       "SHIPPED": "<span class='tag shipped'>SHIPPED WITH LOGO</span>",
+                       "rejected": "<span class='tag rej'>rejected</span>",
+                       }.get(st, "<span class='tag un'>unverified</span>")
                 P.append(
                     "<div class='card'><img loading='lazy' src='%s/%s' "
                     "onclick='this.classList.toggle(\"z\")'>"
