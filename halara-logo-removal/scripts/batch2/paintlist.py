@@ -83,12 +83,24 @@ def boxes_from(rec):
     return out, skipped
 
 
-def main(inp, outdir, followdir=FOLLOW):
+def main(inp, outdir, followdir=FOLLOW, tailpath=None):
     os.makedirs(outdir, exist_ok=True)
     data = json.load(open(inp, encoding="utf-8"))
     items = data.get("located", data) if isinstance(data, dict) else data
 
-    byvid, refused = {}, []
+    # The second opinion, and it is not a formality. Of 21 tracks the locate
+    # pass claimed, a separate reviewer looking at the full sheets rejected 4.
+    # Two of those were rejected on rows the FIRST reviewer had already seen and
+    # passed - rank 53's f00020 is a blown-out white ellipse in all 14 rows, not
+    # a glyph - so this is not only about the tail the old sheet dropped. Two
+    # people looking at the same picture disagree often enough to matter when
+    # the cost of being wrong is a hole punched in clean footage.
+    tail = {}
+    if tailpath and os.path.exists(tailpath):
+        for t in json.load(open(tailpath, encoding="utf-8")):
+            tail[t["name"]] = t
+
+    byvid, refused, trimmed = {}, [], []
     for it in items:
         r = it.get("result") or it
         vid = str(it.get("vid") or r.get("vid") or "")
@@ -100,6 +112,19 @@ def main(inp, outdir, followdir=FOLLOW):
             refused.append((it.get("rank"), vid, r.get("frame"),
                             r.get("bad_rows") or r.get("note") or "not located"))
             continue
+        name = "%s_f%05d" % (vid, int(r.get("frame") or 0))
+        tc = tail.get(name)
+        if tc and not tc.get("all_rows_on_mark"):
+            cut = int(tc.get("trim_to") or 0)
+            if cut:
+                # A run good up to a point is worth keeping up to that point.
+                it["_trim_to"] = cut
+                trimmed.append((it.get("rank"), name, cut,
+                                (tc.get("bad_rows") or "")[:70]))
+            else:
+                refused.append((it.get("rank"), vid, r.get("frame"),
+                                "tail-check: " + (tc.get("bad_rows") or "")[:70]))
+                continue
         byvid.setdefault(vid, []).append(it)
 
     report, total_unpainted = {}, 0
@@ -115,6 +140,12 @@ def main(inp, outdir, followdir=FOLLOW):
                 continue
             rec = json.load(open(tp, encoding="utf-8"))
             frames, skipped = boxes_from(rec)
+            cut = it.get("_trim_to")
+            if cut:
+                dropped = [f for f in frames if f > cut]
+                frames = {f: b for f, b in frames.items() if f <= cut}
+                notes.append("mark %d: TRIMMED at f%d on the tail check - %d "
+                             "frame(s) after it dropped" % (k, cut, len(dropped)))
             if not frames:
                 notes.append("mark %d: track held no frames" % k)
                 continue
@@ -150,12 +181,19 @@ def main(inp, outdir, followdir=FOLLOW):
 
     report["_refused"] = [{"rank": a, "vid": b, "frame": c, "why": d}
                           for a, b, c, d in refused]
+    report["_trimmed"] = [{"rank": a, "name": b, "trim_to": c, "why": d}
+                          for a, b, c, d in trimmed]
     json.dump(report, open(os.path.join(outdir, "_report.json"), "w"), indent=1)
     print("\n%d video(s) with paint" % len(byvid))
     if refused:
         print("%d track(s) refused - located or box check failed:" % len(refused))
         for a, b, c, d in refused:
             print("   #%-3s %s f%-6s %s" % (a, b, c, str(d)[:70]))
+    if trimmed:
+        print("%d track(s) trimmed where the tail check found the run going bad:"
+              % len(trimmed))
+        for a, b, c, d in trimmed:
+            print("   #%-3s %-32s kept to f%-6d %s" % (a, b, c, d))
     if total_unpainted:
         print("%d reported frame(s) left UNPAINTED because no checked track "
               "covered them. Re-seed inside those ranges rather than widening "
@@ -166,4 +204,6 @@ if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     fd = ([x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--follow=")]
           or [FOLLOW])[0]
-    main(a[0], a[1], fd)
+    tc = ([x.split("=", 1)[1] for x in sys.argv[1:] if x.startswith("--tailcheck=")]
+          or [os.path.join(HERE, "work", "tailcheck.json")])[0]
+    main(a[0], a[1], fd, tc)
