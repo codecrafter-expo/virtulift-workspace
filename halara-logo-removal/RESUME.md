@@ -133,6 +133,43 @@ or missed the same glyph depending on window size.
 6. Build `BATCH2.md` from `batch2_prose.md` + `sheet.py`.
 7. Commit and push.
 
+## Running now (2026-10-27)
+
+Three workflows in parallel. The concurrency cap is `min(16, cpus-2)` = **10
+per workflow** on this 12-core machine, and it is PER WORKFLOW - queuing more
+agents into one changes nothing, so the only way to go faster is more
+workflows. Three gives 30 slots.
+
+| task id | run id | what | size |
+|---|---|---|---|
+| `w54xvgce1` | `wf_92d307a4-947` | bands review (torso, wide, batch-1 re-sweep) | 239 chunks + verifies |
+| `wsl66f22t` | `wf_7e23bb3a-db7` | locate shard 0 | 35 ranges, 15 videos |
+| ~~`wnab15h9y`~~ | `wf_8929ed79-fe2` | locate shard 1 - **STOPPED**, resume when a slot frees | 42 ranges, 16 videos |
+
+**Two workflows is this machine's ceiling, not three.** Three ran at 100% CPU
+with RAM at 15.1 of 15.7 GB and 24 python processes - one step from swapping,
+which would have been slower than running fewer and risked OOM failures that
+waste the tokens already spent. Stopping shard 1 took it to 13.5 GB and 10
+python processes. CPU stays at 100% either way, which at that RAM level is
+honest utilisation rather than thrashing.
+
+The reason agents are heavy here is that each one spawns cellzoom/locate, and
+those load MediaPipe pose plus OpenCV per process. The agent-slot cap is not
+the binding constraint on this box; memory is. Resume shard 1 with
+`resumeFromRunId: wf_8929ed79-fe2` once the bands review finishes.
+
+The locate shards are split BY VIDEO, deliberately: no video appears in both,
+so two agents never decode the same file at once and two tracks can never
+collide on a `<vid>_f<seed>.json` name. Seeds were checked for duplicates
+first - there are none.
+
+The locate pass runs on the garment band only (77 merged ranges from 152
+confirmed sightings over 31 videos). That band is finished and final, so its
+marks can be located now instead of after. Torso and wide confirms will need a
+second locate pass when the bands review finishes.
+
+Keep the task ids. `TaskStop` wants the task id, not the run id.
+
 ## Review folder for the owner
 
 `review/` — 255 evidence images plus `index.html`, `README.md` and two
