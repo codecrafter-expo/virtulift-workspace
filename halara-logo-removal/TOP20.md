@@ -140,10 +140,66 @@ Three further gaps, each of which hid a mark from a different detector:
   every ceiling light in the Target it was shot in. Template matching on shape
   does find it, at p99 of the score distribution.
 
-### #17 is not economically de-brandable
+### #17 is done after all
 
-`ocr17.py` read every frame: the Halara wordmark is legible on hand-held
-packaging in **209 of 613 frames (34%), every one of them mirrored**, and the
-garment carries the roundel through most of the rest. Masking that much moving
-type leaves a video that reads as damaged. It is one of twenty; the honest
-recommendation is to drop it and substitute #21 by revenue.
+The first read of #17 was that it could not be de-branded economically: the
+wordmark is legible on hand-held packaging in 209 of 613 frames, all mirrored,
+and the garments carry the mark through most of the rest. Masking that much
+moving type would leave a video that reads as damaged.
+
+That was wrong, and it was wrong because of how the surface was described rather
+than how it behaves. The packaging is a **near-solid green card**. Masking the
+card leaves a rectangle, but removing only the printing and repairing from the
+card's own colour leaves a plain green hang tag, which is what an unbranded
+garment carries anyway. `TAGS.md` records how to find and repair the printing,
+and the three rules that failed first.
+
+The garments took four passes, and each pass found a population the previous
+detector could not see:
+
+| pass | detector | what it found |
+|---|---|---|
+| 1 | glyph template | the mark on dark fabric |
+| 2 | same, lower threshold | the mark on mid-tone fabric |
+| 3 | shape-only disc detector | the white disc badge - **never reported at any threshold by 1 or 2** |
+| 4 | disc detector run on the RENDER, fed back | marks sitting beside a stronger one, which the source scan merged away |
+
+Pass 3 is the one that matters. The badge does not score high enough against the
+glyph template to survive that gate, so the first two detectors never emitted it
+- and a residual scan built on those same detectors reported the render clean.
+Finding it needed a detector with no opinion about what is printed inside the
+disc. The owner spotted one of these in a QC sheet before the scan did.
+
+Pass 4 converged by feeding the render's own scan back into the paint list:
+81 surviving spots, then 26, 14, 7, 6 - the last six all look-alikes (the tag's
+edge, a fabric fold, skin, hair). Detecting on the render is strictly better
+than detecting on the source for this, because whatever is still visible there
+is by definition what was missed.
+
+## A defect that affected all twenty videos
+
+`paint_badge` began:
+
+```python
+if y0 < 0 or x0 < 0 or y1 > h or x1 > w:
+    return
+```
+
+Any mark whose disc crossed a frame edge was **silently skipped**, while the run
+still reported its full spot count. A logo half out of frame is still a logo on
+screen. It now clips the window to the frame and builds the mask and feather for
+whatever part of the disc is visible.
+
+A second one in the same area: the "is this the same mark?" test used
+`0.7 x max(radius)`, which swallowed a genuine second badge 17px from an
+existing paint and shipped it. It now judges against `0.5 x min(radius)` - a
+redundant paint on smooth fabric costs nothing, a suppressed one costs the job.
+
+## Re-verification of the other nineteen
+
+Because pass 3 showed the glyph-template detector is blind to the disc badge,
+every delivered render was re-scanned with the shape-only detector and each
+candidate read by eye. All nineteen are clean: the candidates are white socks on
+a wooden floor, hair, sunlight on pavement, a building window, shoes, a
+doorknob, a countertop, faces and a care label whose printing is illegible at 8x
+in both orientations.

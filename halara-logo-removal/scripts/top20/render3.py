@@ -36,23 +36,38 @@ def feather(R):
 
 
 def paint_badge(frame, cx, cy, R, rng):
+    """Paint out one badge. Returns True if it painted.
+
+    Earlier this bailed out whenever the disc crossed a frame edge, which is
+    silent and wrong: a logo half out of frame is still a logo on screen, and
+    the bail left every edge mark in the video untouched while the run still
+    reported its full spot count. Clip the window to the frame instead and
+    build the mask and feather for whatever part of the disc is visible.
+    """
     h, w = frame.shape[:2]
     y0, y1, x0, x1 = cy - R, cy + R + 1, cx - R, cx + R + 1
-    if y0 < 0 or x0 < 0 or y1 > h or x1 > w:
-        return
-    sub = frame[y0:y1, x0:x1]
+    cy0, cy1 = max(0, y0), min(h, y1)
+    cx0, cx1 = max(0, x0), min(w, x1)
+    if cy1 - cy0 < 4 or cx1 - cx0 < 4:
+        return False
+    sub = frame[cy0:cy1, cx0:cx1]
+    sh, sw = sub.shape[:2]
+    # the disc centre in the clipped window's own coordinates
+    ox, oy = cx - cx0, cy - cy0
     n = 2 * R + 1
-    m = np.zeros((n, n), np.uint8)
-    cv2.circle(m, (R, R), R - 1, 255, -1)
+    m = np.zeros((sh, sw), np.uint8)
+    cv2.circle(m, (ox, oy), R - 1, 255, -1)
+    if m.sum() == 0:
+        return False
     filled = cv2.inpaint(sub, m, 7, cv2.INPAINT_TELEA)
     # Measure the grain on a thin annulus just outside the disc, not on the whole
     # square: the square's corners reach into the waistband edge and other
     # content, and a seam in there inflates sigma enough that the patch reads
     # grainier than the fabric it is meant to disappear into. Use a median-based
     # spread for the same reason - one bright edge pixel should not set the level.
-    ann = np.zeros((n, n), np.uint8)
-    cv2.circle(ann, (R, R), min(R - 1 + 5, R + 5), 255, -1)
-    cv2.circle(ann, (R, R), R - 1, 0, -1)
+    ann = np.zeros((sh, sw), np.uint8)
+    cv2.circle(ann, (ox, oy), R + 5, 255, -1)
+    cv2.circle(ann, (ox, oy), R - 1, 0, -1)
     ext = ann.astype(bool)
     hp = sub.astype(np.float32) - cv2.GaussianBlur(sub.astype(np.float32), (0, 0), 1.2)
     if ext.any():
@@ -60,9 +75,13 @@ def paint_badge(frame, cx, cy, R, rng):
         sigma = float(np.clip(1.4826 * np.median(np.abs(v - np.median(v))), 0.4, 6.0))
     else:
         sigma = 2.0
-    out = np.clip(filled.astype(np.float32) + rng.normal(0, sigma, (n, n, 3)), 0, 255)
-    a = feather(R)[..., None]
-    frame[y0:y1, x0:x1] = (out * a + sub.astype(np.float32) * (1 - a)).astype(np.uint8)
+    out = np.clip(filled.astype(np.float32) + rng.normal(0, sigma, (sh, sw, 3)), 0, 255)
+    a = feather(R)
+    # take the part of the feather that corresponds to the clipped window
+    fy0, fx0 = cy0 - y0, cx0 - x0
+    a = a[fy0:fy0 + sh, fx0:fx0 + sw][..., None]
+    frame[cy0:cy1, cx0:cx1] = (out * a + sub.astype(np.float32) * (1 - a)).astype(np.uint8)
+    return True
 
 
 def apply_mask(frame, box, mode, rng):
@@ -246,4 +265,5 @@ def main():
     print(f"{vid}: src={idx} kept={kept} dropped={idx-kept} badge_spots={painted} mask_ops={maskhits}")
 
 
-main()
+if __name__ == "__main__":
+    main()
