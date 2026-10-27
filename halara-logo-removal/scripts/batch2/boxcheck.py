@@ -104,6 +104,7 @@ def main(inp, prefix=None, each=False):
         made.append(dst)
     for p in made:
         print(p)
+    return made
 
 
 if __name__ == "__main__":

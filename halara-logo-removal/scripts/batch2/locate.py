@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cellbox, blobfollow, boxcheck
 
-MAXCHECK = 6          # boxcheck puts six rows on a sheet; more means a second page nobody reads
+MAXROWS = 24        # hard ceiling on check rows; four pages is still readable
 
 
 def main(vid, fseed, c1, c2, lo, hi, tag=""):
@@ -43,28 +43,58 @@ def main(vid, fseed, c1, c2, lo, hi, tag=""):
         print("NOT FOLLOWED")
         return None
 
+    # Every keyframe is drawn, and every page is named.
+    #
+    # This used to take kf[::step][:MAXCHECK], which looks like an even sample
+    # and is not: with 8 keyframes step is 1, so it drew the FIRST six and
+    # silently dropped the last two. With 11 it dropped five. It dropped the
+    # tail in every case, and the tail is exactly where a follow drifts - the
+    # reason blobfollow trims its ends at all. So "the boxes sit on the mark"
+    # was a claim about the first six frames wearing the clothes of a claim
+    # about the run. Two reviewers noticed and rendered their own second sheet;
+    # the rest had no way to know.
+    #
+    # boxcheck already paginates at six rows a page, so there was never a need
+    # to sample - only to report the pages it wrote.
     kf = rec["keyframes"]
-    step = max(1, len(kf) // MAXCHECK)
-    pick = kf[::step][:MAXCHECK]
+    if len(kf) > MAXROWS:
+        # Still too many to look at: sample evenly but KEEP both ends, because
+        # the ends are the point.
+        idx = sorted({0, len(kf) - 1} |
+                     {round(i * (len(kf) - 1) / (MAXROWS - 1)) for i in range(MAXROWS)})
+        kf = [kf[i] for i in idx]
     items = [{"vid": vid, "frame": k["f"], "box": k["box"],
-              "label": "f%d" % k["f"]} for k in pick]
+              "label": "f%d" % k["f"]} for k in kf]
     ip = os.path.join(HERE, "work", "follow", name + "_items.json")
     json.dump(items, open(ip, "w"), indent=1)
     sheet = os.path.join(HERE, "work", "follow", name + "_check")
-    boxcheck.main(ip, sheet)
+    pages = boxcheck.main(ip, sheet) or []
+    print("check sheet: %d row(s) over %d page(s)" % (len(items), len(pages)))
     # Say plainly what of the reported range the follow did NOT reach. A run
     # that stops early is either the mark leaving - the honest answer - or the
     # follow losing it, and the two look identical from here. Naming the gap is
     # what lets the next pass re-seed inside it instead of assuming it is clean.
     miss = [f for f in range(lo, hi + 1) if not (rec["f0"] <= f <= rec["f1"])]
+    # Contiguous runs, not min-to-max. A run that sits in the middle of the
+    # reported range leaves a gap at each end, and printing min..max then
+    # claimed the WHOLE range was uncovered including the part just followed.
+    # Two reviewers flagged it as self-contradictory and had to guess what it
+    # meant, which is a fair reaction to an instrument contradicting itself.
+    runs = []
+    for f in miss:
+        if runs and f == runs[-1][1] + 1:
+            runs[-1][1] = f
+        else:
+            runs.append([f, f])
     gap = ""
-    if miss:
-        gap = "  UNCOVERED f%d-%d of the reported range" % (min(miss), max(miss))
+    if runs:
+        gap = "  UNCOVERED " + ", ".join("f%d-%d" % (a, b) for a, b in runs) \
+              + " of the reported range"
     print("reported f%d-%d, followed f%d-%d, held %d frame(s)%s"
           % (lo, hi, rec["f0"], rec["f1"], rec["held"], gap))
-    return {"track": trackp, "sheet": sheet + "_p00.png",
+    return {"track": trackp, "sheets": pages,
             "f0": rec["f0"], "f1": rec["f1"], "held": rec["held"],
-            "uncovered": [min(miss), max(miss)] if miss else None}
+            "uncovered": runs or None}
 
 
 if __name__ == "__main__":
