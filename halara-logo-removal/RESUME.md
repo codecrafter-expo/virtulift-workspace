@@ -143,8 +143,9 @@ workflows. Three gives 30 slots.
 | task id | run id | what | size |
 |---|---|---|---|
 | `w54xvgce1` | `wf_92d307a4-947` | bands review (torso, wide, batch-1 re-sweep) | 239 chunks + verifies |
-| `wsl66f22t` | `wf_7e23bb3a-db7` | locate shard 0 | 35 ranges, 15 videos |
-| ~~`wnab15h9y`~~ | `wf_8929ed79-fe2` | locate shard 1 - **STOPPED**, resume when a slot frees | 42 ranges, 16 videos |
+| ~~`wsl66f22t`~~ | `wf_7e23bb3a-db7` | locate shard 0 - **DONE** | 35 ranges, 21 claimed |
+| ~~`wp10qj71f`~~ | `wf_9df62bb0-83f` | tail check - **DONE** | 40 tracks |
+| `w1xyqjvtn` | `wf_8929ed79-fe2` | locate shard 1 (relaunched with fixed tools) | 42 ranges, 16 videos |
 
 **Two workflows is this machine's ceiling, not three.** Three ran at 100% CPU
 with RAM at 15.1 of 15.7 GB and 24 python processes - one step from swapping,
@@ -169,6 +170,36 @@ marks can be located now instead of after. Torso and wide confirms will need a
 second locate pass when the bands review finishes.
 
 Keep the task ids. `TaskStop` wants the task id, not the run id.
+
+## The pipeline, as it now stands
+
+    sweep -> look -> verify -> merge -> locate -> TAIL CHECK -> paintlist -> render -> QC
+
+**The tail check is not optional and not a one-off repair.** It is a second
+reviewer, one per track, reading every page of the full check sheet with no
+knowledge of the first verdict. On shard 0 it rejected 4 of the 21 tracks the
+locate pass had claimed - and two of those are wrong in EVERY row, including
+the rows the first reviewer saw and approved (#53 f00020 and f00760 are a
+blown-out specular, not a glyph). Two people looking at the same picture
+disagreed about 10% of the time, and the optimistic answer paints a disc into
+clean fabric.
+
+Run it for every locate shard:
+
+    resheet.py work/resheet.json          # redraw full sheets, no recompute
+    <launch tail-check.js with those tracks>
+    paintlist.py LOCATED.json OUTDIR --tailcheck=work/tailcheck.json
+
+paintlist refuses a track the tail check rejects outright and trims one it
+rejects from a point onward (`trim_to`) rather than discarding it.
+
+### Shard 0 outcome
+
+35 ranges -> 21 tracks claimed -> 17 clean, 3 refused by the tail check, 1
+trimmed. Paint written for 12 videos. **1419 reported frames have no checked
+track covering them** and are deliberately left unpainted; they need re-seeding
+inside those ranges, not a widened box. That re-seed pass is the next real
+piece of work after shard 1.
 
 ## Review folder for the owner
 
