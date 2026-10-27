@@ -158,15 +158,28 @@ def main(inp, outdir, followdir=FOLLOW, tailpath=None):
 
             rep = it.get("reported") or []
             lo, hi = (int(rep[0]), int(rep[1])) if len(rep) == 2 else (min(frames), max(frames))
+            # Contiguous runs, not min..max - the same flaw locate.py had. A
+            # track covering the middle of a reported range leaves a gap at
+            # EACH end, and min..max then printed the whole range as uncovered
+            # including the part just painted. It also matters downstream: the
+            # re-seed pass needs the real gaps to aim at, and "f846-998" when
+            # f895-934 is already covered would send an agent at frames that
+            # are done.
             miss = [f for f in range(lo, hi + 1) if f not in frames]
-            if miss:
-                uncovered.append([min(miss), max(miss), len(miss)])
+            runs = []
+            for f in miss:
+                if runs and f == runs[-1][1] + 1:
+                    runs[-1][1] = f
+                else:
+                    runs.append([f, f])
+            if runs:
+                uncovered.extend([a, b, b - a + 1] for a, b in runs)
                 total_unpainted += len(miss)
             notes.append(
                 "mark %d: reported f%d-%d, track f%d-%d, %d frame(s) painted%s%s"
                 % (k, lo, hi, min(frames), max(frames), len(frames),
-                   "" if not miss else "; %d NOT painted (f%d-%d)"
-                   % (len(miss), min(miss), max(miss)),
+                   "" if not runs else "; NOT painted " +
+                   ", ".join("f%d-%d" % (a, b) for a, b in runs),
                    "" if not skipped else "; %d gap(s) left open" % len(skipped)))
 
         dst = os.path.join(outdir, vid + ".json")

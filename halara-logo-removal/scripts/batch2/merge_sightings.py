@@ -25,6 +25,8 @@ SESS = ("C:/Users/keita/.claude/projects/"
         "741bef1c-4397-4618-8712-58664518e59a/subagents/workflows")
 JOIN = 12          # ranges closer than this are the same appearance
 ALTS = 3           # alternative frames offered to whoever has to find it
+SPAN = 150         # longest range one seed is asked to cover; a follow holds 30-140
+OVERLAP = 30       # frames shared between consecutive windows, so a join is never a hole
 
 
 def harvest(paths):
@@ -94,9 +96,34 @@ def main(outp, journals):
         if cur:
             merged.append(cur)
 
-    comp = []
+    # A merged range gets as many seeds as its length needs, not one.
+    #
+    # Merging is right - ten reviewers reporting the same waistband should not
+    # become ten locate tasks - but one seed per merged range only works while
+    # the range is about as long as a follow can hold. It is not. A blobfollow
+    # run held 30-140 frames on shard 0, and rank 62's range was 953 frames
+    # merged from 11 sightings: one seed at the midpoint held 32 frames and
+    # left 922 unexamined, which then came back as the two largest re-seed gaps
+    # in the batch. Rank 56's 582-frame range did the same.
+    #
+    # So anything longer than a follow's reach is cut into overlapping windows
+    # up front. The overlap matters: a seed landing exactly on a boundary where
+    # the body is turned would leave a hole at the join.
+    pieces = []
     for m in merged:
         lo, hi = m["f0"], m["f1"]
+        if hi - lo <= SPAN:
+            pieces.append((m, lo, hi))
+            continue
+        n = -(-(hi - lo) // (SPAN - OVERLAP))
+        step = (hi - lo) / float(n)
+        for i in range(n):
+            a = int(lo + i * step) - (OVERLAP // 2 if i else 0)
+            b = int(lo + (i + 1) * step) + (OVERLAP // 2 if i < n - 1 else 0)
+            pieces.append((m, max(lo, a), min(hi, b)))
+
+    comp = []
+    for m, lo, hi in pieces:
         seed = (lo + hi) // 2
         span = max(1, hi - lo)
         alts = sorted({max(lo, min(hi, lo + span * k // (ALTS + 1)))
