@@ -1,141 +1,173 @@
-# UltraSculpt V5.0 — supplier colour map and the combinations the page allows
+# V5.0 — two offers, two suppliers, one palette
 
-Read off the live Amazon listing on 2026-10-26. Everything below comes from the listing's
-own variation table (66 ASINs), not from the rendered swatches, which duplicate.
+Read off both live Amazon listings on 2026-10-26, from each listing's own variation table
+rather than its rendered swatches, which duplicate.
 
-- **Supplier:** CAMPSNAIL 4 Pack Leggings, ASIN **B07XSL9HWL**
-- **Price:** $19.79 per 4-pack = **$4.95 a pair** (typical price $21.99)
-- **Rating:** 4.4 from 30,917 reviews
+| | Buy 1 Get 1 Free | Buy 2 Get 2 Free |
+|---|---|---|
+| Supplier | **Leafigure** 2-Pack High Waist Leggings with Pockets | **CAMPSNAIL** 4 Pack Leggings |
+| ASIN | `B0D6B1RTF4` | `B07XSL9HWL` |
+| Pack | 2 pairs, $12.99 = **$6.50/pair** | 4 pairs, $19.79 = **$4.95/pair** |
+| Rating | 4.3 / 9,835 | 4.4 / 30,917 |
+| Pockets | **standard on every item** | an option — we must buy "Two Pockets" |
+| Packs usable | **14** | **5** |
+| Colours sellable | **all 6** | **5** (no Hot Fudge) |
+| Celeste page | `…-v5-0-bogo` | `…-v5-0` |
+| Bag | 2 lines, 1 free | 4 lines, 2 free |
+| Shopper pays | $49.95 (was $99.90) | $99.90 (was $199.80) |
 
 ## The thing that decides everything
 
-The supplier does not sell single pairs. It sells **fixed four-colour packs**, and the
-"colour" option on the listing is a whole pack: `Black/Dark Grey/Navy/Army Green` is one
-SKU. There are three dimensions — **Pockets** (No / Two), **Size** (paired, see below) and
-**Pack** (14 of them).
+Neither supplier sells single pairs. Both sell **fixed packs**, and the "colour" option on
+each listing is a whole pack — `Black/Navy Blue` is one Leafigure SKU,
+`Black/Dark Grey/Navy/Army Green` is one CAMPSNAIL SKU. So neither page can let a shopper
+pick freely: four free picks over six colours is 126 combinations against five CAMPSNAIL
+can box, and two free picks is 36 against fourteen from Leafigure.
 
-That is why the V5 page cannot let a shopper pick any four colours they like. Four free
-picks across six colours is 126 combinations; the supplier sells 14, and on the line we
-need, six. Anything else means buying two packs and eating the remainder.
+Both pages are therefore built the other way round: **the picks are constrained to packs
+that exist**, and each order line is tagged with the pack and, where the size maps, the
+exact ASIN to buy (`_sb_pack`, `_sb_pack_asin`).
 
-So the page is built the other way round: **the four picks are constrained to packs that
-actually exist**, and each order line is tagged with the pack to buy (`_sb_pack`).
+## The six colours
 
-## Pockets: the line we have to buy from
+The two suppliers' pocket lines intersect on exactly five colours, and Leafigure adds a
+sixth. That is where the palette comes from — it is not a brand choice, it is what both
+suppliers can actually ship.
 
-The Celeste PDP sells side pockets — it is in `pdp_feature_tags` ("Side Pockets"), in the
-benefit blocks, and in the source slug. So V5 has to come from the supplier's **Two
-Pockets** line. That line is much narrower than the listing looks:
+| # | Celeste name | Leafigure (2-pack) | CAMPSNAIL (4-pack) | Hex | Photos |
+|---|---|---|---|---|---|
+| 1 | **Black** | Black | Black | `#000000` | 11, correct |
+| 2 | **Carbon** | Grey | Dark Grey / Gray | `#3C4044` | 10, correct |
+| 3 | **Midnight Navy** | Navy Blue | Navy | `#1B2A41` | 10, **wrong colour** |
+| 4 | **Army Olive** | Army Green | Army Green | `#4B5320` | 11, **wrong colour** |
+| 5 | **Evening Red** | Red | Wine / Wine Red | `#5E2129` | 10, check hue |
+| 6 | **Hot Fudge** | Brown | **—** | `#4A332A` | 10, correct |
 
-| Pack | Sizes available (Two Pockets) | On brand? |
-|---|---|---|
-| `2#black` (4× black) | S-M, L-XL, XX-L, 3X-L | yes |
-| `Black/Black/Navy/Dark Grey` | S-M, L-XL, XX-L | yes |
-| `3#black/Gray/Wine/Navy` | S-M, L-XL, XX-L | yes |
-| `Black/Dark Grey/Navy/Army Green` | S-M, L-XL, XX-L | yes |
-| `Black/Navy/Army Green/Wine Red` | S-M, L-XL | yes |
-| `1#black/Pink/Blue/Ins Green Premium` | S-M, L-XL, XX-L | **no** — pink/blue/bright green |
+**Hot Fudge is the difference between the two offers.** Leafigure sells Brown both as a
+solid 2-pack and as Black/Brown, so it is fully sellable on Buy 1 Get 1. CAMPSNAIL only
+has Coffee in two No-Pockets packs whose other three colours we do not carry, so it is not
+sellable on Buy 2 Get 2 — and so it simply **is not on that page**.
 
-Six packs, five of them usable. The other eight packs on the listing (Coffee, Nude, White,
-Turmeric, Sunshine Yellow, Light Purple, Brown, Grey Brown, Naked Sand, Light Grey) are
-**No Pockets only**.
+That is why "show only what can be selected" is the right rule rather than greying out: it
+lets one palette and one product library serve two offers whose fulfilment differs, with
+no dead swatches on either page.
 
-## Which six colours
+Colours deliberately left out: Teal, White, Purple, Pink, Royal Blue (Leafigure), and
+Nude, Light Grey, Grey Brown, Naked Sand, Turmeric, Sunshine Yellow, Light Purple
+(CAMPSNAIL, No-Pockets only). None of them is sellable on both offers, and several are off
+brand.
 
-Across the five usable Two-Pockets packs there are exactly **five distinct colours**:
+## Buy 1 Get 1 Free — 14 packs
 
-| Supplier colour | Packs containing it |
+Leafigure sells its two cuts as different items with different colourways, so the sets
+depend on the Length selected. `Regular` is the ankle-length cut; `Capri` is the shorter
+one.
+
+**Full Length → Leafigure Regular — 10 packs, all six colours**
+
+| The two pairs | Supplier pack |
 |---|---|
-| Black | 5 of 5 |
-| Navy | 4 |
-| Dark Grey / Gray | 3 |
-| Army Green | 2 |
-| Wine / Wine Red | 2 |
+| Black + Black | `Black` |
+| Carbon + Carbon | `Grey` |
+| Midnight Navy + Midnight Navy | `Navy Blue` |
+| Army Olive + Army Olive | `Army Green` |
+| Hot Fudge + Hot Fudge | `Brown` |
+| Black + Carbon | `Black/Grey` |
+| Black + Midnight Navy | `Black/Navy Blue` |
+| Black + Army Olive | `Black/Army Green` |
+| Black + Evening Red | `Black/Red` |
+| Black + Hot Fudge | `Black/Brown` |
 
-There is no sixth colour to have. Adding any one of Coffee, Nude, Pink, White, Light Grey
-or Brown adds **zero** shippable packs, because each of those only appears in a pack whose
-other three colours are also outside the set. I checked all of them.
+Five colours can be had as a matching pair; **Evening Red cannot** — there is no solid Red
+2-pack, so Evening Red only ever arrives alongside Black. Pick Evening Red on rail 1 and
+rail 2 shows Black and nothing else.
 
-So the recommendation is five colours that work plus one that is a brand decision:
+**7/8 Length → Leafigure Capri — 4 packs, four colours**
 
-| # | Celeste name | Supplier colour | Hex | Photos today |
-|---|---|---|---|---|
-| 1 | **Black** | Black | `#000000` | 11, correct |
-| 2 | **Carbon** | Dark Grey / Gray | `#3C4044` | 10, correct |
-| 3 | **Midnight Navy** | Navy | `#1B2A41` | 10, **wrong colour** (was Volcanic Ash) |
-| 4 | **Army Olive** | Army Green | `#4B5320` | 11, **wrong colour** (was Grass Grey Green) |
-| 5 | **Evening Red** | Wine / Wine Red | `#5E2129` | 10, check against supplier wine |
-| 6 | **Hot Fudge** | Coffee | `#4A332A` | 10, correct — **but see below** |
-
-Against V3 that is: **Volcanic Ash and Grass Grey Green are gone**, renamed to Midnight
-Navy and Army Olive. Renaming rather than re-cutting the option kept all 96 variants, their
-inventory and their supplier mappings intact.
-
-### Hot Fudge is the open question
-
-Coffee exists only in `Black/Coffee/Grey Brown/Naked Sand` and
-`Black/Dark Grey/Coffee/Nude`, both **No Pockets**, and both needing two more colours we do
-not carry. So **Hot Fudge cannot be fulfilled from one pack**. The gate therefore never
-lets a shopper select it — the test suite asserts exactly that. It sits on the page as a
-sixth swatch that is always greyed out, which is worse than not being there.
-
-Three ways out, your call:
-
-1. **Drop it — five colours.** Honest, and every swatch works. My recommendation.
-2. **Keep six, accept two packs** whenever Hot Fudge is chosen. Doubles unit cost on those
-   orders ($9.90/pair) and leaves remainder stock.
-3. **Switch to the No Pockets line** and stop selling pockets. That opens Coffee, Nude,
-   White, Light Grey, Brown and more — but the PDP would need its pocket claims removed,
-   and pockets are one of the four benefit blocks.
-
-## The combinations the page allows
-
-Five sets, order-independent (two Blacks and a Navy is the same pack whichever rail they
-were picked on). Stored on the product as `custom.pdp_allowed_colour_sets`, mirrored in
-`data/allowed-colour-sets.json`.
-
-| Shopper sees | The four pairs | Pack to order |
-|---|---|---|
-| All Black | Black, Black, Black, Black | `2#black` |
-| Black + Navy + Carbon | Black, Black, Midnight Navy, Carbon | `Black/Black/Navy/Dark Grey` |
-| Carbon + Wine + Navy | Black, Carbon, Evening Red, Midnight Navy | `3#black/Gray/Wine/Navy` |
-| Carbon + Navy + Olive | Black, Carbon, Midnight Navy, Army Olive | `Black/Dark Grey/Navy/Army Green` |
-| Navy + Olive + Wine | Black, Midnight Navy, Army Olive, Evening Red | `Black/Navy/Army Green/Wine Red` |
-
-Every set contains Black, because every pack the supplier sells contains Black.
-
-**How it behaves.** Rail 1 is free. Picking on any rail keeps the rails before it and
-refills the ones after it from whichever pack still fits, so the page is never sitting on a
-mix that cannot be shipped and no rail is ever left with nothing to pick. Colours that
-cannot start a pack from the current state are greyed out and unclickable. `test_gate.js`
-walks every rail × every colour three picks deep and asserts both properties.
-
-## Two mismatches that are not fixed and need a decision
-
-**Sizes do not line up.** The supplier sells paired sizes; Celeste sells eight.
-
-| Celeste size | Two-Pockets supplier size |
+| The two pairs | Supplier pack |
 |---|---|
-| XS | **nothing** |
-| S, M | Small-Medium (one SKU) |
-| L, XL | Large-X-Large (one SKU) |
-| 2XL | XX-Large |
-| 3XL | 3X-Large — **`2#black` only** |
-| 4XL | **nothing** in Two Pockets |
+| Black + Black | `Black` |
+| Black + Carbon | `Black/Grey` |
+| Black + Midnight Navy | `Black/Navy Blue` |
+| Black + Army Olive | `Black/Green` |
 
-So V5 currently sells XS and 4XL that cannot be bought from this supplier at all, and 3XL
-in anything but all-black. The `Black/Navy/Army Green/Wine Red` pack has no XX-Large, so
-2XL is unavailable in that combination.
+Every Capri pack contains Black, there are no matching pairs, and **Evening Red and Hot
+Fudge disappear entirely** on 7/8. The picker re-derives this when the Length changes.
 
-**The offer has no discount behind it.** There is no Buy-2-Get-2-Free discount on the
-store — I paginated the whole discount list. The page adds four lines and flags two with
-`_sb_free`, but `_sb_free` is a label, not a price: without a discount the shopper is
-charged 4 × $49.95 = $199.80 instead of $99.90. This is the one thing that must exist
-before V5 goes anywhere near live, and creating it changes live pricing, so it is left for
-you to approve.
+Two caveats on this cut: Capri is normally mid-calf whereas Celeste calls the option "7/8",
+so the mapping is the closest available rather than exact — worth a look before launch.
+And the Capri pack is labelled `Black/Green`, not `Black/Army Green`; it is probably the
+same olive, but it is a different label on the listing.
 
-## Economics, for reference
+## Buy 2 Get 2 Free — 5 packs
 
-At $4.95 a pair the four-pack costs $19.79. Selling four for $99.90 is a $80.11 gross
-margin before shipping and fees — against V3's Buy-2-Get-1-Free, which sells three for
-$99.90 on a $14.84 pack cost.
+CAMPSNAIL has no length dimension at all, so these apply to both Celeste lengths — which
+is itself worth noting: the supplier has one garment length and the page sells two.
+
+| The four pairs | Supplier pack |
+|---|---|
+| Black ×4 | `2#black` |
+| Black, Black, Midnight Navy, Carbon | `Black/Black/Navy/Dark Grey` |
+| Black, Carbon, Evening Red, Midnight Navy | `3#black/Gray/Wine/Navy` |
+| Black, Carbon, Midnight Navy, Army Olive | `Black/Dark Grey/Navy/Army Green` |
+| Black, Midnight Navy, Army Olive, Evening Red | `Black/Navy/Army Green/Wine Red` |
+
+Every set contains Black, because every pack either supplier sells contains Black.
+
+## How the picker behaves
+
+Rail 1 is free. Picking on any rail keeps the rails before it and refills the ones after it
+from whichever pack still fits, so the page is never sitting on a mix that cannot be
+shipped and no rail is ever left empty. Colours that cannot start a pack from the current
+state are **removed from the page**, not crossed out — on the rails, on the browse row
+under the gallery, and in the theme's own swatch grid.
+
+An exact-match rule on its own would deadlock: from all-black, changing one rail gives a
+mix no pack contains, so every swatch would vanish. Choosing forwards and completing
+behind the shopper is what avoids that.
+
+`test_gate.js` runs the shipped gate function against all three configurations — b1g1f
+Full, b1g1f 7/8, b2g2f — and asserts for each that no reachable state is unshippable, that
+no rail is ever left with nothing shown, and that every pack the owner listed can actually
+be reached. 38 checks.
+
+## Sizes — the same gap on both suppliers
+
+Both sell paired sizes. Celeste sells eight.
+
+| Celeste | Leafigure | CAMPSNAIL (Two Pockets) |
+|---|---|---|
+| XS | **nothing** | **nothing** |
+| S, M | Small-Medium | Small-Medium |
+| L, XL | Large-X-Large | Large-X-Large |
+| 2XL | XX-Large | XX-Large |
+| 3XL | **nothing** | 3X-Large — `2#black` only |
+| 4XL | **nothing** | **nothing** |
+
+So **XS and 4XL cannot be bought from either supplier**, and 3XL only in all-black on the
+4-pack. Both pages still offer all eight sizes. The picker does not block them — that is a
+commercial call, not a script's — but it tags such a line `_sb_pack_size: UNSUPPLIED` so
+it cannot look fillable on the order.
+
+The right fix is in the data, not the theme: set those variants unavailable, so the cart,
+the checkout and every other surface agree. Say the word and that is a short run.
+
+## Economics
+
+| | Buy 1 Get 1 | Buy 2 Get 2 |
+|---|---|---|
+| Shopper pays | $49.95 | $99.90 |
+| Pack cost | $12.99 | $19.79 |
+| Gross margin | **$36.96** | **$80.11** |
+| Margin per pair delivered | $18.48 | $20.03 |
+
+Before shipping, fees and returns. Buy 2 Get 2 is the better deal per pair delivered and
+the bigger basket; Buy 1 Get 1 has the wider colour range and the lower entry price.
+
+## Still open on both
+
+**There is no discount behind either offer.** Neither a Buy-1-Get-1 nor a Buy-2-Get-2
+automatic discount exists on the store — `_sb_free` is a label, not a price. Without one,
+Buy 1 Get 1 charges $99.90 instead of $49.95 and Buy 2 Get 2 charges $199.80 instead of
+$99.90. This is the one thing that must exist before either page goes live, and creating it
+changes live pricing, so it is left for the owner.

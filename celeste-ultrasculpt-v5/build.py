@@ -33,9 +33,33 @@ QUAD_IN = os.path.join(SRC, "clx-pdp-quad-script.liquid")
 
 SECTION_OUT = os.path.join(DIST, "sections", "clx-square-pdp-v5.liquid")
 SNIPPET_OUT = os.path.join(DIST, "snippets", "clx-pdp-quad-script.liquid")
-TEMPLATE_OUT = os.path.join(DIST, "templates", "product.square-hero-v5.json")
+TEMPLATE_DIR = os.path.join(DIST, "templates")
 
-V5_HANDLE = "ultrasculpt-high-waisted-tummy-control-leggings-v5-0"
+# One section, one picker, two offers. Each offer is a template plus a product of its own,
+# because a product carries one templateSuffix and the owner wants to be able to look at
+# both pages at once rather than flipping a suffix back and forth.
+OFFERS = [
+    {
+        "suffix": "square-hero-v5",
+        "offer": "b2g2f",
+        "picks": 4,
+        "free": 2,
+        "copy": "Buy 2, Get 2 Free",
+        "prompt": "Choose a colour for each of your four pairs - two of them are free.",
+        "handle": "ultrasculpt-high-waisted-tummy-control-leggings-v5-0",
+    },
+    {
+        "suffix": "square-hero-v5-b1g1f",
+        "offer": "b1g1f",
+        "picks": 2,
+        "free": 1,
+        "copy": "Buy 1, Get 1 Free",
+        "prompt": "Choose a colour for each pair - your second pair is free.",
+        "handle": "ultrasculpt-high-waisted-tummy-control-leggings-v5-0-bogo",
+    },
+]
+
+UNIT_PRICE = 49.95
 
 # The one block in the live section that assumes exactly two picks. Everything between
 # these two markers is replaced; the markers themselves must each appear exactly once.
@@ -70,13 +94,12 @@ STEPS_LOOP = r"""
   {%- assign sq_pick_paidN = sq_pick_total | minus: sq_pick_freeN -%}
 
   {%- comment -%}
-    The packs the supplier actually sells. Read off the product so a supplier change is a
-    data edit, not a theme deploy. With it absent the rails are unconstrained, which is
-    what the two-pick page wants.
+    The whole gate document goes to the browser, not just this offer's slice: the picker
+    needs the size map too, and it keys into `offers` by the offer code itself, so a
+    mis-keyed template degrades to no gate rather than to the wrong supplier's packs.
   {%- endcomment -%}
-  {%- assign sq_combo_mf = selected_product.metafields.custom.pdp_allowed_colour_sets.value -%}
-  {%- if sq_combo_mf -%}
-  <script type="application/json" data-clx-combos>{{ sq_combo_mf | json }}</script>
+  {%- if sq_combo_all -%}
+  <script type="application/json" data-clx-combos>{{ sq_combo_all | json }}</script>
   {%- endif -%}
 
   {%- for sq_i in (1..sq_pick_total) -%}
@@ -141,7 +164,7 @@ STEPS_LOOP = r"""
   </div>
   {%- endfor -%}
 
-  {%- if sq_combo_mf -%}
+  {%- if sq_combo_offer -%}
   <p class="clx-pair__pack">
     <span class="clx-pair__packkey">{{ section.settings.sq_pack_label | default: 'Your set' }}</span>
     <b data-clx-packname></b>
@@ -151,16 +174,68 @@ STEPS_LOOP = r"""
   </p>
   {%- endif -%}"""
 
+# Computed once, before the card markup is captured, because the cards and the browse row
+# both have to skip colours this offer cannot supply.
+GATE_LIQUID = """
+{%- comment -%}
+  Which colours this offer's supplier can actually ship, as |Name| segments so a
+  `contains` test cannot match a colour whose name is a substring of another. Empty when
+  the product carries no gate, and then nothing is filtered.
+{%- endcomment -%}
+{%- assign sq_offer_key = section.settings.sq_promo_offer_code | default: 'b2g2f' -%}
+{%- assign sq_combo_all = selected_product.metafields.custom.pdp_allowed_colour_sets.value -%}
+{%- assign sq_combo_offer = blank -%}
+{%- if sq_combo_all -%}
+  {%- if sq_combo_all.offers -%}
+    {%- assign sq_combo_offer = sq_combo_all.offers[sq_offer_key] -%}
+  {%- else -%}
+    {%- assign sq_combo_offer = sq_combo_all -%}
+  {%- endif -%}
+{%- endif -%}
+{%- assign sq_gate_colours = '' -%}
+{%- if sq_combo_offer and sq_combo_offer.sets -%}
+  {%- for sq_s in sq_combo_offer.sets -%}
+    {%- for sq_sc in sq_s.colours -%}
+      {%- capture sq_sck -%}|{{ sq_sc }}|{%- endcapture -%}
+      {%- unless sq_gate_colours contains sq_sck -%}
+        {%- assign sq_gate_colours = sq_gate_colours | append: sq_sck -%}
+      {%- endunless -%}
+    {%- endfor -%}
+  {%- endfor -%}
+{%- endif -%}
+"""
+
+# The owner's call (2026-10-26): a colour that cannot be ordered is not greyed out, it is
+# not on the page at all. This is the render-time half - the colour never reaches the DOM.
+# The picker does the rest, hiding colours as earlier picks narrow what is still possible.
+SKIP_LIQUID = """  {%- if sq_gate_colours != blank -%}
+    {%- capture sq_ck -%}|{{ sq_c }}|{%- endcapture -%}
+    {%- unless sq_gate_colours contains sq_ck -%}{%- continue -%}{%- endunless -%}
+  {%- endif -%}
+"""
+
+# The picker needs to know where Length and Size sit to read the shopper's choice: the
+# Buy 1 Get 1 supplier sells its Capri cut as different items with fewer colourways, and
+# the order line carries the ASIN for the chosen size.
+POSITIONS_LIQUID = """{%- assign sq_len_pos = 0 -%}
+{%- assign sq_size_pos = 0 -%}
+{%- for sq_o in selected_product.options_with_values -%}
+  {%- assign sq_on = sq_o.name | downcase -%}
+  {%- if sq_on contains 'length' -%}{%- assign sq_len_pos = forloop.index -%}{%- endif -%}
+  {%- if sq_on contains 'size' -%}{%- assign sq_size_pos = forloop.index -%}{%- endif -%}
+{%- endfor -%}
+"""
+
 # Rails beyond the second, the blocked state, and the set line. Everything else is
 # already styled by snippets/clx-square-pdp-styles.liquid.
 EXTRA_CSS = """
 {%- comment -%} V5 additions: more than two rails, and a gate that can refuse one {%- endcomment -%}
 <style data-clx-quad-css>
 .clx-pair__step[data-clx-step]{position:relative}
-.clx-alo__sw.is-blocked,.clx-dot.is-blocked,.clx-pair__card.is-blocked{
-  opacity:.28;cursor:not-allowed;filter:grayscale(.55)}
-.clx-alo__sw.is-blocked::after{content:"";position:absolute;inset:0;border-radius:inherit;
-  background:linear-gradient(135deg,transparent 46%,rgba(255,255,255,.95) 46%,rgba(255,255,255,.95) 54%,transparent 54%)}
+/* A colour that cannot be supplied is not shown at all - not crossed out, not greyed.
+   `hidden` alone loses to the display rules these swatches already carry, so the class
+   does the hiding and has to be able to beat them. */
+.clx-gate-off{display:none !important}
 .clx-pair__pack{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:13px;color:#333}
 .clx-pair__packkey{color:#6b6b6b}
 .clx-pair__pack b{font-weight:600}
@@ -219,6 +294,41 @@ def build_section():
         out = out.replace("{% render '" + base + "'",
                           "{% render '" + base + "-v5'", 1)
 
+    # ---- the gate: work out this offer's colours, then skip the rest at render time
+    HEXMAP = ("{%- assign sq_hexmap = selected_product.metafields.custom"
+              ".pdp_swatch_hex_map.value -%}")
+    expect_one(out, HEXMAP, "swatch hex map assign")
+    out = out.replace(HEXMAP, HEXMAP + "\n" + GATE_LIQUID, 1)
+
+    CARDS_HEAD = ("{%- capture sq_pair_cards -%}\n{%- for sq_c in sq_pair_colours -%}\n"
+                  "  {%- assign sq_img = blank -%}")
+    expect_one(out, CARDS_HEAD, "swatch card loop head")
+    out = out.replace(
+        CARDS_HEAD,
+        "{%- capture sq_pair_cards -%}\n{%- for sq_c in sq_pair_colours -%}\n"
+        + SKIP_LIQUID + "  {%- assign sq_img = blank -%}", 1)
+
+    BROWSE_HEAD = ("    {%- for sq_c in sq_pair_colours -%}\n"
+                   "      {%- assign sq_hex = '#D9D9D9' -%}")
+    expect_one(out, BROWSE_HEAD, "browse row loop head")
+    out = out.replace(
+        BROWSE_HEAD,
+        "    {%- for sq_c in sq_pair_colours -%}\n" + SKIP_LIQUID
+        + "      {%- assign sq_hex = '#D9D9D9' -%}", 1)
+
+    # ---- tell the picker where Length and Size are
+    WRAP = '<div class="main-product__block clx-pair clx-pair--{{ sq_pair_style }}'
+    expect_one(out, WRAP, "pair wrapper open")
+    out = out.replace(WRAP, POSITIONS_LIQUID + WRAP, 1)
+
+    POS_ATTR = 'data-colour-position="{{ sq_pair_pos | plus: 1 }}">'
+    expect_one(out, POS_ATTR, "colour position attribute")
+    out = out.replace(
+        POS_ATTR,
+        'data-colour-position="{{ sq_pair_pos | plus: 1 }}"\n'
+        '     data-length-position="{{ sq_len_pos }}"\n'
+        '     data-size-position="{{ sq_size_pos }}">', 1)
+
     # ---- schema: the two new counts, and a name of its own in the editor
     m = re.search(r"\{%\s*schema\s*%\}(.*?)\{%\s*endschema\s*%\}", out, re.S)
     if not m:
@@ -247,7 +357,7 @@ def build_snippet():
     return body
 
 
-def build_template():
+def build_template(spec):
     raw = open(TEMPLATE_IN, encoding="utf-8").read()
     head = ""
     m = re.match(r"\s*/\*.*?\*/\s*", raw, re.S)
@@ -268,45 +378,77 @@ def build_template():
     s["type"] = "clx-square-pdp-v5"
     st = s["settings"]
 
-    st["sq_pick_count"] = 4
-    st["sq_pick_free_count"] = 2
+    st["sq_pick_count"] = spec["picks"]
+    st["sq_pick_free_count"] = spec["free"]
     st["sq_pack_label"] = "Your set"
     st["sq_pack_warn"] = ("That mix is not one of our sets. "
                           "Pick again from the colours still shown.")
 
     # the offer, said the same way everywhere on the page
-    st["sq_promo_offer"] = "Buy 2, Get 2 Free"
-    st["sq_promo_offer_code"] = "b2g2f"
-    st["promo_text"] = "Buy 2, Get 2 Free"
-    st["offer_text"] = "Buy 2, Get 2 Free"
-    st["sq_pair_offer"] = "Buy 2, Get 2 Free"
-    st["sq_pair_prompt"] = ("Choose a colour for each of your four pairs "
-                            "- two of them are free.")
+    st["sq_promo_offer"] = spec["copy"]
+    st["sq_promo_offer_code"] = spec["offer"]
+    st["promo_text"] = spec["copy"]
+    st["offer_text"] = spec["copy"]
+    st["sq_pair_offer"] = spec["copy"]
+    st["sq_pair_prompt"] = spec["prompt"]
     st["sq_pair_paid_label"] = "Colour"
     st["sq_pair_free_label"] = "Free pair"
     st["sq_pair_free_badge"] = "FREE"
     st["sq_browse_label"] = "Colour"
-    st["product_selector"] = V5_HANDLE
+    st["product_selector"] = spec["handle"]
     st["selected_color"] = "Black"
 
-    # 4 pairs at $49.95 with two free is $99.90, so Shop Pay quarters that and not the
-    # two-pair figure the V3 template carried.
-    st["sq_installments"] = ("or 4 interest-free payments of <b>$24.98</b> "
-                             "with Shop Pay")
+    # Shop Pay quarters what the bag actually charges - the pairs that are paid for, not
+    # every pair in the set. The V3 template carried a two-pair figure for both.
+    paid = UNIT_PRICE * (spec["picks"] - spec["free"])
+    st["sq_installments"] = ("or 4 interest-free payments of <b>$%.2f</b> "
+                             "with Shop Pay" % (paid / 4.0))
 
+    out_path = os.path.join(TEMPLATE_DIR, "product.%s.json" % spec["suffix"])
     out = head + json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    os.makedirs(os.path.dirname(TEMPLATE_OUT), exist_ok=True)
-    open(TEMPLATE_OUT, "w", encoding="utf-8", newline="\n").write(out)
-    return data, key
+    os.makedirs(TEMPLATE_DIR, exist_ok=True)
+    open(out_path, "w", encoding="utf-8", newline="\n").write(out)
+    return data, key, out_path
 
 
 def main():
     sec, added = build_section()
     snip = build_snippet()
-    tpl, key = build_template()
+    built = [(spec,) + build_template(spec) for spec in OFFERS]
 
     # ---- the checks that would have caught every way this can go quietly wrong
     problems = []
+    gate = json.load(open(os.path.join(HERE, "data", "allowed-colour-sets.json"),
+                          encoding="utf-8"))
+    palette = gate.get("palette", [])
+    for spec, tpl, key, path in built:
+        sset = tpl["sections"][key]["settings"]
+        if sset.get("sq_pick_count") != spec["picks"]:
+            problems.append("%s: pick count is not %d" % (spec["suffix"], spec["picks"]))
+        if sset.get("sq_pick_free_count") != spec["free"]:
+            problems.append("%s: free count is not %d" % (spec["suffix"], spec["free"]))
+        if sset.get("sq_promo_offer_code") != spec["offer"]:
+            problems.append("%s: offer code is not %s" % (spec["suffix"], spec["offer"]))
+        if tpl["sections"][key]["type"] != "clx-square-pdp-v5":
+            problems.append("%s: still points at the V3 section" % spec["suffix"])
+        # every offer in the data must have sets of the right width, or the picker drops
+        # them all at runtime and the page silently loses its gate
+        off = (gate.get("offers") or {}).get(spec["offer"])
+        if not off:
+            problems.append("%s: no %s offer in allowed-colour-sets.json"
+                            % (spec["suffix"], spec["offer"]))
+            continue
+        if off.get("picks") != spec["picks"]:
+            problems.append("%s: data says %s picks, template says %s"
+                            % (spec["suffix"], off.get("picks"), spec["picks"]))
+        bad = [s for s in off["sets"] if len(s["colours"]) != spec["picks"]]
+        if bad:
+            problems.append("%s: %d set(s) are not %d colours wide"
+                            % (spec["suffix"], len(bad), spec["picks"]))
+        stray = sorted({c for s in off["sets"] for c in s["colours"]} - set(palette))
+        if stray:
+            problems.append("%s: set colours outside the palette: %s"
+                            % (spec["suffix"], ", ".join(stray)))
     if "data-clx-pair data-section-id" in sec:
         problems.append("section still carries the pair hook")
     if "clx-pdp-pair-script" in sec:
@@ -324,11 +466,19 @@ def main():
         problems.append("quad script lost its marker")
     if "addAllPairs" not in snip:
         problems.append("quad script lost its bag builder")
-    sset = tpl["sections"][key]["settings"]
-    if sset.get("sq_pick_count") != 4 or sset.get("sq_pick_free_count") != 2:
-        problems.append("template is not a 4-pick, 2-free page")
-    if tpl["sections"][key]["type"] != "clx-square-pdp-v5":
-        problems.append("template still points at the V3 section")
+    # the hide-not-grey rule, in both halves
+    if "clx-gate-off" not in snip:
+        problems.append("picker no longer hides unavailable colours")
+    if "is-blocked" in snip.replace("btn.classList.toggle('is-blocked'", ""):
+        problems.append("picker still greys colours out somewhere")
+    if sec.count("{%- continue -%}") != 2:
+        problems.append("expected the render-time colour skip in both loops, found %d"
+                        % sec.count("{%- continue -%}"))
+    for attr in ('data-length-position="{{ sq_len_pos }}"',
+                 'data-size-position="{{ sq_size_pos }}"',
+                 "{{ sq_combo_all | json }}"):
+        if attr not in sec:
+            problems.append("section is missing " + attr)
 
     # Liquid balance on the block we wrote, which is the only part that is new
     opens = len(re.findall(r"{%-?\s*(if|for|unless|case|capture|comment)\b", STEPS_LOOP))
@@ -338,7 +488,12 @@ def main():
 
     print("section  -> %s  (%d bytes, +%d settings)" % (SECTION_OUT, len(sec), added))
     print("snippet  -> %s  (%d bytes)" % (SNIPPET_OUT, len(snip)))
-    print("template -> %s" % TEMPLATE_OUT)
+    for spec, _t, _k, path in built:
+        off = (gate.get("offers") or {}).get(spec["offer"], {})
+        colours = sorted({c for s in off.get("sets", []) for c in s["colours"]})
+        print("template -> %s  (%s, %d picks, %d free, %d sets, %d colours: %s)"
+              % (path, spec["offer"], spec["picks"], spec["free"],
+                 len(off.get("sets", [])), len(colours), ", ".join(colours)))
     if problems:
         for p in problems:
             sys.stderr.write("FAIL: " + p + "\n")

@@ -28,7 +28,15 @@ FILES = {
     "snippets/clx-pdp-variant-script-v5.liquid": "dist/snippets/clx-pdp-variant-script-v5.liquid",
     "snippets/clx-pdp-shoplook-script-v5.liquid": "dist/snippets/clx-pdp-shoplook-script-v5.liquid",
     "templates/product.square-hero-v5.json": "dist/templates/product.square-hero-v5.json",
+    "templates/product.square-hero-v5-b1g1f.json":
+        "dist/templates/product.square-hero-v5-b1g1f.json",
 }
+
+# handle -> theme filename, for the preview links printed after a write
+PREVIEWS = [
+    ("ultrasculpt-high-waisted-tummy-control-leggings-v5-0", "Buy 2 Get 2 Free"),
+    ("ultrasculpt-high-waisted-tummy-control-leggings-v5-0-bogo", "Buy 1 Get 1 Free"),
+]
 
 Q_THEME = """query($id:ID!,$n:[String!]){ theme(id:$id){ name role
   files(filenames:$n, first:25){ nodes{ filename
@@ -104,9 +112,10 @@ def main():
         print("  ERROR    %s: %s (%s)" % (e.get("filename"), e.get("message"), e.get("code")))
     if errs:
         raise SystemExit(1)
-    print("\npreview: https://celestelamour.com/products/"
-          "ultrasculpt-high-waisted-tummy-control-leggings-v5-0"
-          "?preview_theme_id=%s" % theme)
+    print()
+    for handle, label in PREVIEWS:
+        print("%-18s https://celestelamour.com/products/%s?preview_theme_id=%s"
+              % (label, handle, theme))
 
 
 if __name__ == "__main__":

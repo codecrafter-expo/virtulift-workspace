@@ -29,38 +29,75 @@
       (window.__clxQuad = window.__clxQuad || []).push(what);
       try {
         var k = 'clxQuadLog';
-        sessionStorage.setItem(k, ((sessionStorage.getItem(k) || '') + '|' + what).slice(-600));
+        sessionStorage.setItem(k, ((sessionStorage.getItem(k) || '') + '|' + what).slice(-800));
       } catch (e) {}
     }
 
+    var colourPos = parseInt(root.getAttribute('data-colour-position'), 10) || 1;
+    var lengthPos = parseInt(root.getAttribute('data-length-position'), 10) || 0;
+    var sizePos = parseInt(root.getAttribute('data-size-position'), 10) || 0;
+
+    function chosen(pos) {
+      if (!pos) return null;
+      var el = section.querySelector(
+        '.pdp-option-selector.active[data-option-position="' + pos + '"]');
+      return el ? el.getAttribute('data-option-value') : null;
+    }
+
     /* ------------------------------------------------- the supplier combination gate
-       Every colour the shopper can pick has to arrive in a box the supplier actually
-       sells. The packs are fixed four-colour sets, so a free choice of four colours would
-       produce orders that cannot be filled from one pack. The allowed sets live on the
-       product (custom.pdp_allowed_colour_sets), not in here, so a change of supplier is a
-       data edit and not a theme deploy.
+       Every colour a shopper can pick has to arrive in a box the supplier actually sells.
+       Both suppliers sell fixed packs - two pairs for the Buy 1 Get 1 page, four for Buy 2
+       Get 2 - so a free choice of colours would produce orders that cannot be filled from
+       one pack. The allowed sets live on the product
+       (custom.pdp_allowed_colour_sets), keyed by offer, so a change of supplier is a data
+       edit and not a theme deploy.
 
        Order does not matter to the supplier, so a set is compared as a multiset: two
-       Blacks and a Navy is the same pack whichever rail they were chosen on. */
-    var SETS = [];
-    var PACKS = [];
+       Blacks is the same pack whichever rail they were chosen on. */
+    var OFFER_KEY = {{ section.settings.sq_promo_offer_code | default: 'b2g2f' | json }};
+    var ALL_SETS = [];
+    var SIZEMAP = null;
     try {
-      var ct = root.querySelector('[data-clx-combos]') || document.querySelector('[data-clx-combos]');
+      var ct = root.querySelector('[data-clx-combos]') ||
+               document.querySelector('[data-clx-combos]');
       if (ct) {
-        var parsed = JSON.parse(ct.textContent);
-        (parsed && parsed.sets || []).forEach(function (s) {
+        var parsed = JSON.parse(ct.textContent) || {};
+        SIZEMAP = parsed.size_map || null;
+        var off = (parsed.offers || {})[OFFER_KEY];
+        var raw = (off && off.sets) || parsed.sets || [];
+        raw.forEach(function (s) {
+          /* A set whose length does not match this page's pick count belongs to the other
+             offer. Dropping it here means a mis-keyed template degrades to "no gate"
+             rather than to a gate that silently allows the wrong packs. */
           if (s && s.colours && s.colours.length === ROLES.length) {
-            SETS.push(s.colours.slice().sort());
-            PACKS.push(s);
+            ALL_SETS.push({
+              sorted: s.colours.slice().sort(),
+              pack: s,
+              lengths: (s.lengths && s.lengths.length) ? s.lengths : null
+            });
           }
         });
       }
-    } catch (e) { SETS = []; PACKS = []; }
-    note('sets ' + SETS.length);
+    } catch (e) { ALL_SETS = []; }
+    note('offer ' + OFFER_KEY + ' sets ' + ALL_SETS.length);
+
+    /* The Buy 1 Get 1 supplier sells its ankle-length and its Capri cuts as different
+       items with different colourways, so which sets are live depends on the Length the
+       shopper has selected. Sets with no `lengths` apply to every length. */
+    var SETS = [], PACKS = [];
+    function applyLength() {
+      var L = lengthPos ? chosen(String(lengthPos)) : null;
+      SETS = []; PACKS = [];
+      ALL_SETS.forEach(function (s) {
+        if (s.lengths && L && s.lengths.indexOf(L) < 0) return;
+        SETS.push(s.sorted); PACKS.push(s.pack);
+      });
+    }
+    applyLength();
 
     /* Which colours an allowed set still has left once `prefix` is taken out of it.
        Returns null when no set can contain that prefix at all - that is what makes a
-       swatch unselectable. The first matching set wins, so the sets are listed on the
+       swatch disappear. The first matching set wins, so the sets are listed on the
        product in the order the owner wants them offered. */
     function remainderFor(prefix) {
       for (var i = 0; i < SETS.length; i++) {
@@ -82,15 +119,24 @@
       return out;
     }
 
-    /* The pack the current four picks add up to - used to tag the order lines so whoever
-       buys the stock knows which box to order, and to refuse an add that somehow does not
-       match a pack. */
+    /* The pack the current picks add up to - used to tag the order lines so whoever buys
+       the stock knows which box to order, and to refuse an add that matches no pack. */
     function matchedPack() {
       if (!SETS.length) return null;
-      var chosen = ROLES.map(function (r) { return state[r]; });
-      if (chosen.indexOf(null) >= 0) return null;
-      var hit = remainderFor(chosen);
+      var chosenColours = ROLES.map(function (r) { return state[r]; });
+      if (chosenColours.indexOf(null) >= 0) return null;
+      var hit = remainderFor(chosenColours);
       return hit && hit.rest.length === 0 ? hit.pack : null;
+    }
+
+    /* Every colour on this page's rails, in rail order. */
+    function railColours() {
+      var out = [];
+      root.querySelectorAll('[data-clx-card="' + ROLES[0] + '"]').forEach(function (c) {
+        var v = c.getAttribute('data-clx-colour');
+        if (out.indexOf(v) < 0) out.push(v);
+      });
+      return out;
     }
 
     function swatchFor(colour) {
@@ -107,10 +153,6 @@
 
     var browse = document.querySelector('[data-clx-browse-root]');
 
-    /* Move a swatch into view WITHIN ITS OWN RAIL, horizontally, and nothing else.
-       scrollIntoView walks every scrollable ancestor including the page, which on the
-       two-pick page hauled the whole thing down to the colour step while the shopper was
-       still looking at photographs. */
     function nudgeIntoRail(el) {
       var rail = el.parentElement;
       while (rail && rail.scrollWidth <= rail.clientWidth) rail = rail.parentElement;
@@ -148,7 +190,6 @@
       }
     }
 
-    /* Repaint one step from state: the marked swatch, the name, the photo strip. */
     function paintRole(role) {
       var colour = state[role];
       var label = root.querySelectorAll('[data-clx-picked="' + role + '"]');
@@ -165,21 +206,36 @@
       fillStrip(role, colour);
     }
 
-    /* Grey out every colour that cannot start a pack from here. A disabled swatch keeps
-       its colour so the rail still reads as a palette, and says why in its title. */
+    /* ---- only the colours a shopper can actually have are on the page ----
+       The owner's call (2026-10-26): a colour that cannot be ordered is not shown greyed
+       out, it is not shown. So this HIDES rather than disables, on all three places a
+       colour appears - the rails, the browse row under the gallery, and the theme's own
+       swatch grid - and it hides nothing when no gate is configured. */
+    function setShown(el, shown) {
+      if (!el) return;
+      el.hidden = !shown;
+      el.classList.toggle('clx-gate-off', !shown);
+      if (el.tagName === 'BUTTON' || el.tagName === 'INPUT') el.disabled = !shown;
+      el.setAttribute('aria-hidden', shown ? 'false' : 'true');
+    }
+
     function paintGate() {
       if (!SETS.length) return;
       ROLES.forEach(function (role, ri) {
         var base = prefixUpTo(ri);
         root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
-          var colour = c.getAttribute('data-clx-colour');
-          var ok = !!remainderFor(base.concat([colour]));
-          c.classList.toggle('is-blocked', !ok);
-          c.disabled = !ok;
-          c.setAttribute('aria-disabled', ok ? 'false' : 'true');
-          if (!ok) c.setAttribute('title', colour + ' - not available in a set with the colours above');
-          else c.setAttribute('title', colour);
+          setShown(c, !!remainderFor(base.concat([c.getAttribute('data-clx-colour')])));
         });
+      });
+      /* The browse row and the theme's swatch grid both stand for "the colour of the
+         product", which is rail 1, so they show whatever can START a set. */
+      railColours().forEach(function (colour) {
+        var ok = !!remainderFor([colour]);
+        if (browse) {
+          setShown(browse.querySelector('[data-clx-browse="' + CSS.escape(colour) + '"]'), ok);
+        }
+        var sw = swatchFor(colour);
+        if (sw) setShown(sw.closest('.pdp-color-swatch') || sw, ok);
       });
     }
 
@@ -218,10 +274,10 @@
     }
 
     /* A pick on rail `ri` keeps the rails before it and re-fills the ones after it from
-       whichever pack still fits. That is what stops the page deadlocking: with four free
-       rails and an exact-set rule, the first change away from all-black would have left
-       no legal value for anything. Choosing forwards and completing behind the shopper
-       means every state the page can reach is a pack the supplier sells. */
+       whichever pack still fits. That is what stops the page deadlocking: with an
+       exact-set rule and free rails, the first change away from the opening state would
+       have left no legal value for anything. Choosing forwards and completing behind the
+       shopper means every state the page can reach is a pack the supplier sells. */
     function choose(role, colour) {
       var ri = ROLES.indexOf(role);
       if (ri < 0) return;
@@ -229,8 +285,6 @@
       if (SETS.length && !hit) { note('blocked ' + role + '=' + colour); return; }
       state[role] = colour;
       if (hit) {
-        /* Fill the later rails from the leftover colours. Sorted already, so the fill is
-           stable - the same pick always produces the same four rails. */
         hit.rest.forEach(function (col, k) {
           var r = ROLES[ri + 1 + k];
           if (r) state[r] = col;
@@ -244,10 +298,28 @@
       }
     }
 
+    /* Pick a legal opening state, preferring to keep the colour already showing. Used on
+       load and again whenever the Length changes the set of packs under us. */
+    function reseed(prefer) {
+      if (!SETS.length) {
+        ROLES.forEach(function (r) { state[r] = prefer || state[r]; });
+        repaint();
+        return;
+      }
+      var seed = (prefer && remainderFor([prefer])) ? remainderFor([prefer]) : null;
+      var open = seed ? [prefer] : [];
+      if (!seed) seed = remainderFor([]);
+      if (!seed) { note('no sets to seed from'); return; }
+      var fill = open.concat(seed.rest);
+      ROLES.forEach(function (r, i) { state[r] = fill[i] || fill[0]; });
+      repaint();
+      syncPaidOut();
+    }
+
     root.querySelectorAll('[data-clx-card]').forEach(function (card) {
       card.addEventListener('click', function (e) {
         e.preventDefault();
-        if (card.classList.contains('is-blocked')) return;
+        if (card.hidden || card.disabled) return;
         choose(card.getAttribute('data-clx-card'), card.getAttribute('data-clx-colour'));
       });
     });
@@ -256,6 +328,7 @@
       browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
         b.addEventListener('click', function (e) {
           e.preventDefault();
+          if (b.hidden || b.disabled) return;
           choose(ROLES[0], b.getAttribute('data-clx-browse'));
           nudgeIntoRail(b);
         });
@@ -272,6 +345,21 @@
         if (v && v !== state[ROLES[0]]) choose(ROLES[0], v);
       }).observe(grid, {subtree: true, attributes: true,
                         attributeFilter: ['class', 'aria-checked']});
+    }
+
+    /* The Length tiles are the theme's own, so there is no event to listen for - watch
+       the active class and re-derive which packs are available when it moves. */
+    if (lengthPos && window.MutationObserver) {
+      var lscope = section.querySelector('.pdp-info-panel') || section;
+      var lastLen = chosen(String(lengthPos));
+      new MutationObserver(function () {
+        var now = chosen(String(lengthPos));
+        if (now === lastLen) return;
+        lastLen = now;
+        applyLength();
+        note('length ' + now + ' -> ' + SETS.length + ' sets');
+        reseed(state[ROLES[0]]);
+      }).observe(lscope, {subtree: true, attributes: true, attributeFilter: ['class']});
     }
 
     /* ---- each rail says, out loud, that it scrolls ---- */
@@ -378,10 +466,9 @@
       return '$' + (cents / 100).toFixed(2);
     }
 
-    /* The button quotes the WHOLE bag: four pairs struck through at what four would have
-       cost, and beside it the two that are actually charged. The two-pick page multiplied
-       by two here; this multiplies by the counts the markup declares, so the same code
-       serves a two-pick and a four-pick page. */
+    /* The button quotes the WHOLE bag: every pair struck through at what they would have
+       cost, and beside it the ones actually charged. Multiplied by the counts the markup
+       declares, so the same code serves a two-pick and a four-pick page. */
     function priceOnButton() {
       var btn = document.querySelector('[data-clx-atc]');
       if (!btn || !variants || !variants.length) return;
@@ -426,13 +513,7 @@
     try {
       variants = JSON.parse(document.getElementById('ProductJson-' + sid).textContent) || [];
     } catch (e) { variants = []; }
-    var colourPos = parseInt(root.getAttribute('data-colour-position'), 10) || 1;
 
-    function chosen(pos) {
-      var el = section.querySelector(
-        '.pdp-option-selector.active[data-option-position="' + pos + '"]');
-      return el ? el.getAttribute('data-option-value') : null;
-    }
     function findVariant(colour) {
       for (var i = 0; i < variants.length; i++) {
         var v = variants[i], ok = true;
@@ -469,11 +550,11 @@
       } catch (e) { return null; }
     }
 
-    /* One line of quantity 1 per pick, never one line of quantity four: Shopify merges
+    /* One line of quantity 1 per pick, never one line of quantity N: Shopify merges
        identical variants into a single line unless their properties differ, and the bag
        has to be able to name which pairs are the free ones. The property names are the
        ones assets/sb-pdp.js already writes, so sections/sb-cart.liquid reads this bag the
-       same way it reads the two-pick one. */
+       same way it reads the live one. */
     function addAllPairs(e) {
       var pack = matchedPack();
       if (SETS.length && !pack) {
@@ -492,15 +573,28 @@
       note('adding ' + picked.map(function (v) { return v.id; }).join('+'));
 
       var base = {
-        _sb_offer: {{ section.settings.sq_promo_offer_code | default: 'b2g2f' | json }},
+        _sb_offer: OFFER_KEY,
         _sb_set: Date.now().toString(36),
         _sb_name: {{ selected_product.title | default: '' | json }}
       };
-      /* Which supplier box fills this order. Underscore-prefixed, so the shopper never
-         sees it, but it is on the order line for whoever buys the stock. */
+      /* Which supplier box fills this order, and - where the size maps onto one of the
+         supplier's paired sizes - the exact ASIN to buy. Underscore-prefixed, so the
+         shopper never sees it, but it is on the order line for whoever buys the stock. */
       if (pack) {
         if (pack.supplier_pack) base._sb_pack = pack.supplier_pack;
         if (pack.label) base._sb_pack_label = pack.label;
+        var cSize = sizePos ? chosen(String(sizePos)) : null;
+        var sSize = (SIZEMAP && cSize) ? SIZEMAP[cSize] : null;
+        if (sSize) {
+          base._sb_pack_size = sSize;
+          if (pack.asins && pack.asins[sSize]) base._sb_pack_asin = pack.asins[sSize];
+          else base._sb_pack_asin = 'NONE-FOR-SIZE';
+        } else if (cSize) {
+          /* XS and 4XL exist on the storefront and at neither supplier. The add is not
+             blocked - that is the owner's call, not this script's - but the line says so
+             rather than looking fillable on the order. */
+          base._sb_pack_size = 'UNSUPPLIED';
+        }
       }
       var ship = window.__clxShipping;
       if (ship) {
@@ -557,7 +651,7 @@
       note('atc');
       if (!addAllPairs(e)) {
         /* A bag that cannot be built must not fall through to the theme's own form: that
-           posts ONE pair and the shopper pays full price for a quarter of the offer. */
+           posts ONE pair and the shopper pays full price for a fraction of the offer. */
         if (SETS.length && !matchedPack()) {
           if (e && e.preventDefault) e.preventDefault();
           var warn = root.querySelector('[data-clx-packwarn]');
@@ -578,20 +672,7 @@
       var anyCard = root.querySelector('[data-clx-card="' + ROLES[0] + '"]');
       startColour = anyCard ? anyCard.getAttribute('data-clx-colour') : null;
     }
-    if (SETS.length) {
-      var open = remainderFor([startColour]) ? [startColour] : [];
-      var seed = remainderFor(open) || remainderFor([]);
-      if (seed) {
-        var fill = open.concat(seed.rest);
-        ROLES.forEach(function (r, i) { state[r] = fill[i] || startColour; });
-      } else {
-        ROLES.forEach(function (r) { state[r] = startColour; });
-      }
-    } else {
-      ROLES.forEach(function (r) { state[r] = startColour; });
-    }
-    repaint();
-    syncPaidOut();
+    reseed(startColour);
   }
 
   function boot() {
