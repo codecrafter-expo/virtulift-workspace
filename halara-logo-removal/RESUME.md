@@ -171,6 +171,19 @@ second locate pass when the bands review finishes.
 
 Keep the task ids. `TaskStop` wants the task id, not the run id.
 
+## Reading progress: run `scripts/batch2/status.py`, do not count agent starts
+
+A workflow journal is append-only across resumes. An agent the usage limit
+killed stays in it as a `started` with no result, and its replacement is a
+second `started` with a different id. Counting starts therefore over-reports
+the work left: the batch-1 verify stage looked like 173 tasks when it is 111,
+because 62 of those starts are corpses from the run that died. That nearly went
+into a progress report as real.
+
+`status.py` counts DISTINCT LABELS instead, which are one per unit of work by
+construction, and prints the dead starts separately so the discrepancy is
+visible rather than silently absorbed.
+
 ## The pipeline, as it now stands
 
     sweep -> look -> verify -> merge -> locate -> TAIL CHECK -> paintlist -> render -> QC
