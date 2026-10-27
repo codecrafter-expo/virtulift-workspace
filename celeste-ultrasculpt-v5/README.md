@@ -17,8 +17,14 @@ what has to happen before either could go live.
 | Product | `…-v5-0-bogo` · id `8034695249971` | `…-v5-0` · id `8034505982003` |
 | Template | `product.square-hero-v5-b1g1f.json` | `product.square-hero-v5.json` |
 | Offer code | `b1g1f` | `b2g2f` |
-| Packs | 14 (10 Full Length, 4 on 7/8) | 5 |
-| Colours shown | all 6 | 5 — no Hot Fudge |
+| Packs | 15 (11 Full Length, 4 on 7/8) | 5 |
+| Colours shown | 6 — incl. Hot Fudge, **Teal** | 5 — incl. **Evening Red** |
+
+The two products carry **different six-colour lists**: four are shared, and each offer has
+what only its own supplier sells. Teal is on the 2-pack page because Leafigure sells a
+solid Teal pack; Evening Red is on the 4-pack page because it is in 2 of the 5 CAMPSNAIL
+packs and Leafigure has no solid Red. Showing only selectable swatches is what makes each
+page simply look like a six-colour range.
 
 Shared: section `clx-square-pdp-v5.liquid`, picker `clx-pdp-quad-script.liquid`, staged on
 theme **146566709299** "COPY FIXES from live Oct 21 (DO NOT PUBLISH)". Both products carry
@@ -46,7 +52,12 @@ python build.py                              # src/live + src/  ->  dist/
 node test_gate.js                            # the gate, all three configurations
 python sync_metafields.py                    # dry run; --write to push data/ to Shopify
 python push.py 146566709299                  # dry run; --write to push dist/ to the theme
+python prep_discounts.py                     # the two discounts; --write CREATES them
+python swap_colour.py <product> <old> <new>  # rename a colourway, media alts included
 ```
+
+Everything above is dry-run by default. `prep_discounts.py --write` is the only one that
+changes anything a shopper sees — read [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) first.
 
 `build.py` fails loudly if the live section has moved under it — it asserts on the markers
 it cuts between, on the shape of what it produced, and on the gate data agreeing with each
@@ -90,7 +101,7 @@ colourways, so the picker re-derives the live packs when Length changes, and res
 `test_gate.js` lifts the shipped `remainderFor` out of the built snippet and walks every
 rail × colour three picks deep for b1g1f Full, b1g1f 7/8 and b2g2f, asserting no reachable
 state is unshippable, no rail is ever left with nothing shown, and every listed pack is
-reachable. 38 checks.
+reachable. 46 checks.
 
 ### The bag
 
@@ -102,18 +113,27 @@ chosen size) and `_sb_pack_size`.
 
 ## Not done — needed before either could go live
 
-1. **Neither offer has a discount behind it.** No Buy-1-Get-1 and no Buy-2-Get-2 discount
-   exists on the store. `_sb_free` is a label, not a price, so Buy 1 Get 1 would charge
-   $99.90 instead of $49.95 and Buy 2 Get 2 $199.80 instead of $99.90. The real blocker,
-   and the owner's to approve since it changes live pricing.
+1. **Neither V5 offer is priced.** Both discounts are written out, checked and ready in
+   [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) / `prep_discounts.py`, and deliberately not
+   created: an automatic discount changes what every shopper is charged the moment it
+   exists. `_sb_free` is a label, not a price, so today Buy 1 Get 1 would charge $99.90
+   instead of $49.95 and Buy 2 Get 2 $199.80 instead of $99.90.
+
+   Correcting an earlier note in this file: the store *does* have a live Buy-1-Get-1 BXGY
+   (`1470042931251`). It names its five products one by one, V3.0 among them, and neither
+   V5 product is in it — so the V5 pages are unpriced while the store's BOGO works fine.
 2. **XS and 4XL cannot be bought from either supplier**, and 3XL only in all-black on the
    4-pack. Both pages still offer all eight sizes; lines that cannot be filled are tagged
    `_sb_pack_size: UNSUPPLIED` rather than blocked. The right fix is making those variants
    unavailable in Shopify, so every surface agrees.
-3. **Midnight Navy and Army Olive show the old colour** until the recolour pass runs.
-4. **No compare-at price**, so the promo pill stays hidden (it gates on compare-at *and*
-   offer collection), and `offer_collection` still points at the Buy-2-Get-1-Free
-   collection on both products.
+3. **Midnight Navy, Army Olive and Teal show the old colour** until the recolour pass runs.
+   Teal is the one nothing on the site has yet; its measured target is `#0B5664`, a deep
+   petrol rather than a bright teal.
+4. **No compare-at price**, so the promo pill stays hidden — it gates on compare-at *and*
+   an offer collection, and the stale `offer_collection` / `pdp_promo_collection`
+   metafields that pointed at Buy-2-Get-1-Free have been deleted from both products. Both
+   products are still *members* of that collection, which is harmless while its discount
+   is expired; see DISCOUNTS.md for why that was left alone.
 5. "7/8 Length" is mapped to Leafigure's **Capri** cut, which is normally shorter than 7/8.
    Closest available, not exact — worth checking before launch.
 6. **The rendered pages are unconfirmed, and not because of anything here.** Shopify

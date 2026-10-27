@@ -1,20 +1,33 @@
 # Recolouring the missing V5 colourways — prompt to paste into GPT
 
-Two colourways on V5 carry photographs of the wrong colour, because the option values were
-renamed to match the supplier rather than re-shot:
+Three colourways carry photographs of the wrong colour, because the option values were
+renamed to match the suppliers rather than re-shot:
 
-| Celeste colourway | Frames to make | Base set to recolour from | Target |
-|---|---|---|---|
-| **Midnight Navy** | 8 | the old **Volcanic Ash** frames (grey) | supplier **Navy** `#1B2A41` |
-| **Army Olive** | 8 | the old **Grass Grey Green** frames (sage) | supplier **Army Green** `#4B5320` |
+| Celeste colourway | On which product | Frames | Base set to recolour from | Target |
+|---|---|---|---|---|
+| **Midnight Navy** | both | 8 | the old **Volcanic Ash** frames (grey) | supplier **Navy** `#1B2A41` |
+| **Army Olive** | both | 8 | the old **Grass Grey Green** frames (sage) | supplier **Army Green** `#4B5320` |
+| **Teal** | BOGO only | 8 | the old **Evening Red** frames (wine) | supplier **Teal** `#0B5664` |
 
-Both base sets are already on the product and are pixel-aligned with every other
+All three base sets are already on the product and pixel-aligned with every other
 colourway — the whole library is one shoot, recoloured. So this is a recolour job, not a
 generation job: nothing about the garment, the model or the frame may move.
 
-Also worth a look, not a rebuild: **Evening Red** `#5E2129` already has 10 frames. Check
-them against the supplier's Wine before shipping; if they read as a bright red rather than
-a wine, add it as a third colourway below.
+**The two products need different sets.** They carry different six-colour lists:
+
+- `…-v5-0` (Buy 2 Get 2) — needs Midnight Navy and Army Olive. Keeps **Evening Red**.
+- `…-v5-0-bogo` (Buy 1 Get 1) — needs Midnight Navy, Army Olive **and Teal**, because
+  Evening Red was renamed to Teal there (Leafigure sells no solid Red, so Evening Red
+  could only ever arrive beside Black).
+
+Teal is the one to get right, since nothing on the site is that colour yet. It is **not** a
+bright teal: sampled off Leafigure's own product photo over 55,213 garment pixels, the
+median is `#034454` and the lit upper quartile is `#0B5664` — a deep petrol, darker than
+Carbon. Target the lit figure at the mid-tone, not the median, which is shadow-weighted.
+Reference photo: `https://m.media-amazon.com/images/I/61BIyND4qcL._AC_SL1500_.jpg`
+
+Also worth a look, not a rebuild: **Evening Red** `#5E2129` on the 4-pack product. Check
+its 10 frames against CAMPSNAIL's Wine before shipping.
 
 The page shows **8 frames per colourway** (`sq_gallery_max: 8`), so 8 is what to make. All
 sources are **1254 × 1254 PNG**.
@@ -35,7 +48,8 @@ filters by colour, so the output naming has to follow it exactly.
 | 7 | Product photo 4 | `Midnight Navy - Product photo 4` |
 | 8 | Product photo 5 | `Midnight Navy - Product photo 5` |
 
-Same list for Army Olive with the name swapped.
+Same list for Army Olive and for Teal with the name swapped. The Teal set has 7 numbered
+frames rather than 8, because the Evening Red set it comes from does.
 
 ---
 
@@ -108,12 +122,21 @@ Four things, in this order. The third is the one that catches the usual failure.
 Ship the renders as they come out. Do not upscale them — it has previously made the result
 visibly worse and brought back a logo that had been removed.
 
-## Putting them on the product
+## Putting them on the products
 
-The two base colourways' media is still on product `8034505982003` with the new alt text
-already applied, so the gallery filter works today — it is just showing the old colour.
-Replace frame by frame, keeping the alt text identical, and the page needs no change.
+Every base colourway's media already carries the NEW alt text, so the gallery filter works
+today — it is just showing the old colour. Replace frame by frame, keeping the alt text
+identical, and neither page needs a change.
 
-Target product: `ultrasculpt-high-waisted-tummy-control-leggings-v5-0`
-Swatch hexes are on the product at `custom.pdp_swatch_hex_map`, so the swatch dot and the
-photographs are driven from the same place — update both together if a hex changes.
+| Product | id | Needs |
+|---|---|---|
+| `ultrasculpt-high-waisted-tummy-control-leggings-v5-0` | `8034505982003` | Midnight Navy, Army Olive |
+| `ultrasculpt-high-waisted-tummy-control-leggings-v5-0-bogo` | `8034695249971` | Midnight Navy, Army Olive, Teal |
+
+Midnight Navy and Army Olive are the same renders on both products — generate once, upload
+twice.
+
+Swatch hexes live on each product at `custom.pdp_swatch_hex_map`, written from
+`data/allowed-colour-sets.json` by `sync_metafields.py`. So the swatch dot and the
+photographs are driven from the same place: if a hex changes, edit the data file and re-run
+that script rather than editing the product by hand.

@@ -141,10 +141,17 @@ function exercise(label, g) {
 // ---------------------------------------------------------------- Buy 1 Get 1, Leafigure
 const b1Full = makeGate('b1g1f', 2, 'Full Length');
 const r1 = exercise('b1g1f / Full Length (Leafigure Regular)', b1Full);
-ok('all six palette colours are offered', r1.shown1.length === 6, r1.shown1.join(', '));
-ok('Evening Red can only be paired with Black',
-   shownAt(b1Full, {paid: 'Evening Red'}, 1).join(',') === 'Black',
-   shownAt(b1Full, {paid: 'Evening Red'}, 1).join(', '));
+ok('six colours are offered', r1.shown1.length === 6, r1.shown1.join(', '));
+
+/* The point of swapping Evening Red out for Teal: every colour on this page has a solid
+ * 2-pack, so a shopper can take two matching pairs of any of them. Evening Red could only
+ * ever arrive beside Black, because Leafigure sells no solid Red. */
+const noPair = r1.shown1.filter(c => !b1Full.SETS.some(s => s[0] === c && s[1] === c));
+ok('every colour offered can be had as a matching pair', noPair.length === 0,
+   noPair.join(', '));
+ok('Teal is one of them', r1.shown1.includes('Teal'));
+ok('Evening Red is not on this page - Leafigure has no solid Red',
+   !r1.shown1.includes('Evening Red'));
 ok('Hot Fudge pairs with Black or itself',
    shownAt(b1Full, {paid: 'Hot Fudge'}, 1).sort().join(',') === 'Black,Hot Fudge',
    shownAt(b1Full, {paid: 'Hot Fudge'}, 1).join(', '));
@@ -153,8 +160,8 @@ const b1Capri = makeGate('b1g1f', 2, '7/8 Length');
 const r2 = exercise('b1g1f / 7/8 Length (Leafigure Capri)', b1Capri);
 ok('the Capri cut offers fewer colours than the Regular cut',
    r2.shown1.length < r1.shown1.length, r2.shown1.join(', '));
-ok('Evening Red and Hot Fudge are absent on 7/8 - no Capri pack has them',
-   !r2.shown1.includes('Evening Red') && !r2.shown1.includes('Hot Fudge'));
+ok('Teal and Hot Fudge are absent on 7/8 - no Capri pack has them',
+   !r2.shown1.includes('Teal') && !r2.shown1.includes('Hot Fudge'));
 
 // ---------------------------------------------------------------- Buy 2 Get 2, CAMPSNAIL
 const b2 = makeGate('b2g2f', 4, 'Full Length');
@@ -169,11 +176,22 @@ ok('b2g2f ignores Length - CAMPSNAIL has no length dimension',
 const b1Colours = new Set(GATE.offers.b1g1f.sets.flatMap(s => s.colours));
 const b2Colours = new Set(GATE.offers.b2g2f.sets.flatMap(s => s.colours));
 console.log('\n--- across the two offers ---');
-ok('every b2g2f colour is also sellable on b1g1f',
-   [...b2Colours].every(c => b1Colours.has(c)));
+/* The two products carry different six-colour lists on purpose: Teal where the other has
+ * Evening Red. Four colours are shared; each offer has what only its own supplier sells. */
+const shared = [...b1Colours].filter(c => b2Colours.has(c)).sort();
+ok('four colours are common to both offers', shared.length === 4, shared.join(', '));
+ok('Teal is exclusive to the 2-pack offer',
+   b1Colours.has('Teal') && !b2Colours.has('Teal'));
+ok('Evening Red is exclusive to the 4-pack offer',
+   b2Colours.has('Evening Red') && !b1Colours.has('Evening Red'));
+ok('Hot Fudge is exclusive to the 2-pack offer',
+   b1Colours.has('Hot Fudge') && !b2Colours.has('Hot Fudge'));
 ok('the palette is exactly the union of the two offers',
    new Set([...b1Colours, ...b2Colours]).size === PALETTE.length,
    [...new Set([...b1Colours, ...b2Colours])].sort().join(', '));
+ok('neither page shows more than six colours',
+   b1Colours.size <= 6 && b2Colours.size <= 6,
+   'b1g1f ' + b1Colours.size + ', b2g2f ' + b2Colours.size);
 
 // ------------------------------------------------- every set names a buyable ASIN
 console.log('\n--- fulfilment ---');
