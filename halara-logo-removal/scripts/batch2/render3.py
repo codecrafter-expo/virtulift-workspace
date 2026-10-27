@@ -156,15 +156,45 @@ def apply_mask(frame, box, mode, rng):
         ext = frame[ey0:ey1, ex0:ex1]
         m = np.zeros(ext.shape[:2], np.uint8)
         m[y0 - ey0:y1 - ey0, x0 - ex0:x1 - ex0] = 255
-        filled = cv2.inpaint(ext, m, 9, cv2.INPAINT_TELEA)
-        ring = ext[m == 0]
+        # A caption bar is usually a flat colour, and inpainting a big rectangle
+        # of flat colour just smears it. Where the ring around the box is nearly
+        # uniform, fill with its median instead - for a solid green or brown
+        # caption that erases the word completely and invisibly.
+        ringpx = ext[m == 0]
+        flat = ringpx.reshape(-1, 3).std(axis=0).mean() < 18.0
+        if flat:
+            filled = ext.copy()
+            filled[m == 255] = np.median(ringpx.reshape(-1, 3), axis=0)
+        else:
+            filled = cv2.inpaint(ext, m, 9, cv2.INPAINT_TELEA)
+
         hp = ext.astype(np.float32) - cv2.GaussianBlur(ext.astype(np.float32), (0, 0), 1.2)
         sigma = float(np.clip(np.std(hp[m == 0]) if (m == 0).any() else 2.0, 0.6, 6.0))
         noisy = np.clip(filled.astype(np.float32) + rng.normal(0, sigma, filled.shape), 0, 255)
-        # feather the seam so the patch does not read as a rectangle
+
+        # Feather OUTSIDE the box, never across it.
+        #
+        # This blurred an alpha that was 1.0 on the box and 0 elsewhere, which
+        # pulls the alpha down inside the box as well as up outside it. With
+        # pad=69 on #22 the sigma was 13.8, so alpha fell to about 0.5 at the
+        # box edges - half the original caption was blended straight back over
+        # the fill. "ON HALARA TUMMY" came out with HALARA ghosted but entirely
+        # readable, and #54's "RUNN!!! HALARA" likewise. A mask that leaves the
+        # word legible is not a mask.
+        #
+        # Growing the solid region by twice the feather before blurring keeps
+        # the alpha at 1.0 across the whole box, and the falloff lands in the
+        # padding where there is nothing to preserve. The box is then forced to
+        # 1.0 regardless, so no amount of tuning can bring the text back.
+        fsig = float(np.clip(pad / 5.0, 2.0, 7.0))
+        grow = int(np.ceil(2 * fsig))
         a = np.zeros(ext.shape[:2], np.float32)
+        gy0, gy1 = max(0, y0 - ey0 - grow), min(ext.shape[0], y1 - ey0 + grow)
+        gx0, gx1 = max(0, x0 - ex0 - grow), min(ext.shape[1], x1 - ex0 + grow)
+        a[gy0:gy1, gx0:gx1] = 1.0
+        a = cv2.GaussianBlur(a, (0, 0), fsig)
         a[y0 - ey0:y1 - ey0, x0 - ex0:x1 - ex0] = 1.0
-        a = cv2.GaussianBlur(a, (0, 0), max(2.0, pad / 5.0))[..., None]
+        a = a[..., None]
         frame[ey0:ey1, ex0:ex1] = (noisy * a + ext.astype(np.float32) * (1 - a)).astype(np.uint8)
 
 
