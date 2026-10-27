@@ -202,6 +202,7 @@ and the lower entry price.
 
 ## Still open
 
-**Neither offer is priced.** See [`DISCOUNTS.md`](DISCOUNTS.md) — the discounts are written
-out and ready, and deliberately not created, because an automatic discount changes what
-every shopper is charged the moment it exists.
+**Both offers are now priced** — the two BXGY discounts were created on 2026-10-27 and
+verified on a real cart ($49.95 for two pairs, $99.90 for four). See
+[`DISCOUNTS.md`](DISCOUNTS.md). What remains is the recolour pass, the XS/4XL size gap
+above, and a human look at the rendered pages.

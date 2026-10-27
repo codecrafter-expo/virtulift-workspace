@@ -6,9 +6,14 @@ ships as one box. It is built twice, off one section and one picker:
 - **Buy 1 Get 1 Free** — 2 picks, from the Leafigure 2-pack
 - **Buy 2 Get 2 Free** — 4 picks, from the CAMPSNAIL 4-pack
 
-**Nothing here is live.** Both products are UNLISTED (reachable by URL, not in collections,
-search or navigation) and the theme files sit on an unpublished theme. See *Not done* for
-what has to happen before either could go live.
+**No page here is live.** Both products are UNLISTED (reachable by URL, not in
+collections, search or navigation) and the theme files sit on an unpublished theme.
+
+**Two things are live**, and they are the exception worth knowing about: the two
+automatic discounts created on 2026-10-27 are real store objects, active now. They can
+only reach these two UNLISTED products, so no shopper on the live store meets them — but
+they are not staged, and deleting a V5 product without deleting its discount would leave
+an orphan. See *Not done* for the rest.
 
 ## What exists
 
@@ -54,10 +59,13 @@ python sync_metafields.py                    # dry run; --write to push data/ to
 python push.py 146566709299                  # dry run; --write to push dist/ to the theme
 python prep_discounts.py                     # the two discounts; --write CREATES them
 python swap_colour.py <product> <old> <new>  # rename a colourway, media alts included
+python verify_cart.py                        # price a real cart; --only <offer> for one
 ```
 
 Everything above is dry-run by default. `prep_discounts.py --write` is the only one that
 changes anything a shopper sees — read [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) first.
+`verify_cart.py` builds a real cart on the live storefront and clears it again; it tags
+its UA as CelesteQAbot, because an untagged run is counted as a shopper.
 
 `build.py` fails loudly if the live section has moved under it — it asserts on the markers
 it cuts between, on the shape of what it produced, and on the gate data agreeing with each
@@ -113,15 +121,13 @@ chosen size) and `_sb_pack_size`.
 
 ## Not done — needed before either could go live
 
-1. **Neither V5 offer is priced.** Both discounts are written out, checked and ready in
-   [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) / `prep_discounts.py`, and deliberately not
-   created: an automatic discount changes what every shopper is charged the moment it
-   exists. `_sb_free` is a label, not a price, so today Buy 1 Get 1 would charge $99.90
-   instead of $49.95 and Buy 2 Get 2 $199.80 instead of $99.90.
-
-   Correcting an earlier note in this file: the store *does* have a live Buy-1-Get-1 BXGY
-   (`1470042931251`). It names its five products one by one, V3.0 among them, and neither
-   V5 product is in it — so the V5 pages are unpriced while the store's BOGO works fine.
+1. ~~Neither V5 offer is priced.~~ **Done 2026-10-27.** Both discounts exist and are
+   ACTIVE (`1472142082099` and `1472142114867`), and both were verified on a real cart:
+   Buy 1 Get 1 charges $49.95 for two pairs, Buy 2 Get 2 charges $99.90 for four, the
+   pairs Shopify zeroes are the ones the page marked, and no other discount reaches
+   either product. `python verify_cart.py` re-runs that check.
+   See [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) for the settings, the bag's labelling
+   rule and what is still worth a human look.
 2. **XS and 4XL cannot be bought from either supplier**, and 3XL only in all-black on the
    4-pack. Both pages still offer all eight sizes; lines that cannot be filled are tagged
    `_sb_pack_size: UNSUPPLIED` rather than blocked. The right fix is making those variants
@@ -136,14 +142,18 @@ chosen size) and `_sb_pack_size`.
    is expired; see DISCOUNTS.md for why that was left alone.
 5. "7/8 Length" is mapped to Leafigure's **Capri** cut, which is normally shorter than 7/8.
    Closest available, not exact — worth checking before launch.
-6. **The rendered pages are unconfirmed, and not because of anything here.** Shopify
-   returns `429 local_rate_limited` (`retry-after: 60`, via Cloudflare) for the
-   **CelesteQAbot** UA on *every* Celeste product page — the live V3 page included, with or
-   without `preview_theme_id`, on both domains, and it does not clear after five minutes.
-   `GET /robots.txt` with the same UA returns 200, so the storefront limiter is doing it
-   per path, not blocking the address. Any test script that labels itself per the standing
-   UA rule therefore cannot read a PDP at the moment; dropping the tag to get a 200 would
-   feed the run into Shopify's sessions and add-to-carts, so it was not done. What *is*
-   verified: `build.py`'s assertions, `test_gate.js`, and Shopify's own acceptance of the
-   files at `themeFilesUpsert`, which validates Liquid and section schema on upload. Open
-   the preview URLs in a normal browser to confirm the render.
+6. **The rendered pages are still unconfirmed by me**, though the cause is narrower than
+   this file previously claimed. `celestelamour.com` sits behind Cloudflare, which throws
+   a managed challenge at the **CelesteQAbot** UA after a few requests and escalates to a
+   block that six minutes of backoff did not clear. Dropping the tag to get a 200 would
+   feed the run into Shopify's sessions and add-to-carts, so it was not done.
+
+   **Correcting the earlier note: it is not both domains.** `5k20rb-1r.myshopify.com` is
+   not behind that edge and served a tagged cart run first time, which is how Buy 2 Get 2
+   got verified. So a tagged QA script is not locked out of the store — use the myshopify
+   origin. Nobody has yet loaded a V5 *page* and looked at it.
+
+   What *is* verified: `build.py`'s assertions, `test_gate.js`, Shopify's acceptance of
+   the files at `themeFilesUpsert` (which validates Liquid and section schema on upload),
+   and both offers' pricing on a real cart. Open the preview URLs in a normal browser to
+   confirm the render.
