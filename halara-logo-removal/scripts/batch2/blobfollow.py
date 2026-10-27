@@ -34,6 +34,8 @@ WIN = 110            # half-width of the per-frame search window
 BOXPAD = 7
 KEYEVERY = 3
 SIZE_TOL = 2.6       # a blob this many times off the seed's area is not it
+TRIM_FLOOR = 0.60    # end frames dimmer than this fraction of the seed are cut
+TRIM_SIZE  = 2.0     # end frames this far off the run's median area are cut
 
 
 def near(frame, cx, cy, seed_area, seed_contrast=None):
@@ -84,8 +86,57 @@ def walk(frames, order, start, seed_area, seed_contrast):
         miss = 0
         cx, cy = b["x"], b["y"]
         r = max(b["w"], b["h"]) / 2.0 + BOXPAD
-        out[f] = [int(cx - r), int(cy - r), int(cx + r), int(cy + r)]
+        out[f] = {"box": [int(cx - r), int(cy - r), int(cx + r), int(cy + r)],
+                  "c": float(b["contrast"]), "a": int(b["area"])}
     return out
+
+
+def trim(allf, seed_contrast):
+    """Drop the weak frames at each end of a run.
+
+    Drawing the discs from a finished track put frame 212 of rank 23 on a plaid
+    sleeve with no mark in it, while 224 through 258 sat squarely on the glyph.
+    The ends are where a run is most likely to be wrong: the walk is leaving the
+    last place it was sure about, and a weak match that squeaks past the floor
+    is exactly what drift looks like from the inside.
+
+    The floor is not raised globally, because that would also cut genuine frames
+    where the mark is briefly dim mid-run with strong frames either side to
+    anchor it. Only the ends are trimmed, and only while they are weak - the
+    first strong frame stops it.
+
+    Size does most of the work, and contrast almost none. On rank 23 the bad
+    end frames were BRIGHTER than the good ones (116 and 106 against a core of
+    86-96), so a contrast floor passed them without blinking. What separated
+    them was area: the core of the run sits at 11-13 px^2 while every end frame
+    came in at 25-33, two to three times the mark. That is the tracker holding a
+    plaid highlight or a motion smear, not the glyph. The run's own median is
+    the reference rather than the seed, because the seed is a single frame and
+    can itself be slightly off.
+
+    The bias is deliberately toward cutting. An end frame wrongly dropped is
+    reported as uncovered and can be re-seeded; an end frame wrongly kept is a
+    disc painted on clean fabric.
+    """
+    if not allf:
+        return allf, []
+    fs = sorted(allf)
+    areas = sorted(allf[f]["a"] for f in fs)
+    med = float(areas[len(areas) // 2]) or 1.0
+
+    def weak(f):
+        a = max(1.0, float(allf[f]["a"]))
+        if max(a, med) / min(a, med) > TRIM_SIZE:
+            return True
+        return bool(seed_contrast) and allf[f]["c"] < TRIM_FLOOR * seed_contrast
+
+    lo, hi = 0, len(fs) - 1
+    while lo <= hi and weak(fs[lo]):
+        lo += 1
+    while hi >= lo and weak(fs[hi]):
+        hi -= 1
+    dropped = [f for f in fs[:lo]] + [f for f in fs[hi + 1:]]
+    return {f: allf[f] for f in fs[lo:hi + 1]}, dropped
 
 
 def main(vid, fseed, box, lo, hi, outp, strip=None):
@@ -113,6 +164,13 @@ def main(vid, fseed, box, lo, hi, outp, strip=None):
     if not allf:
         print("followed nothing")
         return None
+    allf, dropped = trim(allf, seed_contrast)
+    if not allf:
+        print("every frame fell below the trim floor - nothing to follow")
+        return None
+    if dropped:
+        print("  trimmed %d weak end frame(s): %s"
+              % (len(dropped), ",".join("f%d" % f for f in dropped[:8])))
     fs = sorted(allf)
     keys = [f for f in fs if (f - fs[0]) % KEYEVERY == 0]
     if fs[-1] not in keys:
@@ -120,7 +178,9 @@ def main(vid, fseed, box, lo, hi, outp, strip=None):
     rec = {"mode": "inpaint", "hold": 2, "f0": fs[0], "f1": fs[-1],
            "seed_frame": int(fseed), "seed_box": [x0, y0, x1, y1],
            "seed_area": seed_area, "seed_contrast": seed_contrast, "held": len(fs),
-           "keyframes": [{"f": f, "box": allf[f]} for f in keys],
+           "trimmed": dropped,
+           "keyframes": [{"f": f, "box": allf[f]["box"], "c": round(allf[f]["c"], 1),
+                          "a": allf[f]["a"]} for f in keys],
            "why": "garment mark followed by blob identity, not template match; a "
                   "template slides onto a bright garment edge and reports success"}
     os.makedirs(os.path.dirname(outp), exist_ok=True)

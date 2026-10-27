@@ -42,9 +42,14 @@ Journal: `subagents/workflows/wf_f6d35158-2ad/journal.jsonl`
 **239 look chunks over 4,659 pages, plus 12 standalone verify agents** for the
 dropped sightings. 108 page sets: 44 torso + 44 wide + 20 batch-1.
 
-At the pause: dropped **12/12 done**, batch-1 **66/66 done**, torso **81
-started / 66 done**, wide **not started**. 147 of the 239 look chunks have
-started.
+First attempt ended on the session usage limit: **175 agents done, 388 killed**
+mid-flight (all wide chunks, most torso verifies, all batch-1 verifies).
+Resumed 2026-10-27 as task **`w54xvgce1`** — same run id, so the 175 replay
+from cache and only the killed agents re-run.
+
+Keep that task id. Last time the run had to be abandoned rather than stopped
+cleanly because `TaskStop` wants the task id, not the run id, and it was no
+longer in context.
 
 **No verify agents have started yet.** The concurrency cap is ~10 and the
 scheduler is FIFO, so all 251 look agents queue ahead of any verify call. This
@@ -117,9 +122,13 @@ or missed the same glyph depending on window size.
 3. Launch `workflows/scripts/locate-marks.js` with
    `args: {kalo, card: <refcard2.png>, sightings: <merged>}`. Written and
    syntax-checked, **not yet launched**.
-4. **`paintlist.py` still seeds `movemask`** — the template tracker that was
-   shown unreliable. **Re-point it at `blobfollow`/`locate.py` output before
-   using it.** This is the one known landmine in the toolchain.
+4. ~~`paintlist.py` still seeds `movemask`~~ — **fixed 2026-10-27.** It now
+   consumes checked `locate.py`/`blobfollow` tracks, gates on both `located`
+   and `boxes_on_mark`, and **never** paints a frame the track did not cover;
+   uncovered frames are reported for re-seeding instead. The line that did the
+   damage was `frames.setdefault(f, m["box"])` over the whole reported range —
+   one static disc on a mark that travels up to 270px, which is a stripe of
+   destroyed fabric. Rank 44's own verifier had written the warning for it.
 5. Render all 44 via `render_b2.py`, then `verify_b2.py` to convergence.
 6. Build `BATCH2.md` from `batch2_prose.md` + `sheet.py`.
 7. Commit and push.
