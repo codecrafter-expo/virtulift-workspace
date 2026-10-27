@@ -16,6 +16,48 @@
   <head>
  {%- capture ecom_header_content -%}{%- render 'ecom_header' -%}{%- endcapture -%}{%- unless ecom_header_content contains 'Liquid error' -%}{{ ecom_header_content }}{%- endunless -%}
     <meta charset="utf-8">
+{%- comment -%}
+  CELESTE:AD-REDIRECT:START
+  Sends one product URL to another, for live ads that cannot be edited.
+
+  WHY THIS AND NOT A URL REDIRECT. Shopify serves a URL redirect only when the path would
+  otherwise 404. The path here belongs to an ACTIVE product, so a redirect created in the
+  admin is simply never reached - that was created, fetched and watched to fail on
+  2026-10-20; tools/redirect_old_legging.py reproduces it in one run. The handles cannot
+  be swapped either, because the two products are not interchangeable: the old one has
+  286 variants across 29 colours and the V3 design is built for six curated ones.
+
+  So this is a client-side redirect, and it is the only mechanism left that needs neither
+  the ads nor the handles touched. What that costs, stated plainly: it is not a 301, so
+  it passes no SEO authority, and there is a brief moment before it fires. It sits
+  immediately after <meta charset> - before any stylesheet, script or markup - so that
+  moment is as short as the browser allows.
+
+  Four things it is careful about:
+    - the query string and hash come along, so utm, fbclid and every ad parameter
+      survive the hop and attribution is not lost
+    - location.replace, not location.href, so Back returns to the ad rather than
+      bouncing through this page forever
+    - it does nothing in the theme editor, or the page could not be edited
+    - ?noredirect=1 reaches the original page, for anyone who needs to see it
+
+  TO TURN IT OFF: blank clx_rd_from below. That is the whole switch.
+{%- endcomment -%}
+{%- assign clx_rd_from = '/products/ultrasculpt-everyday-legging-b2g1f-49-95' -%}
+{%- assign clx_rd_to = '/products/ultrasculpt-high-waisted-tummy-control-leggings-v3-0' -%}
+{%- if clx_rd_from != blank and request.path == clx_rd_from and request.design_mode != true -%}
+<script>
+  (function () {
+    try {
+      var q = window.location.search || '';
+      if (q.indexOf('noredirect') > -1) { return; }
+      window.location.replace({{ clx_rd_to | json }} + q + (window.location.hash || ''));
+    } catch (e) {}
+  }());
+</script>
+<noscript><meta http-equiv="refresh" content="0; url={{ clx_rd_to }}"></noscript>
+{%- endif -%}
+{%- comment -%} CELESTE:AD-REDIRECT:END {%- endcomment -%}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {%- comment -%}
       Best Seller Clone journey scope. Must run before first paint and before any journey CSS,
@@ -28,7 +70,7 @@
       through to the else-branch and rendered the full store shell: the lavender announcement bar, the
       Celeste header and body{background:#F4F1F8} behind a page that is white and grey by design.
     {%- endcomment -%}
-    {%- assign hl_templates = 'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address' | split: ',' -%}
+    {%- assign hl_templates = 'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address,square-hero,square-hero-v2,square-hero-v3' | split: ',' -%}
 
     {%- comment -%}
       ==========================================================================================
@@ -130,11 +172,26 @@
 
       Scoped to carts that are ours. Every other cart on the store reaches the
       Halara bag exactly as before.
+
+      _sb_addon COUNTS TOO - 2026-10-22.
+      _sb_set alone was not the whole of "ours". The bag's own upsell card, the
+      "+ ADD" on MATCH YOUR LEGGINGS, posts its line with { _sb_addon, _sb_cmp }
+      and no _sb_set (assets/sb-cart.js, addUpsell). So: add two pairs, add the
+      matching tank, then "Remove both pairs" - removeSet() clears every line
+      carrying that _sb_set and the tank is the only thing left. The test below
+      went false and the shopper, still mid-journey and one tap from checkout,
+      was handed the Halara bag instead: a different design, a different count,
+      and the $4.95 line this page exists to keep out. Reproduced on live.
+
+      A line carrying _sb_addon was written by this bag just as surely as one
+      carrying _sb_set, so it is read the same way. Still scoped to carts that
+      are ours: both properties are written only by sections/sb-cart.liquid and
+      assets/sb-cart.js, so no cart assembled anywhere else matches either.
     {%- endcomment -%}
     {%- assign sb_bag_cart = false -%}
     {%- if template.name == 'cart' -%}
       {%- for sb_item in cart.items -%}
-        {%- if sb_item.properties._sb_set != blank -%}
+        {%- if sb_item.properties._sb_set != blank or sb_item.properties._sb_addon != blank -%}
           {%- assign sb_bag_cart = true -%}
           {%- break -%}
         {%- endif -%}

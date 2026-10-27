@@ -435,10 +435,15 @@ sec["settings"].update({
     "sq_focus": 50,
     "sq_promo_show": True,
     "sq_promo_flag": "",
-    "sq_promo_offer": "Buy 1, Get 1 Free",
+    # 2026-10-26: the campaign name leads the bar. The offer string itself is still
+    # "Buy 1, Get 1 Free" wherever the MECHANIC is being stated - sq_pair_offer below
+    # pins the colour-picker strip to it, so naming the sale here does not rename the
+    # offer on the rest of the page. The tail is gone: "ENDS SOON!" was the third
+    # clause and the bar has to hold one line on a 390px phone.
+    "sq_promo_offer": "Early Black Friday Sale - Buy 1, Get 1 Free",
     "sq_promo_perk": "Free Shipping",
     "sq_promo_sub": "",
-    "sq_promo_tail": "ENDS SOON!",
+    "sq_promo_tail": "",
     "sq_promo_timer_label": "Ends in",
     "sq_promo_ends_at": "",
     "sq_promo_link": "",
@@ -453,7 +458,10 @@ sec["settings"].update({
     "sq_pair_free_label": "Free pair",
     "sq_pair_free_badge": "FREE",
     "sq_pair_free_hint": "Pick any colour - the second pair is free.",
-    "sq_pair_offer": "",
+    # Pinned, not inherited. It used to fall through to sq_promo_offer, which now
+    # carries the campaign name - and "EARLY BLACK FRIDAY SALE - BUY 1, GET 1 FREE"
+    # over two lines is not what that strip is for. It states the mechanic.
+    "sq_pair_offer": "Buy 1, Get 1 Free",
     "sq_pair_prompt": "Choose a colour for each pair below.",
     "sq_cmp_label": "Compare lengths",
     "sq_cmp_page_label": "Compare Length",
@@ -595,11 +603,30 @@ for suffix, over in VARIANTS:
           json.dumps(out, ensure_ascii=False, indent=2) + "\n")
 
 # ---------------------------------------------------------------- 4. the layout opt-in
+#
+# BOTH EDITS BELOW ARE IDEMPOTENT, and that is the point. This file is SHARED: other work
+# lands in it between our builds. On 2026-10-22 someone added `_sb_addon` to the
+# `sb_bag_cart` test - without it, adding the bag's own tank upsell and then removing the
+# pair dropped the shopper into the Halara bag mid-journey. Our pull was a stale snapshot
+# from before that, so the next build would have reverted it; tools/push_live_pdp.py
+# refused the push, which is the only reason it was caught.
+#
+# So the pull is refreshed from the live theme and these two additions are applied only
+# when they are missing. A refresh then costs nothing and carries everyone else's work
+# forward instead of overwriting it.
 theme = read(os.path.join(SRC, "layout", "theme.liquid"))
-OLD_LIST = "'buy-2-get-1-free,canvas-sidebar,hl-bestsellers,offer,halara,hl-checkout,review,address'"
-assert theme.count(OLD_LIST) == 1
-theme = theme.replace(OLD_LIST,
-                      OLD_LIST[:-1] + "," + ",".join(s for s, _ in VARIANTS) + "'")
+
+SUFFIXES = [s for s, _ in VARIANTS]
+m = re.search(r"assign hl_templates = '([^']*)'", theme)
+assert m, "the hl_templates assign is not where it was"
+have = [t for t in m.group(1).split(",") if t]
+missing = [s for s in SUFFIXES if s not in have]
+if missing:
+    theme = theme.replace(m.group(0),
+                          "assign hl_templates = '%s'" % ",".join(have + missing), 1)
+    print("  layout: added %s to hl_templates" % ", ".join(missing))
+else:
+    print("  layout: hl_templates already lists our templates")
 
 # The ad redirect goes immediately after <meta charset> - before any stylesheet, script
 # or markup - so the hop happens as early as the browser allows. See src/ad_redirect.liquid
@@ -607,6 +634,24 @@ theme = theme.replace(OLD_LIST,
 CHARSET = '    <meta charset="utf-8">'
 assert theme.count(CHARSET) == 1, "the charset meta moved"
 redirect = read(os.path.join(HERE, "src", "ad_redirect.liquid")).rstrip("\n")
-theme = theme.replace(CHARSET, CHARSET + "\n" + redirect, 1)
+# The snippet carries START and END markers and they are what the swap is anchored on.
+# Anchoring on the `assign` instead left the block's own leading comment behind and put a
+# second copy of it after - the layout came out 1.6KB heavier with the END marker twice.
+# The variable is also READ several times inside the block, so only its assign counts.
+OPEN, SHUT = "CELESTE:AD-REDIRECT:START", "CELESTE:AD-REDIRECT:END"
+assert redirect.count(OPEN) == 1 and redirect.count(SHUT) == 1, "the snippet lost a marker"
+if OPEN in theme:
+    # already there from an earlier build: swap the whole block, markers included, so the
+    # redirect stays exactly one block however many times this runs
+    start = theme.rindex("{%- comment -%}", 0, theme.index(OPEN))
+    end = theme.index("{%- endcomment -%}", theme.index(SHUT)) + len("{%- endcomment -%}")
+    theme = theme[:start] + redirect.strip() + theme[end:]
+    print("  layout: ad redirect refreshed in place")
+else:
+    theme = theme.replace(CHARSET, CHARSET + "\n" + redirect, 1)
+    print("  layout: ad redirect inserted after the charset meta")
+for mark, label in ((OPEN, "START"), (SHUT, "END"), ("assign clx_rd_from", "assign")):
+    assert theme.count(mark) == 1, ("the ad redirect's %s appears %d times in the layout"
+                                    % (label, theme.count(mark)))
 write("layout/theme.liquid", theme)
 print("\nbuilt.")
