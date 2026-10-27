@@ -69,15 +69,33 @@ def audit(rank, rdir=RENDERS, step=STEP):
     except Exception:
         ocr = None
 
-    cap = cv2.VideoCapture(path)
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    # Decode only the sampled frames.
+    #
+    # This read EVERY frame and used one in `step`. On a 1300-frame video that
+    # is 1300 decodes to look at 160, and six of these running at once
+    # saturated a 12-core box so completely that tasklist timed out - which
+    # read from outside as the agents being stalled when they were starving.
+    # An ffmpeg select filter hands back only the wanted frames.
+    import blobtrack as _bt
+    W, H = None, None
+    total = 0
+    try:
+        o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                            "-show_entries", "stream=nb_frames", "-of",
+                            "csv=p=0", path], capture_output=True, text=True)
+        total = int((o.stdout or "0").strip() or 0)
+    except Exception:
+        total = 0
+    frames, W, H = _bt.read(path, 0, max(0, total - 1), step)
+
+    # OCR is the most expensive thing here and the watermark only alternates
+    # between two corners, so a handful of samples finds it as surely as eighty.
+    ocr_at = set(sorted(frames)[:: max(1, len(frames) // 8)][:8]) if frames else set()
+
     marks, wm, brand, blur = [], [], [], []
-    f = 0
-    while True:
-        ok, fr = cap.read()
-        if not ok:
-            break
-        if f % step == 0:
+    for f in sorted(frames):
+        fr = frames[f]
+        if True:
             # 1 - garment mark
             r = gsweep.roi(fr)
             if r:
@@ -91,7 +109,7 @@ def audit(rank, rdir=RENDERS, step=STEP):
                                       "contrast": round(b["contrast"])})
                         break
             # 2 and 3 - text, in both orientations
-            if ocr is not None and f % (step * 4) == 0:
+            if ocr is not None and f in ocr_at:
                 for tag, img in (("", fr), ("mirrored", cv2.flip(fr, 1))):
                     res, _ = ocr(img)
                     for item in (res or []):
@@ -123,8 +141,6 @@ def audit(rank, rdir=RENDERS, step=STEP):
                                  "around": round(around, 1),
                                  "kind": "text still visible" if inside > around
                                          else "smeared patch"})
-        f += 1
-    cap.release()
 
     def thin(rows, n=12):
         return rows[:n]
