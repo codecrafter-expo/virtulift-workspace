@@ -57,6 +57,38 @@ Nude, Light Grey, Grey Brown, Naked Sand, Turmeric, Sunshine Yellow, Light Purpl
 (CAMPSNAIL, No-Pockets only). None of them is sellable on both offers, and several are off
 brand.
 
+### If you ranked the 2-pack supplier on its own, Teal would beat Evening Red
+
+Worth saying plainly, because it is a real trade-off rather than a detail. Ranked by what
+Leafigure can ship, a colour is strongest when it has a **solid** 2-pack — that is what
+lets a shopper have two matching pairs rather than one pair plus a Black:
+
+| Leafigure colour | Solid 2-pack | Paired with Black | Celeste equivalent |
+|---|---|---|---|
+| Black | yes | — | Black |
+| Grey | yes | yes | Carbon |
+| Brown | yes | yes | Hot Fudge |
+| Navy Blue | yes | yes | Midnight Navy |
+| Army Green | yes | yes | Army Olive |
+| **Teal** | **yes** | yes | none |
+| Red | **no** | yes | Evening Red |
+| White, Purple, Pink, Royal Blue | no | yes | none |
+
+So the top six for this supplier in isolation would be Black, Grey, Brown, Navy Blue, Army
+Green and **Teal** — with Red seventh, because it is the only one of the six current
+colours with no solid pack.
+
+I kept **Evening Red** over Teal anyway, for three reasons: Teal does not exist on the
+4-pack supplier at all, so it could never appear on the Buy 2 Get 2 page and the two
+offers would stop sharing one palette; Evening Red already has ten photographs on the
+product while Teal would need a whole new colourway generated; and a bright teal sits
+outside the muted palette the rest of the range uses.
+
+The cost of that choice is the one asymmetry on the page: Evening Red can only ever be
+bought beside Black on Buy 1 Get 1. If you would rather have six colours that each come as
+a matching pair, swapping Evening Red for Teal is an edit to `data/allowed-colour-sets.json`
+plus `sync_metafields.py --write` plus a Teal photo set — no theme change.
+
 ## Buy 1 Get 1 Free — 14 packs
 
 Leafigure sells its two cuts as different items with different colourways, so the sets
