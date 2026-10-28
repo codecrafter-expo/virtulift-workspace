@@ -184,6 +184,17 @@ GATE_LIQUID = """
 {%- endcomment -%}
 {%- assign sq_offer_key = section.settings.sq_promo_offer_code | default: 'b2g2f' -%}
 {%- assign sq_combo_all = selected_product.metafields.custom.pdp_allowed_colour_sets.value -%}
+{%- comment -%}
+  V5 renamed three colourways to the supplier's names, but the photographs are SHARED
+  media: V3.0, V2.0, the base product and both V5 products are attached to the same
+  MediaImage records, and `alt` lives on the record, so one photo has one alt for every
+  product. The alt therefore has to keep the original names, and V5 maps its new names
+  onto them here. Drops out per colour as the recolour pass adds real frames.
+{%- endcomment -%}
+{%- assign sq_alt_alias = blank -%}
+{%- if sq_combo_all -%}
+  {%- assign sq_alt_alias = sq_combo_all.colour_alt_aliases -%}
+{%- endif -%}
 {%- assign sq_combo_offer = blank -%}
 {%- if sq_combo_all -%}
   {%- if sq_combo_all.offers -%}
@@ -217,6 +228,34 @@ SKIP_LIQUID = """  {%- if sq_gate_colours != blank -%}
 # The picker needs to know where Length and Size sit to read the shopper's choice: the
 # Buy 1 Get 1 supplier sells its Capri cut as different items with fewer colourways, and
 # the order line carries the ASIN for the chosen size.
+# The client-side gallery filter has the same problem as the Liquid one: it matches a
+# photo by `alt contains <selected colour>`, and the alt on the SHARED media carries the
+# original colour name. This resolves the selected colour through the same alias map,
+# read from the data-clx-combos JSON the section already emits, and falls back to the
+# raw name on any error so a missing or malformed map cannot empty the gallery.
+ALIAS_JS = """function clxAltName(norm) {
+  try {
+    if (clxAltName._m === undefined) {
+      var el = document.querySelector('[data-clx-combos]');
+      var raw = el ? (JSON.parse(el.textContent || '{}').colour_alt_aliases || {}) : {};
+      var m = {};
+      Object.keys(raw).forEach(function (k) {
+        m[normalizeMediaValue(k)] = normalizeMediaValue(raw[k]);
+      });
+      clxAltName._m = m;
+    }
+    return clxAltName._m[norm] || norm;
+  } catch (e) { return norm; }
+}
+"""
+
+ALIAS_LIQUID = """  {%- assign sq_calt = sq_c -%}
+  {%- if sq_alt_alias -%}
+    {%- assign sq_alias_hit = sq_alt_alias[sq_c] -%}
+    {%- if sq_alias_hit != blank -%}{%- assign sq_calt = sq_alias_hit -%}{%- endif -%}
+  {%- endif -%}
+"""
+
 POSITIONS_LIQUID = """{%- assign sq_len_pos = 0 -%}
 {%- assign sq_size_pos = 0 -%}
 {%- for sq_o in selected_product.options_with_values -%}
@@ -299,6 +338,33 @@ def build_section():
               ".pdp_swatch_hex_map.value -%}")
     expect_one(out, HEXMAP, "swatch hex map assign")
     out = out.replace(HEXMAP, HEXMAP + "\n" + GATE_LIQUID, 1)
+
+    # ---- photo lookup: match the alt the SHARED media actually carries.
+    # Both of these pick a colourway's photos with `alt contains <colour>`, which stops
+    # working the moment a V5 name differs from the name on the file. sq_calt is the
+    # name to match; it equals sq_c unless the alias map says otherwise.
+    ALT_A = ("{%- assign sq_first = true -%}\n"
+             "{%- for sq_m in selected_product.media -%}\n"
+             "{%- if sq_m.alt and sq_m.alt contains sq_c -%}")
+    expect_one(out, ALT_A, "alo media-json alt test")
+    out = out.replace(ALT_A,
+                      "{%- assign sq_first = true -%}\n" + ALIAS_LIQUID
+                      + "{%- for sq_m in selected_product.media -%}\n"
+                      "{%- if sq_m.alt and sq_m.alt contains sq_calt -%}", 1)
+
+    ALT_B = ("  {%- for sq_m in selected_product.media -%}\n"
+             "    {%- if sq_m.alt and sq_m.alt contains sq_c -%}"
+             "{%- assign sq_img = sq_m.preview_image -%}{%- break -%}{%- endif -%}")
+    expect_one(out, ALT_B, "swatch thumbnail alt test")
+    out = out.replace(ALT_B,
+                      ALIAS_LIQUID
+                      + "  {%- for sq_m in selected_product.media -%}\n"
+                      "    {%- if sq_m.alt and sq_m.alt contains sq_calt -%}"
+                      "{%- assign sq_img = sq_m.preview_image -%}"
+                      "{%- break -%}{%- endif -%}", 1)
+
+    if "contains sq_c -%}" in out:
+        fail("an alt test still matches the raw colour name rather than sq_calt")
 
     CARDS_HEAD = ("{%- capture sq_pair_cards -%}\n{%- for sq_c in sq_pair_colours -%}\n"
                   "  {%- assign sq_img = blank -%}")
@@ -411,9 +477,43 @@ def build_template(spec):
     return data, key, out_path
 
 
+def build_copies():
+    """The two snippets V5 carries its own copies of, patched where they need it.
+
+    These used to be copied by hand, which is how the gallery filter kept the plain
+    `alt contains selectedColor` test after the colourways were renamed. build.py owns
+    them now so the patch cannot be lost on the next copy.
+    """
+    made = []
+    for base in ("clx-pdp-variant-script", "clx-pdp-shoplook-script"):
+        body = open(os.path.join(SRC, "live", base + ".liquid"),
+                    encoding="utf-8").read()
+        if base == "clx-pdp-variant-script":
+            HOOK = "function updateProductMedia(variant) {"
+            expect_one(body, HOOK, "updateProductMedia")
+            body = body.replace(HOOK, ALIAS_JS + HOOK, 1)
+
+            TEST = ("var alt = normalizeMediaValue(item.getAttribute('data-media-alt'));"
+                    "\nreturn alt && alt.indexOf(selectedColor) !== -1;")
+            expect_one(body, TEST, "gallery alt filter")
+            body = body.replace(
+                TEST,
+                "var alt = normalizeMediaValue(item.getAttribute('data-media-alt'));"
+                "\nreturn alt && alt.indexOf(clxAltName(selectedColor)) !== -1;", 1)
+
+            if "indexOf(selectedColor)" in body:
+                fail("the gallery filter still matches the unaliased colour name")
+        out = os.path.join(DIST, "snippets", base + "-v5.liquid")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        open(out, "w", encoding="utf-8", newline="\n").write(body)
+        made.append((base + "-v5.liquid", len(body)))
+    return made
+
+
 def main():
     sec, added = build_section()
     snip = build_snippet()
+    copies = build_copies()
     built = [(spec,) + build_template(spec) for spec in OFFERS]
 
     # ---- the checks that would have caught every way this can go quietly wrong

@@ -60,7 +60,14 @@ python push.py 146566709299                  # dry run; --write to push dist/ to
 python prep_discounts.py                     # the two discounts; --write CREATES them
 python swap_colour.py <product> <old> <new>  # rename a colourway, media alts included
 python verify_cart.py                        # price a real cart; --only <offer> for one
+python restore_alts.py                       # shared photo alt text -> original names
+python fix_variant_images.py                 # variant -> a photo of its own colour
 ```
+
+The last two repair the **shared** media library, not V5 — see
+[`docs/SHARED-MEDIA-AND-CART-IMAGES.md`](docs/SHARED-MEDIA-AND-CART-IMAGES.md). Every
+product in this family is attached to the same 62 MediaImage records, so alt text is
+global and renaming a colourway here changes it everywhere.
 
 Everything above is dry-run by default. `prep_discounts.py --write` is the only one that
 changes anything a shopper sees — read [`docs/DISCOUNTS.md`](docs/DISCOUNTS.md) first.
