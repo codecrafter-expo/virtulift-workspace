@@ -141,6 +141,15 @@ if short:
           "track covered. These are not painted there:" % len(short), flush=True)
     for v, u in sorted(short.items()):
         print("  %s: %s" % (v, ", ".join("f%d-%d (%d)" % tuple(g) for g in u)), flush=True)
+# This said those videos were "BLOCKED and not written at all" while all 44
+# sat on disk. The line belonged to the earlier version that genuinely refused
+# to render a video carrying an unlocated mark; when that was replaced with
+# grading, the message survived and started contradicting the files. It would
+# have sent someone hunting for 24 missing videos that were never missing.
 if blocked:
-    print("\n%d video(s) BLOCKED and not written at all. Locate their marks, "
-          "re-run paintlist, then re-run this." % len(blocked), flush=True)
+    ranks = sorted({str(x["rank"]) for x in res if str(x.get("vid")) in blocked})
+    print("\n%d video(s) WERE rendered but carry at least one confirmed mark "
+          "that could not be located, so they are graded partial, not clean: %s"
+          % (len(blocked), ", ".join("#" + r for r in ranks)), flush=True)
+    print("   To finish them: locate those marks, re-run paintlist, re-render.",
+          flush=True)
