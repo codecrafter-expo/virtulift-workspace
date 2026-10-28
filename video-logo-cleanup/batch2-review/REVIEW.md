@@ -54,3 +54,15 @@ Verified720x1280,30fps,967frames,32.233333s; audio bitstream identical to frozen
 
 ## 24 v4 frame review
 Rebuilt from original with source cut28-44 retained; 133 garment repair frames, including later logo772-788. Original fabric restored, L'Amour caption panel0-72. All1149 exported frame positions reviewed across garment detail/context crops; v3/v4 decoded comparison proves unchanged0-766 and1000-1148, changed767-999 rechecked in v4. No identified remaining target mark or obvious patch. Mechanical verification passed with exact audio payload/timing. Continuous playback is unverified because available visual tools supply still images; do not describe full acceptance as complete. See24-qa.json. No credits used.
+
+## 25 v4 frame review
+All764 exported frame positions reviewed (71 detailed turn frames375-445,693context); 38logo frames393-430 repaired with tight fabric fill, preserving denim threads and garment seams. Export matches720x1280,yuv420p,30fps,764frames, per-frame timestamps and exact audio packets. No remaining identifiable target mark or obvious repair patch found. Continuous playback remains unverified; see25-qa.json. No credits used.
+
+
+## Next five: final frame-review records
+
+Processed #24-28 sequentially at zero additional credits. #24, #25, #26 and #28 received targeted repairs. #27 had no identified target mark or removal patch across 1,121 frames and was copied without re-encoding.
+
+Final versions: #24 v4; #25 v4; #26 v5; #27 v1; #28 v3. Earlier versions are superseded. All five pass frame count, PTS, stream-property, strict decode and audio packet preservation checks. Each final garment frame was reviewed, including enlarged repair footprints and transition boundaries.
+
+Continuous normal/slow playback remains unverified: available inspection tools supplied still images only. These are frame-reviewed candidates, not full playback acceptance. See per-video QA JSON and verification reports. #26 v3 was metadata-only remux of v2 with all decoded pixels equal; subsequent changed frames were separately checked. #28 protects existing caption pixels where the logo passes behind the text.
