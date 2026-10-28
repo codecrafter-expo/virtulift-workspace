@@ -77,13 +77,41 @@ then `snippets/clx-square-pdp-styles.liquid` at 23:44:22Z.
 
 The section went from **258,225 to 334,214 bytes** (3,042 → 4,561 lines). It no longer
 renders `clx-pdp-pair-script`, `clx-pdp-variant-script` or `clx-pdp-shoplook-script` —
-those are inlined back into it, so the refactor was reversed — and the inlined copies are
-**older** than the snippets they replaced: the "Match checkout's Shopify store clock"
-timezone code present in the pre-23:37 section is now absent from the live theme
-entirely. The newer snippet files still sit on the theme, unrendered.
+those are inlined back into it, so the refactor was reversed. The snippet files still sit
+on the theme, unrendered.
 
-Nothing is duplicated, so no script runs twice. But any fix made in those three snippets
-since the inlined copies were authored is not running on the live PDPs.
+**Correcting a first reading of this:** I initially took the inlined copies for *older*
+versions and said fixes had stopped running. They have not. Comparing each snippet line
+by line against the live section: of 349 substantial lines in `clx-pdp-pair-script`, 208
+in `clx-pdp-shoplook-script` and 452 in `clx-pdp-variant-script`, **zero are missing from
+the live section**. The inlined copies carry everything the snippets carry. Nothing is
+duplicated either, so no script runs twice. The cost of the un-refactor is maintenance —
+two places to edit — not behaviour.
+
+**One real regression**, in the section body rather than the snippets: the delivery-date
+calculation lost its store-clock pin.
+
+```
+// Match checkout's Shopify store clock, independent of the buyer's timezone.
+var STORE_TIME_ZONE = 'America/New_York';
+```
+
+Three such lines were in the 23:23Z section; the live section now has none, so the
+"Arrives <date>" promise is computed in the **buyer's** timezone and can disagree with
+checkout for anyone outside Eastern.
+
+**The template change was deliberate copy, not damage.** All three `square-hero*.json`
+templates kept their 11 sections and every block. Only three settings moved, the same
+edit across all three:
+
+| setting | before | after |
+|---|---|---|
+| `sq_promo_offer` | `Buy 1, Get 1 Free` | `Early Black Friday Sale - Buy 1, Get 1 Free` |
+| `sq_pair_offer` | *(empty)* | `Buy 1, Get 1 Free` |
+| `sq_promo_tail` | `ENDS SOON!` | *(empty)* |
+
+So someone was staging an Early Black Friday Sale banner. That also explains why three
+templates were written one second apart.
 
 `src/live/clx-square-pdp.liquid` in this repo is a verbatim copy of MAIN's section as of
 **23:23:43Z**, fourteen minutes before the overwrite (md5 `d967ff75…`), so it is a usable
