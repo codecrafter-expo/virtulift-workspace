@@ -49,6 +49,25 @@ NEW = """  /* 2026-10-28: both were max-width:680px. The panel is already 100% h
   .shopdev.clx-sqp .pdp-media-panel .pdp-media-item,
   .shopdev.clx-sqp .pdp-media-panel .pdp-media-item img{max-height:58vh}
   .shopdev.clx-sqp .pdp-media-panel .pdp-media-item img{height:58vh;object-fit:cover}
+
+  /* The theme's own brand / title / price / rating blocks are hidden on the phone
+     (a rule that stops at 768) and hidden again from 1024 up, so 769-1023 was a gap
+     where nobody hid them: under the bullets the page repeated
+     "Celeste L'Amour UltraSculpt / UltraSculpt High-Waisted Tummy Control Leggings
+     V3.0 / 4.6 (10,837)", duplicating the clx-sq hero block above it. Same long-form
+     selectors as the >=1024 rule - the theme serves the price and rating row from a
+     (1,3,1) selector that a plain (0,3,0) loses to even with !important.
+     .pdp-product-brand is the class the brand line actually carries here. */
+  body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-info-panel .pdp-block-brand,
+  body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-info-panel .pdp-product-brand,
+  body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-info-panel .pdp-block-title-wrap,
+  body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-info-panel .pdp-block-price,
+  body.hl-pdp-page #MainContent .shopdev.clx-sqp .pdp-info-panel .pdp-rating-promo-row,
+  .shopdev.clx-sqp .pdp-info-panel .pdp-block-brand,
+  .shopdev.clx-sqp .pdp-info-panel .pdp-product-brand,
+  .shopdev.clx-sqp .pdp-info-panel .pdp-block-title-wrap,
+  .shopdev.clx-sqp .pdp-info-panel .pdp-block-price,
+  .shopdev.clx-sqp .pdp-info-panel .pdp-rating-promo-row{display:none !important}
 }"""
 
 Q = """query($id: ID!, $names: [String!]!) {
