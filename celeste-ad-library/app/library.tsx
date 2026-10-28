@@ -5,7 +5,7 @@ import Image from "next/image";
 import type { Ad, AdCopy, CopyVariation, LibraryData } from "./types";
 
 const statusLabels = { review: "Generated · quality check pending", pending: "Generation pending", attention: "Correction needed" };
-const PAGE_SIZE = 10;
+const LIKES_KEY = "celeste.foreplay.likes.v1";
 
 function CopyButton({ text, label = "Copy primary text" }: { text: string; label?: string }) {
   const [message, setMessage] = useState("");
@@ -44,7 +44,7 @@ function Media({ src, alt, pending = false, blocked = false }: { src: string | n
   return <a className="image-link" href={src} target="_blank" rel="noreferrer" title="Open full-size image"><Image src={src} alt={alt} width={1200} height={1200} sizes="(max-width: 700px) 100vw, 610px" loading="lazy" onError={() => setFailed(true)} /></a>;
 }
 
-function AdArticle({ ad, number }: { ad: Ad; number: number }) {
+function AdArticle({ ad, number, liked, onLike }: { ad: Ad; number: number; liked: boolean; onLike: () => void }) {
   const [versionIndex, setVersionIndex] = useState(Math.max(0, ad.versions.length - 1));
   const [cardIndex, setCardIndex] = useState(() => ad.cards.length ? Math.max(0, ad.cards.findIndex(c => c.generated)) : -1);
   const [cardVersionId, setCardVersionId] = useState("");
@@ -58,7 +58,7 @@ function AdArticle({ ad, number }: { ad: Ad; number: number }) {
   const adaptedCopy = card ? selectedCardVersion?.copy || card.copy || ad.adaptedCopy : version?.copy || ad.adaptedCopy;
 
   return <article id={ad.id}>
-    <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span></div>
+    <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><div className="article-actions"><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span><button className="like-ad" aria-pressed={liked} aria-label={`${liked ? "Unlike" : "Like"} ad ${ad.id}`} onClick={onLike}>{liked ? "★ Liked" : "☆ Like ad"}</button></div></div>
     <h2>{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}</h2>
     <div className="ad-meta"><span><strong>{ad.days ?? "Unknown"}</strong> {ad.days == null ? "runtime" : "observed days"}</span><span>{ad.cards.length ? `Carousel · ${generatedCards}/${ad.cards.length} cards generated` : "Static image"}</span>{ad.rank && <span>Source rank {ad.rank}</span>}<a href={`#${ad.id}`} aria-label={`Link to ${ad.id}`}>#{ad.id}</a></div>
     <div className="version-row"><span>{ad.batch}</span>{ad.versions.length > 0 && <label>Celeste version <select value={versionIndex} onChange={e => { setVersionIndex(Number(e.target.value)); setCardIndex(-1); }}>{ad.versions.map((v, i) => <option value={i} key={v.id}>{v.label}</option>)}</select></label>}</div>
@@ -87,24 +87,45 @@ export default function Library({ data }: { data: LibraryData }) {
   const [adSet, setAdSet] = useState("all");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("session");
-  const [page, setPage] = useState(1);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
+  const [likedOnly, setLikedOnly] = useState(false);
+  const [likesReady, setLikesReady] = useState(false);
+  const [likesError, setLikesError] = useState("");
   const [pendingAnchor, setPendingAnchor] = useState("");
   const formats = [...new Set(data.ads.map(a => a.format))].sort();
   const brands = [...new Set(data.ads.map(a => a.brand))].sort();
   const batches = [...new Set(data.ads.map(a => a.batch))];
   const adSets = [...new Set(data.ads.map(a => a.adSet).filter((s): s is string => !!s))].sort();
   const generatedCount = data.ads.filter(a => a.versions.some(v => v.image) || a.cards.some(c => c.generated)).length;
+  useEffect(() => {
+    function loadLikes() {
+      try {
+        const saved: unknown = JSON.parse(localStorage.getItem(LIKES_KEY) || "[]");
+        if (!Array.isArray(saved)) throw new Error("Invalid saved shortlist");
+        const knownIds = new Set(data.ads.map(a => a.id));
+        setLikedIds([...new Set(saved.filter((id): id is string => typeof id === "string" && knownIds.has(id)))]);
+        setLikesError("");
+      } catch { setLikesError("Saved likes could not be loaded. Download your shortlist before closing this tab."); }
+      setLikesReady(true);
+    }
+    function onStorage(event: StorageEvent) { if (event.key === LIKES_KEY || event.key === null) loadLikes(); }
+    loadLikes(); window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [data.ads]);
+  function toggleLike(id: string) {
+    const next = likedIds.includes(id) ? likedIds.filter(value => value !== id) : [...likedIds, id];
+    setLikedIds(next);
+    try { localStorage.setItem(LIKES_KEY, JSON.stringify(next)); setLikesError(""); }
+    catch { setLikesError("Your browser could not save these likes. Download your shortlist before closing this tab."); }
+  }
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const result = data.ads.filter(a => (format === "all" || a.format === format) && (brand === "all" || a.brand === brand) && (batch === "all" || a.batch === batch) && (adSet === "all" || (adSet === "unassigned" ? !a.adSet : a.adSet === adSet)) && (status === "all" || a.status === status) && (!q || [a.id, a.brand, a.title, a.format, a.adSet, a.originalCopy.primary, a.originalCopy.headline, ...a.versions.map(v => `${v.copy.primary} ${v.copy.headline}`)].join(" ").toLocaleLowerCase().includes(q)));
+    const result = data.ads.filter(a => (!likedOnly || likedIds.includes(a.id)) && (format === "all" || a.format === format) && (brand === "all" || a.brand === brand) && (batch === "all" || a.batch === batch) && (adSet === "all" || (adSet === "unassigned" ? !a.adSet : a.adSet === adSet)) && (status === "all" || a.status === status) && (!q || [a.id, a.brand, a.title, a.format, a.adSet, a.originalCopy.primary, a.originalCopy.headline, ...a.versions.map(v => `${v.copy.primary} ${v.copy.headline}`)].join(" ").toLocaleLowerCase().includes(q)));
     if (sort === "longest") result.sort((a, b) => (b.days ?? -1) - (a.days ?? -1));
     if (sort === "shortest") result.sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
     if (sort === "brand") result.sort((a, b) => a.brand.localeCompare(b.brand));
     return result;
-  }, [data.ads, query, format, brand, batch, adSet, status, sort]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pages);
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  }, [data.ads, query, format, brand, batch, adSet, status, sort, likedOnly, likedIds]);
 
   useEffect(() => {
     function jump() {
@@ -113,7 +134,7 @@ export default function Library({ data }: { data: LibraryData }) {
       const index = data.ads.findIndex(a => a.id === id);
       if (index < 0) return;
       setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setAdSet("all"); setStatus("all"); setSort("session");
-      setPage(Math.floor(index / PAGE_SIZE) + 1); setPendingAnchor(id);
+      setLikedOnly(false); setPendingAnchor(id);
     }
     jump(); window.addEventListener("hashchange", jump);
     return () => window.removeEventListener("hashchange", jump);
@@ -122,39 +143,42 @@ export default function Library({ data }: { data: LibraryData }) {
     if (!pendingAnchor) return;
     const el = document.getElementById(pendingAnchor);
     if (el) { el.scrollIntoView({ block: "start" }); setPendingAnchor(""); }
-  }, [visible, pendingAnchor]);
+  }, [filtered, pendingAnchor]);
 
-  function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setAdSet("all"); setStatus("all"); setSort("session"); setPage(1); }
-  function exportCopy() {
-    const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${[a, ...a.cards].map(item => `## Ad Copy Variation — ${item.id}\n\n${item.copyVariations.map((v, i) => `### Variation ${i + 2} · Source ${v.sourceAdId}\n\n${v.copy.primary}\n\nHeadline: ${v.copy.headline}\nDescription: ${v.copy.description}`).join("\n\n")}`).join("\n\n")}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
+  function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setAdSet("all"); setStatus("all"); setSort("session"); setLikedOnly(false); }
+  function exportCopy(ads = filtered, shortlist = false) {
+    const text = ads.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${[a, ...a.cards].map(item => `## Ad Copy Variation — ${item.id}\n\n${item.copyVariations.map((v, i) => `### Variation ${i + 2} · Source ${v.sourceAdId}\n\n${v.copy.primary}\n\nHeadline: ${v.copy.headline}\nDescription: ${v.copy.description}`).join("\n\n")}`).join("\n\n")}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
     const blob = new Blob([`# Celeste creative review library\n\n${data.notice}\nSnapshot: ${data.syncedAt}\n\n${text}`], {type: "text/markdown;charset=utf-8"});
-    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = shortlist ? "celeste-liked-ads.md" : "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function changePage(value: number) { setPage(value); document.getElementById("results")?.scrollIntoView({behavior:"smooth"}); }
 
   return <main data-library-version={data.syncedAt}>
     <a className="skip-link" href="#results">Skip to ads</a>
     <header><div className="masthead"><a href="#" onClick={reset} className="wordmark">CELESTE L’AMOUR</a><span>CREATIVE LIBRARY <span className="preview-tag">PREVIEW</span></span></div>
       <p className="eyebrow mt-8">Originals → Celeste recreations</p><h1>Your ads, side by side.</h1>
       <p className="intro">Original layouts beside the generated UltraSculpt edits. Source copy, observed runtime, and every saved version — together in one review library.</p>
-      <nav aria-label="Library actions"><button onClick={exportCopy}>↓ Download copy document</button><a href="#session-notes">Session notes</a><span className="snapshot">Snapshot {new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}).format(new Date(data.syncedAt))} ET</span></nav>
+      <nav aria-label="Library actions"><button onClick={() => exportCopy()}>↓ Download copy document</button><a href="#session-notes">Session notes</a><span className="snapshot">Snapshot {new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}).format(new Date(data.syncedAt))} ET</span></nav>
     </header>
     <section className="stats" aria-label="Library overview"><div><strong>{data.ads.length}</strong><span>Original ads</span></div><div><strong>{generatedCount}</strong><span>With generated drafts</span></div><div><strong>{data.ads.length - generatedCount}</strong><span>Awaiting first image</span></div><div><strong>{formats.length}</strong><span>Creative formats</span></div></section>
     <div className="review-banner"><b>Internal creative review</b><p>{data.notice} Archived offer versions are labeled separately.</p><p>Quality checks are handled by Codex. “Quality check pending” does not require action from you. Your approval is needed before an ad is published or launched.</p></div>
-    <section className="filters" aria-label="Search and filter ads"><label className="search-label"><span>Search the library</span><input type="search" placeholder="Search brand, ad ID, format or copy…" value={query} onChange={e => {setQuery(e.target.value);setPage(1);}} /></label>
+    <section className="review-tools" aria-label="Mentor review shortlist">
+      <div className="review-tool-buttons"><button aria-pressed={!likedOnly} onClick={() => setLikedOnly(false)}>All ads</button><button aria-pressed={likedOnly} disabled={!likesReady} onClick={() => { reset(); setLikedOnly(true); }}>Liked ads ({likedIds.length})</button><button disabled={!likedIds.length} onClick={() => exportCopy(data.ads.filter(a => likedIds.includes(a.id)), true)}>↓ Download liked ads</button></div>
+      <p>Click ☆ Like ad to save a pick. Likes stay saved in this browser on this computer, including after you close the tab.</p>
+      {likesError && <p className="likes-error" role="alert">{likesError}</p>}
+    </section>
+    <section className="filters" aria-label="Search and filter ads"><label className="search-label"><span>Search the library</span><input type="search" placeholder="Search brand, ad ID, format or copy…" value={query} onChange={e => {setQuery(e.target.value);}} /></label>
       <div className="filter-grid">
-        <label>Format<select value={format} onChange={e => {setFormat(e.target.value);setPage(1);}}><option value="all">All formats</option>{formats.map(f => <option key={f}>{f}</option>)}</select></label>
-        <label>Brand<select value={brand} onChange={e => {setBrand(e.target.value);setPage(1);}}><option value="all">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</select></label>
-        <label>Session batch<select value={batch} onChange={e => {setBatch(e.target.value);setPage(1);}}><option value="all">All batches</option>{batches.map(b => <option key={b}>{b}</option>)}</select></label>
-        <label>Ad set<select value={adSet} onChange={e => {setAdSet(e.target.value);setPage(1);}}><option value="all">All ad sets</option>{adSets.map(s => <option key={s}>{s}</option>)}<option value="unassigned">Unassigned</option></select></label>
-        <label>Status<select value={status} onChange={e => {setStatus(e.target.value);setPage(1);}}><option value="all">All statuses</option>{Object.entries(statusLabels).map(([v, l]) => <option value={v} key={v}>{l}</option>)}</select></label>
-        <label>Sort by<select value={sort} onChange={e => {setSort(e.target.value);setPage(1);}}><option value="session">Session order</option><option value="longest">Longest runtime</option><option value="shortest">Shortest runtime</option><option value="brand">Brand A–Z</option></select></label>
+        <label>Format<select value={format} onChange={e => {setFormat(e.target.value);}}><option value="all">All formats</option>{formats.map(f => <option key={f}>{f}</option>)}</select></label>
+        <label>Brand<select value={brand} onChange={e => {setBrand(e.target.value);}}><option value="all">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label>Session batch<select value={batch} onChange={e => {setBatch(e.target.value);}}><option value="all">All batches</option>{batches.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label>Ad set<select value={adSet} onChange={e => {setAdSet(e.target.value);}}><option value="all">All ad sets</option>{adSets.map(s => <option key={s}>{s}</option>)}<option value="unassigned">Unassigned</option></select></label>
+        <label>Status<select value={status} onChange={e => {setStatus(e.target.value);}}><option value="all">All statuses</option>{Object.entries(statusLabels).map(([v, l]) => <option value={v} key={v}>{l}</option>)}</select></label>
+        <label>Sort by<select value={sort} onChange={e => {setSort(e.target.value);}}><option value="session">Session order</option><option value="longest">Longest runtime</option><option value="shortest">Shortest runtime</option><option value="brand">Brand A–Z</option></select></label>
       </div>
     </section>
-    <div id="results" className="results-bar"><p role="status">{filtered.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} of ${filtered.length} ads` : "No matching ads"}</p><button className="text-button" onClick={reset}>Reset filters</button></div>
-    {visible.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={(currentPage - 1) * PAGE_SIZE + i + 1} />)}
-    {!visible.length && <div className="empty-state"><h2>No ads match these filters.</h2><p>Try a different brand, format, or search term.</p><button onClick={reset}>Show all ads</button></div>}
-    {pages > 1 && <nav className="pagination" aria-label="Pagination"><button disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>← Previous</button><span>Page {currentPage} of {pages}</span><button disabled={currentPage === pages} onClick={() => changePage(currentPage + 1)}>Next →</button></nav>}
+    <div id="results" className="results-bar"><p role="status">{filtered.length ? `${filtered.length} ads · Scroll to review every ad` : "No matching ads"}</p><button className="text-button" onClick={reset}>Reset filters</button></div>
+    {filtered.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={i + 1} liked={likedIds.includes(ad.id)} onLike={() => toggleLike(ad.id)} />)}
+    {!filtered.length && <div className="empty-state"><h2>{likedOnly && !likedIds.length ? "Your shortlist is empty." : "No ads match these filters."}</h2><p>{likedOnly && !likedIds.length ? "Choose Like ad on any creative, then return here to review your picks." : "Try a different brand, format, or search term."}</p><button onClick={reset}>Show all ads</button></div>}
     <footer id="session-notes"><h2>From your regeneration sessions</h2><p>The automatic sync checks saved Codex regeneration outputs every 15 minutes while the local computer and Codex scheduler are available. New images, revisions, and saved copy are checked and built before a fresh preview is deployed. The snapshot time above shows the data included in this version.</p><p>Revisions are grouped under their original ad. Only saved, attributable assets are imported; images that have not finished generating remain pending. An open page needs a reload to show a newer deployment.</p><p><b>Runtime means observed ad longevity in days.</b> These static ads have no video playback duration. Source activity is a recorded snapshot, not a live campaign check.</p><details><summary>Selection gaps from the source sessions</summary><ul>{data.shortfalls.map(s => <li key={s.name}>{s.name}: {s.selected}/{s.requested} references — {s.reason}.</li>)}</ul></details><p className="footer-credit">CELESTE L’AMOUR · CREATIVE REVIEW · NO CAMPAIGNS PUBLISHED</p></footer>
   </main>;
 }

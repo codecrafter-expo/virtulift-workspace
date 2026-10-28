@@ -2,20 +2,37 @@
 window.ForeplayWinners = {
   timer: null,
   version: null,
+  resizeObserver: null,
   paint() {
     clearInterval(this.timer);
+    this.resizeObserver?.disconnect();
     document.getElementById('app').innerHTML = `
       <section class="foreplay-panel" aria-label="Foreplay Static Winners">
         <div class="foreplay-heading"><h1>Foreplay Static Winners</h1>
           <a href="/foreplay/" target="_blank" rel="noopener">Open full library ↗</a></div>
-        <p class="muted">Original references and UltraSculpt drafts. Existing review and generation status is shown on each ad.</p>
+        <p class="muted">Scroll through every ad with its original reference, UltraSculpt edit and copy. Use Like ad to save your mentor’s picks.</p>
         <iframe class="foreplay-frame" src="/foreplay/" title="Foreplay Static Winners creative library" allow="clipboard-write"></iframe>
       </section>`;
     window.scrollTo({ top: 0 });
     this.version = null;
     const frame = document.querySelector('.foreplay-frame');
+    // Let the containing page scroll naturally instead of trapping review in a second scrollbar.
+    const fitFrame = () => {
+      this.resizeObserver?.disconnect();
+      const doc = frame.contentDocument;
+      const main = doc?.querySelector('main');
+      if (!main) return;
+      doc.documentElement.style.overflow = 'hidden';
+      frame.style.minHeight = '0';
+      const resize = () => { frame.style.height = Math.ceil(main.getBoundingClientRect().height) + 'px'; };
+      resize();
+      this.resizeObserver = new ResizeObserver(resize);
+      this.resizeObserver.observe(main);
+    };
+    frame.onload = fitFrame;
+    fitFrame();
     const check = async () => {
-      if (!frame.isConnected) { clearInterval(this.timer); return; }
+      if (!frame.isConnected) { clearInterval(this.timer); this.resizeObserver?.disconnect(); return; }
       if (document.hidden) return;
       try {
         const response = await fetch('/data/foreplay-import.json', { cache: 'no-store' });
