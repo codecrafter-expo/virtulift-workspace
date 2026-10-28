@@ -97,7 +97,69 @@ Minor: date parameters (`from`/`to`, `start_date`/`end_date`, `frequency`) are a
 in-app, and the response carries no field saying which window it covers, so a caller cannot
 tell what period the numbers describe.
 
-## What this API cannot do
+## Session-by-session proof (added via MIDA's MCP server)
+
+MIDA's **MCP server** does expose per-session records, which the REST API does not. Every
+one of the six Shopify sessions was located in MIDA by hour, device and city. **Five of
+the six are missing at least one event MIDA should have recorded.**
+
+| # | Shopify session | MIDA session (UTC) | MIDA id | What MIDA recorded | Verdict |
+|---|---|---|---|---|---|
+| 1 | Fontana CA, 14:00Z, mobile, cart only | 14:37:39Z Mobile/direct US | `6ae0b733775f8a92a75c872a` | add-to-cart, view-cart | **agrees** |
+| 2 | Vallejo CA, 16:00Z, mobile, cart + checkout | 16:54:15Z Mobile/Facebook/iOS **US/Vallejo** | `6ae0d739775f8a92a7700543` | view-product, dead-click. `cart_value: 0 USD (0_items)` | **both events missed** |
+| 3 | El Paso TX, 17:00Z, mobile, cart + checkout | 17:55:50Z Mobile/paid US | `6ae0e5aa775f8a92a77a2d0c` | add-to-cart, view-cart | **checkout missed** |
+| 4 | Hayward CA, 20:00Z, mobile, cart + checkout | 20:57:29Z Mobile/paid US | `6ae1103c775f8a92a7957331` | view-product, view-cart, checkout-begin | **add-to-cart missed** |
+| 5 | Fresno CA, 00:00Z, mobile, cart + checkout | 00:07:42Z Mobile/paid US | `6ae13cd0775f8a92a7ad0cc4` | add-to-cart, view-cart, address_info, shipping_info | **checkout-begin and contact_info missed** |
+| 6 | Hanoi VN, 02:00Z, desktop, cart + checkout | 02:25:00Z Desktop/referred **VN** | `6ae15cfd775f8a92a7bc695d` | view-product, view-cart, checkout-begin | **add-to-cart missed** |
+
+Replay links follow the pattern
+`https://admin.shopify.com/store/5k20rb-1r/apps/mida-session-recording-replay/replays/<id>`.
+
+### The clearest single case — session 2
+
+`6ae0d739775f8a92a7700543`, 2026-10-27 16:54:15Z, Vallejo CA, iOS, from a Facebook Mobile
+Reels ad (`Creative Testing` / "Proven · UGC - Latina Testimonial via Halara"):
+
+- MIDA recorded **97.8s duration, 72.7s active, 22 clicks** across 2 pageviews of the V3.0
+  product page — so the recording exists and the person was plainly interacting.
+- MIDA's funnel state for it is `order:view-product`, `cart_value: 0 USD (0_items)`.
+- Shopify counted this session as **adding to cart and reaching checkout**, and holds an
+  abandoned checkout created at **17:07:32Z** with a Fairfield CA shipping address
+  (Fairfield is ~15 miles from Vallejo).
+
+A session with a recording, 22 clicks and a confirmed Shopify checkout, which MIDA
+scores as never having added anything to a cart. The replay can be watched to confirm.
+
+### Session 5 also shows a classification bug
+
+`6ae13cd0775f8a92a7ad0cc4` carries `checkout_address_info_submitted` **and**
+`checkout_shipping_info_submitted`, yet MIDA groups it under *"added to cart but never
+reached checkout"*, and `checkout-begin` is absent while **later** steps are present. A
+visitor cannot submit a shipping address without beginning checkout.
+
+### Three MIDA surfaces, three different totals
+
+For the identical window (2026-10-27 04:00Z → 2026-10-28 04:00Z):
+
+| | Shopify | MIDA export API | MIDA MCP |
+|---|---|---|---|
+| Sessions | 110 | **111** | **99** |
+| Added to cart | 9 | **7** | **5** |
+| Reached checkout | 8 | **1** (contact_info) | **2** (`checkout_begin_sessions`) |
+| Orders | 0 | 0 | 0 |
+
+MIDA's own `store_status` reports **Store Health 100/100, "sessions are being recorded
+normally"**, and `checkout_funnel_detail` for 2026-10-27 shows `checkout_begin: 3 events /
+2 sessions`. Against Shopify's 8.
+
+### One more pattern worth raising
+
+The two sessions MIDA tracked **completely** — full `checkout-begin → contact → address →
+shipping → payment_info` chains, at 21:43:13Z and 03:45:58Z, both with a $199.80 cart —
+are the store owner's own Bronx sessions. The customer sessions are the ones losing
+events. Whatever drops the events is not affecting the owner's device.
+
+## What the REST API cannot do
 
 It returns **aggregates only**. All 25 payload keys are totals or breakdowns:
 
@@ -111,7 +173,12 @@ top_utm_campaigns, total_abandoned_cart, total_sessions, total_visitors,
 user_engagement_funnel
 ```
 
-There are **no session ids, no timestamps and no per-session rows**, so a Shopify-session →
-MIDA-session mapping cannot be built from it. Matching individual sessions has to be done
-in the MIDA dashboard, by timestamp and location — the six Shopify sessions and their times
-are in the session table that accompanies this note.
+There are **no session ids, no timestamps and no per-session rows**, so the mapping above
+cannot be built from the REST API. It was built from MIDA's **MCP server**
+(`ai.mida-app.io`), whose `session_list`, `session_get`, `notable_sessions` and
+`checkout_funnel_detail` tools do return per-session records with ids, timestamps, city,
+device, traffic source, event lists and replay links. If support asks how these session
+ids were obtained, that is the answer.
+
+Note that MIDA's MCP server reports timestamps in **UTC**, while Shopify reports in the
+store timezone (America/New_York). Every time in this document is UTC.
