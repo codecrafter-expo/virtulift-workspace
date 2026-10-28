@@ -66,3 +66,12 @@ Processed #24-28 sequentially at zero additional credits. #24, #25, #26 and #28 
 Final versions: #24 v4; #25 v4; #26 v5; #27 v1; #28 v3. Earlier versions are superseded. All five pass frame count, PTS, stream-property, strict decode and audio packet preservation checks. Each final garment frame was reviewed, including enlarged repair footprints and transition boundaries.
 
 Continuous normal/slow playback remains unverified: available inspection tools supplied still images only. These are frame-reviewed candidates, not full playback acceptance. See per-video QA JSON and verification reports. #26 v3 was metadata-only remux of v2 with all decoded pixels equal; subsequent changed frames were separately checked. #28 protects existing caption pixels where the logo passes behind the text.
+
+
+## Next two: #31 and #32
+
+Processed sequentially at zero additional credits. #31 v5 repairs 208 frames across four rear-waist windows, with row shading reconstruction on the exposed waistband and pixel-selective inpainting at sleeve occlusion. #32 v1 repairs 28 frames (831-858) in the late rear turn. Originals and earlier candidates retained.
+
+#31: all 1171 frame positions covered using v1 context 0-191 and v2 context 192-1170, with decoded comparison to v5 and all 412 changed frames re-reviewed; all 208 final repair footprints also reviewed. #32: all 1261 exported context frames and all 28 enlarged repair footprints reviewed. Full native frame checks included #31 frame90 and #32 frame845. No remaining identifiable Halara mark or obvious repair patch found in reviewed frames.
+
+Both preserve frame count, exact per-frame timing, dimensions, pixel format, metadata and copied audio packets/timing; strict decode passed. Continuous normal/slow playback is unverified because available inspection tools supplied still images. These remain frame-reviewed candidates, not full playback acceptance. See 31-QA.json, 32-QA.json and the final verification reports.
