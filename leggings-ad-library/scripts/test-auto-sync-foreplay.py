@@ -10,6 +10,24 @@ spec = importlib.util.spec_from_file_location('foreplay', Path(__file__).with_na
 sync = importlib.util.module_from_spec(spec); spec.loader.exec_module(sync)
 
 class ForeplaySyncTests(unittest.TestCase):
+    def test_verified_alias_is_assigned_after_domain_check(self):
+        domains = '{"domains":[{"name":"' + sync.HOST + '","projectId":"' + sync.PROJECT + '","verified":true}]}'
+        with patch.object(sync, 'inspect_live', side_effect=['old', 'new']), patch.object(sync, 'run', side_effect=[domains, '']) as run:
+            self.assertEqual(sync.activate_verified_deployment({'id':'new','url':'verified.example'}, 'old'), 'new')
+            self.assertEqual(run.call_args_list[-1].args[0], ['vercel.cmd','alias','set','verified.example',sync.HOST])
+
+    def test_alias_does_not_overwrite_another_deployment(self):
+        with patch.object(sync, 'inspect_live', return_value='concurrent'), patch.object(sync, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'changed during deployment'):
+                sync.activate_verified_deployment({'id':'new','url':'verified.example'}, 'old')
+            run.assert_not_called()
+
+    def test_alias_requires_verified_project_domain(self):
+        with patch.object(sync, 'inspect_live', return_value='old'), patch.object(sync, 'run', return_value='{"domains":[]}') as run:
+            with self.assertRaisesRegex(RuntimeError, 'not a verified domain'):
+                sync.activate_verified_deployment({'id':'new','url':'verified.example'}, 'old')
+            self.assertEqual(run.call_count, 1)
+
     def test_preservation_detects_changed_file(self):
         audit = sync.ROOT / '.audit'
         audit.mkdir(exist_ok=True)

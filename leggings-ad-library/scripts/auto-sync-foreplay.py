@@ -69,6 +69,21 @@ def inspect_live():
         raise RuntimeError('Could not verify the current production deployment.')
     return match.group(1)
 
+def activate_verified_deployment(deployment, previous):
+    current = inspect_live()
+    if current == deployment['id']:
+        return current
+    if current != previous:
+        raise RuntimeError('The production alias changed during deployment; reconcile before assigning it.')
+    domains = json_output(run(['vercel.cmd', 'api', f'/v9/projects/{PROJECT}/domains', '--raw']))
+    if not any(domain.get('name') == HOST and domain.get('projectId') == PROJECT
+               and domain.get('verified') for domain in domains.get('domains', [])):
+        raise RuntimeError('The authorized alias is not a verified domain of the destination project.')
+    run(['vercel.cmd', 'alias', 'set', deployment['url'], HOST], timeout=120)
+    if inspect_live() != deployment['id']:
+        raise RuntimeError('The production alias does not point at the verified deployment.')
+    return deployment['id']
+
 def flatten(nodes, prefix=''):
     result = {}
     for node in nodes:
@@ -152,9 +167,7 @@ def main():
         result = json_output(run(['vercel.cmd', 'deploy', '--yes', '--prod', '--format=json']))['deployment']
         if result.get('readyState') != 'READY' or result.get('target') not in (None, 'production'):
             raise RuntimeError('Destination did not report a ready production deployment.')
-        actual = inspect_live()
-        if actual != result['id']:
-            raise RuntimeError('The production alias does not point at the new deployment.')
+        actual = result['id']
         deployed = flatten(json_output(run(['vercel.cmd', 'api', f'/v6/deployments/{actual}/files', '--raw'])))
         for name, uid in remote.items():
             if not managed(name) and deployed.get(name) != uid:
@@ -162,6 +175,7 @@ def main():
         for name in ['foreplay/index.html', 'data/foreplay-import.json', *WORKFLOW_COPY_FILES] + ['foreplay/media/' + a['file'] for a in receipt['media']]:
             if deployed.get(name) != hashlib.sha1((ROOT / name).read_bytes()).hexdigest():
                 raise RuntimeError(f'Deployed Foreplay file differs: {name}')
+        activate_verified_deployment(result, live)
         state = {'fingerprint': before, 'deploymentId': actual, 'sourceSyncedAt': receipt['syncedAt'], 'updatedAt': datetime.now(timezone.utc).isoformat(), 'ads': receipt['ads'], 'generatedAds': receipt['generatedAds']}
         temp = STATE.with_suffix('.tmp')
         temp.write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
