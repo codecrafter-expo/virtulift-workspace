@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import type { Ad, AdCopy, CopyVariation, LibraryData } from "./types";
 
@@ -19,10 +19,11 @@ function CopyButton({ text, label = "Copy primary text" }: { text: string; label
 
 function CopySection({ title, copy, adapted = false }: { title: string; copy: AdCopy; adapted?: boolean }) {
   return <section className="copy-section"><h3>{title}</h3>
-    {adapted && copy.primary && <CopyButton text={copy.primary} />}
-    {copy.primary ? <pre>{copy.primary}</pre> : <p className="unavailable">{adapted ? "The original source did not supply primary text." : "Not supplied by source"}</p>}
-    <b>Headline</b>{adapted && copy.headline && <CopyButton text={copy.headline} label="Copy headline" />}{copy.headline ? <pre>{copy.headline}</pre> : <p className="unavailable">Not supplied{adapted ? " yet" : " by source"}</p>}
-    <b>{adapted ? "Description / credibility & social proof" : "Description"}</b>{adapted && copy.description && <CopyButton text={copy.description} label="Copy description" />}{copy.description ? <pre>{copy.description}</pre> : <p className="unavailable">{adapted ? "No credibility or social proof supplied for this description." : "Not supplied by source"}</p>}
+    {(["primary", "headline", "description"] as const).map(field => <div className={`copy-field ${field}-field`} key={field}>
+      {field !== "primary" && <b>{field === "headline" ? "Headline" : adapted ? "Description / credibility & social proof" : "Description"}</b>}
+      <div className="copy-field-tools">{adapted && copy[field] && <CopyButton text={copy[field]} label={field === "primary" ? "Copy primary text" : `Copy ${field}`} />}</div>
+      {copy[field] ? <pre>{copy[field]}</pre> : <p className="unavailable">{adapted ? "Not supplied for this selection" : "Not supplied by source"}</p>}
+    </div>)}
   </section>;
 }
 
@@ -37,17 +38,21 @@ function CopyVariations({ variations, focus }: { variations: CopyVariation[]; fo
   </details>;
 }
 
-function Media({ src, alt, pending = false, blocked = false }: { src: string | null; alt: string; pending?: boolean; blocked?: boolean }) {
+function Media({ src, alt, pending = false, blocked = false, onOpen }: { src: string | null; alt: string; pending?: boolean; blocked?: boolean; onOpen?: () => void }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   if (!src || failed) return <div className="placeholder"><span aria-hidden="true">{pending && !blocked ? "◌" : "□"}</span><strong>{failed ? "Image unavailable" : blocked ? "Generation blocked" : pending ? "Regeneration pending" : "Source image unavailable"}</strong><p>{failed ? "This image failed to load. Use its download link to open the saved file." : blocked ? "The generator rejected this recreation. No finished UltraSculpt image exists for this slot; reloading or waiting for sync will not complete it." : pending ? "The original is saved. Its Celeste version will appear after the next import of completed session assets." : "Use the original source link below to view this reference."}</p></div>;
-  return <a className="image-link" href={src} target="_blank" rel="noreferrer" title="Open full-size image"><Image src={src} alt={alt} width={1200} height={1200} sizes="(max-width: 700px) 100vw, 610px" loading="lazy" onError={() => setFailed(true)} /></a>;
+  const image = <Image src={src} alt={alt} width={1200} height={1200} sizes="(max-width: 700px) 100vw, 610px" loading="lazy" onError={() => setFailed(true)} />;
+  return onOpen ? <button className="image-link open-image" onClick={onOpen} aria-label={`View all details: ${alt}`} aria-haspopup="dialog">{image}</button> : <a className="image-link" href={src} target="_blank" rel="noreferrer" title="Open full-size image">{image}</a>;
 }
 
-function AdArticle({ ad, number, liked, onLike }: { ad: Ad; number: number; liked: boolean; onLike: () => void }) {
-  const [versionIndex, setVersionIndex] = useState(Math.max(0, ad.versions.length - 1));
-  const [cardIndex, setCardIndex] = useState(() => ad.cards.length ? Math.max(0, ad.cards.findIndex(c => c.generated)) : -1);
-  const [cardVersionId, setCardVersionId] = useState("");
+type AdSelection = { versionIndex: number; cardIndex: number; cardVersionId: string };
+type OpenAd = { ad: Ad; number: number; selection: AdSelection };
+function AdArticle({ ad, number, liked, onLike, onOpen, initialSelection, expanded = false }: { ad: Ad; number: number; liked: boolean; onLike: () => void; onOpen?: (selection: AdSelection) => void; initialSelection?: AdSelection; expanded?: boolean }) {
+  const [versionIndex, setVersionIndex] = useState(initialSelection?.versionIndex ?? Math.max(0, ad.versions.length - 1));
+  const [cardIndex, setCardIndex] = useState(() => initialSelection?.cardIndex ?? (ad.cards.length ? Math.max(0, ad.cards.findIndex(c => c.generated)) : -1));
+  const [cardVersionId, setCardVersionId] = useState(initialSelection?.cardVersionId ?? "");
+  const open = onOpen ? () => onOpen({ versionIndex, cardIndex, cardVersionId }) : undefined;
   const version = ad.versions[versionIndex];
   const card = cardIndex >= 0 ? ad.cards[cardIndex] : undefined;
   const original = card ? card.original : ad.original;
@@ -57,26 +62,52 @@ function AdArticle({ ad, number, liked, onLike }: { ad: Ad; number: number; like
   const selectedCardVersion = card?.versions.find(v => v.id === cardVersionId) || card?.versions[card.versions.length - 1];
   const adaptedCopy = card ? selectedCardVersion?.copy || card.copy || ad.adaptedCopy : version?.copy || ad.adaptedCopy;
 
-  return <article id={ad.id}>
+  return <article id={expanded ? `expanded-${ad.id}` : ad.id} className={open ? "review-card" : "expanded-card"} onClick={open ? e => { if (!(e.target as HTMLElement).closest("button,a,input,select,textarea,summary,details") && !window.getSelection()?.toString()) open(); } : undefined}>
     <div className="article-top"><span className="eyebrow">{ad.format} <span> / {ad.id}</span></span><div className="article-actions"><span className={`status ${ad.status}`}>{statusLabels[ad.status]}</span><button className="like-ad" aria-pressed={liked} aria-label={`${liked ? "Unlike" : "Like"} ad ${ad.id}`} onClick={onLike}>{liked ? "★ Liked" : "☆ Like ad"}</button></div></div>
-    <h2>{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}</h2>
+    <h2>{open ? <button className="open-ad" onClick={open} aria-haspopup="dialog">{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}<span>View full ad ↗</span></button> : <>{String(number).padStart(2, "0")} · {ad.brand} · {ad.title}</>}</h2>
     <div className="ad-meta"><span><strong>{ad.days ?? "Unknown"}</strong> {ad.days == null ? "runtime" : "observed days"}</span><span>{ad.cards.length ? `Carousel · ${generatedCards}/${ad.cards.length} cards generated` : "Static image"}</span>{ad.rank && <span>Source rank {ad.rank}</span>}<a href={`#${ad.id}`} aria-label={`Link to ${ad.id}`}>#{ad.id}</a></div>
-    <div className="version-row"><span>{ad.batch}</span>{ad.versions.length > 0 && <label>Celeste version <select value={versionIndex} onChange={e => { setVersionIndex(Number(e.target.value)); setCardIndex(-1); }}>{ad.versions.map((v, i) => <option value={i} key={v.id}>{v.label}</option>)}</select></label>}</div>
+    <div className="ad-controls"><div className="version-row"><span>{ad.batch}</span>{ad.versions.length > 0 && <label>Celeste version <select value={versionIndex} onChange={e => { setVersionIndex(Number(e.target.value)); setCardIndex(-1); }}>{ad.versions.map((v, i) => <option value={i} key={v.id}>{v.label}</option>)}</select></label>}</div>
     {version?.archived && <p className="archive-note">Archived offer: this version preserves the October 10 FALLSALE copy. It is not the current offer.</p>}
     {ad.cards.length > 0 && <div className="carousel-nav" aria-label={`Carousel cards for ${ad.id}`}>{ad.versions.some(v => v.image) && <button aria-pressed={cardIndex === -1} onClick={() => setCardIndex(-1)}>Overview</button>}{ad.cards.map((c, i) => <button key={c.id} aria-pressed={cardIndex === i} onClick={() => { setCardIndex(i); setCardVersionId(""); }}>Card {i + 1}{c.generated ? " · generated" : " · pending"}</button>)}</div>}
     {card && card.versions.length > 1 && <label>Card version <select value={cardVersionId || card.versions[card.versions.length - 1].id} onChange={e => setCardVersionId(e.target.value)}>{card.versions.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>}
-    <div className="pair">
-      <figure><figcaption>Original reference {original && <a href={original} download>Download original</a>}</figcaption><Media src={original} alt={`Original ${ad.brand} ad ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} /></figure>
-      <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending blocked={!generated && ad.status === "attention"} /></figure>
+    </div><div className="pair media-pair">
+      <figure><figcaption>Original reference {original && <a href={original} download>Download original</a>}</figcaption><Media onOpen={open} src={original} alt={`Original ${ad.brand} ad ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} /></figure>
+      <figure><figcaption>UltraSculpt edit {generated && <a href={generated} download>Download PNG</a>}</figcaption><Media onOpen={open} src={generated} alt={`Celeste UltraSculpt recreation of ${ad.id}${card ? `, card ${cardIndex + 1}` : ""}`} pending blocked={!generated && ad.status === "attention"} /></figure>
     </div>
-    {card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
-    <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p>
-    <div className="pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={adaptedCopy || emptyCopy} adapted /></div>
+    <div className="ad-context">{card && <div className="card-caption"><b>Original card {cardIndex + 1}</b><p>{card.headline || "Headline not supplied"}{card.description ? ` · ${card.description}` : ""}</p></div>}
+    <p className={`review-note ${ad.status === "attention" ? "attention-note" : ""}`}>{ad.note}</p></div>
+    <div className="pair copy-pair"><CopySection title="Original copy" copy={ad.originalCopy} /><CopySection title="Product + offer adaptation" copy={adaptedCopy || emptyCopy} adapted /></div>
     <CopyVariations key={card?.id || ad.id} variations={card?.copyVariations || ad.copyVariations} focus={card?.copyVariationFocus || ad.copyVariationFocus} />
     <details><summary>Edit prompt</summary><p>{version?.promptNote || "No generation prompt is saved for this selection yet."}</p>{version?.prompt && <pre>{version.prompt}</pre>}</details>
     <details><summary>Source and session details</summary><dl className="source-details"><dt>Session</dt><dd>{ad.session}</dd><dt>Source ID</dt><dd>{ad.sourceId || "Not supplied"}</dd><dt>Started</dt><dd>{ad.started || "Not supplied"}</dd><dt>Source status at capture</dt><dd>{ad.sourceLive === null ? "Not supplied" : ad.sourceLive ? "Active when captured" : "Inactive when captured"}</dd><dt>Draft notes</dt><dd>{version?.note || ad.note}</dd></dl></details>
     <p className="source-line">{ad.sourceUrl && <><a href={ad.sourceUrl} target="_blank" rel="noreferrer">Foreplay source ↗</a> · </>}{ad.days ?? "Unknown"} observed days; longevity is a proxy, not verified profitability.</p>
   </article>;
+}
+
+function AdDialog({ item, liked, onLike, onClose }: { item: OpenAd; liked: boolean; onLike: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    const previous = document.body.style.overflow;
+    const focus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    const show = () => { if (!dialog.open) dialog.showModal(); };
+    const ready = (event: MessageEvent) => { if (event.origin === window.location.origin && event.source === window.parent && event.data?.type === "celeste-ad-dialog-ready") show(); };
+    window.addEventListener("message", ready);
+    if (window.parent === window) show();
+    else window.parent.postMessage({ type: "celeste-ad-dialog", open: true }, window.location.origin);
+    return () => {
+      dialog.close();
+      window.removeEventListener("message", ready);
+      document.body.style.overflow = previous;
+      window.parent.postMessage({ type: "celeste-ad-dialog", open: false }, window.location.origin);
+      focus?.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={ref} className="ad-dialog" aria-labelledby="ad-dialog-title" onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="dialog-toolbar"><h2 id="ad-dialog-title">Ad details · {item.ad.id}</h2><button autoFocus onClick={onClose} aria-label="Close ad details">Close ✕</button></div>
+    <AdArticle ad={item.ad} number={item.number} liked={liked} onLike={onLike} initialSelection={item.selection} expanded />
+  </dialog>;
 }
 
 export default function Library({ data }: { data: LibraryData }) {
@@ -87,6 +118,7 @@ export default function Library({ data }: { data: LibraryData }) {
   const [adSet, setAdSet] = useState("all");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("session");
+  const [openedAd, setOpenedAd] = useState<OpenAd | null>(null);
   const [compact, setCompact] = useState(true);
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [likedOnly, setLikedOnly] = useState(false);
@@ -153,7 +185,7 @@ export default function Library({ data }: { data: LibraryData }) {
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = shortlist ? "celeste-liked-ads.md" : "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <main className={compact ? "compact-library" : ""} data-library-version={data.syncedAt}>
+  return <><main className={compact ? "compact-library" : ""} data-library-version={data.syncedAt}>
     <a className="skip-link" href="#results">Skip to ads</a>
     <header><div className="masthead"><a href="#" onClick={reset} className="wordmark">CELESTE L’AMOUR</a><span>CREATIVE LIBRARY <span className="preview-tag">PREVIEW</span></span></div>
       <p className="eyebrow mt-8">Originals → Celeste recreations</p><h1>Your ads, side by side.</h1>
@@ -179,8 +211,8 @@ export default function Library({ data }: { data: LibraryData }) {
       </div>
     </section>
     <div id="results" className="results-bar"><p role="status">{filtered.length ? `${filtered.length} ads · Scroll to review every ad` : "No matching ads"}</p><button className="text-button" onClick={reset}>Reset filters</button></div>
-    <div className="ad-grid">{filtered.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={i + 1} liked={likedIds.includes(ad.id)} onLike={() => toggleLike(ad.id)} />)}</div>
+    <div className="ad-grid">{filtered.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={i + 1} liked={likedIds.includes(ad.id)} onLike={() => toggleLike(ad.id)} onOpen={selection => setOpenedAd({ ad, number: i + 1, selection })} />)}</div>
     {!filtered.length && <div className="empty-state"><h2>{likedOnly && !likedIds.length ? "Your shortlist is empty." : "No ads match these filters."}</h2><p>{likedOnly && !likedIds.length ? "Choose Like ad on any creative, then return here to review your picks." : "Try a different brand, format, or search term."}</p><button onClick={reset}>Show all ads</button></div>}
     <footer id="session-notes"><h2>From your regeneration sessions</h2><p>The automatic sync checks saved Codex regeneration outputs every 15 minutes while the local computer and Codex scheduler are available. New images, revisions, and saved copy are checked and built before a fresh preview is deployed. The snapshot time above shows the data included in this version.</p><p>Revisions are grouped under their original ad. Only saved, attributable assets are imported; images that have not finished generating remain pending. An open page needs a reload to show a newer deployment.</p><p><b>Runtime means observed ad longevity in days.</b> These static ads have no video playback duration. Source activity is a recorded snapshot, not a live campaign check.</p><details><summary>Selection gaps from the source sessions</summary><ul>{data.shortfalls.map(s => <li key={s.name}>{s.name}: {s.selected}/{s.requested} references — {s.reason}.</li>)}</ul></details><p className="footer-credit">CELESTE L’AMOUR · CREATIVE REVIEW · NO CAMPAIGNS PUBLISHED</p></footer>
-  </main>;
+  </main>{openedAd && <AdDialog item={openedAd} liked={likedIds.includes(openedAd.ad.id)} onLike={() => toggleLike(openedAd.ad.id)} onClose={() => setOpenedAd(null)} />}</>;
 }
