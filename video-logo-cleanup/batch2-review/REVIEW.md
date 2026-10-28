@@ -29,3 +29,24 @@ User approved L'AMOUR panel. Checked all 466 post-caption garment frames (118-58
 On continuation, batch2 contains only 27 entries rather than the initial 44; rank21 baseline is zero bytes, rank23 is absent. Improved rank21 and22 are separate. Investigating before changing other inputs.
 
 Rank23 original source remains available at 720x1280, 981 frames. Source overview inspected. Original caption says Halara leggings without the scrunch & band; garment logo confirmed at source frame93 near the rear waistband edge. Source inspection is preliminary, not a repaired export. Awaiting clarification about externally changed input folder before rebuilding a removed edit.
+
+## User rendering exclusions
+
+Defer 29,30,37,41,44,45,52,55 while Claude renders. Rank55 listed as both returned and skipped; keep skipped for later follow-up. Returned 23,28,64 can be reviewed in sequence. Missing entries also remain deferred.
+
+## 23 corrected
+
+720x1280, 30fps, 967 frames, 32.233333 seconds. Three rear-waistband repair windows: output frames76-124,240-274,727-819. 177 window frames visually reviewed in before/after crops; 156 frames touched. Tight bright-mark masks and manually adjusted motion/occlusion frames reconstruct adjacent fabric rows without a large blur disc. Caption panel uses L'Amour, 48px Arial, matching original sans-serif scale and two-line layout. Exact audio hash unchanged: fa8fa52658da3a62eb1109d90139585767333ec1889131cea50859d75aa77ac8. Full-clip overview also reviewed; detailed per-frame coverage is limited to stated repair windows.
+
+## 23 reopened - export failed quality check
+
+User reported flashes at3-4 seconds and around25-26 seconds. Sequential decoding confirmed original logo persists at frame105 (3.5s). Prior before/after crop review was insufficient and its clean status is withdrawn. The horizontal candidate gate was20pixels while the actual logo atframe105 was approximately22pixels from the estimate. Rebuild widens search and uses a frozen copy of the input, with a new quality_v2 filename. Must inspect decoded export, not only generated QA previews.
+
+
+## 23 final correction - v8
+
+Deliverable: `renders/batch2_quality_v1/23_7636036148225264910_quality_v8.mp4`. Earlier quality/v2-v7 variants are superseded. User-reported rear waistband flashes at3-4s and25-26s corrected, including output105 and771. Also repaired top branding and replaced the inherited dark patch at28-30s using aligned original footage (source offset+14, original cut retained).
+
+Actual exports were decoded sequentially. All625 detailed repair-window frames reviewed in v8; remaining342 garment-context frames reviewed in v7, with changed tail frames939-966 rechecked in v8. Pixel comparison confirms v7/v8 identical through923; changed tail was reviewed in v8 detail/context sheets. Total967 frame positions covered across garment crops. Residual detector flagged29 shirt-pattern/edge candidates, manually reviewed; no remaining identifiable logo found. This is visual review, not a guarantee of mathematical invisibility at arbitrary magnification.
+
+Verified720x1280,30fps,967frames,32.233333s; audio bitstream identical to frozen input. See23-verification.json. No paid generation used. Added QA_PROTOCOL.md for all subsequent videos: exported-frame review, full garment timeline, occlusions, residual detection and artifact rejection. Video24 remains next; batch is not complete.
