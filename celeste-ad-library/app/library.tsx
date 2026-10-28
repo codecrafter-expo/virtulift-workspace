@@ -87,6 +87,7 @@ export default function Library({ data }: { data: LibraryData }) {
   const [adSet, setAdSet] = useState("all");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("session");
+  const [compact, setCompact] = useState(true);
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [likedOnly, setLikedOnly] = useState(false);
   const [likesReady, setLikesReady] = useState(false);
@@ -152,7 +153,7 @@ export default function Library({ data }: { data: LibraryData }) {
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = shortlist ? "celeste-liked-ads.md" : "celeste-ad-copy.md"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <main data-library-version={data.syncedAt}>
+  return <main className={compact ? "compact-library" : ""} data-library-version={data.syncedAt}>
     <a className="skip-link" href="#results">Skip to ads</a>
     <header><div className="masthead"><a href="#" onClick={reset} className="wordmark">CELESTE L’AMOUR</a><span>CREATIVE LIBRARY <span className="preview-tag">PREVIEW</span></span></div>
       <p className="eyebrow mt-8">Originals → Celeste recreations</p><h1>Your ads, side by side.</h1>
@@ -162,6 +163,7 @@ export default function Library({ data }: { data: LibraryData }) {
     <section className="stats" aria-label="Library overview"><div><strong>{data.ads.length}</strong><span>Original ads</span></div><div><strong>{generatedCount}</strong><span>With generated drafts</span></div><div><strong>{data.ads.length - generatedCount}</strong><span>Awaiting first image</span></div><div><strong>{formats.length}</strong><span>Creative formats</span></div></section>
     <div className="review-banner"><b>Internal creative review</b><p>{data.notice} Archived offer versions are labeled separately.</p><p>Quality checks are handled by Codex. “Quality check pending” does not require action from you. Your approval is needed before an ad is published or launched.</p></div>
     <section className="review-tools" aria-label="Mentor review shortlist">
+      <label className="layout-choice">View<select value={compact ? "five" : "single"} onChange={e => setCompact(e.target.value === "five")}><option value="five">5 ads per row</option><option value="single">1 ad per row · larger details</option></select></label>
       <div className="review-tool-buttons"><button aria-pressed={!likedOnly} onClick={() => setLikedOnly(false)}>All ads</button><button aria-pressed={likedOnly} disabled={!likesReady} onClick={() => { reset(); setLikedOnly(true); }}>Liked ads ({likedIds.length})</button><button disabled={!likedIds.length} onClick={() => exportCopy(data.ads.filter(a => likedIds.includes(a.id)), true)}>↓ Download liked ads</button></div>
       <p>Click ☆ Like ad to save a pick. Likes stay saved in this browser on this computer, including after you close the tab.</p>
       {likesError && <p className="likes-error" role="alert">{likesError}</p>}
@@ -177,7 +179,7 @@ export default function Library({ data }: { data: LibraryData }) {
       </div>
     </section>
     <div id="results" className="results-bar"><p role="status">{filtered.length ? `${filtered.length} ads · Scroll to review every ad` : "No matching ads"}</p><button className="text-button" onClick={reset}>Reset filters</button></div>
-    {filtered.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={i + 1} liked={likedIds.includes(ad.id)} onLike={() => toggleLike(ad.id)} />)}
+    <div className="ad-grid">{filtered.map((ad, i) => <AdArticle key={ad.id} ad={ad} number={i + 1} liked={likedIds.includes(ad.id)} onLike={() => toggleLike(ad.id)} />)}</div>
     {!filtered.length && <div className="empty-state"><h2>{likedOnly && !likedIds.length ? "Your shortlist is empty." : "No ads match these filters."}</h2><p>{likedOnly && !likedIds.length ? "Choose Like ad on any creative, then return here to review your picks." : "Try a different brand, format, or search term."}</p><button onClick={reset}>Show all ads</button></div>}
     <footer id="session-notes"><h2>From your regeneration sessions</h2><p>The automatic sync checks saved Codex regeneration outputs every 15 minutes while the local computer and Codex scheduler are available. New images, revisions, and saved copy are checked and built before a fresh preview is deployed. The snapshot time above shows the data included in this version.</p><p>Revisions are grouped under their original ad. Only saved, attributable assets are imported; images that have not finished generating remain pending. An open page needs a reload to show a newer deployment.</p><p><b>Runtime means observed ad longevity in days.</b> These static ads have no video playback duration. Source activity is a recorded snapshot, not a live campaign check.</p><details><summary>Selection gaps from the source sessions</summary><ul>{data.shortfalls.map(s => <li key={s.name}>{s.name}: {s.selected}/{s.requested} references — {s.reason}.</li>)}</ul></details><p className="footer-credit">CELESTE L’AMOUR · CREATIVE REVIEW · NO CAMPAIGNS PUBLISHED</p></footer>
   </main>;

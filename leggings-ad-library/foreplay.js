@@ -7,6 +7,7 @@ window.ForeplayWinners = {
     clearInterval(this.timer);
     this.resizeObserver?.disconnect();
     document.getElementById('app').innerHTML = `
+      <style>#app:has(.foreplay-panel){max-width:none;width:100%;padding-left:12px;padding-right:12px}</style>
       <section class="foreplay-panel" aria-label="Foreplay Static Winners">
         <div class="foreplay-heading"><h1>Foreplay Static Winners</h1>
           <a href="/foreplay/" target="_blank" rel="noopener">Open full library ↗</a></div>
