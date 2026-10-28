@@ -1,7 +1,7 @@
 from pathlib import Path
 import cv2,json
 from PIL import Image,ImageDraw
-D=Path('video-logo-cleanup/top20-review');B=Path(json.loads((D/'paths.json').read_text())['output']);c=cv2.VideoCapture(str(B/'05_7572614249713831199_quality_v5.mp4'));boxes={r[0]:r[1:5] for r in json.loads((D/'05-repairs.json').read_text())};body=[];detail=[];n=0
+D=Path('video-logo-cleanup/top20-review');B=Path(json.loads((D/'paths.json').read_text())['output']);c=cv2.VideoCapture(str(B/'05_7572614249713831199_quality_v8.mp4'));boxes={r[0]:r[1:5] for r in json.loads((D/'05-repairs.json').read_text())};body=[];detail=[];n=0
 while True:
  ok,f=c.read()
  if not ok:break
@@ -13,5 +13,5 @@ for name,items,tw,th,count,cols in [('context',body,180,320,48,8),('detail',deta
  for st in range(0,len(items),count):
   s=Image.new('RGB',(tw*cols,(th+20)*((min(count,len(items)-st)+cols-1)//cols)));dr=ImageDraw.Draw(s)
   for k,(idx,im) in enumerate(items[st:st+count]):s.paste(im,(k%cols*tw,k//cols*(th+20)));dr.text((k%cols*tw,k//cols*(th+20)+th),str(idx),fill='white')
-  s.save(D/f'05-v5-{name}-{st}.jpg',quality=97)
+  s.save(D/f'05-v8-{name}-{st}.jpg',quality=97)
 print(n)
