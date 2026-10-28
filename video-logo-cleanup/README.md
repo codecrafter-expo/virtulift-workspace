@@ -8,3 +8,6 @@ Higgsfield attempted first at user's request. Uploaded source sections 0-6s and 
 Local fallback: detect.py uses color components constrained by manually inspected motion positions. retouch.py repairs only small logo masks, using neighboring fabric under shirt occlusions to avoid white hem bleed. Intermediate media stay local and are ignored by the repository. Original audio is stream-copied during assembly.
 
 Scripts are specific to this source footage and should not be applied to other videos without reviewing coordinates.
+
+## Correction after user review
+The first delivery had intermittent logo flashes and pale remnants. It is superseded by leggings-logo-removed-corrected.mp4. The correction caches the affected regions, uses local shading reconstruction for shirt-overlap frames, explicitly repairs missed motion/edge frames, and reviews all 330 affected-section frames in sequential sheets. Run cache_roi.py, retouch_v2.py (tracking audit), fix_flashes.py, refine_edge.py, then export_corrected.py. No further paid generation requests were submitted.
