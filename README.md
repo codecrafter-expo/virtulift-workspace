@@ -46,6 +46,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | Project | What it is |
 |---|---|
 | `video-logo-cleanup` | Scoped video logo retouch, original-audio preservation and QC records |
+| `video-logo-cleanup-skill` | Separate private repo: reusable end-to-end video logo repair skill, source preservation and exported-frame QA |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
@@ -67,7 +68,8 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 These keep their own history and push to their own GitHub repos:
 
 `BrandSearch-pipeline` · `celeste-capture-suite` · `celeste-pdp-rebuild` ·
-`celeste-theme-v1-0-0-2` · `pdp-decision-study` · `ultrasculpt-pdp`
+`celeste-theme-v1-0-0-2` · `pdp-decision-study` · `ultrasculpt-pdp` ·
+[`video-logo-cleanup-skill`](https://github.com/codecrafter-expo/video-logo-cleanup-skill)
 
 ## Not tracked, deliberately
 
