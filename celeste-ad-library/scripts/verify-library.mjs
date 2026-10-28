@@ -11,9 +11,9 @@ function checkCopy(copy, expected, id) {
   assert.equal(copy.description, policy.credibility.description, `Owner-supplied credibility: ${id}`);
   assert.deepEqual(copy, expected, `Current copy follows reviewed policy: ${id}`);
   for (const field of ['primary', 'headline', 'description']) assert.equal(typeof copy[field], 'string', `Copy field: ${id}/${field}`);
-  const offerText = copy.headline.normalize('NFKC').replace(/[💥✨📣☀️🎁]/gu, '').replace(/\s+/g, ' ').trim().replace(/^BESTSELLER IS BACK IN STOCK · /, '');
+  const offerText = copy.headline.normalize('NFKC').replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim().replace(/^BESTSELLER IS BACK IN STOCK · /, '');
   assert.equal(offerText, policy.offer.headline, `Offer-focused headline without product/brand prefixes: ${id}`);
-  const headline = copy.headline.normalize('NFKC').toLowerCase();
+  const headline = copy.headline.normalize('NFKC').toLowerCase().replaceAll('one', '1').replace(/buy 1,? get 1/, 'buy 1, get 1');
   assert.ok(headline.includes('buy 1, get 1 free') && headline.includes('$49.95') && headline.includes('free shipping'), `Offer in headline: ${id}`);
   assert.ok(!/\$|£|₹|%\s*off|buy\s*\d|free shipping|discount|coupon/i.test(copy.description.normalize('NFKC')), `No offer in description: ${id}`);
 }

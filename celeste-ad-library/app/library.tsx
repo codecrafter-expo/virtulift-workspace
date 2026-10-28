@@ -84,6 +84,7 @@ export default function Library({ data }: { data: LibraryData }) {
   const [format, setFormat] = useState("all");
   const [brand, setBrand] = useState("all");
   const [batch, setBatch] = useState("all");
+  const [adSet, setAdSet] = useState("all");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("session");
   const [page, setPage] = useState(1);
@@ -91,15 +92,16 @@ export default function Library({ data }: { data: LibraryData }) {
   const formats = [...new Set(data.ads.map(a => a.format))].sort();
   const brands = [...new Set(data.ads.map(a => a.brand))].sort();
   const batches = [...new Set(data.ads.map(a => a.batch))];
+  const adSets = [...new Set(data.ads.map(a => a.adSet).filter((s): s is string => !!s))].sort();
   const generatedCount = data.ads.filter(a => a.versions.some(v => v.image) || a.cards.some(c => c.generated)).length;
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const result = data.ads.filter(a => (format === "all" || a.format === format) && (brand === "all" || a.brand === brand) && (batch === "all" || a.batch === batch) && (status === "all" || a.status === status) && (!q || [a.id, a.brand, a.title, a.format, a.originalCopy.primary, a.originalCopy.headline, ...a.versions.map(v => `${v.copy.primary} ${v.copy.headline}`)].join(" ").toLocaleLowerCase().includes(q)));
+    const result = data.ads.filter(a => (format === "all" || a.format === format) && (brand === "all" || a.brand === brand) && (batch === "all" || a.batch === batch) && (adSet === "all" || (adSet === "unassigned" ? !a.adSet : a.adSet === adSet)) && (status === "all" || a.status === status) && (!q || [a.id, a.brand, a.title, a.format, a.adSet, a.originalCopy.primary, a.originalCopy.headline, ...a.versions.map(v => `${v.copy.primary} ${v.copy.headline}`)].join(" ").toLocaleLowerCase().includes(q)));
     if (sort === "longest") result.sort((a, b) => (b.days ?? -1) - (a.days ?? -1));
     if (sort === "shortest") result.sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
     if (sort === "brand") result.sort((a, b) => a.brand.localeCompare(b.brand));
     return result;
-  }, [data.ads, query, format, brand, batch, status, sort]);
+  }, [data.ads, query, format, brand, batch, adSet, status, sort]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -110,7 +112,7 @@ export default function Library({ data }: { data: LibraryData }) {
       if (/^ad-\d+$/.test(id)) id = `fb-${id.slice(3).padStart(2, "0")}`;
       const index = data.ads.findIndex(a => a.id === id);
       if (index < 0) return;
-      setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session");
+      setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setAdSet("all"); setStatus("all"); setSort("session");
       setPage(Math.floor(index / PAGE_SIZE) + 1); setPendingAnchor(id);
     }
     jump(); window.addEventListener("hashchange", jump);
@@ -122,7 +124,7 @@ export default function Library({ data }: { data: LibraryData }) {
     if (el) { el.scrollIntoView({ block: "start" }); setPendingAnchor(""); }
   }, [visible, pendingAnchor]);
 
-  function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setStatus("all"); setSort("session"); setPage(1); }
+  function reset() { setQuery(""); setFormat("all"); setBrand("all"); setBatch("all"); setAdSet("all"); setStatus("all"); setSort("session"); setPage(1); }
   function exportCopy() {
     const text = filtered.map(a => `# ${a.id} · ${a.brand}\n\nFormat: ${a.format}\nObserved runtime: ${a.days ?? "Unknown"} days\nStatus: ${statusLabels[a.status]}\nSource: ${a.sourceUrl}\n\n## Original copy\n\n${a.originalCopy.primary || "Not supplied"}\n\nHeadline: ${a.originalCopy.headline || "Not supplied"}\nDescription: ${a.originalCopy.description || "Not supplied"}\n\n${`## Product + offer adaptation\n\n${a.adaptedCopy.primary}\n\nHeadline: ${a.adaptedCopy.headline}\nDescription: ${a.adaptedCopy.description}`}\n\n${[a, ...a.cards].map(item => `## Ad Copy Variation — ${item.id}\n\n${item.copyVariations.map((v, i) => `### Variation ${i + 2} · Source ${v.sourceAdId}\n\n${v.copy.primary}\n\nHeadline: ${v.copy.headline}\nDescription: ${v.copy.description}`).join("\n\n")}`).join("\n\n")}\n\n${a.versions.map(v => `## ${v.label}\n\n${v.copy.primary || "Companion copy not supplied"}\n\nHeadline: ${v.copy.headline || "Not supplied"}\nDescription: ${v.copy.description || "Not supplied"}\n\n${v.note}`).join("\n\n")}\n\n---`).join("\n\n");
     const blob = new Blob([`# Celeste creative review library\n\n${data.notice}\nSnapshot: ${data.syncedAt}\n\n${text}`], {type: "text/markdown;charset=utf-8"});
@@ -144,6 +146,7 @@ export default function Library({ data }: { data: LibraryData }) {
         <label>Format<select value={format} onChange={e => {setFormat(e.target.value);setPage(1);}}><option value="all">All formats</option>{formats.map(f => <option key={f}>{f}</option>)}</select></label>
         <label>Brand<select value={brand} onChange={e => {setBrand(e.target.value);setPage(1);}}><option value="all">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</select></label>
         <label>Session batch<select value={batch} onChange={e => {setBatch(e.target.value);setPage(1);}}><option value="all">All batches</option>{batches.map(b => <option key={b}>{b}</option>)}</select></label>
+        <label>Ad set<select value={adSet} onChange={e => {setAdSet(e.target.value);setPage(1);}}><option value="all">All ad sets</option>{adSets.map(s => <option key={s}>{s}</option>)}<option value="unassigned">Unassigned</option></select></label>
         <label>Status<select value={status} onChange={e => {setStatus(e.target.value);setPage(1);}}><option value="all">All statuses</option>{Object.entries(statusLabels).map(([v, l]) => <option value={v} key={v}>{l}</option>)}</select></label>
         <label>Sort by<select value={sort} onChange={e => {setSort(e.target.value);setPage(1);}}><option value="session">Session order</option><option value="longest">Longest runtime</option><option value="shortest">Shortest runtime</option><option value="brand">Brand A–Z</option></select></label>
       </div>

@@ -137,7 +137,9 @@ for j in read(top / 'selection.json', []):
         note += ' Wardrobe alternatives: ' + ' '.join(item['key'] + ': ' + item['note'] for item in alternatives)
     ads.append({'id': key, 'brand': s['brand'], 'format': j['format_name'], 'title': j.get('selection_notes', {}).get('distinct_approach') or s.get('why') or j['format_name'], 'batch': 'Top 3 per format', 'sourceId': s.get('code', ''), 'sourceUrl': s.get('foreplay', ''), 'days': s.get('days'), 'started': s.get('started'), 'sourceLive': s.get('live'), 'original': media(top / 'originals' / (key + '.webp')), 'originalCopy': copy_data(s.get('primary_text'), s.get('headline'), s.get('link_description')), 'versions': versions, 'cards': card_items, 'rank': j.get('dashboard_rank'), 'note': note, 'status': state, 'session': 'Regenerate top ads by format', 'sessionId': '01a13795-d295-74c1-b23d-f8519b9d372a'})
 
-data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json'], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
+from special_offer_batch import append_batches
+batch_sources = append_batches(ads, APP, media, copy_data)
+data = {'syncedAt': datetime.now(timezone.utc).isoformat(), 'ads': ads, 'shortfalls': read(top / 'shortfalls.json', []), 'sources': ['features-benefits-test/recreation-v2/creative-package.json', 'offer-refresh-2026-10-13/review-manifest.json', 'top3-static-2026-10-13/selection.json', *batch_sources], 'notice': 'Internal design review. Generated assets are drafts, not approved advertisements. Some mockups retain competitor claims or endorsements that are not verified Celeste evidence.'}
 apply_copy_adaptations(ads, read(APP / 'copy-policy.json'))
 from copy_variations import apply as apply_copy_variations
 apply_copy_variations(ads, read(APP / 'copy-variations-policy.json'))
