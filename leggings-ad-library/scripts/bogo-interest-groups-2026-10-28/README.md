@@ -37,7 +37,7 @@ All assets remain review drafts. Confirm the $49.95 BOGO offer, shipping, return
 | 29. Hiking and trail interests | hiking trails OR Hiking equipment | 16.4–19.4M | 11, 20, 29 |
 | 30. Outdoor recreation and camping | Outdoor recreation OR Camping | 66.8–78.6M | 20, 29, 30 |
 
-Start with groups 01, 02 and 06 plus a broad control; this is a fit hypothesis, not a proven performance ranking. Use identical reviewed creative across audiences to isolate audience effects. Then test the matched creative packages. Never sum these overlapping audience estimates. Recheck final Sales configuration before spending.
+Start with test ranks 1, 2 and 3 plus a broad control; this is a fit hypothesis, not a proven performance ranking. Use identical reviewed creative across audiences to isolate audience effects. Then test the matched creative packages. Never sum these overlapping audience estimates. Recheck final Sales configuration before spending.
 
 Open index.html for all images and all five copies. Each group folder contains original PNGs, one Markdown file per image with all five copies, and a CSV. all-group-copy-pairings.csv contains all 450 audience assignments. all-150-copy-pairings.csv preserves the original ten-group mapping. audience-estimates.json contains exact IDs, targeting specs, raw estimates and fetch timestamps.
 
