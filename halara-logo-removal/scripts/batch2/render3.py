@@ -60,6 +60,45 @@ def paint_badge(frame, cx, cy, R, rng):
     if m.sum() == 0:
         return False
     filled = cv2.inpaint(sub, m, 7, cv2.INPAINT_TELEA)
+    # Telea propagates inward from whatever borders the disc, so a mark sitting
+    # just under a bright garment hem gets filled with the hem. On #45 that put
+    # a white streak down the navy legging at f85-f90 - the glyph was gone and
+    # the repair was as obvious as the logo had been.
+    #
+    # The ring's MEDIAN is the colour the patch should be: a ring that is mostly
+    # fabric with a minority of hem still reads as fabric, which is exactly the
+    # property a mean would lose. So when the inpainted disc drifts far from
+    # that median, it has imported something alien and is replaced by a flat
+    # fill of the median instead. Grain is added further down either way, so the
+    # flat fill does not read as a plastic blob.
+    # Use the ring's FABRIC colour, with the bright minority thrown away first.
+    #
+    # A plain median was not enough. The ring around this mark clips the white
+    # hem a few pixels above it, and Telea propagates that white inward: the
+    # glyph vanished and a bright teardrop appeared hanging off the hem,
+    # visibly worse than the logo had been. Raising a drift threshold did not
+    # help because the imported white was what the threshold was measured
+    # against.
+    #
+    # So the ring is filtered to the pixels that are actually fabric - anything
+    # much brighter than the ring's own median is hem, skin or specular and is
+    # dropped - and the disc is filled flat with what remains. Grain is added
+    # below, so a flat fill does not read as a plastic patch. On smooth fabric
+    # this is invisible; it is also simply more honest than asking an inpainter
+    # to invent texture it cannot see.
+    _ann = np.zeros((sh, sw), np.uint8)
+    cv2.circle(_ann, (ox, oy), R + 7, 255, -1)
+    cv2.circle(_ann, (ox, oy), R, 0, -1)
+    _e = _ann.astype(bool)
+    if _e.any():
+        _px = sub[_e].reshape(-1, 3).astype(np.float32)
+        _lum = _px.mean(axis=1)
+        _keep = _px[_lum <= np.median(_lum) + 18.0]
+        if len(_keep) >= 8:
+            _disc = m.astype(bool)
+            if _disc.any():
+                filled = filled.copy()
+                filled[_disc] = np.median(_keep, axis=0)
     # Measure the grain on a thin annulus just outside the disc, not on the whole
     # square: the square's corners reach into the waistband edge and other
     # content, and a seam in there inflates sigma enough that the patch reads
