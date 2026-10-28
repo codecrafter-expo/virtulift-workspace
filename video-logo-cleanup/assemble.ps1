@@ -1,0 +1,3 @@
+$source = 'C:\Users\keita\Downloads\ssstik.io_1793141423978.mp4'
+$root = $PSScriptRoot
+ffmpeg -y -hide_banner -loglevel error -threads 4 -i $source -i "$root\opening-6s-clean.mp4" -i "$root\turn-32-37s-clean.mp4" -filter_complex "[0:v]split=2[a][b];[a]trim=start_frame=180:end_frame=960,setpts=PTS-STARTPTS[mid];[b]trim=start_frame=1110,setpts=PTS-STARTPTS[end];[1:v]setpts=PTS-STARTPTS[first];[2:v]setpts=PTS-STARTPTS[turn];[first][mid][turn][end]concat=n=4:v=1:a=0[v]" -map "[v]" -map 0:a:0 -c:v libx264 -threads 4 -preset fast -crf 17 -pix_fmt yuv420p -c:a copy -movflags +faststart "$root\leggings-logo-removed.mp4"

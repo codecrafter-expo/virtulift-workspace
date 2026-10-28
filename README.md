@@ -45,6 +45,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 | Project | What it is |
 |---|---|
+| `video-logo-cleanup` | Scoped video logo retouch, original-audio preservation and QC records |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
