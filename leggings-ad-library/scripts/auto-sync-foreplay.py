@@ -1,6 +1,7 @@
 """Publish reviewed Foreplay and workflow copy; preserve every other live file."""
 from pathlib import Path
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -30,9 +31,12 @@ def read(path, default=None):
     return json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else default
 
 def run(args, cwd=ROOT, timeout=1200):
+    print('Running: ' + ' '.join(args[:2]), file=sys.stderr, flush=True)
     command = [os.environ.get('COMSPEC', 'cmd.exe'), '/d', '/c', subprocess.list2cmdline(args)] if os.name == 'nt' and args[0].endswith('.cmd') else args
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
     if result.returncode:
+        if len(args) > 1 and args[1] == 'scripts/build-foreplay.py':
+            print((result.stdout + '\n' + result.stderr)[-5000:], file=sys.stderr, flush=True)
         raise RuntimeError(f'{args[0]} {args[1]} failed (exit {result.returncode}); inspect locally. Sync remains pending.')
     return result.stdout + '\n' + result.stderr
 
@@ -77,13 +81,20 @@ def managed(path):
     return path.startswith('foreplay/') or path in ('data/foreplay-import.json', 'foreplay.js', 'vercel.json', *WORKFLOW_COPY_FILES)
 
 def verify_preserved(remote):
-    for name, expected in remote.items():
-        if managed(name): continue
+    files = [(name, expected) for name, expected in remote.items() if not managed(name)]
+    print(f'Checking {len(files)} preserved production files.', file=sys.stderr, flush=True)
+    def verify(item):
+        name, expected = item
         local = (ROOT / name).resolve()
         if not local.is_relative_to(ROOT) or not local.is_file():
             raise RuntimeError(f'Existing production file is missing locally: {name}')
-        if hashlib.sha1(local.read_bytes()).hexdigest() != expected:
+        with local.open('rb') as handle:
+            actual = hashlib.file_digest(handle, 'sha1').hexdigest()
+        if actual != expected:
             raise RuntimeError(f'Production and local file differ outside Foreplay/workflow copy: {name}. Reconcile before syncing.')
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for _ in pool.map(verify, files):
+            pass
 
 @contextmanager
 def lock():

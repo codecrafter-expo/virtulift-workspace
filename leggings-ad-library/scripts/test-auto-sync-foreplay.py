@@ -4,11 +4,26 @@ from contextlib import nullcontext
 from unittest.mock import patch
 import unittest
 import tempfile
+import hashlib
 
 spec = importlib.util.spec_from_file_location('foreplay', Path(__file__).with_name('auto-sync-foreplay.py'))
 sync = importlib.util.module_from_spec(spec); spec.loader.exec_module(sync)
 
 class ForeplaySyncTests(unittest.TestCase):
+    def test_preservation_detects_changed_file(self):
+        audit = sync.ROOT / '.audit'
+        audit.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=audit) as directory:
+            root = Path(directory)
+            asset = root / 'app.js'
+            asset.write_bytes(b'production')
+            expected = hashlib.sha1(b'production').hexdigest()
+            with patch.object(sync, 'ROOT', root):
+                sync.verify_preserved({'app.js': expected})
+                asset.write_bytes(b'unrelated change')
+                with self.assertRaisesRegex(RuntimeError, 'differ outside'):
+                    sync.verify_preserved({'app.js': expected})
+
     def test_dependency_patch_triggers_export(self):
         audit = sync.ROOT / '.audit'
         audit.mkdir(exist_ok=True)
