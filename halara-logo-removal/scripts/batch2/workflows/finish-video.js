@@ -104,10 +104,24 @@ const brief = (v) => [
   'defect is worth more than a clean claim nobody checked.',
 ].join('\n')
 
-phase('Finish')
-const out = await parallel(args.videos.map((v) => () =>
-  agent(brief(v), { label: 'finish:#' + v.r, phase: 'Finish', schema: RESULT })
-    .then((r) => ({ rank: v.r, vid: v.v, result: r }))))
+// Four at a time, not the slot cap.
+//
+// Six of these saturated a 12-core box so completely that tasklist itself
+// timed out, which read from outside as the agents being stalled when they
+// were starving. Each one decodes video, runs pose detection and OCR, and
+// shells out to a renderer. The agent-slot cap was never the limit here; the
+// machine is. Four is what this box actually sustains.
+const CONC = args.concurrency || 4
+const out = []
+for (let i = 0; i < args.videos.length; i += CONC) {
+  const chunk = args.videos.slice(i, i + CONC)
+  log('starting ' + chunk.map((v) => '#' + v.r).join(', ') +
+      '  (' + (i + chunk.length) + ' of ' + args.videos.length + ')')
+  const got = await parallel(chunk.map((v) => () =>
+    agent(brief(v), { label: 'finish:#' + v.r, phase: 'Finish', schema: RESULT })
+      .then((r) => ({ rank: v.r, vid: v.v, result: r }))))
+  out.push(...got.filter(Boolean))
+}
 
 const done = out.filter((o) => o.result && o.result.clean)
 const open_ = out.filter((o) => o.result && !o.result.clean)
