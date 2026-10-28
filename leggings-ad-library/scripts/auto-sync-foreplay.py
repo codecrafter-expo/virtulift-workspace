@@ -44,6 +44,8 @@ def json_output(output):
 
 def fingerprint():
     paths = [SOURCE / 'data/library.json', SOURCE / 'data/media-manifest.json',
+             SOURCE / 'package.json', SOURCE / 'package-lock.json',
+             SOURCE / 'tsconfig.json', SOURCE / 'postcss.config.mjs',
              ROOT / 'scripts/build-foreplay.py', ROOT / 'scripts/auto-sync-foreplay.py', ROOT / 'foreplay.js',
              ROOT / 'scripts/build-workflow-copy.py', ROOT / 'data/workflow.json',
              SOURCE / 'scripts/copy_variations.py', SOURCE / 'copy-variations-policy.json']
