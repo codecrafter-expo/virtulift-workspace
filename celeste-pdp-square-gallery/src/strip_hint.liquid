@@ -27,28 +27,40 @@
       }).filter(Boolean);
     }
 
-    /* ---- the arrow -------------------------------------------------------
-       The only affordance, and right only, by the owner's word: the strip always opens
-       on the first photo, so the message is "more THIS way". One photo per press, and it
-       takes itself away at the last one. On a desktop there is no swipe to discover, so
-       this is the whole of the control there. */
-    function arrowFor(strip) {
+    /* ---- the arrows ------------------------------------------------------
+       One photo per press. Each one takes itself away at the end it points at, so the
+       first view shows ONLY the right arrow - the strip always opens on the first photo,
+       and the message there is "more THIS way". The left appears the moment there is
+       something to go back to. On a desktop there is no swipe to discover, so these are
+       the whole of the control. */
+    var GLYPH = {
+      next: 'm9 5 7 7-7 7',
+      prev: 'M15 5 8 12l7 7'
+    };
+
+    function arrowFor(strip, dir) {
       var stage = strip.parentNode;
       if (!stage) return null;
-      var btn = stage.querySelector('.clx-alo__peek');
+      var cls = 'clx-alo__peek' + (dir === 'prev' ? ' clx-alo__peek--prev' : '');
+      var sel = dir === 'prev' ? '.clx-alo__peek--prev'
+                               : '.clx-alo__peek:not(.clx-alo__peek--prev)';
+      var btn = stage.querySelector(sel);
       if (btn) return btn;
       btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'clx-alo__peek';
-      btn.setAttribute('aria-label', 'Show the next photo');
+      btn.className = cls;
+      btn.setAttribute('aria-label',
+        dir === 'prev' ? 'Show the previous photo' : 'Show the next photo');
       btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"'
         + ' stroke="currentColor" stroke-width="2.4" stroke-linecap="round"'
-        + ' stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+        + ' stroke-linejoin="round"><path d="' + GLYPH[dir] + '"/></svg>';
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
         var w = strip.clientWidth || 1;
-        var to = Math.min(strip.scrollWidth - w, strip.scrollLeft + w);
+        var to = dir === 'prev'
+          ? Math.max(0, strip.scrollLeft - w)
+          : Math.min(strip.scrollWidth - w, strip.scrollLeft + w);
         try { strip.scrollTo({left: to, behavior: 'smooth'}); }
         catch (err) { strip.scrollLeft = to; }
       });
@@ -57,11 +69,15 @@
     }
 
     function sync(strip) {
-      var btn = arrowFor(strip);
-      if (!btn) return;
+      var next = arrowFor(strip, 'next');
+      var prev = arrowFor(strip, 'prev');
+      if (!next || !prev) return;
       var w = strip.clientWidth || 1;
+      var one = strip.children.length < 2;
       var atEnd = strip.scrollLeft >= (strip.scrollWidth - w - 2);
-      btn.hidden = strip.children.length < 2 || atEnd;
+      var atStart = strip.scrollLeft <= 2;
+      next.hidden = one || atEnd;
+      prev.hidden = one || atStart;
     }
 
     /* ---- the one-time peek -----------------------------------------------
