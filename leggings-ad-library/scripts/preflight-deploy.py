@@ -29,6 +29,8 @@ MEDIA = {
     'live/clip': 61,
     'workflow': 37,
     'foreplay': 717,
+    'kalorip/video': 23,
+    'kalorip/poster': 23,
 }
 FILES = [
     'index.html', 'app.js', 'styles.css', 'live.js',
@@ -36,6 +38,7 @@ FILES = [
     'data/ads.json', 'data/top10.json', 'data/meta.json',
     'data/live-ads.json', 'data/workflow.json', 'data/foreplay-import.json',
     'research.js', 'research.css', 'data/research-import.json',
+    'kalorip.js', 'kalorip.css', 'data/kalorip.json',
     'research/index.html', 'research/manifest.json', 'research/reader.html',
     'research/workspace/decision-dossier/index.html',
     'research/workspace/review-archive/hosted-review-bodies.json',

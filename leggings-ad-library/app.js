@@ -265,6 +265,11 @@ function render() {
   $$('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.view === state.view));
   const app = $('#app');
   window.__liveActive = state.view === 'livedata';
+  if (state.view === 'kalorip') {
+    $('#search').hidden = true;
+    window.KaloRIP.paint();
+    return;
+  }
   $('#search').hidden = ['research', 'foreplay-static-winners', 'workflow'].includes(state.view);
   if (state.view === 'research') {
     window.ResearchWorkspace.paint();
@@ -425,6 +430,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(
 $('#search').addEventListener('input', e => {
   state.q = e.target.value.trim();
   if (state.view === 'research') return;
+  if (state.view === 'kalorip') return;
   if (state.view === 'foreplay-static-winners') return;
   if (state.view === 'livedata') return;   // the live tab has its own search
   if (state.view === 'workflow') return;   // the workflow tab is a reference page, not searchable
@@ -434,7 +440,7 @@ $('#search').addEventListener('input', e => {
 window.addEventListener('hashchange', route);
 function route() {
   const v = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
-  state.view = ['dashboard', 'library', 'favorites', 'workflow', 'livedata', 'foreplay-static-winners', 'research'].includes(v) ? v : 'dashboard';
+  state.view = ['kalorip', 'dashboard', 'library', 'favorites', 'workflow', 'livedata', 'foreplay-static-winners', 'research'].includes(v) ? v : 'dashboard';
   render();
 }
 
