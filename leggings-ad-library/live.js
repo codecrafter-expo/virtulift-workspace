@@ -12,6 +12,31 @@ const COLS_KEY = 'legads.livecols.v1';
 let DATA = null, loading = false, failed = false;
 let lstate = { sort: 'hard_score', dir: 'desc', q: '', kind: 'all', min: 'spend50', activeOnly: false };
 let visible = null;
+let audienceOpen = false;
+
+function audiencePanel() {
+  return `<details id="audience-plan" ${audienceOpen ? 'open' : ''} style="margin:0 0 24px;border:1px solid #cbd5cf;border-radius:12px;background:#fff;overflow:hidden">
+    <summary style="padding:18px 20px;cursor:pointer;font-weight:700;color:#183e39">Audience testing plan — 30 ranked interest groups · 30 images · 23 videos</summary>
+    <div style="padding:0 18px 18px">
+      <p>Rankings, US audience estimates, exact interests, image and copy variations, video matches, original-file locations for Meta uploads, and review notes. Research snapshot: October 28, 2026; test priorities, not measured audience performance.</p>
+      <p><a href="/audiences/" target="_blank" rel="noopener">Open full report ↗</a> · <a href="/audiences/ranked-audiences.csv" download>Download rankings</a> · <a href="/audiences/video-audience-mapping.csv" download>Download video mappings</a> · <a href="/audiences/original-video-sources.csv" download>Original video sources</a> · <a href="/audiences/META-UPLOAD-HANDOFF.md" download>Claude upload instructions</a></p>
+      <iframe title="Ranked Meta audiences and complete creative mapping" ${audienceOpen ? 'src="/audiences/"' : ''} style="display:block;width:100%;height:80vh;min-height:480px;border:1px solid #ddd;border-radius:8px"></iframe>
+    </div>
+  </details>`;
+}
+
+function wireAudience() {
+  const panel = document.getElementById('audience-plan');
+  if (!panel) return;
+  panel.addEventListener('toggle', () => {
+    audienceOpen = panel.open;
+    const frame = panel.querySelector('iframe');
+    // Load on demand, and stop any video when the section closes.
+    if (panel.open) {
+      if (!frame.getAttribute('src')) frame.src = '/audiences/';
+    } else frame.removeAttribute('src');
+  });
+}
 
 /* ---------- formatters ---------- */
 const nf = (n, d = 0) => n == null ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -512,9 +537,10 @@ document.addEventListener('keydown', e => {
 /* ---------- public API used by app.js ---------- */
 if (!visible) visible = loadCols();
 window.LiveData = {
-  html: viewLive,
+  html: () => audiencePanel() + viewLive(),
   wire(rerender) {
     window.__liveRerender = rerender;
+    wireAudience();
     wire(rerender);
   },
   /* resolves once the data is in memory; cb(changed) tells the caller to repaint */
