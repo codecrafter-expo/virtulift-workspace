@@ -1,0 +1,137 @@
+{%- comment -%}
+  CELESTE:STRIP-HINT:START
+  "There is more to see" for the colour photo strip - a one-time peek, and a standing
+  arrow. Asked for by the owner 2026-10-29 for the preview theme.
+
+  WHY IT IS A SNIPPET AND NOT PART OF sections/clx-square-pdp.liquid. That section's
+  Liquid body is within a couple of KB of Shopify's 256KB per-file limit; adding this
+  inline put it 2KB over and themeFilesUpsert refuses the write. So it lives in its own
+  file and the section spends one render line on it. It also means this experiment can be
+  dropped by deleting one line, which is what a preview should cost.
+
+  It takes no arguments and reads no section settings on purpose - everything it needs is
+  in the DOM, so it does not care how the picker was configured. The arrow is BUILT HERE
+  rather than written into the picker's markup for the same size reason.
+{%- endcomment -%}
+<script>
+  (function () {
+    'use strict';
+    if (window.__clxStripHint) return;
+    window.__clxStripHint = true;
+
+    var ROLES = ['paid', 'free'];
+
+    function strips(root) {
+      return ROLES.map(function (r) {
+        return root.querySelector('[data-clx-strip="' + r + '"]');
+      }).filter(Boolean);
+    }
+
+    /* ---- the arrow -------------------------------------------------------
+       The only affordance, and right only, by the owner's word: the strip always opens
+       on the first photo, so the message is "more THIS way". One photo per press, and it
+       takes itself away at the last one. On a desktop there is no swipe to discover, so
+       this is the whole of the control there. */
+    function arrowFor(strip) {
+      var stage = strip.parentNode;
+      if (!stage) return null;
+      var btn = stage.querySelector('.clx-alo__peek');
+      if (btn) return btn;
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'clx-alo__peek';
+      btn.setAttribute('aria-label', 'Show the next photo');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"'
+        + ' stroke="currentColor" stroke-width="2.4" stroke-linecap="round"'
+        + ' stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var w = strip.clientWidth || 1;
+        var to = Math.min(strip.scrollWidth - w, strip.scrollLeft + w);
+        try { strip.scrollTo({left: to, behavior: 'smooth'}); }
+        catch (err) { strip.scrollLeft = to; }
+      });
+      stage.appendChild(btn);
+      return btn;
+    }
+
+    function sync(strip) {
+      var btn = arrowFor(strip);
+      if (!btn) return;
+      var w = strip.clientWidth || 1;
+      var atEnd = strip.scrollLeft >= (strip.scrollWidth - w - 2);
+      btn.hidden = strip.children.length < 2 || atEnd;
+    }
+
+    /* ---- the one-time peek -----------------------------------------------
+       Nothing on screen says the photos are a strip: the first fills the frame and looks
+       like all of it. So the FIRST time a shopper picks a colour, the strip slides far
+       enough to show a slice of the second photo, then comes back. Once per page view,
+       not per strip - learning it on the paid pair teaches the free one. Skipped when
+       there is only one photo, and when the shopper asked for reduced motion, where an
+       unrequested slide is exactly what they turned off. */
+    var peeked = false;
+    function peek(strip) {
+      if (peeked || !strip || strip.children.length < 2) return;
+      var w = strip.clientWidth;
+      if (!w) return;
+      try {
+        if (window.matchMedia
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      } catch (e) {}
+      peeked = true;
+      var snap = strip.style.scrollSnapType;
+      strip.style.scrollSnapType = 'none';   /* snap would yank a partial scroll back */
+      setTimeout(function () {
+        try { strip.scrollTo({left: Math.round(w * 0.22), behavior: 'smooth'}); }
+        catch (e) { strip.scrollLeft = Math.round(w * 0.22); }
+        setTimeout(function () {
+          try { strip.scrollTo({left: 0, behavior: 'smooth'}); }
+          catch (e) { strip.scrollLeft = 0; }
+          setTimeout(function () {
+            strip.style.scrollSnapType = snap || '';
+          }, 520);
+        }, 620);
+      }, 300);
+    }
+
+    function boot(root) {
+      strips(root).forEach(function (s) {
+        sync(s);
+        s.addEventListener('scroll', function () { sync(s); }, {passive: true});
+        /* the picker rewrites the strip's innerHTML on every colour change, so the
+           arrow has to be re-evaluated when that happens rather than once at load */
+        try {
+          new MutationObserver(function () { sync(s); })
+            .observe(s, {childList: true});
+        } catch (e) {}
+      });
+      window.addEventListener('resize', function () {
+        strips(root).forEach(sync);
+      }, {passive: true});
+
+      /* delegated, because the cards are replaced as colours change */
+      root.addEventListener('click', function (e) {
+        var card = e.target && e.target.closest
+          && e.target.closest('[data-clx-card], [data-clx-browse]');
+        if (!card) return;
+        var role = card.getAttribute('data-clx-card') || 'paid';
+        var s = root.querySelector('[data-clx-strip="' + role + '"]')
+          || strips(root)[0];
+        /* after the picker has repainted the strip */
+        setTimeout(function () { peek(s); }, 90);
+      }, true);
+    }
+
+    function start() {
+      document.querySelectorAll('[data-clx-pair]').forEach(boot);
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', start);
+    } else {
+      start();
+    }
+  }());
+</script>
+{%- comment -%} CELESTE:STRIP-HINT:END {%- endcomment -%}

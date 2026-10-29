@@ -192,11 +192,23 @@ compare = read(os.path.join(HERE, "src", "compare_length.liquid")).rstrip("\n")
 # Emitting it from the section keeps the fix inside files this project owns: no shared
 # layout edit, and a template without this section is untouched.
 BAG_CSS = "{{ 'sb-cart.css' | asset_url | stylesheet_tag }}"
+
+# The colour strip's "there is more to see" hint - a one-time peek and a standing right
+# arrow - is its OWN snippet rather than part of the section. Inlined, it put the
+# section's Liquid 2KB over Shopify's 256KB per-file limit and themeFilesUpsert refuses
+# that write. Out here it costs the section one render line, and the whole experiment can
+# be dropped by deleting that line.
+HINT = "clx-strip-hint"
+write("snippets/%s.liquid" % HINT,
+      read(os.path.join(HERE, "src", "strip_hint.liquid")))
+HINT_TAG = "{%%- render '%s' -%%}" % HINT
+
 assert body.count("{% schema %}") == 1
 body = body.replace(
     "{% schema %}",
     "\n".join(["%s", "%s", "", "{%%- render '%s', focus: section.settings.sq_focus -%%}",
-               "", "{%% schema %%}"]) % (compare, BAG_CSS, STYLES), 1)
+               "%s", "", "{%% schema %%}"])
+    % (compare, BAG_CSS, STYLES, HINT_TAG), 1)
 
 # ---------------------------------------------------------------- 2. the schema
 m = re.search(r"\{% schema %\}(.*?)\{% endschema %\}", body, re.S)
