@@ -44,3 +44,12 @@ The supplied media is not rewritten. Clip 32 retains its spoken $30 price;
 its attached copy uses the library's two-pairs-for-$49.95 BOGO offer. The
 video's review notes record that discrepancy. Other single-pair sale language
 is also documented beside the selected bundle offer.
+
+## Original-quality upload handoff
+
+Every card and popup has an Original file disclosure with the exact supplied
+local path, OneDrive-relative path, filename, resolution, byte size and SHA-256.
+Copy upload handoff includes these details and the original Vercel MP4 URL.
+The OneDrive-relative path is not a public share link; the receiving tool needs
+local or OneDrive access. The header links the machine-readable manifest for
+all 23 videos and their copy selections. Downloads retain the source bytes.

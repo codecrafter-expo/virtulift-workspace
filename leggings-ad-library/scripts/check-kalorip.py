@@ -13,6 +13,10 @@ def check():
         path=ROOT/v['video'].lstrip('/');assert path.is_file() and path.stat().st_size==v['bytes']
         assert hashlib.file_digest(path.open('rb'),'sha256').hexdigest()==v['sha256'],v['id']+' video changed'
         assert (ROOT/v['poster'].lstrip('/')).is_file()
+        original=Path(v['originalFile']['localPath']);assert original.is_file() and original.name==v['filename']
+        assert hashlib.file_digest(original.open('rb'),'sha256').hexdigest()==v['sha256']
+        assert v['originalFile']['oneDriveRelativePath']==str(original).split('\\OneDrive\\',1)[1]
+        assert v['originalFile']['downloadUrl']=='https://leggings-ad-library.vercel.app'+v['video']
         assert len(v['variations'])==5
         for field in ['primary','headline','description']:assert len({x['copy'][field] for x in v['variations']})==5,(v['id'],field,'duplicates')
         for x in v['variations']:

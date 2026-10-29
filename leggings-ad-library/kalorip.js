@@ -13,6 +13,11 @@ window.KaloRIP = (() => {
     catch { notify('Copy was blocked. Select the visible text to copy it.'); }
   }
   function likeButton(v) {return `<button type="button" class="kr-like" data-like="${v.id}" aria-pressed="${liked.has(v.id)}">${liked.has(v.id)?'♥ Liked':'♡ Like'}</button>`;}
+  function originalFile(v) {
+    const f=v.originalFile;
+    return `<details class="kr-original"><summary>Original file · local / OneDrive</summary><p><strong>${v.width} × ${v.height} · ${(v.bytes/1000000).toFixed(1)} MB</strong><br>${esc(f.quality)}</p><p>Filename</p><code>${esc(v.filename)}</code><p>Local file</p><code>${esc(f.localPath)}</code><button data-original="${v.id}:local">Copy local path</button><p>OneDrive-relative file path</p><code>${esc(f.oneDriveRelativePath)}</code><button data-original="${v.id}:onedrive">Copy OneDrive path</button><p>${esc(f.accessNote)}</p><p>If an upload tool reaches its file-size limit, retrieve this original file and use an upload method that supports its full size.</p><p>SHA-256</p><code>${esc(v.sha256)}</code><button data-original="${v.id}:handoff">Copy upload handoff</button></details>`;
+  }
+  function uploadHandoff(v) {const f=v.originalFile;return `KaloRIP #${v.id}: ${v.title}\n\nUse the original-quality video for the Meta creative upload.\nFilename: ${v.filename}\nResolution: ${v.width} x ${v.height}\nSize: ${v.bytes} bytes (${(v.bytes/1000000).toFixed(1)} MB)\nDuration: ${v.duration.toFixed(2)} seconds\nDirect original download: ${f.downloadUrl}\nLocal original file: ${f.localPath}\nOneDrive-relative file path: ${f.oneDriveRelativePath}\nSHA-256: ${v.sha256}\nQuality: ${f.quality}\n\nIf your upload tool exceeds its file-size limit, retrieve this exact original locally or from OneDrive and use an upload method that supports the full file size. Do not substitute the poster or a compressed preview. ${f.accessNote}\n\nFive matched ad-copy options: https://leggings-ad-library.vercel.app/#/kalorip\nMachine-readable file and copy manifest: https://leggings-ad-library.vercel.app/data/kalorip.json`;}
   function toggle(id) {
     liked.has(id)?liked.delete(id):liked.add(id);
     try { localStorage.setItem(KEY,JSON.stringify([...liked])); } catch { notify('Your browser could not save this like.'); }
@@ -45,6 +50,7 @@ window.KaloRIP = (() => {
       <div class="kr-card-copy"><strong>Description / credibility</strong><p class="kr-copy">${esc(x.copy.description)}</p></div>
       <button class="kr-open" data-open="${v.id}">View all 5 copy variations ↗</button>
       <a class="kr-download" href="${v.video}" download="${esc(v.filename)}">Download video ↓</a>
+      ${originalFile(v)}
     </article>`;
   }
   function drawCards() {
@@ -61,6 +67,7 @@ window.KaloRIP = (() => {
     dialog.innerHTML=`<header class="kr-dialog-header"><div><small>KaloRIP · #${v.id} · ${duration(v.duration)}</small><h2 id="kr-dialog-title">${esc(v.title)}</h2></div><div>${likeButton(v)}<button data-kr-close autofocus aria-label="Close video details">Close ✕</button></div></header>
       <div class="kr-dialog-body"><aside class="kr-video-side"><video controls playsinline preload="metadata" poster="${v.poster}" src="${v.video}"></video><a href="${v.video}" download="${esc(v.filename)}">Download video ↓</a><h3>Creative focus</h3><p>${esc(v.summary)}</p><details><summary>Video review notes</summary><p>${esc(v.review.visual)}</p><p>${esc(v.review.audio)}</p>${v.review.offerNote?`<p>${esc(v.review.offerNote)}</p>`:''}<small>Reviewed with timestamped frames and a local speech transcript.</small></details></aside>
       <div class="kr-copy-side"><div class="kr-copy-intro"><h2>Ad Copy Variations</h2><p>Five options selected for this video from Foreplay Static Winners. Offers stay in headlines; descriptions provide credibility.</p><button data-copy-five="${v.id}">Copy all 5 variations</button></div>${v.variations.map((_,i)=>variation(v,i)).join('')}</div></div>`;
+    dialog.querySelector('.kr-video-side').insertAdjacentHTML('beforeend',originalFile(v));
     document.body.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();close();});dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
     dialog.showModal();document.body.style.overflow='hidden';
   }
@@ -71,6 +78,7 @@ window.KaloRIP = (() => {
     if(!data)return;
     if(b.dataset.like)return toggle(b.dataset.like);
     if(b.dataset.open)return open(b.dataset.open,b);
+    if(b.dataset.original){const[id,kind]=b.dataset.original.split(':');const v=data.videos.find(x=>x.id===id);return copy(kind==='local'?v.originalFile.localPath:kind==='onedrive'?v.originalFile.oneDriveRelativePath:uploadHandoff(v),b);}
     if(b.dataset.copy){const[id,i,key]=b.dataset.copy.split(':');return copy(data.videos.find(v=>v.id===id).variations[+i].copy[key],b);}
     if(b.dataset.copyAll){const[id,i]=b.dataset.copyAll.split(':');return copy(block(data.videos.find(v=>v.id===id).variations[+i],+i),b);}
     if(b.dataset.copyFive)return copy(data.videos.find(v=>v.id===b.dataset.copyFive).variations.map(block).join('\n\n──────────\n\n'),b);
@@ -81,7 +89,7 @@ window.KaloRIP = (() => {
     try { if(!data){pending ||=fetch('/data/kalorip.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('load');return r.json();});data=await pending;} }
     catch {pending=null;if(location.hash.startsWith('#/kalorip'))app.innerHTML='<p>Could not load KaloRIP. <button id="kr-retry">Try again</button></p>';document.querySelector('#kr-retry')?.addEventListener('click',paint);return;}
     if(!location.hash.startsWith('#/kalorip'))return;
-    app.innerHTML=`<section class="kr-page"><div class="kr-heading"><div><p class="kr-eyebrow">VIDEO CREATIVE LIBRARY</p><h1>KaloRIP</h1><p>${data.videos.length} videos · ${data.videos.length*5} matched copy variations · Selected from <a href="/#/foreplay-static-winners">Foreplay Static Winners</a></p></div><p>Likes are saved on this browser.</p></div>
+    app.innerHTML=`<section class="kr-page"><div class="kr-heading"><div><p class="kr-eyebrow">VIDEO CREATIVE LIBRARY</p><h1>KaloRIP</h1><p>${data.videos.length} videos · ${data.videos.length*5} matched copy variations · Selected from <a href="/#/foreplay-static-winners">Foreplay Static Winners</a></p></div><p>Likes are saved on this browser.<br><a href="/data/kalorip.json" download="kalorip-upload-manifest.json">Download original-file &amp; copy manifest</a></p></div>
       <div class="kr-filters"><label>Search videos<input id="kr-search" type="search" value="${esc(q)}" placeholder="Hook, benefit or video number…"></label><label>Creative angle<select id="kr-angle"><option value="">All angles</option>${[...new Set(data.videos.map(v=>v.angle))].sort().map(a=>`<option ${angle===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label>Batch<select id="kr-batch"><option value="">Both batches</option>${[...new Map(data.videos.map(v=>[v.batch,v.batchLabel]))].map(([id,name])=>`<option value="${id}" ${batch===id?'selected':''}>${name}</option>`).join('')}</select></label><label class="kr-liked-filter"><input type="checkbox" id="kr-liked" ${onlyLiked?'checked':''}> Liked only (<span id="kr-liked-count">${liked.size}</span>)</label><span id="kr-count"></span></div>
       <p id="kr-message" role="status" aria-live="polite"></p><div class="kr-grid" id="kr-grid"></div></section>`;
     document.querySelector('#kr-search').addEventListener('input',e=>{q=e.target.value;drawCards();});
