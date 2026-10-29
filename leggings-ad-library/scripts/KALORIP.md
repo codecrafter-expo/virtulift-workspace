@@ -60,3 +60,9 @@ reassemble the exact original and verify its SHA-256; no smaller encode is used.
 The published `kalorip/retrieve-original.py` helper retrieves any original with
 Python 3, verifies every part and the complete file, and refuses to overwrite a
 different existing file. Example: `python retrieve-original.py 07`.
+
+For an authorized release after local UI verification, `deploy-kalorip.py publish`
+prepares the latest production baseline and holds one shared sync lock through
+preview, promotion and full verification. Upload progress is recorded in
+`.audit/kalorip-deployment/upload-progress.log`. Lock contention waits safely;
+production files are verified in parallel before the snapshot is uploaded.

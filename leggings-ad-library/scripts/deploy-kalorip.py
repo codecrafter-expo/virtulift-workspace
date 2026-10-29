@@ -1,7 +1,15 @@
 """Publish KaloRIP through an exact preserved snapshot and verified promotion."""
 from pathlib import Path
-import argparse,base64,importlib.util,json,subprocess,sys
+import argparse,base64,importlib.util,json,subprocess,sys,time
+from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
 ROOT=Path(__file__).resolve().parents[1]
+def resolved(path):
+    value=str(path.resolve())
+    # Windows can return the extended-length spelling for an existing file.
+    # Normalize that spelling before comparing containment; keep UNC paths intact.
+    if value.startswith('\\\\?\\') and len(value)>6 and value[5]==':':value=value[4:]
+    return Path(value)
 def module(name,path):
     spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 d=module('kalorip_deploy_base',ROOT/'scripts/deploy-research.py')
@@ -33,13 +41,13 @@ def prepare(warm=False):
     for p in d.STAGE.rglob('*'):
         if p.is_file() and p.relative_to(d.STAGE).as_posix() not in allowed:
             assert p.resolve().is_relative_to(d.STAGE.resolve());p.unlink()
-    restored=[]
-    for index,(name,expected) in enumerate(files.items()):
-        if index%2000==0:print(f'Preserving production files: {index}/{len(files)}',flush=True)
-        if name in own:continue
-        target=(d.STAGE/name).resolve();assert target.is_relative_to(d.STAGE.resolve())
+    stage_root=resolved(d.STAGE)
+    def preserve(item):
+        name,expected=item
+        if name in own:return None
+        target=resolved(stage_root/name);assert target.is_relative_to(stage_root),f'Unsafe snapshot path: {name!r} -> {target}; root={stage_root}'
         source=ROOT/name
-        if target.is_file() and d.digest(target)==expected:continue
+        if target.is_file() and d.digest(target)==expected:return None
         elif source.is_file() and d.digest(source)==expected:d.copy(source,target)
         else:
             response=d.parsed(d.cli(['api',f"/v8/deployments/{before['id']}/files/{expected}",'--raw']))
@@ -48,7 +56,13 @@ def prepare(warm=False):
             assert hashlib.sha1(raw).hexdigest()==expected,'Downloaded file hash mismatch'
             target.parent.mkdir(parents=True,exist_ok=True)
             if target.exists():target.unlink()
-            target.write_bytes(raw);restored.append(name)
+            target.write_bytes(raw);return name
+        return None
+    restored=[]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for index,result in enumerate(pool.map(preserve,files.items()),1):
+            if result:restored.append(result)
+            if index%2000==0:print(f'Preserving production files: {index}/{len(files)}',flush=True)
     if warm:
         print(json.dumps({'status':'production snapshot cached','files':len(files)}),flush=True);return
     for name in own:d.copy(ROOT/name,d.STAGE/name)
@@ -82,10 +96,16 @@ def verify():
 def publish():
     # Keep one lock from the immutable preview through promotion and verification.
     # If a parallel build changed production, first incorporate its exact files.
-    prepared=d.load(d.AUDIT/'prepared.json')
-    if d.live()['id']!=prepared['baseline']['id']:prepare()
+    prepare()
     d.preview();d.promote();verify()
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('command',choices=['warm','prepare','preview','promote','resume','verify','publish']);a=p.parse_args();d.AUDIT.mkdir(parents=True,exist_ok=True)
     sync=module('kalorip_export_lock',ROOT/'scripts/auto-sync-foreplay.py')
-    with sync.lock():({'warm':lambda:prepare(True),'prepare':prepare,'verify':verify,'publish':publish}.get(a.command) or getattr(d,a.command))()
+    with ExitStack() as stack:
+        for attempt in range(21):
+            try:stack.enter_context(sync.lock());break
+            except PermissionError:
+                if attempt==20:raise
+                if attempt==0:print('Another verified deployment holds the lock; waiting for it to finish.',flush=True)
+                time.sleep(15)
+        ({'warm':lambda:prepare(True),'prepare':prepare,'verify':verify,'publish':publish}.get(a.command) or getattr(d,a.command))()
