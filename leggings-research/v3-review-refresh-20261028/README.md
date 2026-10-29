@@ -1,6 +1,6 @@
 # V3 existing-review-section refresh
 
-Status: prepared and desktop/mobile tested; NOT LIVE. The live save was rejected by automatic approval review because explicit approval to make the change live is required. Do not bypass that rejection.
+Status: prepared and desktop/mobile tested; NOT LIVE. The user explicitly approved making the review-only changes live. A fresh API read confirmed that the live theme, product template, and section checksum still match the tested snapshot. The subsequent save was blocked by the Shopify connector's server safety policy: all published-theme file writes are restricted, even with user approval. See install-status.json. Do not bypass that restriction.
 
 Target product: `ultrasculpt-high-waisted-tummy-control-leggings-v3-0` (8021469331507).
 Target live theme: 146022301747.
@@ -40,6 +40,8 @@ The existing first ten review IDs are replaced, leaving 290 existing reviews unt
 
 The rendered HTML outside the existing section is asserted identical. Desktop/mobile screenshots are local QA evidence. Local preview success does not establish live deployment.
 
-## Installation after explicit live approval
+## Manual installation in Shopify admin
+
+Live approval has already been given. The remaining blocker is the connector's published-theme restriction, not missing user consent. In the current theme's code editor, the merchant can replace only `sections/celeste-product-reviews.liquid` with the contents of `after/sections/celeste-product-reviews.liquid` and save. The saved before/ file is the rollback. Do not alter the template or add a new section.
 
 Re-read the live section and compare against the saved API snapshot before applying the three guarded replacements in patch-fragments.json. If the file has changed, rebase and rerun QA; do not blindly overwrite newer work. Save only this section file. Re-read it and verify the live product on desktop/mobile with CelesteQAbot. Do not publish an unrelated draft theme. Restore the original section source to roll back.
