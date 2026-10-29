@@ -10,13 +10,21 @@ def check():
     assert sum(v['batch']=='top20_quality_v1' for v in videos)==7
     assert sum(v['batch']=='batch2_quality_v1' for v in videos)==16
     for v in videos:
-        path=ROOT/v['video'].lstrip('/');assert path.is_file() and path.stat().st_size==v['bytes']
+        path=ROOT/'kalorip/video'/v['filename'];assert path.is_file() and path.stat().st_size==v['bytes']
         assert hashlib.file_digest(path.open('rb'),'sha256').hexdigest()==v['sha256'],v['id']+' video changed'
         assert (ROOT/v['poster'].lstrip('/')).is_file()
         original=Path(v['originalFile']['localPath']);assert original.is_file() and original.name==v['filename']
         assert hashlib.file_digest(original.open('rb'),'sha256').hexdigest()==v['sha256']
         assert v['originalFile']['oneDriveRelativePath']==str(original).split('\\OneDrive\\',1)[1]
-        assert v['originalFile']['downloadUrl']=='https://leggings-ad-library.vercel.app'+v['video']
+        if v['video']:assert v['originalFile']['downloadUrl']=='https://leggings-ad-library.vercel.app'+v['video']
+        else:
+            combined=hashlib.sha256();total=0
+            for part in v['originalFile']['parts']:
+                payload=(ROOT/'kalorip/original-parts'/part['url'].split('/')[-1]).read_bytes()
+                assert len(payload)==part['bytes'] and len(payload)<100_000_000
+                assert hashlib.sha256(payload).hexdigest()==part['sha256']
+                combined.update(payload);total+=len(payload)
+            assert total==v['bytes'] and combined.hexdigest()==v['sha256']
         assert len(v['variations'])==5
         for field in ['primary','headline','description']:assert len({x['copy'][field] for x in v['variations']})==5,(v['id'],field,'duplicates')
         for x in v['variations']:

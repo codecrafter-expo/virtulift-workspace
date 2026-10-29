@@ -53,3 +53,10 @@ Copy upload handoff includes these details and the original Vercel MP4 URL.
 The OneDrive-relative path is not a public share link; the receiving tool needs
 local or OneDrive access. The header links the machine-readable manifest for
 all 23 videos and their copy selections. Downloads retain the source bytes.
+
+Clip 07 exceeds Vercel's 100 MB per-file limit. It is hosted as three raw byte
+parts, with ordered URLs and checksums in the manifest. Playback and download
+reassemble the exact original and verify its SHA-256; no smaller encode is used.
+The published `kalorip/retrieve-original.py` helper retrieves any original with
+Python 3, verifies every part and the complete file, and refuses to overwrite a
+different existing file. Example: `python retrieve-original.py 07`.

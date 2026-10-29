@@ -7,6 +7,17 @@ def module(name,path):
 d=module('kalorip_deploy_base',ROOT/'scripts/deploy-research.py')
 d.AUDIT=ROOT/'.audit/kalorip-deployment';d.STAGE=ROOT/'.kalorip-build/site'
 d.CHANGED={'index.html','app.js','vercel.json','.vercelignore','kalorip.js','kalorip.css','data/kalorip.json'}
+base_cli=d.cli
+def logged_cli(args,cwd=ROOT):
+    if args[0]!='deploy':return base_cli(args,cwd)
+    print('Uploading verified KaloRIP snapshot to Vercel',flush=True)
+    stdout=d.AUDIT/'upload-response.json';stderr=d.AUDIT/'upload-progress.log'
+    with stdout.open('w',encoding='utf-8') as output,stderr.open('w',encoding='utf-8') as errors:
+        result=subprocess.run([str(d.NODE),str(d.VERCEL),*args],cwd=cwd,stdout=output,stderr=errors,timeout=1200)
+    text=stdout.read_text(encoding='utf-8')+'\n'+stderr.read_text(encoding='utf-8')
+    if result.returncode:raise RuntimeError(text[-3000:])
+    return text
+d.cli=logged_cli
 def prepare(warm=False):
     if not warm:subprocess.run([sys.executable,str(ROOT/'scripts/check-kalorip.py')],check=True)
     preflight=module('kalorip_preflight',ROOT/'scripts/preflight-deploy.py')
@@ -17,7 +28,7 @@ def prepare(warm=False):
     d.save(d.AUDIT/'production-before.json',before);d.save(d.AUDIT/'production-file-hashes.json',files)
     d.STAGE.mkdir(parents=True,exist_ok=True)
     own={'kalorip.js','kalorip.css','data/kalorip.json','.vercel/project.json'}
-    own.update(p.relative_to(ROOT).as_posix() for p in (ROOT/'kalorip').rglob('*') if p.is_file())
+    own.update(p.relative_to(ROOT).as_posix() for p in (ROOT/'kalorip').rglob('*') if p.is_file() and p.stat().st_size<=100_000_000)
     allowed=set(files)|own
     for p in d.STAGE.rglob('*'):
         if p.is_file() and p.relative_to(d.STAGE).as_posix() not in allowed:
@@ -58,15 +69,23 @@ def verify():
     from concurrent.futures import ThreadPoolExecutor
     data=d.load(ROOT/'data/kalorip.json')
     def head(v):
-        with urllib.request.urlopen(urllib.request.Request(d.HOST+v['video'],method='HEAD'),timeout=45) as response:
-            assert response.status==200 and int(response.headers['Content-Length'])==v['bytes'],v['id']+' public video failed'
-            assert 'video/mp4' in response.headers.get('Content-Type',''),v['id']+' incorrect media type'
-            return v['id']
+        assets=[{'url':d.HOST+v['video'],'bytes':v['bytes']}] if v['video'] else v['originalFile']['parts']
+        for asset in assets:
+            with urllib.request.urlopen(urllib.request.Request(asset['url'],method='HEAD'),timeout=45) as response:
+                assert response.status==200 and int(response.headers['Content-Length'])==asset['bytes'],v['id']+' public video failed'
+                if v['video']:assert 'video/mp4' in response.headers.get('Content-Type',''),v['id']+' incorrect media type'
+        return v['id']
     with ThreadPoolExecutor(max_workers=4) as pool:report['publicVideosVerified']=list(pool.map(head,data['videos']))
     with urllib.request.urlopen(d.HOST+'/data/kalorip.json',timeout=45) as response:assert json.load(response)==data,'Public copy manifest differs'
     d.save(d.AUDIT/'deployment-verification.json',report);print(json.dumps(report))
     assert report['status']=='PASS'
+def publish():
+    # Keep one lock from the immutable preview through promotion and verification.
+    # If a parallel build changed production, first incorporate its exact files.
+    prepared=d.load(d.AUDIT/'prepared.json')
+    if d.live()['id']!=prepared['baseline']['id']:prepare()
+    d.preview();d.promote();verify()
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('command',choices=['warm','prepare','preview','promote','resume','verify']);a=p.parse_args();d.AUDIT.mkdir(parents=True,exist_ok=True)
+    p=argparse.ArgumentParser();p.add_argument('command',choices=['warm','prepare','preview','promote','resume','verify','publish']);a=p.parse_args();d.AUDIT.mkdir(parents=True,exist_ok=True)
     sync=module('kalorip_export_lock',ROOT/'scripts/auto-sync-foreplay.py')
-    with sync.lock():({'warm':lambda:prepare(True),'prepare':prepare,'verify':verify}.get(a.command) or getattr(d,a.command))()
+    with sync.lock():({'warm':lambda:prepare(True),'prepare':prepare,'verify':verify,'publish':publish}.get(a.command) or getattr(d,a.command))()

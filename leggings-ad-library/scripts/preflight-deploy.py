@@ -29,7 +29,8 @@ MEDIA = {
     'live/clip': 61,
     'workflow': 37,
     'foreplay': 717,
-    'kalorip/video': 23,
+    'kalorip/video': 22,
+    'kalorip/original-parts': 3,
     'kalorip/poster': 23,
 }
 FILES = [

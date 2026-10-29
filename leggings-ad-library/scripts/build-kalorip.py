@@ -11,6 +11,7 @@ def load(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def sha(p):return hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
 def save(p,d):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
 def build(assets_only=False):
+    (ROOT/'kalorip').mkdir(exist_ok=True);shutil.copy2(ROOT/'scripts/retrieve-kalorip-original.py',ROOT/'kalorip/retrieve-original.py')
     inventory=load(AUDIT/'inventory.json');policy=load(ROOT/'scripts/kalorip-selections.json');lib=load(LIBRARY);ads={a['id']:a for a in lib['ads']};videos=[]
     pool=[]
     for a in lib['ads']:
@@ -24,6 +25,14 @@ def build(assets_only=False):
         assert sha(source)==row['sha256'],'Source changed during review: '+row['id']
         target.parent.mkdir(parents=True,exist_ok=True);poster.parent.mkdir(parents=True,exist_ok=True)
         if not target.exists() or sha(target)!=row['sha256']:shutil.copy2(source,target)
+        parts=[]
+        if row['bytes']>100_000_000:
+            folder=ROOT/'kalorip/original-parts';folder.mkdir(parents=True,exist_ok=True)
+            with source.open('rb') as stream:
+                index=1
+                while chunk:=stream.read(64*1024*1024):
+                    part=folder/f"{row['filename']}.part{index:02}.bin";part.write_bytes(chunk)
+                    parts.append({'url':'https://leggings-ad-library.vercel.app/kalorip/original-parts/'+part.name,'bytes':len(chunk),'sha256':hashlib.sha256(chunk).hexdigest()});index+=1
         if not poster.exists():subprocess.run(['ffmpeg','-v','error','-y','-ss','2','-i',str(source),'-frames:v','1','-vf','scale=480:-2','-q:v','2',str(poster)],check=True)
         if assets_only:continue
         transcript=AUDIT/(row['id']+'-transcript.json');assert transcript.exists(),'Missing speech review: '+row['id']
@@ -39,6 +48,10 @@ def build(assets_only=False):
         elif row['id'] in ['04','08','22','24','34']:review['offerNote']='The supplied video uses a single-pair sale price. The selected headlines present the library bundle offer: 2 pairs $49.95 / Buy 1, Get 1 Free.'
         elif row['id']=='09':review['offerNote']='The supplied render says over 50% off. The attached copy uses the existing library BOGO offer without adding a percentage claim.'
         videos.append({'id':row['id'],'title':choice['title'],'angle':choice['angle'],'summary':choice['visual'],'review':review,'batch':row['batch'],'batchLabel':'Top 20 renders' if row['batch'].startswith('top20') else 'Batch 2 renders','filename':row['filename'],'duration':row['duration'],'width':row['width'],'height':row['height'],'bytes':row['bytes'],'sha256':row['sha256'],'video':'/kalorip/video/'+row['filename'],'poster':'/kalorip/poster/'+row['id']+'.jpg','originalFile':{'localPath':str(source),'oneDriveRelativePath':str(source).split('\\OneDrive\\',1)[1],'downloadUrl':'https://leggings-ad-library.vercel.app/kalorip/video/'+row['filename'],'quality':'Original supplied render; no re-encoding or compression.','accessNote':'The OneDrive-relative path is a folder location, not a public sharing link. Claude needs access to this computer or the synced OneDrive folder to retrieve it.'},'variations':variations})
+        if parts:
+            videos[-1]['video']=None;videos[-1]['originalFile']['downloadUrl']=None
+            videos[-1]['originalFile']['parts']=parts
+            videos[-1]['originalFile']['retrieval']='Download all parts in listed order and concatenate their raw bytes. Verify the complete SHA-256 before uploading. These are byte segments, not separate video clips; no re-encoding is needed.'
     if not assets_only:
         save(ROOT/'data/kalorip.json',{'schemaVersion':1,'title':'KaloRIP','sourceLibrary':'/#/foreplay-static-winners','sourceLibrarySha256':sha(LIBRARY),'copyPolicy':'Exact existing primary text; existing offer headlines and credibility descriptions paired per video. No copy text rewritten.','videos':videos})
     print(json.dumps({'videos':len(inventory),'copiedBytes':sum(r['bytes'] for r in inventory),'variations':sum(len(v['variations']) for v in videos),'assetsOnly':assets_only}))

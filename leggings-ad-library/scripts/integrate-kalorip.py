@@ -21,6 +21,8 @@ def integrate(root):
         if not any(h['source']==source for h in headers):headers.append({'source':source,'headers':[{'key':key,'value':value}]})
     p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf-8',newline='\n')
     p=root/'.vercelignore';s=p.read_text(encoding='utf-8-sig')
-    if '/.kalorip-build/' not in s:p.write_text(s.rstrip()+'\n/.kalorip-build/\n',encoding='utf-8',newline='\n')
+    for ignored in ['/.kalorip-build/','/kalorip/video/07_7574625623411264798_quality_v1.mp4']:
+        if ignored not in s:s=s.rstrip()+'\n'+ignored+'\n'
+    p.write_text(s,encoding='utf-8',newline='\n')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--root',type=Path,default=ROOT);a=p.parse_args();integrate(a.root.resolve())
