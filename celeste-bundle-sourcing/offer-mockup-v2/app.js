@@ -2,7 +2,7 @@ const colors=[['Black','#242524','black'],['Carbon','#575659','carbon'],['Hot Fu
 const image=i=>`assets/${colors[i][2]}.png`;
 // Local photographs for the preview; recover from the public asset CDN on a fresh checkout.
 document.addEventListener('error',event=>{const img=event.target;if(img.tagName==='IMG'&&colors.some(c=>img.getAttribute('src')===`assets/${c[2]}.png`)){const slug=img.getAttribute('src').split('/').pop().replace('.png','');img.src=`https://cdn.shopify.com/s/files/1/0670/5181/4963/files/celeste-gallery-mobile-${slug}-hero-20261014.png`}},true);
-const gifts={headbands:'https://m.media-amazon.com/images/I/71MaYlUH5WL._SX522_.jpg',tote:'https://m.media-amazon.com/images/I/61xSgFA-PuL._AC_SX522_.jpg'};
+const gifts={headbands:'assets/gift-headbands.png',tote:'assets/gift-tote.png'};
 const tiers=[{price:99,n:1,title:'Buy 1',detail:'1 pair · Your everyday essential'},{price:139,n:3,title:'Buy 2 + 2 FREE Gifts',detail:'3 pairs total + 8-piece headband set',badge:'RECOMMENDED'},{price:169,n:4,title:'Buy 3 + 3 FREE Gifts',detail:'4 pairs total + headbands + tote',badge:'BEST VALUE'}];
 const $=id=>document.getElementById(id);let tier=1,active=0,shared=true,cart=null,previewColor=0,shipping=0;let pairs=Array.from({length:4},()=>({color:null,size:'',length:''}));
 function isComplete(p){return p.color!==null&&p.size&&p.length}
