@@ -11,3 +11,5 @@ $99 = 1 pair. $139 = 3 pairs + one eight-headband set. $169 = 4 pairs + headband
 QA: browser-verified $139 three-pair cart, $178.99 four-pair express cart with independent L free pair and M paid pairs, and $99 single-pair cart without gifts. Checked mobile 390px container and desktop layout. Local source photos have public Shopify CDN fallbacks. Images and screenshots remain local due repository raster-file exclusions.
 
 Compact revision QA: independent Black/Carbon/Evening Red selections produce the correct $139 cart. Three- and four-pair rows align on one row with no overflow at 390px. Original preview on port 8770 remains unchanged.
+
+Generated offer art: three coordinated transparent PNG compositions replace the assembled model thumbnails. Built-in image_gen prompts and asset paths are recorded in IMAGE-PROMPTS.md. Raster assets remain in the local assets folder under the existing repository exclusion rules; source and prompts are backed up.
