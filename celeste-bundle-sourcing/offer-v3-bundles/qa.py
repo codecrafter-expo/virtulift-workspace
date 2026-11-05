@@ -9,6 +9,16 @@ with sync_playwright() as p:
   page.screenshot(path=str(root/f'qa-top-{width}.png'))
   for tier,count,price in [(0,2,'$109.99'),(1,4,'$159.00'),(2,6,'$189.00')]:
    page.locator(f'[data-tier="{tier}"]').click()
+   assert page.locator('.purchase > .stepheading').count()==0
+   assert page.locator('.gift.locked').count()==2-tier
+   assert page.locator('.gift-plus').count()==2
+   assert page.locator('.gift-lock').count()==2-tier
+   if tier:
+    assert page.locator('#salecompare').inner_text()==['','$219.98','$329.97'][tier]
+    assert ['','SAVE $60.98','SAVE $140.97'][tier] in page.locator('#salesaving').inner_text()
+   else:assert page.locator('#salecompare').is_hidden()
+   assert page.locator('.gift').evaluate_all('(els)=>Math.max(...els.map(e=>e.getBoundingClientRect().top))-Math.min(...els.map(e=>e.getBoundingClientRect().top))<1')
+   assert page.locator('.offer').evaluate_all('(els)=>els.every(e=>e.querySelector(".offercopy").getBoundingClientRect().right<=e.querySelector(".offerprice").getBoundingClientRect().left)')
    assert page.locator('.pair').count()==count
    assert page.locator('.pair-swatches:visible').count()==count
    assert page.locator('.free-tag').count()==count//2

@@ -5,6 +5,7 @@ function choosePairColor(i,c){active=i;pairs[i].color=c;previewColor=c;pairViews
 render=function(){
  baseRender();
  const t=tiers[tier],p=pairs[active],half=t.n/2;
+ renderOfferPresentation();
  const order=Array.from({length:half},(_,i)=>[i,i+half]).flat();
  $('pairs').innerHTML=order.map(i=>{
   const x=pairs[i],free=i>=half,label=free?(half===1?'Free pair':`Free pair ${i-half+1}`):(half===1?'Colour':`Pair ${i+1}`);
@@ -33,6 +34,29 @@ render=function(){
  $('fitbuttons').querySelector('.supplier-fit-note').textContent='Choose your usual size. Options unavailable for your color and length are disabled.';
  $('selectionnote').textContent=pairs.slice(0,t.n).every(isComplete)?'✓ Your bundle is ready.':shared?'Select your size to complete your bundle.':'Choose a size and length for every pair.';
 };
+function renderOfferPresentation(){
+ const lock='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="4" y="9" width="16" height="13" rx="3" fill="currentColor"/><circle cx="12" cy="14" r="1.5" fill="white"/><path d="M12 15v3" stroke="white" stroke-width="1.5"/></svg>';
+ const giftIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v5H3zM5 13v8h14v-8M12 8v13M12 8H8a3 3 0 1 1 3-3l1 3Zm0 0h4a3 3 0 1 0-3-3l-1 3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+ const money=n=>'$'+n.toFixed(2).replace(/\.00$/,'');
+ const compare=tiers[0].price*(tier+1),saving=compare-tiers[tier].price;
+ $('saleprice').textContent=money(tiers[tier].price);
+ $('salesaving').textContent=tier?`SAVE ${money(saving)} · ${Math.round(saving/compare*100)}%`:'+ 1 FREE PAIR';
+ $('salecompare').textContent=tier?money(compare):'';$('salecompare').hidden=!tier;
+ $('salecontext').textContent=tier?`Compared with ${tier+1} × the $109.99 two-pair offer.`:'2 leggings pairs · 1 paid + 1 FREE';
+ document.querySelectorAll('.offer').forEach((el,i)=>{
+  const anchor=tiers[0].price*(i+1),save=anchor-tiers[i].price;
+  el.querySelector('.offerprice').innerHTML=`<strong>${money(tiers[i].price)}</strong>${i?`<del>${money(anchor)}</del><small>${i+1} × 2-pair offer</small>`:''}`;
+  el.querySelector('.offercopy small').textContent=`${tiers[i].n} pairs total`;
+  const details=el.querySelector('.offer-details');
+  details.hidden=i!==tier||i===0;el.setAttribute('aria-expanded',!details.hidden);
+  if(i)details.innerHTML=`<span class="offer-detail-row"><span class="detail-check" aria-hidden="true">✓</span><span><strong>${i+1} FREE leggings pairs included</strong><small>Choose every color & fit · Save ${money(save)}</small></span></span>`;
+  const badge=el.querySelector('.badge');if(badge)badge.textContent=i===1?'Most Popular':'Best Value';
+ });
+ $('giftcards').innerHTML=Array.from({length:3},(_,i)=>`<div class="gift ${i<=tier?'':'locked'}" aria-label="Free leggings pair ${i+1}, ${i<=tier?'included':'locked; unlock with Buy '+(i+1)}"><div class="gift-content" ${i>tier?'aria-hidden="true"':''}><img src="${offerImage}" alt=""><small>Pair ${i+1}</small><strong>FREE Leggings</strong></div>${i>tier?`<div class="gift-lock" aria-hidden="true">${lock}<span>Locked</span></div>`:''}</div>`).join('<span class="gift-plus" aria-hidden="true">+</span>');
+ $('upgrade').hidden=true;
+ $('offerbanner').innerHTML=giftIcon+`<span>${tiers[tier].title.toUpperCase()}</span>`;
+ document.querySelector('.instruction').innerHTML=`<span class="instruction-check" aria-hidden="true">✓</span><span>${tier===0?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${tier+1} pairs are free.`}</span>`;
+}
 function openGuide(kind){
  $('guidecontent').innerHTML=kind==='length'?`<h2>Compare Length</h2><div class="length-guide"><figure><img src="${image(0)}" alt="Full-length black leggings"><figcaption><b>Full Length</b><br>Coverage to the ankle</figcaption></figure><figure><img src="${image(0,'Capri')}" alt="Black Capri leggings"><figcaption><b>Capri</b><br>Shorter leg length</figcaption></figure></div><p>Available lengths depend on your selected color and size. Exact inseam measurements vary by supplier variant.</p>`:`<h2>Size Guide</h2><p>Your selection maps to the supplier fit below.</p><table><thead><tr><th>Choose on this page</th><th>Supplier size</th></tr></thead><tbody>${Object.entries(sizeMap).map(([a,b])=>`<tr><td>${a}</td><td>${b.replaceAll('-','–')}</td></tr>`).join('')}</tbody></table><p>Small and Medium share one fit; Large and X-Large share one fit. These are not separate supplier measurements. Body measurements will be added after supplier verification.</p>`;
  $('guide').showModal();

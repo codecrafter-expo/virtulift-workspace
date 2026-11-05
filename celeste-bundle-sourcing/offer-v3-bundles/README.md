@@ -25,6 +25,14 @@ Reference successfully read with Edge/Playwright and `celeste_qa_ua` on November
 
 ## QA and running
 
+### Compact sale module revision
+
+Compared the live Resilia mobile layout (HTTP 200) and supplied screenshots on November 5. Removed the visible “Choose your offer” heading. Added Fall & Holiday Sale summary, narrower aligned offer rows, and a three-slot gift box with plus separators, red FREE labels, blurred locked contents and crisp padlock overlays. Green offer banner/instruction retained. Locks update with each selected tier.
+
+Approved comparison basis: buying multiple $109.99 two-pair offers. Buy 2: $219.98 compared with $159, saving $60.98 (28% rounded). Buy 3: $329.97 compared with $189, saving $140.97 (43% rounded). These are bundle comparisons, not prior retail prices; the basis is shown beside each comparison and in the summary. Buy 1 has no invented compare-at price. User explicitly rejected hypothetical 70% discount anchors and retained these figures.
+
+QA also verifies gift lock counts, one-row gifts, non-overlapping offer text/price columns and correct savings for every tier.
+
 `python -m http.server 8774 --bind 127.0.0.1 --directory "C:\Users\keita\OneDrive\Desktop\celeste-bundle-sourcing\offer-v3-bundles"`
 
 `python qa.py` validates 2/4/6 pairs, paid/free pairing, all six colors, mixed fit, bundle totals, guides, gallery interaction, and no overflow at 320/390/768/1440px. Screenshot artifacts are local only.
