@@ -19,3 +19,6 @@ The variant matrix controls enabled lengths and sizes. Invalid selections are cl
 Offers remain $109.99 / $159 / $189 for 2 / 4 / 6 leggings. Cost assumption remains $25 per two pairs, not a verified current Amazon checkout quote.
 
 To recreate local photo files, run sync_supplier.py (requires Playwright with Edge and network access). Raster files stay locally excluded under the workspace asset policy; source URLs are backed up in the manifest.
+
+## Celeste photo update
+Full Length now uses the original Celeste black hero plus five built-in image_gen color edits referenced to supplier photos. See color-edit-manifest.json for prompts and provenance. These are color visualizations, not a verified photo of the supplied garment. Capri still uses the actual supplier photos. Catalog variants and fulfillment mappings are unchanged.

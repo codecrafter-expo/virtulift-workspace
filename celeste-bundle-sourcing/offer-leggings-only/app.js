@@ -1,7 +1,8 @@
-const colors=[['Black','#171717'],['Grey','#626262'],['Brown','#563c30'],['Red','#b42532'],['Army Green','#646b47'],['Heather Grey','#626464']];
+const colors=[['Black','#171717'],['Grey','#72787b'],['Brown','#382426'],['Red','#df201f'],['Army Green','#444e31'],['Heather Grey','#626464']];
 const sizeMap={'Small':'Small-Medium','Medium':'Small-Medium','Large':'Large-X-Large','X-Large':'Large-X-Large','2XL':'XX-Large','3XL':'3X-Large','4XL':'4X-Large'};
 const lengths=['Full Length','Capri'];
-const image=(i,length='Full Length')=>supplierCatalog.images[colors[i][0]][length]?.file||supplierCatalog.images[colors[i][0]]['Full Length'].file;
+const image=(i,length='Full Length')=>length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri?supplierCatalog.images[colors[i][0]].Capri.file:`assets/celeste-supplier-${colors[i][0].toLowerCase().replaceAll(' ','-')}.png`;
+
 function matches(p){return Object.entries(supplierCatalog.variants).filter(([id,v])=>(p.color===null||v[2]===colors[p.color][0])&&(!p.size||v[1]===sizeMap[p.size])&&(!p.length||v[0]===p.length));}
 function allowed(k,value){const targets=shared?pairs.slice(0,tiers[tier].n):[pairs[active]];return targets.every(p=>matches({...p,[k]:value}).length);}
 function normalize(){pairs.forEach(p=>{if(!matches(p).length)p.size='';if(!matches(p).length)p.length='';});if(shared&&pairs.slice(0,tiers[tier].n).some(p=>p.size!==pairs[active].size||p.length!==pairs[active].length))shared=false;}
