@@ -3,12 +3,34 @@ const sizeMap={'Small':'Small-Medium','Medium':'Small-Medium','Large':'Large-X-L
 const lengths=['Full Length','Capri'];
 const image=(i,length='Full Length')=>length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri?supplierCatalog.images[colors[i][0]].Capri.file:`assets/celeste-supplier-${colors[i][0].toLowerCase().replaceAll(' ','-')}.png`;
 
+
+const galleryNames=['Walking view','Waistband detail','Shape and support','Stretch pose','Front view','Back view','Pocket detail','Rear detail'];
+const gallerySlugs=['walking','waistband','shape-support','stretch-pose','front','back','pocket','rear-detail'];
+function galleryItems(i,length){
+ const color=colors[i][0].toLowerCase().replaceAll(' ','-');
+ if(length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri)return [{src:image(i,length),name:'Capri supplier photo',zoom:false}];
+ return gallerySlugs.map((slug,k)=>{
+  let source=slug,zoom=false;
+  if(i!==0&&k===7){source='back';zoom=true;}
+  if(i===5&&k===1){source='front';zoom=true;}
+  if(i===5&&k===2)source='walking';
+  return {src:`assets/gallery/${color}/${source}.png`,name:galleryNames[k],zoom};
+ });
+}
+function renderGallery(length){
+ const items=galleryItems(previewColor,length);galleryIndex=Math.min(galleryIndex,items.length-1);const selected=items[galleryIndex];
+ $('hero').src=selected.src;$('hero').alt=`${colors[previewColor][0]} leggings — ${selected.name}`;$('hero').classList.toggle('detail-zoom',selected.zoom);
+ $('gallerycaption').textContent=`${colors[previewColor][0]} · ${galleryIndex+1} / ${items.length} · ${selected.name}`;
+ $('galleryviews').innerHTML=items.map((v,i)=>`<button data-view="${i}" aria-label="${v.name}" aria-pressed="${i===galleryIndex}"><img src="${v.src}" class="${v.zoom?'detail-zoom':''}" alt="${v.name}"></button>`).join('');
+ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{galleryIndex=+b.dataset.view;renderGallery(length)});
+}
+
 function matches(p){return Object.entries(supplierCatalog.variants).filter(([id,v])=>(p.color===null||v[2]===colors[p.color][0])&&(!p.size||v[1]===sizeMap[p.size])&&(!p.length||v[0]===p.length));}
 function allowed(k,value){const targets=shared?pairs.slice(0,tiers[tier].n):[pairs[active]];return targets.every(p=>matches({...p,[k]:value}).length);}
 function normalize(){pairs.forEach(p=>{if(!matches(p).length)p.size='';if(!matches(p).length)p.length='';});if(shared&&pairs.slice(0,tiers[tier].n).some(p=>p.size!==pairs[active].size||p.length!==pairs[active].length))shared=false;}
 const tiers=[{price:109.99,n:2,title:'Buy 1, Get 1 FREE',detail:'2 leggings total'},{price:159,n:4,title:'Buy 2, Get 2 FREE',detail:'4 leggings total',badge:'RECOMMENDED'},{price:189,n:6,title:'Buy 3, Get 3 FREE',detail:'6 leggings total',badge:'BEST VALUE'}];
 
-const $=id=>document.getElementById(id);let tier=1,active=0,shared=true,cart=null,previewColor=0,shipping=0;let pairs=Array.from({length:6},()=>({color:null,size:'',length:''}));
+const $=id=>document.getElementById(id);let tier=1,active=0,shared=true,cart=null,previewColor=0,shipping=0;let galleryIndex=0;let pairs=Array.from({length:6},()=>({color:null,size:'',length:''}));
 function isComplete(p){return p.color!==null&&p.size&&p.length&&matches(p).length>0}
 function setTier(t){tier=t;active=Math.min(active,tiers[tier].n-1);previewColor=pairs[active].color??0;render()}
 function offerDetails(i){
@@ -33,7 +55,7 @@ function render(){normalize();const t=tiers[tier],visible=pairs.slice(0,t.n),p=p
  $('colortitle').textContent=p.color===null?'Choose your color':`Color: ${colors[p.color][0]}`;$('pairlabel').textContent=`Editing ${active>=t.n/2?'free pair '+(active-t.n/2+1):'pair '+(active+1)}`;
  $('swatches').innerHTML=colors.map((c,i)=>`<button class="swatch ${p.color===i?'selected':''}" data-color="${i}" aria-label="${c[0]}" title="${c[0]}" aria-pressed="${p.color===i}"><span style="background:${c[1]}">${p.color===i?'✓':''}</span><small>${c[0]}</small></button>`).join('');
  document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{p.color=+b.dataset.color;previewColor=p.color;render();$('selectionnote').textContent=`${colors[p.color][0]} selected for ${active>=t.n/2?'free pair '+(active-t.n/2+1):'pair '+(active+1)}.`});
- $('hero').src=image(previewColor,p.length);$('hero').alt=`UltraSculpt leggings in ${colors[previewColor][0]}`;
+ renderGallery(p.length);
  $('gallerycolors').innerHTML=colors.map((c,i)=>`<button data-gallery="${i}" class="${i===previewColor?'active':''}" aria-label="Preview ${c[0]}"><img src="${image(i)}" alt="${c[0]}"></button>`).join('');document.querySelectorAll('[data-gallery]').forEach(b=>b.onclick=()=>{previewColor=+b.dataset.gallery;render()});
  $('copycolor').disabled=p.color===null||t.n===1;$('next').disabled=t.n===1;$('next').textContent=active===t.n-1?'First pair →':'Next pair →';
  $('giftheading').textContent='GIFTS UNLOCKED';
