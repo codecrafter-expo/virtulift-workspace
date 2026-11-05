@@ -1,7 +1,7 @@
 const colors=[['Black','#171717'],['Grey','#72787b'],['Brown','#382426'],['Red','#df201f'],['Army Green','#444e31'],['Heather Grey','#626464']];
 const sizeMap={'Small':'Small-Medium','Medium':'Small-Medium','Large':'Large-X-Large','X-Large':'Large-X-Large','2XL':'XX-Large','3XL':'3X-Large','4XL':'4X-Large'};
 const lengths=['Full Length','Capri'];
-const image=(i,length='Full Length')=>length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri?supplierCatalog.images[colors[i][0]].Capri.file:`assets/celeste-supplier-${colors[i][0].toLowerCase().replaceAll(' ','-')}.png`;
+const image=(i,length='Full Length')=>length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri?supplierCatalog.images[colors[i][0]].Capri.file:`assets/gallery/${colors[i][0].toLowerCase().replaceAll(' ','-')}/walking.png`;
 
 
 const galleryNames=['Walking view','Waistband detail','Shape and support','Stretch pose','Front view','Back view','Pocket detail','Rear detail'];
@@ -18,6 +18,8 @@ function galleryItems(i,length){
  });
 }
 function renderGallery(length){
+ const galleryKey=`${previewColor}:${length||'Full Length'}`;
+ if(renderGallery.lastKey!==galleryKey){galleryIndex=0;renderGallery.lastKey=galleryKey;}
  const items=galleryItems(previewColor,length);galleryIndex=Math.min(galleryIndex,items.length-1);const selected=items[galleryIndex];
  $('hero').src=selected.src;$('hero').alt=`${colors[previewColor][0]} leggings — ${selected.name}`;$('hero').classList.toggle('detail-zoom',selected.zoom);
  $('gallerycaption').textContent=`${colors[previewColor][0]} · ${galleryIndex+1} / ${items.length} · ${selected.name}`;

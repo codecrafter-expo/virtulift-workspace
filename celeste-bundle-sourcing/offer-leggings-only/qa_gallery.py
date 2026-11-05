@@ -5,10 +5,14 @@ with sync_playwright() as p:
  browser=p.chromium.launch(channel='msedge')
  page=browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  page.goto('http://127.0.0.1:8773/')
+ assert page.evaluate("Array.from({length:6},(_,i)=>image(i)).every(src=>src.endsWith('/walking.png'))")
+ assert page.locator('#offers img').evaluate_all("els=>els.every(el=>el.src.endsWith('/black/walking.png'))")
+ assert page.locator('.pairphoto img').evaluate_all("els=>els.every(el=>el.src.endsWith('/walking.png'))")
  for width in (320,390,1440):
   page.set_viewport_size({'width':width,'height':900})
   for color in range(6):
    page.locator(f'[data-gallery="{color}"]').click()
+   assert page.locator('#hero').get_attribute('src').endswith('/walking.png')
    assert page.locator('[data-view]').count()==8
    for view in range(8):
     page.locator(f'[data-view="{view}"]').click()
