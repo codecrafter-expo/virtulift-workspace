@@ -14,8 +14,8 @@ with sync_playwright() as p:
    assert layout['scroll']<=layout['width'],layout
    assert max(layout['tops'])-min(layout['tops'])<1,layout
    assert page.locator('.free-tag').count()==count//2
-   page.locator('[data-fit="size"][data-value="M"]').click()
-   page.locator('[data-fit="length"]').first.click()
+   page.locator('[data-fit="size"][data-value="Medium"]').click()
+   page.locator('[data-fit="length"][data-value="Full Length"]').click()
    for i in range(count):
     page.locator(f'.pairtitle[data-pair="{i}"]').click()
     page.locator(f'[data-color="{i%6}"]').click()
@@ -27,6 +27,24 @@ with sync_playwright() as p:
   page.locator('#offers').scroll_into_view_if_needed()
   page.screenshot(path=str(out/f'qa-{width}.png'))
   assert page.evaluate('Array.from(document.images).every(i=>i.complete && i.naturalWidth>0)')
+  # Fulfillment mappings and catalog-only combinations.
+ page.locator('#reset').click()
+ page.locator('[data-color="0"]').click()
+ page.locator('[data-fit="length"][data-value="Full Length"]').click()
+ page.locator('[data-fit="size"][data-value="Small"]').click()
+ small=page.evaluate('matches(pairs[active])[0][0]')
+ page.locator('[data-fit="size"][data-value="Medium"]').click()
+ assert page.evaluate('matches(pairs[active])[0][0]')==small
+ page.locator('[data-fit="size"][data-value="3XL"]').click()
+ page.locator('[data-color="2"]').click()
+ assert page.locator('[data-fit="size"][data-value="3XL"]').is_disabled()
+ assert page.locator('[data-fit="length"][data-value="Capri"]').is_disabled()
+ assert page.evaluate('!isComplete(pairs[active])')
+ page.locator('[data-color="0"]').click()
+ page.locator('[data-fit="length"][data-value="Capri"]').click()
+ assert 'capri' in page.locator('#hero').get_attribute('src')
+ page.locator('#customizer').scroll_into_view_if_needed()
+ page.screenshot(path=str(out/'qa-supplier-selectors.png'))
  assert not errors,errors
  browser.close()
 print('PASS: 3 tiers at 320px, 390px and 1440px; all pair cards fit one row without scrolling; quantities, free labels, colors, fit, cart totals, no overflow, images and JS errors.')
