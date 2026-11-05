@@ -1,6 +1,7 @@
 const colors=[['Black','#171717'],['Grey','#72787b'],['Brown','#382426'],['Red','#df201f'],['Army Green','#444e31'],['Heather Grey','#626464']];
 const sizeMap={'Small':'Small-Medium','Medium':'Small-Medium','Large':'Large-X-Large','X-Large':'Large-X-Large','2XL':'XX-Large','3XL':'3X-Large','4XL':'4X-Large'};
 const lengths=['Full Length','Capri'];
+const offerImage='assets/leggings-model-cutout.png';
 const image=(i,length='Full Length')=>length==='Capri'&&supplierCatalog.images[colors[i][0]].Capri?supplierCatalog.images[colors[i][0]].Capri.file:`assets/gallery/${colors[i][0].toLowerCase().replaceAll(' ','-')}/walking.png`;
 
 
@@ -40,7 +41,7 @@ function offerDetails(i){
  return `<span class="offer-details" id="offer-details-${i}" ${tier===i?'':'hidden'}>${row(`${i+1} FREE leggings ${i===0?'pair':'pairs'}`,`Choose the color and fit of all ${(i+1)*2} pairs. Every free pair is yours to customize.`)}</span>`;
 }
 function render(){normalize();const t=tiers[tier],visible=pairs.slice(0,t.n),p=pairs[active],done=visible.filter(isComplete).length;
- $('offers').innerHTML=tiers.map((x,i)=>`<button class="offer ${i===tier?'selected':''}" data-tier="${i}" aria-pressed="${i===tier}" aria-expanded="${i===tier}" aria-controls="offer-details-${i}"><span class="bundle-art paid-free-art"><span class="paid-stack">${Array.from({length:i+1},()=>'<img src="'+image(0)+'" alt="paid leggings">').join('')}<small>${i+1} paid</small></span><b class="offer-plus">+</b><span class="free-stack">${Array.from({length:i+1},()=>'<img src="'+image(0)+'" alt="free leggings">').join('')}<small>${i+1} FREE</small></span></span><span class="offercopy"><strong>${x.title.replace(' + ',' + ')}</strong><span class="unitprice">$${(x.price/x.n).toFixed(2)} per pair</span><small>${x.detail}</small></span><span class="offerprice">$${x.price}</span>${x.badge?`<span class="badge">${x.badge}</span>`:''}${offerDetails(i)}</button>`).join('');
+ $('offers').innerHTML=tiers.map((x,i)=>`<button class="offer ${i===tier?'selected':''}" data-tier="${i}" aria-pressed="${i===tier}" aria-expanded="${i===tier}" aria-controls="offer-details-${i}"><span class="bundle-art paid-free-art"><span class="paid-stack">${Array.from({length:i+1},()=>'<img src="'+offerImage+'" alt="paid leggings">').join('')}<small>${i+1} paid</small></span><b class="offer-plus">+</b><span class="free-stack">${Array.from({length:i+1},()=>'<img src="'+offerImage+'" alt="free leggings">').join('')}<small>${i+1} FREE</small></span></span><span class="offercopy"><strong>${x.title.replace(' + ',' + ')}</strong><span class="unitprice">$${(x.price/x.n).toFixed(2)} per pair</span><small>${x.detail}</small></span><span class="offerprice">$${x.price}</span>${x.badge?`<span class="badge">${x.badge}</span>`:''}${offerDetails(i)}</button>`).join('');
  $('offerbanner').textContent=t.title.toUpperCase();
  document.querySelector('.instruction').textContent=`✓ Choose a color for every pair — ${t.n/2} paid + ${t.n/2} FREE.`;
  document.querySelectorAll('[data-tier]').forEach(b=>b.onclick=()=>setTier(+b.dataset.tier));
@@ -61,7 +62,7 @@ function render(){normalize();const t=tiers[tier],visible=pairs.slice(0,t.n),p=p
  $('gallerycolors').innerHTML=colors.map((c,i)=>`<button data-gallery="${i}" class="${i===previewColor?'active':''}" aria-label="Preview ${c[0]}"><img src="${image(i)}" alt="${c[0]}"></button>`).join('');document.querySelectorAll('[data-gallery]').forEach(b=>b.onclick=()=>{previewColor=+b.dataset.gallery;render()});
  $('copycolor').disabled=p.color===null||t.n===1;$('next').disabled=t.n===1;$('next').textContent=active===t.n-1?'First pair →':'Next pair →';
  $('giftheading').textContent='GIFTS UNLOCKED';
- $('giftcards').innerHTML=Array.from({length:3},(_,i)=>`<div class="gift ${i<=tier?'':'locked'}"><img src="${image(0)}" alt="Free leggings pair ${i+1}"><strong>Free pair ${i+1}</strong><small>${i<=tier?'Choose your color & fit':'Unlocked with Buy '+(i+1)}</small><span class="status">${i<=tier?'✓ FREE':'🔒 Locked'}</span></div>`).join('');
+ $('giftcards').innerHTML=Array.from({length:3},(_,i)=>`<div class="gift ${i<=tier?'':'locked'}"><img src="${offerImage}" alt="Free leggings pair ${i+1}"><strong>Free pair ${i+1}</strong><small>${i<=tier?'Choose your color & fit':'Unlocked with Buy '+(i+1)}</small><span class="status">${i<=tier?'✓ FREE':'🔒 Locked'}</span></div>`).join('');
  $('upgrade').hidden=tier===2;$('upgrade').textContent=`Add $${(tiers[Math.min(tier+1,2)].price-t.price).toFixed(2)}: get 2 more leggings pairs →`;
  $('add').textContent=done===t.n?`+ ADD TO BAG   $${(t.price+shipping).toFixed(2)}  →`:!p.size||!p.length?'SELECT YOUR SIZE & LENGTH →':`CHOOSE YOUR COLOURS · ${done}/${t.n} READY`; $('installment').textContent='$'+((t.price+shipping)/4).toFixed(2);
  $('stickyadd').textContent=done===t.n?'Add My Bundle':!p.size||!p.length?'Choose your fit':'Finish your colors';$('stickyprice').textContent=`$${(t.price+shipping).toFixed(2)}`;
