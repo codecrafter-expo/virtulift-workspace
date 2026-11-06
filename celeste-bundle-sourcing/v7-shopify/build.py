@@ -38,7 +38,7 @@ end = s.index('\n    priceOnButton();', start)
 s = s[:start] + '''    function priceOnButton() {
       var btn = section.querySelector('[data-clx-atc]');
       if (!btn) return;
-      var amount = [6495,11995,16995][v7Count-1];
+      var amount = [6495,11495,15995][v7Count-1];
       var expected='<span class="v7-atc-label">Add To Cart</span><span class="clx-atc-price"><del aria-label="Bundle value">'+money(6495*v7Count*2)+'</del><b>'+money(amount)+'</b></span><span class="v7-atc-arrow" aria-hidden="true">&rarr;</span>';
       if(btn.innerHTML!==expected)btn.innerHTML=expected;
     }
@@ -94,6 +94,10 @@ def recolour_main(value):
 main['settings']=recolour_main(main['settings'])
 main['settings']['sq_ship_eta_prefix']='Order today for delivery by'
 main['blocks']=recolour_main(main['blocks'])
+# Latest owner request: a concise opening and two-column benefit list for V7.
+main['settings'].update(sq_title_override='UltraSculpt™ Leggings',sq_title_accent='',sq_title_one_line=False,sq_eyebrow='UltraSculpt',sq_subhead='Smoothing support. Everyday comfort.',sq_promise='',sq_body='A soft, high-rise fit that moves with you.',sq_body_words=0,sq_ben_cols='2')
+for key,text in [('sq_benefit_shape','Smoothing waist'),('sq_benefit_squat','Stays put'),('sq_benefit_pockets','Phone pockets'),('sq_benefit_fit','True to size')]:
+    main['blocks'][key]['settings'].update(text=text,detail='',proof='')
 # Only inherited alternate purchase routes/old quantity offers are disabled.
 main['settings'].update(use_sticky_atc=False,use_sticky_atc_on_mobile=False,enable_dynamic_checkout=False,sq_installments='')
 main['blocks']['clx_dynamic_checkout']['settings']['show_dynamic_checkout']=False
@@ -105,7 +109,10 @@ for key in original['sections']:
     if key!='clx_square_pdp_main':assert original['sections'][key]==t['sections'][key],key
 for file in (ROOT/'src').iterdir():
     kind = 'snippets' if file.suffix=='.liquid' else 'assets'
-    save(kind+'/'+file.name,file.read_text(encoding='utf-8'))
+    body=file.read_text(encoding='utf-8')
+    if file.name=='clx-v7-offers.liquid':
+        body=once(body,"{% render 'clx-v7-palette', section: section %}","{% render 'clx-v7-palette', section: section %}\n{% render 'clx-v7-opening', section: section %}")
+    save(kind+'/'+file.name,body)
 (AFTER/'assets').mkdir(parents=True,exist_ok=True)
 shutil.copyfile(ROOT.parent/'offer-v3-bundles/assets/leggings-model-cutout.png',AFTER/'assets/clx-v7-leggings-cutout.png')
 manifest={p.relative_to(AFTER).as_posix():{'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in AFTER.rglob('*') if p.is_file()}

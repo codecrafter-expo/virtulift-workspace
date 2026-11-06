@@ -1,6 +1,6 @@
 (function(){
  'use strict';
- const prices=[6495,11995,16995];
+ const prices=[6495,11495,15995];
  const proposedUnitValue=6495;
  const money=c=>'$'+(c/100).toFixed(2).replace(/\.00$/,'');
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,7 +13,7 @@
    if(window.CelesteV7Gallery)window.CelesteV7Gallery.mount(section);
    const stack=n=>`<span class="v7-stack" style="--n:${n}">${Array.from({length:n},(_,i)=>`<img src="${image}" alt="" style="--i:${i}" width="32" height="56">`).join('')}</span>`;
    const group=n=>`<span class="v7-item-group">${stack(n)}</span>`;
-   const freeRow=n=>`<span class="v7-detail-row"><span class="v7-check" aria-hidden="true">&#10003;</span><span><b>${n} FREE leggings <span class="v7-inline-value">(${money(proposedUnitValue*n)} value)</span></b><small>Choose a colour for every pair.</small></span></span>`;
+   const freeRow=n=>`<span class="v7-detail-row"><span class="v7-check" aria-hidden="true">&#10003;</span><span><b>${n} FREE ${n===1?'pair':'pairs'} <span class="v7-inline-value">(${money(proposedUnitValue*n)} value)</span></b><small>Pick the colours you love.</small></span></span>`;
    const details=n=>n<3?freeRow(n):`<span class="v7-included"><span class="v7-check-circle" aria-hidden="true">&#10003;</span><b>${n} UltraSculpt leggings</b></span>
      <span class="v7-gift-divider">PLUS FREE GIFTS</span>
      ${freeRow(n)}
@@ -31,7 +31,7 @@
     host.querySelector('[data-v7-price]').textContent=money(prices[n-1]);
     host.querySelector('[data-v7-compare]').textContent=money(proposedUnitValue*n*2);
     host.querySelector('[data-v7-compare]').hidden=false;
-    host.querySelector('[data-v7-save]').textContent=`${n} FREE ${n===1?'pair':'pairs'}`;
+    host.querySelector('[data-v7-save]').textContent=`${n} FREE ${n===1?'pair':'pairs'} included`;
     const shippingGift=`<div class="v7-gift v7-shipping" aria-label="Free standard shipping included with every offer, zero dollars"><div class="v7-gift-content">${shipping}<span class="v7-gift-value">$0.00</span><b>FREE Shipping</b></div></div>`;
     const freePairs=[1,2,3].map(i=>`<div class="v7-gift ${i>n?'is-locked':''}" aria-label="Free leggings pair ${i}, proposed value ${money(proposedUnitValue)}, ${i>n?'locked, unlock with Buy '+i:'included'}"><div class="v7-gift-content" ${i>n?'aria-hidden="true"':''}><img src="${image}" alt="" width="64" height="64"><del class="v7-gift-value" aria-label="Proposed pair value">${money(proposedUnitValue)}</del><b>FREE Pair ${i}</b></div>${i>n?`<div class="v7-lock" aria-hidden="true">${lock}<span>Locked</span></div>`:''}</div>`);
     host.querySelector('[data-v7-gifts]').innerHTML=[shippingGift,...freePairs].join('<span class="v7-gift-plus" aria-hidden="true">+</span>');

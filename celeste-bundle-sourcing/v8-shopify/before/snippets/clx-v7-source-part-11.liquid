@@ -1,0 +1,64 @@
+<script>
+(function () {
+  var sid = {{ section.id | json }};
+  function boot() {
+    var root = document.getElementById('bsc-size-measure-' + sid);
+    var dataEl = document.getElementById('PdpSizeChartData-' + sid);
+    if (!root || !dataEl) return;
+    var cfg = null;
+    try { cfg = (JSON.parse(dataEl.textContent || '{}') || {}).json_metafield || null; } catch (e) { cfg = null; }
+    if (!cfg) return;
+
+    function inValue(o) { return (o && (o.in || o.IN)) || ''; }
+    function rowFor(list, size) {
+      list = list || [];
+      for (var i = 0; i < list.length; i += 1) {
+        if (String(list[i].size) === String(size)) return list[i];
+      }
+      return null;
+    }
+    function measure(row, key) {
+      // Buckets are keyed by size group ('7/8_length', 'regular', ...) on the 21 products where
+      // Halara offers a group toggle, and only 'default' on the rest - so read the group the
+      // chart opens on rather than assuming a fixed key.
+      if (!row || !row.measurements) return '';
+      var want = String(cfg.default_length || 'default').trim().replace(/\s+/g, '_').toLowerCase();
+      var bucket = row.measurements[want] || row.measurements['default'] || row.measurements.full;
+      if (!bucket) {
+        var keys = Object.keys(row.measurements);
+        bucket = keys.length ? row.measurements[keys[0]] : null;
+      }
+      return bucket ? inValue(bucket[key]) : '';
+    }
+    function cell(label, value) {
+      return value ? '<span>' + label + ': <strong>' + value + ' IN</strong></span>' : '';
+    }
+
+    function update() {
+      var btn = document.querySelector(
+        '.pdp-size-option-block .pdp-size-btn.active[data-section-id="' + sid + '"]');
+      var size = btn && btn.getAttribute('data-option-value');
+      if (!size) { root.hidden = true; return; }
+      var b = rowFor(cfg.body_measurements, size);
+      var p = rowFor(cfg.product_measurements, size);
+      var line1 = cell('Waist', measure(b, 'waist')) + cell('Hip', measure(b, 'hip'));
+      var line2 = cell('Inseam', measure(p, 'inseam')) + cell('Outseam', measure(p, 'outseam'));
+      if (!line1 && !line2) { root.hidden = true; return; }
+      root.querySelector('[data-bsc-measure-body]').innerHTML = line1;
+      root.querySelector('[data-bsc-measure-product]').innerHTML = line2;
+      root.hidden = false;
+    }
+
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.pdp-size-option-block .pdp-size-btn')) {
+        setTimeout(update, 40);
+      }
+    });
+    document.addEventListener('hl:variant-changed', update);
+    document.addEventListener('variant:change', update);
+    update();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
