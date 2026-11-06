@@ -18,8 +18,23 @@ for(let n=1;n<=3;n++){
  near(get('prelaunchCash'),9200);near(get('openingStock'),700);
  assert.ok(view.every(r=>r.values.every(Number.isFinite)&&Number.isFinite(r.total)));
 }
-const html=fs.readFileSync(path.join(__dirname,'template.html'),'utf8').replace('/* MODEL */',()=>fs.readFileSync(path.join(__dirname,'model.js'),'utf8')).replace('/* TARGETS */',()=>fs.readFileSync(path.join(__dirname,'targets.js'),'utf8')+'\nconst targetSpec='+JSON.stringify(targetSpec)+';').replace('/* APP */',()=>fs.readFileSync(path.join(__dirname,'app.js'),'utf8'));
+const weekly=require('./weekly.js'),weeklyBase=weekly.calculate(base.rows);
+for(const scenario of Object.values(model.presets))for(const month of weekly.calculate(model.calculate(scenario).rows))for(const group of month.groups){
+ near(group.rows.reduce((s,r)=>s+r.days,0),30);
+ for(const [key,,,format,mode] of group.fields){
+  if(mode==='cumulative')near(group.rows.at(-1).values[key],group.totals[key]);
+  else near(group.rows.reduce((s,r)=>s+r.values[key],0),group.totals[key]);
+ }
+}
+for(const month of weeklyBase){
+ const sales=month.groups[0].rows,rev=month.groups[1].rows;
+ for(let i=0;i<5;i++){const s=sales[i].values,r=rev[i].values;near(s.newVip+s.newGuests,s.newCustomers);near(s.bundle2+s.bundle4+s.bundle6,s.newVip);near(s.adSpend,40*s.newCustomers);near(r.grossRevenue-r.productRefund-r.subscriptionRefund,r.netRevenue);}
+}
+const html=fs.readFileSync(path.join(__dirname,'template.html'),'utf8').replace('/* MODEL */',()=>fs.readFileSync(path.join(__dirname,'model.js'),'utf8')).replace('/* TARGETS */',()=>fs.readFileSync(path.join(__dirname,'targets.js'),'utf8')+'\nconst targetSpec='+JSON.stringify(targetSpec)+';\n'+fs.readFileSync(path.join(__dirname,'weekly.js'),'utf8')).replace('/* APP */',()=>fs.readFileSync(path.join(__dirname,'app.js'),'utf8'));
 fs.writeFileSync(path.join(__dirname,'Celeste-VIP-12-Month-Dashboard.html'),html);
 fs.writeFileSync(path.join(__dirname,'base-model.json'),JSON.stringify({assumptions:model.defaults,...base,presets:Object.fromEntries(Object.entries(model.presets).map(([k,a])=>[k,{assumptions:a,...model.calculate(a)}]))},null,2));
+fs.writeFileSync(path.join(__dirname,'weekly-base.json'),JSON.stringify(weeklyBase,null,2));
+const wf=weekly.groups.flatMap(g=>g.fields),weeklyHeader=['Month','Period','Days',...wf.map(f=>f[1])];
+fs.writeFileSync(path.join(__dirname,'weekly-targets.csv'),weeklyHeader.join(',')+'\n'+weeklyBase.flatMap(m=>m.groups[0].rows.map((r,i)=>[m.month,r.label,r.days,...m.groups.flatMap(g=>g.fields.map(f=>g.rows[i].values[f[0]].toFixed(4)))].join(','))).join('\n'));
 const keys=Object.keys(base.rows[0]);fs.writeFileSync(path.join(__dirname,'monthly-base.csv'),keys.join(',')+'\n'+base.rows.map(r=>keys.map(k=>r[k]).join(',')).join('\n'));
 console.log('PASS: cohort, guest conversion, churn, inventory, profit, and cash reconciliation. Built dashboard and base exports.');

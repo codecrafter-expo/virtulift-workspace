@@ -23,8 +23,9 @@ boldmoney=w.add_format({'bold':True,'num_format':'$#,##0;[Red]($#,##0)','font_co
 boldnum=w.add_format({'bold':True,'num_format':'0.0','font_color':green})
 dash=w.add_worksheet('Dashboard')
 launch_sheets=[w.add_worksheet(name) for name in ['Month 1','Month 1 + 2','Month 1 + 2 + 3']]
+weekly_sheet=w.add_worksheet('Weekly Targets')
 ass=w.add_worksheet('Assumptions'); monthly=w.add_worksheet('Monthly Model'); cohort=w.add_worksheet('VIP Cohorts'); scen=w.add_worksheet('Scenario Snapshots'); notes=w.add_worksheet('Methodology')
-for sh in [dash,*launch_sheets,ass,monthly,cohort,scen,notes]:
+for sh in [dash,*launch_sheets,weekly_sheet,ass,monthly,cohort,scen,notes]:
  sh.hide_gridlines(2);sh.set_tab_color(green);sh.set_default_row(20)
 descriptions={
 'customers':('New customers each month','All newly acquired buyers, VIP plus guests.'),
@@ -165,7 +166,36 @@ for n,sh in enumerate(launch_sheets,start=1):
    sh.write_formula(rr,total_col,formula,style,val);sh.write(rr,note_col,meaning+' — '+detail,note);rr+=1
  sh.print_area(0,0,rr-1,lastcol)
  sh.conditional_format(7,1,rr-1,total_col,{'type':'cell','criteria':'<','value':0,'format':w.add_format({'font_color':'#B94343'})})
-launch_sheets[0].activate()
+weekly_data=json.loads((HERE/'weekly-base.json').read_text(encoding='utf-8'))
+sh=weekly_sheet
+sh.merge_range('A1:K1','First 90 days | weekly operating targets',title);sh.set_row(0,36)
+sh.merge_range('A2:K3','Four 7-day weeks + a 2-day closeout in each 30-day planning month. These are even daily pacing targets, not calendar dates. Fractional customers and orders are expected averages: aim for the cumulative pace instead of rounding every weekly metric upward. Inputs link to Assumptions and the monthly model.',note)
+sh.merge_range('A4:K5','Net revenue means after refunds but before operating expenses, not profit. Membership revenue is prorated for pacing; actual collection timing depends on signup anniversaries. MRR is a monthly run rate and is not added as a weekly metric. $11 already includes product and delivery; figures round for display.',note)
+sh.set_column('A:A',31);sh.set_column('B:K',17);sh.freeze_panes(6,1)
+sh.set_landscape();sh.set_paper(9);sh.fit_to_pages(1,0);sh.repeat_rows(0,4)
+rr=6
+for month in weekly_data:
+ m=month['month'];sh.merge_range(rr,0,rr,10,f'Month {m} — launch days {(m-1)*30+1}–{m*30}',target_head);sh.set_row(rr,28);rr+=2
+ for group in month['groups']:
+  fields=group['fields'];sh.merge_range(rr,0,rr,10,group['title'],target_head);rr+=1
+  sh.write_row(rr,0,['Planning period']+[f[1] for f in fields],head);sh.set_row(rr,48);rr+=1
+  first_row=rr
+  for block in group['rows']:
+   sh.write(rr,0,f"{block['label']} | month days {block['start']}–{block['end']}",target_label);sh.set_row(rr,28)
+   for cc,field in enumerate(fields,start=1):
+    key,lab,source,fmt,*rest=field;factor=block['end'] if rest else block['days']
+    formula=f"='Monthly Model'!{col(m)}{mr[source]}*{factor}/30"
+    sh.write_formula(rr,cc,formula,target_money if fmt=='money' else target_count,block['values'][key])
+   rr+=1
+  sh.write(rr,0,f'Month {m} total / final pace',target_head);sh.set_row(rr,28)
+  for cc,field in enumerate(fields,start=1):
+   key,lab,source,fmt,*rest=field
+   formula=f'={col(cc)}{rr}' if rest else f'=SUM({col(cc)}{first_row+1}:{col(cc)}{rr})'
+   sh.write_formula(rr,cc,formula,target_money if fmt=='money' else target_count,group['totals'][key])
+  rr+=2
+sh.merge_range(rr,0,rr+2,10,'Pacing assumption: new orders, renewals, reorders and refund allowances are evenly spread over the days in each model month. These weekly targets are not an intramonth cash forecast. Member-renewal rows are billing events, not unique-member totals across multiple months. See Monthly Model for profit and inventory cash.',note)
+sh.print_area(0,0,rr+2,10)
+weekly_sheet.activate()
 # Dashboard and charts all link to formulas, not static screenshots.
 dash.set_column('A:A',3);dash.set_column('B:D',24);dash.set_column('E:E',3);dash.set_column('F:H',24)
 dash.merge_range('B2:H3','Celeste L’Amour | VIP economics',title);dash.merge_range('B4:H5','12-month planning model · 100 total new customers/month by default · USD. Edit blue cells in Assumptions; charts and financials update in Excel.',note)

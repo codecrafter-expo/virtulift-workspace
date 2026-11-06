@@ -9,7 +9,7 @@ wb=openpyxl.load_workbook(P/'Celeste-VIP-12-Month-Plan.xlsx',data_only=False)
 cached=openpyxl.load_workbook(P/'Celeste-VIP-12-Month-Plan.xlsx',data_only=True)
 data=json.loads((P/'base-model.json').read_text())
 keys=list(data['rows'][0]); ar={wb['Assumptions'].cell(r,1).value:r for r in range(5,5+len(data['assumptions']))}
-def run(overrides,expected,target_views):
+def run(overrides,expected,target_views,weekly_views):
  @lru_cache(None)
  def cell(sheet,addr):
   c=wb[sheet][addr];value=c.value
@@ -43,6 +43,20 @@ def run(overrides,expected,target_views):
      addr=f'{get_column_letter(cc)}{rr}';actual=cell(sh,addr)
      assert abs(actual-val)<1e-6,(overrides,sh,addr,metric['key'],actual,val);count+=1
     rr+=1
+ rr=7
+ for month in weekly_views:
+  rr+=2
+  for group in month['groups']:
+   rr+=2
+   for block in group['rows']:
+    for cc,field in enumerate(group['fields'],start=2):
+     addr=f'{get_column_letter(cc)}{rr}';val=block['values'][field[0]];actual=cell('Weekly Targets',addr)
+     assert abs(actual-val)<1e-6,(overrides,'Weekly Targets',addr,actual,val);count+=1
+    rr+=1
+   for cc,field in enumerate(group['fields'],start=2):
+    addr=f'{get_column_letter(cc)}{rr}';val=group['totals'][field[0]];actual=cell('Weekly Targets',addr)
+    assert abs(actual-val)<1e-6,(overrides,'Weekly Targets',addr,actual,val);count+=1
+   rr+=2
  if not overrides:
   for sh in wb:
    for rr in sh:
@@ -51,13 +65,13 @@ def run(overrides,expected,target_views):
       assert abs(cell(sh.title,c.coordinate)-cached[sh.title][c.coordinate].value)<1e-6,(sh.title,c.coordinate)
  return count
 def target_model(change):
- code="const m=require('./model.js'),t=require('./targets.js'),s=require('./target-spec.json');const a={...m.defaults,..."+json.dumps(change)+"};const rows=m.calculate(a).rows;console.log(JSON.stringify({rows,views:[1,2,3].map(n=>t.period(rows,a,s,n))}))"
+ code="const m=require('./model.js'),t=require('./targets.js'),s=require('./target-spec.json'),weekly=require('./weekly.js');const a={...m.defaults,..."+json.dumps(change)+"};const rows=m.calculate(a).rows;console.log(JSON.stringify({rows,views:[1,2,3].map(n=>t.period(rows,a,s,n)),weeks:weekly.calculate(rows)}))"
  return json.loads(subprocess.check_output(['node','-e',code],cwd=P,text=True))
 base_targets=target_model({})
-count=run({},data['rows'],base_targets['views'])
+count=run({},data['rows'],base_targets['views'],base_targets['weeks'])
 change={'vip':55,'guestConvert':5,'guestRepeat':2,'cac':47,'churn1':42,'refund':11,'owner':1000,'mix2':30,'mix4':40,'mix6':30}
 changed_targets=target_model(change)
-count+=run(change,changed_targets['rows'],changed_targets['views'])
+count+=run(change,changed_targets['rows'],changed_targets['views'],changed_targets['weeks'])
 assert len(wb['Dashboard']._charts)==4
-assert cached.active.title=='Month 1'
-print(f'PASS: {count} monthly and launch-target outputs independently recalculated, all base cached formulas match, changed-input scenario matches JS, three launch tabs and four Excel charts present.')
+assert cached.active.title=='Weekly Targets'
+print(f'PASS: {count} monthly, launch and weekly outputs independently recalculated, all base cached formulas match, changed-input scenario matches JS, weekly target sheet and four Excel charts present.')
