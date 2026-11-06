@@ -1,6 +1,6 @@
 """Build isolated V8 files from a frozen V7 snapshot; never changes Shopify."""
 from pathlib import Path
-import hashlib, json
+import hashlib, json, sys
 
 ROOT = Path(__file__).resolve().parent
 BEFORE, AFTER = ROOT/'before', ROOT/'after'
@@ -52,7 +52,10 @@ assert template['order']==original['order']
 for key in original['sections']:
     if key!='clx_square_pdp_main':assert template['sections'][key]==original['sections'][key]
 assert template['sections']['clx_square_pdp_main']['settings']['product_selector'].endswith('v8-0')
+sys.path.insert(0,str(ROOT.parent/'pdp-details-refresh'))
+from transform import apply_refresh
+apply_refresh(AFTER,'v8')
 manifest={p.relative_to(AFTER).as_posix():{'md5':hashlib.md5(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in AFTER.rglob('*') if p.is_file()}
 assert all('v8' in name for name in manifest)
 (ROOT/'build-manifest.json').write_text(json.dumps({'files':manifest,'theme_id':147038044211,'product_id':8056644894771,'base_product_id':8055876124723},indent=2),encoding='utf-8')
-print(f'Built {len(manifest)} V8-only files. Original section order and non-main sections preserved.')
+print(f'Built {len(manifest)} V8-only files. Scoped details, services and cross-sell spacing; original section order preserved.')

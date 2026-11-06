@@ -1,5 +1,7 @@
 # UltraSculpt V8 — compact preset packs
 
+Latest details update: both drafts now replace Our Offerings with the four product-detail accordions, correct free-shipping copy, consolidate fabric details and add cross-sell spacing. Mobile accordions directly follow the CTA, followed by V8's optional Circle card. See `../pdp-details-refresh/README.md` for this later approved scope and snapshots; earlier preservation audits describe their original phases.
+
 V8 duplicates the current leggings-only V7 draft and replaces its repeated colour/fit pickers with a compact preset-pack builder. **V7 keeps its original gallery and per-pair selector. Later owner requests also update its prices, opening copy, benefit layout and offer/gift styling.** Both versions are in the same unpublished Shopify theme; switching product preview links does not require switching themes.
 
 | Resource | Preserved V7 | New V8 |

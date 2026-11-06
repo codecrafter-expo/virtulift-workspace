@@ -1,6 +1,6 @@
 """Derive V7 from the current Admin V3 snapshot. Never writes to Shopify."""
 from pathlib import Path
-import copy, hashlib, json, re, shutil
+import copy, hashlib, json, re, shutil, sys
 
 ROOT = Path(__file__).resolve().parent
 BEFORE, AFTER = ROOT / 'before', ROOT / 'after'
@@ -115,6 +115,9 @@ for file in (ROOT/'src').iterdir():
     save(kind+'/'+file.name,body)
 (AFTER/'assets').mkdir(parents=True,exist_ok=True)
 shutil.copyfile(ROOT.parent/'offer-v3-bundles/assets/leggings-model-cutout.png',AFTER/'assets/clx-v7-leggings-cutout.png')
+sys.path.insert(0,str(ROOT.parent/'pdp-details-refresh'))
+from transform import apply_refresh
+apply_refresh(AFTER,'v7')
 manifest={p.relative_to(AFTER).as_posix():{'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in AFTER.rglob('*') if p.is_file()}
-(ROOT/'build-manifest.json').write_text(json.dumps({'files':manifest,'preserved_sections':list(k for k in t['sections'] if k!='clx_square_pdp_main'),'preserved_order':t['order']},indent=2),encoding='utf-8')
-print('Built V7: all section order and 10 non-purchase sections preserved; isolated offer UI and draft checkout gate.')
+(ROOT/'build-manifest.json').write_text(json.dumps({'files':manifest,'preserved_sections':list(k for k in t['sections'] if k not in ['clx_square_pdp_main','blocks_PamEi8','pdp_cross_sell_tabs_aKQrP3']),'approved_details_sections':['blocks_PamEi8','pdp_cross_sell_tabs_aKQrP3'],'preserved_order':t['order']},indent=2),encoding='utf-8')
+print('Built V7: scoped details accordion, service copy and cross-sell spacing; section order and draft checkout gate preserved.')
