@@ -21,8 +21,10 @@ note=w.add_format({'text_wrap':True,'valign':'top','font_color':'#586C60'})
 inputfmt=w.add_format({'num_format':'0.00','font_color':'#1565C0','bg_color':'#EBF4FC','locked':False})
 boldmoney=w.add_format({'bold':True,'num_format':'$#,##0;[Red]($#,##0)','font_color':green,'bg_color':'#EDF4EC'})
 boldnum=w.add_format({'bold':True,'num_format':'0.0','font_color':green})
-dash=w.add_worksheet('Dashboard'); ass=w.add_worksheet('Assumptions'); monthly=w.add_worksheet('Monthly Model'); cohort=w.add_worksheet('VIP Cohorts'); scen=w.add_worksheet('Scenario Snapshots'); notes=w.add_worksheet('Methodology')
-for sh in [dash,ass,monthly,cohort,scen,notes]:
+dash=w.add_worksheet('Dashboard')
+launch_sheets=[w.add_worksheet(name) for name in ['Month 1','Month 1 + 2','Month 1 + 2 + 3']]
+ass=w.add_worksheet('Assumptions'); monthly=w.add_worksheet('Monthly Model'); cohort=w.add_worksheet('VIP Cohorts'); scen=w.add_worksheet('Scenario Snapshots'); notes=w.add_worksheet('Methodology')
+for sh in [dash,*launch_sheets,ass,monthly,cohort,scen,notes]:
  sh.hide_gridlines(2);sh.set_tab_color(green);sh.set_default_row(20)
 descriptions={
 'customers':('New customers each month','All newly acquired buyers, VIP plus guests.'),
@@ -112,6 +114,58 @@ for k in keys:
  monthly.write_formula(rr,13,formula,money if k in cashkeys else num,cached)
 monthly.write(len(keys)+6,0,'MRR, customer pools and stock use Month 12 balance in total column.',note)
 monthly.conditional_format(4,1,len(keys)+3,13,{'type':'cell','criteria':'<','value':0,'format':w.add_format({'font_color':'#B94343'})})
+# Short-horizon target sheets: transaction flows sum, balances do not.
+target_spec=json.loads((HERE/'target-spec.json').read_text(encoding='utf-8'))
+target_head=w.add_format({'bold':True,'bg_color':'#E3EEE2','font_color':navy,'text_wrap':True,'valign':'vcenter'})
+target_label=w.add_format({'font_color':navy,'text_wrap':True,'valign':'vcenter'})
+target_money=w.add_format({'num_format':'$#,##0.00;[Red]($#,##0.00);$0.00','valign':'vcenter'})
+target_count=w.add_format({'num_format':'0.00;[Red](0.00);0','valign':'vcenter'})
+target_percent=w.add_format({'num_format':'0.0"%"','valign':'vcenter'})
+def target_cell(key,month):
+ r=rows[month-1];c=col(month)
+ def ref(k):return f"'Monthly Model'!{c}{mr[k]}"
+ if key in mr:return '='+ref(key),r[key]
+ if key in a:return '='+A(key),a[key]
+ if key in ['dailyBuyers','dailyAds']:
+  k='newCustomers' if key=='dailyBuyers' else 'adSpend'
+  return '='+ref(k)+'/30',r[k]/30
+ if key=='membershipRevenue':return '='+ref('mrr'),r['mrr']
+ if key=='setupExpense':return ('='+A('setup'),a['setup']) if month==1 else ('=0',0)
+ if key=='afterSetup':return '='+ref('profit')+('-'+A('setup') if month==1 else ''),r['profit']-(a['setup'] if month==1 else 0)
+ if key in ['prelaunchInventory','prelaunchCash']:
+  if month!=1:return '=0',0
+  extra=key=='prelaunchCash'
+  return f"={A('initialUnits')}*{A('cost')}"+('+'+A('setup') if extra else ''),a['initialUnits']*a['cost']+(a['setup'] if extra else 0)
+ if re.match(r'cohort[123]Paid$',key):
+  start=int(key[6]);cohort_rows=[(rr,vs) for st,t,rr,vs in cr if st==start and month>start]
+  return '='+('+'.join(f"'VIP Cohorts'!{col(month+3)}{rr}" for rr,vs in cohort_rows) or '0'),sum(vs[month-1] for rr,vs in cohort_rows)
+ raise ValueError(key)
+for n,sh in enumerate(launch_sheets,start=1):
+ total_col=n+1;note_col=n+2;lastcol=note_col
+ sh.merge_range(0,0,0,lastcol,sh.name+' | launch targets',title);sh.set_row(0,36)
+ sh.merge_range(1,0,2,lastcol,'Read each month separately, then the period column. Sales, costs and profit sum across the selected months. MRR and member/stock balances use the final month; opening balances use the beginning. These are planning targets, not actual results.',note)
+ sh.merge_range(3,0,4,lastcol,'Delivery remains included in $11 per pair. Membership starts billing the month after signup. Refunds and losses are allowances to stay below, not goals to maximize. Fractional customer/order counts are expected values; round up for whole-person operating goals. Daily pacing uses 30 days.',note)
+ sh.write_row(6,0,['Target / allowance']+[f'Month {m}' for m in range(1,n+1)]+[f'Through Month {n}','Aggregation / interpretation'],head);sh.set_row(6,32)
+ sh.set_column(0,0,45);sh.set_column(1,total_col,19);sh.set_column(note_col,note_col,70);sh.freeze_panes(7,1)
+ sh.set_landscape();sh.set_paper(9);sh.fit_to_pages(1,0);sh.repeat_rows(0,6)
+ rr=7
+ for group in target_spec:
+  sh.merge_range(rr,0,rr,lastcol,group['title'],target_head);sh.set_row(rr,26);rr+=1
+  for key,lab,mode,fmt,detail in group['rows']:
+   style=target_money if fmt=='money' else target_percent if fmt=='percent' else target_count
+   sh.write(rr,0,lab,target_label);sh.set_row(rr,42)
+   values=[]
+   for month in range(1,n+1):
+    formula,val=target_cell(key,month);values.append(val);sh.write_formula(rr,month,formula,style,val)
+   excelrow=rr+1
+   if mode=='sum':formula=f'=SUM(B{excelrow}:{col(n)}{excelrow})';val=sum(values);meaning='PERIOD TOTAL'
+   elif mode=='avg':formula=f'=SUM(B{excelrow}:{col(n)}{excelrow})/{n}';val=sum(values)/n;meaning='DAILY AVERAGE'
+   elif mode=='start':formula=f'=B{excelrow}';val=values[0];meaning='PERIOD OPENING'
+   else:formula=f'={col(n)}{excelrow}';val=values[-1];meaning='CURRENT ASSUMPTION' if fmt=='percent' or key=='cac' else 'FINAL-MONTH VALUE'
+   sh.write_formula(rr,total_col,formula,style,val);sh.write(rr,note_col,meaning+' — '+detail,note);rr+=1
+ sh.print_area(0,0,rr-1,lastcol)
+ sh.conditional_format(7,1,rr-1,total_col,{'type':'cell','criteria':'<','value':0,'format':w.add_format({'font_color':'#B94343'})})
+launch_sheets[0].activate()
 # Dashboard and charts all link to formulas, not static screenshots.
 dash.set_column('A:A',3);dash.set_column('B:D',24);dash.set_column('E:E',3);dash.set_column('F:H',24)
 dash.merge_range('B2:H3','Celeste L’Amour | VIP economics',title);dash.merge_range('B4:H5','12-month planning model · 100 total new customers/month by default · USD. Edit blue cells in Assumptions; charts and financials update in Excel.',note)

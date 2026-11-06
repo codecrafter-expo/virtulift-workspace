@@ -1,4 +1,4 @@
-const {defaults,calculate,presets}=VipModel;let assumptions={...defaults},result,selected=12;
+const {defaults,calculate,presets}=VipModel;let assumptions={...defaults},result,selected=12,launchPeriod=1;
 const money=v=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v),decimal=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:1}),exact=v=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v);
 const groups=[
  ['Acquisition & membership',['customers','New customers / month',1,10000,1],['vip','New buyers choosing VIP (%)',0,100,1],['cac','Acquisition cost / new buyer ($)',0,300,1],['guestConvert','Existing guests joining VIP / month (%)',0,100,1],['guestRepeat','Existing guests reordering / month (%)',0,100,1],['fee','Monthly membership fee ($)',0,100,.05]],
@@ -25,9 +25,20 @@ function chart(target,series,title){
  document.getElementById(target).innerHTML=svg+'</svg><div class="legend">'+series.map(s=>`<span><i style="background:${s.color}"></i>${s.label}</span>`).join('')+'</div>';
  document.getElementById(target).querySelectorAll('[data-month]').forEach(el=>{const choose=()=>{selected=+el.dataset.month;render();};el.addEventListener('click',choose);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});});
 }
+function renderTargets(){
+ const view=VipTargets.period(result.rows,assumptions,targetSpec,launchPeriod),flat=view.flatMap(g=>g.rows),get=k=>flat.find(r=>r.key===k).total,last=result.rows[launchPeriod-1];
+ const fmt=(v,f)=>f==='money'?exact(v):f==='percent'?decimal(v)+'%':decimal(v);
+ document.querySelectorAll('[data-launch-period]').forEach(b=>{const active=+b.dataset.launchPeriod===launchPeriod;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});
+ document.getElementById('launchPanel').setAttribute('aria-labelledby','launchTab'+launchPeriod);
+ document.getElementById('launchKpis').innerHTML=[['New buyers through M'+launchPeriod,decimal(get('newCustomers'))],['Acquisition budget through M'+launchPeriod,exact(get('adSpend'))],['Operating profit through M'+launchPeriod,exact(get('profit'))],['Membership MRR in M'+launchPeriod,exact(get('mrr'))]].map(([l,v])=>`<article><span>${l}</span><strong>${v}</strong></article>`).join('');
+ const message=launchPeriod===1?'Acquire the first cohort. Membership is free this month; do not expect membership revenue yet.':launchPeriod===2?'Keep acquiring new buyers while collecting the first paid renewals from Month 1 signups.':'Keep acquiring new buyers, retain the Month 1 and Month 2 cohorts, and begin eligible repeat sales.';
+ document.getElementById('launchFocus').textContent=`Month ${launchPeriod} focus: ${message} This month's practical goals: ${Math.ceil(last.newCustomers)} new buyers, ${Math.ceil(last.newVip)} new VIPs, ${Math.ceil(last.paidMembers)} paying VIPs, and ${Math.ceil(last.repeatOrders)} VIP repeat orders. Whole-person/order goals round up; the financial model keeps expected fractions.`;
+ document.getElementById('launchTables').innerHTML=view.map((g,i)=>`<details ${[0,2,5].includes(i)?'open':''}><summary>${g.title}</summary><div class="scroll targetScroll"><table><thead><tr><th>Target / allowance</th>${Array.from({length:launchPeriod},(_,j)=>`<th>Month ${j+1}</th>`).join('')}<th>Through M${launchPeriod}</th><th>How to read it</th></tr></thead><tbody>${g.rows.map(r=>`<tr class="${['profit','afterSetup','netRevenue','mrr'].includes(r.key)?'emphasis':''}"><th>${r.label}</th>${r.values.map(v=>`<td>${fmt(v,r.format)}</td>`).join('')}<td><b>${fmt(r.total,r.format)}</b><small>${r.mode==='sum'?'Period total':r.mode==='start'?'Period opening':r.mode==='avg'?'Daily average':r.format==='percent'||r.key==='cac'?'Current assumption':'Final-month value'}</small></td><td class="targetNote">${r.note}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
+}
 function render(){
  try{result=calculate(assumptions);document.getElementById('error').textContent='';}catch(e){document.getElementById('error').textContent=e.message;return;}
  const s=result.summary,first=result.rows.find(r=>r.cumulative>=0),row=result.rows[selected-1];
+ renderTargets();
  document.querySelector('#kpis').innerHTML=[['Year 1 net revenue',money(s.revenue),'After customer refunds'],['Operating profit',money(s.profit),'Before tax and one-time setup'],['Month 12 membership MRR',money(s.mrr),decimal(result.rows[11].paidMembers)+' paying VIPs'],['Year 1 ad / acquisition spend',money(s.adSpend),money(assumptions.customers*assumptions.cac)+' each month'],['Modeled funding floor',money(s.funding),'Month-end cash trough; add timing buffer'],['Profit after setup',money(s.afterSetup),'Owner pay included only if entered']].map(([l,v,n])=>`<article><span>${l}</span><strong>${v}</strong><small>${n}</small></article>`).join('');
  document.querySelector('#story').textContent=`${assumptions.customers} new buyers/month: ${decimal(assumptions.vip)}% choose VIP. Bundle mix is normalized to ${result.tiers.map(t=>decimal(t.w*100)+'%').join(' / ')} (2 / 4 / 6 pairs). Cumulative operating break-even: ${first?'Month '+first.month:'not reached in Year 1'}. These are estimates, not a forecast from store data.`;
  chart('profitChart',[{key:'profit',label:'Monthly operating profit',color:'#166653'},{key:'cumulative',label:'Cumulative operating profit',color:'#bc7543'}],'Monthly and cumulative operating profit');
@@ -39,6 +50,11 @@ function render(){
  document.querySelector('#tables').innerHTML=sections.map(([title,fields],si)=>`<details ${si===2||si===3?'open':''}><summary>${title}</summary><div class="scroll"><table><thead><tr><th>Metric</th>${result.rows.map(r=>`<th class="${r.month===selected?'selected':''}">M${r.month}</th>`).join('')}</tr></thead><tbody>${fields.map(([key,label])=>`<tr class="${['profit','netRevenue','mrr','cumulativeCash'].includes(key)?'emphasis':''}"><th>${label}</th>${result.rows.map(r=>`<td class="${r.month===selected?'selected':''}">${dollarKeys.has(key)?money(r[key]):decimal(r[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`).join('');
  document.querySelector('#sensitivity').innerHTML='<table><thead><tr><th>Scenario</th><th>VIP join rate</th><th>CAC</th><th>Year profit</th><th>M12 MRR</th></tr></thead><tbody>'+Object.entries(presets).map(([name,a])=>{const q=calculate(a).summary;return `<tr><th>${{base:'Planning base',original:'Thread assumptions, costs corrected',downside:'Downside',upside:'Upside'}[name]}</th><td>${a.vip}%</td><td>${money(a.cac)}</td><td>${money(q.profit)}</td><td>${money(q.mrr)}</td></tr>`;}).join('')+'</tbody></table>';
 }
+document.querySelectorAll('[data-launch-period]').forEach(button=>{
+ const choose=n=>{launchPeriod=n;renderTargets();};
+ button.addEventListener('click',()=>choose(+button.dataset.launchPeriod));
+ button.addEventListener('keydown',e=>{let n=+button.dataset.launchPeriod;if(e.key==='ArrowRight')n=n%3+1;else if(e.key==='ArrowLeft')n=(n+1)%3+1;else if(e.key==='Home')n=1;else if(e.key==='End')n=3;else return;e.preventDefault();choose(n);document.getElementById('launchTab'+n).focus();});
+});
 document.querySelector('#scenario').addEventListener('change',e=>{if(presets[e.target.value]){assumptions={...presets[e.target.value]};controls();render();}});
 document.querySelector('#month').addEventListener('input',e=>{selected=+e.target.value;render();});
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
