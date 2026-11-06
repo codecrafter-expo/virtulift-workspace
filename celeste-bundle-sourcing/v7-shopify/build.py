@@ -39,10 +39,8 @@ s = s[:start] + '''    function priceOnButton() {
       var btn = section.querySelector('[data-clx-atc]');
       if (!btn) return;
       var amount = [6495,11995,16995][v7Count-1];
-      var tag = btn.querySelector('.clx-atc-price');
-      if (!tag) { tag=document.createElement('span');tag.className='clx-atc-price';btn.appendChild(tag); }
-      var expected='<b>'+money(amount)+'</b>';
-      if(tag.innerHTML!==expected)tag.innerHTML=expected;
+      var expected='<span class="v7-atc-label">Add To Cart</span><span class="clx-atc-price"><del aria-label="Bundle value">'+money(6495*v7Count*2)+'</del><b>'+money(amount)+'</b></span><span class="v7-atc-arrow" aria-hidden="true">&rarr;</span>';
+      if(btn.innerHTML!==expected)btn.innerHTML=expected;
     }
 ''' + s[end:]
 start = s.index('    function addBothPairs(e) {')
@@ -66,6 +64,7 @@ s = once(s, needle, needle + '''
 start = s.index('{%- if selected_product.metafields.custom.pdp_variant_matrix != blank -%}')
 end = s.index('{%- endif -%}', start) + len('{%- endif -%}')
 s = s[:start] + '{% comment %}V7 uses only its own complete ProductJson variants.{% endcomment %}' + s[end:]
+s = once(s, 'if (head) head.textContent = longDate(addBusinessDays(now, days[chosen]));', "if (head) head.textContent = addBusinessDays(now, days[chosen]).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});")
 schema = re.search(r'{% schema %}([\s\S]*?){% endschema %}', s)
 data = json.loads(schema[1]);data['name']='UltraSculpt V7 offers';data['class']+=' clx-v7'
 data['presets']=[{'name':'UltraSculpt V7 offers'}]
@@ -85,6 +84,16 @@ t = json.loads(re.sub(r'/\*[\s\S]*?\*/', '', (BEFORE/'templates/product.square-h
 original = copy.deepcopy(t)
 main = t['sections']['clx_square_pdp_main'];main['type']='clx-square-pdp-v7'
 main['settings']['product_selector']='ultrasculpt-high-waisted-tummy-control-leggings-v7-0'
+# User-requested colour revision is confined to this pre-cross-sell main section.
+# Keep actual garment/swatches, neutral text, section ordering and layout intact.
+def recolour_main(value):
+    if isinstance(value,dict):return {k:recolour_main(v) for k,v in value.items()}
+    if isinstance(value,list):return [recolour_main(v) for v in value]
+    if isinstance(value,str):return value.replace('#244317','#095946').replace('#1d3b14','#095946')
+    return value
+main['settings']=recolour_main(main['settings'])
+main['settings']['sq_ship_eta_prefix']='Order today for delivery by'
+main['blocks']=recolour_main(main['blocks'])
 # Only inherited alternate purchase routes/old quantity offers are disabled.
 main['settings'].update(use_sticky_atc=False,use_sticky_atc_on_mobile=False,enable_dynamic_checkout=False,sq_installments='')
 main['blocks']['clx_dynamic_checkout']['settings']['show_dynamic_checkout']=False

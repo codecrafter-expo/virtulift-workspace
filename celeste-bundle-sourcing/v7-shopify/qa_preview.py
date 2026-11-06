@@ -39,9 +39,24 @@ with sync_playwright() as p:
                 assert page.locator('.v7-shipping .v7-lock').count()==0
                 assert page.locator('.v7-shipping .v7-gift-value').inner_text()=='$0.00'
                 assert page.locator('.v7-gift:not(.v7-shipping) .v7-gift-value').all_text_contents()==['$64.95']*3
-                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).borderTopColor')=='rgb(36, 67, 23)'
-                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).backgroundColor')=='rgb(240, 244, 237)'
-                assert page.locator('.v7-shipping-icon').evaluate('(e)=>getComputedStyle(e).color')=='rgb(36, 67, 23)'
+                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).borderTopColor')=='rgb(9, 89, 70)'
+                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).backgroundColor')=='rgba(15, 174, 135, 0.15)'
+                assert page.locator('.v7-shipping-icon').evaluate('(e)=>getComputedStyle(e).color')=='rgb(9, 89, 70)'
+                assert page.locator('.v7-item-group small,.v7-copy small').count()==0
+                assert not __import__('re').search(r'\d (?:paid|pairs total)',page.locator('[data-v7-tiers]').inner_text())
+                assert 'Proposed bundle value at' not in page.locator('[data-v7-offers]').inner_text()
+                assert page.locator('.v7-sale').evaluate('(e)=>getComputedStyle(e).display==="grid"&&e.scrollWidth<=e.clientWidth+1')
+                assert page.locator('.v7-tier.is-selected .v7-gift-divider:visible').count()==(1 if n==3 else 0)
+                assert page.locator('.v7-draft-note').count()==0
+                assert page.locator('[data-clx-atc] .v7-atc-label').inner_text()=='Add To Cart',page.locator('[data-clx-atc]').inner_text()
+                assert page.locator('[data-clx-atc] .clx-atc-price b').inner_text()==['$64.95','$119.95','$169.95'][n-1]
+                assert page.locator('[data-clx-atc] .clx-atc-price del').inner_text()==['$129.90','$259.80','$389.70'][n-1]
+                assert page.locator('.clx-ship__eta').evaluate('(e)=>getComputedStyle(e).borderTopStyle==="dashed" && getComputedStyle(e).borderBottomStyle==="dashed"')
+                assert __import__('re').match(r'\w{3}, \w{3} \d+',page.locator('[data-clx-ship-date]').inner_text())
+                price_fonts=page.locator('.v7-price').evaluate_all('(els)=>els.map(e=>({current:getComputedStyle(e.querySelector("b")).fontSize,compare:getComputedStyle(e.querySelector("del")).fontSize,bold:getComputedStyle(e.querySelector("b")).fontWeight,regular:getComputedStyle(e.querySelector("del")).fontWeight}))')
+                assert all(x['current']==x['compare'] and x['bold']=='700' and x['regular']=='400' for x in price_fonts),price_fonts
+                for selector,prop in [('.clx-annc','backgroundColor'),('.clx-pair__offer','backgroundColor'),('[data-clx-atc]','backgroundColor'),('.pdp-option-heading','color'),('[data-clx-ship-date]','color'),('.pdp-fabric-heading','color')]:
+                    assert page.locator('.clx-v7 '+selector).first.evaluate('(e,p)=>getComputedStyle(e)[p]',prop)=='rgb(9, 89, 70)',selector
                 assert page.locator('[data-v7-price]').inner_text()==['$64.95','$119.95','$169.95'][n-1]
                 rects=page.locator('.v7-tier-top').evaluate_all('(els)=>els.map(e=>({copy:e.querySelector(".v7-copy").getBoundingClientRect().right,price:e.querySelector(".v7-price").getBoundingClientRect().left,art:e.querySelector(".v7-products").getBoundingClientRect().right,text:e.querySelector(".v7-copy").getBoundingClientRect().left}))')
                 assert all(r['copy']<=r['price']+1 and r['art']<=r['text']+1 for r in rects),rects
@@ -109,6 +124,6 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT/'approved-mobile.png'))
         assert not errors,errors
-        (OUT/'checks.json').write_text(json.dumps({'results':results,'desktop_gallery':gallery_checks,'portrait_colours':6,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$119.95','brand_accent':'#244317','always_unlocked_shipping':True,'gift_slots_in_one_row':4,'proposed_value_per_free_pair':64.95,'shipping_charge_display':0},indent=2))
+        (OUT/'checks.json').write_text(json.dumps({'results':results,'desktop_gallery':gallery_checks,'portrait_colours':6,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$119.95','brand_accent':'#095946','bright_accent':'#009370','selection_tint':'rgba(15,174,135,.15)','redundant_quantity_labels_removed':True,'pre_cross_sell_palette_checked':True,'always_unlocked_shipping':True,'gift_slots_in_one_row':4,'proposed_value_per_free_pair':64.95,'shipping_charge_display':0},indent=2))
         print('PASS: 2/4/6 pair selection, six colours, galleries, locked gifts and offer alignment at all four widths.')
     browser.close()

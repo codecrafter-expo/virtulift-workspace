@@ -1,0 +1,200 @@
+{%- comment -%}
+  UltraSculpt V6 bundle offer module.
+
+  Rendered from a `custom_liquid` block inside the existing clx-square-pdp section, so it
+  lands at the real purchase-selector boundary without cloning that 334 KB section (which
+  is over the 256 KB themeFilesUpsert limit) and without editing any shared theme file.
+
+  Parameters (all optional, set from the V6 template JSON):
+    gift_shorts_handle  product handle used for the free black pocket shorts
+    gift_flare_handle   product handle used for the free black flare leggings
+    gift_color          option value treated as the gift colour (default "Black")
+    pricing_live        true only once the bundle pricing mechanism is active in Shopify.
+                        While false the module validates and previews but REFUSES to add
+                        to cart, so no shopper can ever be charged list price for a bundle.
+
+  Every price shown comes from this snippet's tier table; nothing is invented at runtime.
+{%- endcomment -%}
+
+{%- liquid
+  assign gift_color = gift_color | default: 'Black'
+  assign shorts = nil
+  assign flare = nil
+  if gift_shorts_handle != blank
+    assign shorts = all_products[gift_shorts_handle]
+  endif
+  if gift_flare_handle != blank
+    assign flare = all_products[gift_flare_handle]
+  endif
+-%}
+
+{{ 'us-v6-offer.css' | asset_url | stylesheet_tag }}
+
+<section class="usv6" id="usv6" data-usv6-root aria-labelledby="usv6-offer-heading">
+  <div class="usv6-sale">
+    <h2 id="usv6-offer-heading">Fall Sale</h2>
+    <strong id="usv6-sale-price">$159</strong>
+    <span id="usv6-sale-badge">2 FREE gifts</span>
+  </div>
+
+  <div class="usv6-offers" id="usv6-offers" role="group" aria-labelledby="usv6-offer-heading"></div>
+
+  <section class="usv6-gifts" aria-labelledby="usv6-gifts-heading">
+    <div class="usv6-gifts-heading"><h2 id="usv6-gifts-heading">GIFTS UNLOCKED</h2></div>
+    <div class="usv6-gift-cards" id="usv6-gift-cards"></div>
+    <button type="button" class="usv6-upgrade" id="usv6-upgrade" hidden></button>
+  </section>
+
+  <section class="usv6-customizer" id="usv6-customizer" aria-labelledby="usv6-customize-heading">
+    <div class="usv6-step">
+      <h2 id="usv6-customize-heading"><span>02</span>Make them yours</h2>
+      <span id="usv6-progress" aria-live="polite"></span>
+    </div>
+
+    <div class="usv6-pairs" id="usv6-pairs" role="group" aria-label="Choose a pair to customize"></div>
+
+    <div class="usv6-color-editor">
+      <div class="usv6-color-head">
+        <b id="usv6-color-title"></b>
+        <span id="usv6-pair-label"></span>
+      </div>
+      <div class="usv6-swatches" id="usv6-swatches" role="group" aria-label="Colours"></div>
+      <div class="usv6-color-actions">
+        <button type="button" class="usv6-textbutton" id="usv6-copy-color">Use this colour for all pairs</button>
+        <button type="button" class="usv6-textbutton" id="usv6-next-pair">Next pair &rarr;</button>
+      </div>
+    </div>
+
+    <label class="usv6-same">
+      <input type="checkbox" id="usv6-samefit" checked>
+      Same size &amp; length for every pair
+    </label>
+
+    <div id="usv6-fit"></div>
+
+    <p class="usv6-note" id="usv6-note" aria-live="polite"></p>
+  </section>
+
+  <div class="usv6-gift-fit" id="usv6-gift-fit"></div>
+
+  <div class="usv6-buy">
+    <p class="usv6-delivery" id="usv6-delivery" data-days="{{ section.settings.sq_ship_free_days | default: 4 }}" data-cutoff="{{ section.settings.sq_ship_cutoff_hour | default: 14 }}"><span class="usv6-delivery-dot" aria-hidden="true"></span><span>Order today for delivery by <b id="usv6-delivery-date"></b></span></p>
+    <button type="button" class="usv6-add" id="usv6-add"></button>
+    <p id="usv6-summary"></p>
+    <p class="usv6-quiet">One-time purchase &middot; Gifts included with eligible bundles</p>
+    <div class="usv6-blocked" id="usv6-blocked" hidden></div>
+  </div>
+
+  <script type="application/json" id="usv6-data">
+  {
+    "productId": {{ product.id | json }},
+    "productHandle": {{ product.handle | json }},
+    "productTitle": {{ product.title | json }},
+    "moneyFormat": {{ shop.money_format | strip_html | json }},
+    "currency": {{ cart.currency.iso_code | json }},
+    "pricingLive": {% if pricing_live %}true{% else %}false{% endif %},
+    "optionPositions": {
+      {%- for opt in product.options_with_values -%}
+        {{ opt.name | json }}: {{ forloop.index }}{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    },
+    "colors": [
+      {%- assign seen_colors = '' -%}
+      {%- for v in product.variants -%}
+        {%- assign c = v.option1 -%}
+        {%- assign probe = '|' | append: c | append: '|' -%}
+        {%- unless seen_colors contains probe -%}
+          {%- assign seen_colors = seen_colors | append: probe -%}
+          {%- unless forloop.first -%},{%- endunless -%}
+          {
+            "name": {{ c | json }},
+            "image": {% if v.featured_image %}{{ v.featured_image | image_url: width: 420 | json }}{% else %}null{% endif %}
+          }
+        {%- endunless -%}
+      {%- endfor -%}
+    ],
+    "lengths": [
+      {%- assign seen_len = '' -%}
+      {%- for v in product.variants -%}
+        {%- assign l = v.option2 -%}
+        {%- assign probe = '|' | append: l | append: '|' -%}
+        {%- unless seen_len contains probe -%}
+          {%- assign seen_len = seen_len | append: probe -%}
+          {%- unless forloop.first -%},{%- endunless -%}{{ l | json }}
+        {%- endunless -%}
+      {%- endfor -%}
+    ],
+    "sizes": [
+      {%- assign seen_size = '' -%}
+      {%- for v in product.variants -%}
+        {%- assign s = v.option3 -%}
+        {%- assign probe = '|' | append: s | append: '|' -%}
+        {%- unless seen_size contains probe -%}
+          {%- assign seen_size = seen_size | append: probe -%}
+          {%- unless forloop.first -%},{%- endunless -%}{{ s | json }}
+        {%- endunless -%}
+      {%- endfor -%}
+    ],
+    "variants": [
+      {%- for v in product.variants -%}
+        {
+          "id": {{ v.id }},
+          "color": {{ v.option1 | json }},
+          "length": {{ v.option2 | json }},
+          "size": {{ v.option3 | json }},
+          "sku": {{ v.sku | json }},
+          "price": {{ v.price }},
+          "available": {% if v.available %}true{% else %}false{% endif %}
+        }{%- unless forloop.last -%},{%- endunless -%}
+      {%- endfor -%}
+    ],
+    "gifts": {
+      "shorts": {
+        "configured": {% if shorts %}true{% else %}false{% endif %},
+        "handle": {{ gift_shorts_handle | default: '' | json }},
+        "title": {% if shorts %}{{ shorts.title | json }}{% else %}null{% endif %},
+        "image": {{ 'us-v6-gift-shorts.png' | file_url | json }},
+        "color": {{ gift_color | json }},
+        "variants": [
+          {%- if shorts -%}
+            {%- assign first = true -%}
+            {%- for v in shorts.variants -%}
+              {%- if v.option1 == gift_color -%}
+                {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+                { "id": {{ v.id }}, "size": {{ v.option2 | json }}, "sku": {{ v.sku | json }},
+                  "price": {{ v.price }}, "available": {% if v.available %}true{% else %}false{% endif %} }
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+        ]
+      },
+      "flare": {
+        "configured": {% if flare %}true{% else %}false{% endif %},
+        "handle": {{ gift_flare_handle | default: '' | json }},
+        "title": {% if flare %}{{ flare.title | json }}{% else %}null{% endif %},
+        "image": {{ 'us-v6-gift-flare.png' | file_url | json }},
+        "color": {{ gift_color | json }},
+        "variants": [
+          {%- if flare -%}
+            {%- assign first = true -%}
+            {%- for v in flare.variants -%}
+              {%- if v.option1 == gift_color -%}
+                {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+                { "id": {{ v.id }}, "size": {{ v.option2 | json }}, "sku": {{ v.sku | json }},
+                  "price": {{ v.price }}, "available": {% if v.available %}true{% else %}false{% endif %} }
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+        ]
+      }
+    },
+    "art": {
+      "leggings": {{ 'us-v6-leggings-model-cutout.png' | file_url | json }},
+      "duo": {{ 'us-v6-free-gifts-duo.png' | file_url | json }},
+      "trio": {{ 'us-v6-free-gifts-trio.png' | file_url | json }}
+    }
+  }
+  </script>
+
+  <script src="{{ 'us-v6-offer.js' | asset_url }}" defer></script>
+</section>

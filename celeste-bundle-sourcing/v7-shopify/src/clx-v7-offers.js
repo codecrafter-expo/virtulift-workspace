@@ -12,16 +12,26 @@
    const image=esc(host.dataset.cutout);let selected=2;
    if(window.CelesteV7Gallery)window.CelesteV7Gallery.mount(section);
    const stack=n=>`<span class="v7-stack" style="--n:${n}">${Array.from({length:n},(_,i)=>`<img src="${image}" alt="" style="--i:${i}" width="32" height="56">`).join('')}</span>`;
-   const group=(n,free)=>`<span class="v7-item-group">${stack(n)}<small>${n} ${free?'FREE':'paid'}</small></span>`;
-   host.querySelector('[data-v7-tiers]').innerHTML=[1,2,3].map(n=>`<button type="button" class="v7-tier" data-v7-tier="${n}" aria-pressed="${n===2}" aria-expanded="${n===2}" aria-controls="v7-details-${n}-${esc(root.dataset.sectionId)}">${n>1?`<span class="v7-badge">${n===2?'Most Popular':'Best Value'}</span>`:''}<span class="v7-tier-top"><span class="v7-products" aria-hidden="true">${group(n,false)}<span class="v7-plus">+</span>${group(n,true)}</span><span class="v7-copy"><b>Buy ${n}, Get ${n} FREE</b><span>${money(prices[n-1]/(n*2))} per pair</span><small>${n*2} pairs total</small></span><span class="v7-price"><b>${money(prices[n-1])}</b><del aria-label="Proposed bundle value">${money(proposedUnitValue*n*2)}</del></span></span><span class="v7-details" id="v7-details-${n}-${esc(root.dataset.sectionId)}" ${n===2?'':'hidden'}><span class="v7-check">✓</span><span><b>${n} FREE leggings pairs included (${money(proposedUnitValue*n)} value)</b><small>Choose every colour · ${n>1?'Save '+money(prices[0]*n-prices[n-1])+' vs '+n+' two-pair offers':'Your second pair is free'}</small></span></span></button>`).join('');
+   const group=n=>`<span class="v7-item-group">${stack(n)}</span>`;
+   const freeRow=n=>`<span class="v7-detail-row"><span class="v7-check" aria-hidden="true">&#10003;</span><span><b>${n} FREE leggings <span class="v7-inline-value">(${money(proposedUnitValue*n)} value)</span></b><small>Choose a colour for every pair.</small></span></span>`;
+   const details=n=>n<3?freeRow(n):`<span class="v7-included"><span class="v7-check-circle" aria-hidden="true">&#10003;</span><b>${n} UltraSculpt leggings</b></span>
+     <span class="v7-gift-divider">PLUS FREE GIFTS</span>
+     ${freeRow(n)}
+     <span class="v7-detail-row"><span class="v7-check" aria-hidden="true">&#10003;</span><b>FREE standard shipping</b></span>`;
+   host.querySelector('[data-v7-tiers]').innerHTML=[1,2,3].map(n=>`<button type="button" class="v7-tier" data-v7-tier="${n}" aria-pressed="${n===2}" aria-expanded="${n===2}" aria-controls="v7-details-${n}-${esc(root.dataset.sectionId)}">
+     ${n>1?`<span class="v7-badge">${n===2?'Most Popular':'Best Value'}</span>`:''}
+     <span class="v7-tier-top"><span class="v7-products" aria-hidden="true">${group(n)}<span class="v7-plus">+</span>${group(n)}</span>
+     <span class="v7-copy"><b>Buy ${n}, Get ${n} FREE</b><span>${money(prices[n-1]/(n*2))} per pair</span></span>
+     <span class="v7-price"><b>${money(prices[n-1])}</b><del aria-label="Bundle value at $64.95 per pair">${money(proposedUnitValue*n*2)}</del></span></span>
+     <span class="v7-details" id="v7-details-${n}-${esc(root.dataset.sectionId)}" ${n===2?'':'hidden'}>${details(n)}</span>
+     </button>`).join('');
    function render(n){
     selected=n;setTier(n);
     host.querySelectorAll('[data-v7-tier]').forEach(b=>{const active=+b.dataset.v7Tier===n;b.classList.toggle('is-selected',active);b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-expanded',String(active&&n>1));b.querySelector('.v7-details').hidden=!active||n===1;});
     host.querySelector('[data-v7-price]').textContent=money(prices[n-1]);
     host.querySelector('[data-v7-compare]').textContent=money(proposedUnitValue*n*2);
     host.querySelector('[data-v7-compare]').hidden=false;
-    host.querySelector('[data-v7-save]').textContent=`${n} FREE ${n===1?'PAIR':'PAIRS'} INCLUDED`;
-    host.querySelector('[data-v7-basis]').textContent='Proposed bundle value at $64.95 per pair; not a previous selling price.';
+    host.querySelector('[data-v7-save]').textContent=`${n} FREE ${n===1?'pair':'pairs'}`;
     const shippingGift=`<div class="v7-gift v7-shipping" aria-label="Free standard shipping included with every offer, zero dollars"><div class="v7-gift-content">${shipping}<span class="v7-gift-value">$0.00</span><b>FREE Shipping</b></div></div>`;
     const freePairs=[1,2,3].map(i=>`<div class="v7-gift ${i>n?'is-locked':''}" aria-label="Free leggings pair ${i}, proposed value ${money(proposedUnitValue)}, ${i>n?'locked, unlock with Buy '+i:'included'}"><div class="v7-gift-content" ${i>n?'aria-hidden="true"':''}><img src="${image}" alt="" width="64" height="64"><del class="v7-gift-value" aria-label="Proposed pair value">${money(proposedUnitValue)}</del><b>FREE Pair ${i}</b></div>${i>n?`<div class="v7-lock" aria-hidden="true">${lock}<span>Locked</span></div>`:''}</div>`);
     host.querySelector('[data-v7-gifts]').innerHTML=[shippingGift,...freePairs].join('<span class="v7-gift-plus" aria-hidden="true">+</span>');
@@ -31,8 +41,6 @@
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
    }
    host.addEventListener('click',e=>{const b=e.target.closest('[data-v7-tier]');if(b)render(+b.dataset.v7Tier);});
-   const note=document.createElement('p');note.className='v7-draft-note';note.setAttribute('role','status');note.textContent='V7 draft preview · Offers are for review. Checkout is disabled pending bundle-price validation.';
-   const atc=section.querySelector('[data-clx-atc]');if(atc)atc.closest('form').after(note);
    render(selected);
   },
   review(section,pairs,n){
