@@ -8,7 +8,7 @@ Open `Celeste-VIP-12-Month-Plan.xlsx` in Excel. Six tabs: Dashboard, Assumptions
 
 Base: 100 total new buyers per month, 80% VIP, 20% guest, $40 acquisition cost per buyer. VIP bundle mix 65/25/10 for 2/4/6 pairs. Guest conversion and guest repeat purchases default to zero and are editable. The guest pool is not an active-customer or subscriber count. Membership starts billing in the next month after a free enrollment month. Detailed definitions and exclusions are inside both artifacts.
 
-Base results: $126,737.39 net revenue; $48,000 acquisition/ad spend; $18,713.08 operating profit before tax and setup; $17,213.08 after $1,500 setup; Month 12 MRR $3,820.39. Monthly operating profit first becomes positive Month 3; cumulative operating profit Month 4. Owner compensation defaults to zero. Cash funding floor $9,200 is only a modeled prelaunch/month-end minimum, not a sufficient timing-risk budget.
+Base results: $126,737.39 net revenue; $48,000 acquisition/ad spend; $27,865.40 operating profit before tax and setup; $26,365.40 after $1,500 setup; Month 12 MRR $3,820.39. Monthly and cumulative operating profit first become positive Month 2. Owner compensation defaults to zero. Cash funding floor $9,200 is only a modeled prelaunch/month-end minimum, not a sufficient timing-risk budget.
 
 Churn 35/20/15/12% at consecutive renewals is a planning hypothesis, not a Celeste or verified market benchmark. Includes unrecovered payment failure. Delayed reorder eligibility accounts for larger upfront bundles. Returns, exchanges, shipping, fees, additional disputes, fixed overhead, and inventory cash purchases are explicit.
 
@@ -17,3 +17,5 @@ Sources: user-supplied Google conversation https://share.google/aimode/CJsKIS8rp
 Rebuild: `node build.js`, then `python build_workbook.py`. Requires Python xlsxwriter. Verify: `python verify_workbook.py` (openpyxl required). The independent formula evaluator checks the actual Excel formulas against the JavaScript model under both base and changed-input scenarios. `build.js` checks cohort, guest conversion, inventory and cash identities.
 
 Visual QA limitation: in-app localhost preview timed out; native Computer Use stopped because it could not confidently determine the browser URL. No browser-policy bypass was attempted. Financial formulas and JavaScript syntax were checked separately; rendered layout and browser interactions remain visually unverified.
+
+Owner correction: $11 per legging covers product plus outbound shipping. All separate outbound shipping assumptions are now $0, including replacement shipments. Inbound return labels remain $6; the $6.95 guest shipping charge is still modeled as customer-paid revenue. Year-one profit increases $9,152.32 from removing duplicate outbound charges. Inventory cash timing still conservatively prepays the entire all-in unit amount.

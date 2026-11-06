@@ -1,6 +1,6 @@
 /* Pure cohort model. USD. All assumptions are editable estimates, not actuals. */
 (function(root){
-const defaults={customers:100,vip:80,guestConvert:0,guestRepeat:0,cac:40,mix2:65,mix4:25,mix6:10,p2:64.95,p4:114.95,p6:154.95,guestPrice:78,guestShip:6.95,repeatPrice:44,fee:12.95,cost:11,ship2:6,ship4:8,ship6:10,shipRepeat:6,processing:2.9,transaction:.30,refund:8,returnLabel:6,exchange:6,memberRefund:2,dispute:.3,disputeFee:15,churn1:35,churn2:20,churn3:15,churn4:12,reorder:8,delay2:2,delay4:4,delay6:6,overhead:750,owner:0,initialUnits:700,buffer:1,setup:1500};
+const defaults={customers:100,vip:80,guestConvert:0,guestRepeat:0,cac:40,mix2:65,mix4:25,mix6:10,p2:64.95,p4:114.95,p6:154.95,guestPrice:78,guestShip:6.95,repeatPrice:44,fee:12.95,cost:11,ship2:0,ship4:0,ship6:0,shipRepeat:0,processing:2.9,transaction:.30,refund:8,returnLabel:6,exchange:6,memberRefund:2,dispute:.3,disputeFee:15,churn1:35,churn2:20,churn3:15,churn4:12,reorder:8,delay2:2,delay4:4,delay6:6,overhead:750,owner:0,initialUnits:700,buffer:1,setup:1500};
 function calculate(a){
  const sumMix=a.mix2+a.mix4+a.mix6;if(sumMix<=0)throw Error('Bundle weights must total more than zero.');
  const tiers=[{n:2,w:a.mix2/sumMix,p:a.p2,s:a.ship2,d:a.delay2},{n:4,w:a.mix4/sumMix,p:a.p4,s:a.ship4,d:a.delay4},{n:6,w:a.mix6/sumMix,p:a.p6,s:a.ship6,d:a.delay6}];

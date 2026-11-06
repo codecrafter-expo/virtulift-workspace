@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 const model=require('./model.js'),base=model.calculate(model.defaults);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
-near(base.rows[0].newVip,80);near(base.rows[0].newGuests,20);near(base.rows[0].bundle2,52);near(base.rows[0].bundle4,20);near(base.rows[0].bundle6,8);near(base.rows[1].paidMembers,52);near(base.rows[2].paidMembers,93.6);near(base.rows[1].repeatOrders,0);
+near(base.rows[0].outbound,0);near(base.rows[0].exchangeShipping,36);near(base.rows[0].replacementCogs,66);near(base.rows[0].newVip,80);near(base.rows[0].newGuests,20);near(base.rows[0].bundle2,52);near(base.rows[0].bundle4,20);near(base.rows[0].bundle6,8);near(base.rows[1].paidMembers,52);near(base.rows[2].paidMembers,93.6);near(base.rows[1].repeatOrders,0);
 for(const r of base.rows){near(r.openingMembers-r.cancellations,r.paidMembers);near(r.newVip+r.newGuests,100);near(r.netRevenue-r.costs,r.profit);near(r.openingStock+r.purchaseUnits-r.totalUnits,r.endingStock);near(r.operatingCash,r.profit+r.cogs+r.replacementCogs-r.inventoryPayment);near(r.adSpend,4000);}
 near(base.summary.endingCash,base.summary.profit-model.defaults.setup-base.summary.inventory);
 const zero=model.calculate({...model.defaults,vip:0,guestConvert:0});near(zero.summary.mrr,0);
