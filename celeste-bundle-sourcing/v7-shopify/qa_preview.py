@@ -34,10 +34,20 @@ with sync_playwright() as p:
                 page.locator(f'[data-v7-tier="{n}"]').click(force=True)
                 assert page.locator('[data-v7-group]:visible').count()==n*2
                 assert page.locator('.v7-gift.is-locked').count()==3-n
+                assert page.locator('.v7-gift').count()==4
+                assert page.locator('.v7-gift').first.get_attribute('class')=='v7-gift v7-shipping'
+                assert page.locator('.v7-shipping .v7-lock').count()==0
+                assert page.locator('.v7-shipping .v7-gift-value').inner_text()=='$0.00'
+                assert page.locator('.v7-gift:not(.v7-shipping) .v7-gift-value').all_text_contents()==['$64.95']*3
+                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).borderTopColor')=='rgb(36, 67, 23)'
+                assert page.locator('.v7-tier.is-selected').evaluate('(e)=>getComputedStyle(e).backgroundColor')=='rgb(240, 244, 237)'
+                assert page.locator('.v7-shipping-icon').evaluate('(e)=>getComputedStyle(e).color')=='rgb(36, 67, 23)'
                 assert page.locator('[data-v7-price]').inner_text()==['$64.95','$119.95','$169.95'][n-1]
                 rects=page.locator('.v7-tier-top').evaluate_all('(els)=>els.map(e=>({copy:e.querySelector(".v7-copy").getBoundingClientRect().right,price:e.querySelector(".v7-price").getBoundingClientRect().left,art:e.querySelector(".v7-products").getBoundingClientRect().right,text:e.querySelector(".v7-copy").getBoundingClientRect().left}))')
                 assert all(r['copy']<=r['price']+1 and r['art']<=r['text']+1 for r in rects),rects
                 assert page.locator('.v7-gift').evaluate_all('(els)=>Math.max(...els.map(e=>e.getBoundingClientRect().top))-Math.min(...els.map(e=>e.getBoundingClientRect().top))<1')
+                assert page.locator('.v7-gift-grid').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                assert page.locator('.v7-gift.is-locked .v7-gift-content').evaluate_all('(els)=>els.every(e=>getComputedStyle(e).filter==="blur(6px)")')
                 for role in ['paid','free','paid2','free2','paid3','free3'][:n*2]:
                     sw=page.locator(f'[data-clx-card="{role}"][data-clx-colour="Evening Red"]')
                     sw.focus();sw.press('Enter')
@@ -99,6 +109,6 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT/'approved-mobile.png'))
         assert not errors,errors
-        (OUT/'checks.json').write_text(json.dumps({'results':results,'desktop_gallery':gallery_checks,'portrait_colours':6,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$119.95'},indent=2))
+        (OUT/'checks.json').write_text(json.dumps({'results':results,'desktop_gallery':gallery_checks,'portrait_colours':6,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$119.95','brand_accent':'#244317','always_unlocked_shipping':True,'gift_slots_in_one_row':4,'proposed_value_per_free_pair':64.95,'shipping_charge_display':0},indent=2))
         print('PASS: 2/4/6 pair selection, six colours, galleries, locked gifts and offer alignment at all four widths.')
     browser.close()
