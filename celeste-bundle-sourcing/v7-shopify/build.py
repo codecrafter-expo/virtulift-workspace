@@ -1,0 +1,104 @@
+"""Derive V7 from the current Admin V3 snapshot. Never writes to Shopify."""
+from pathlib import Path
+import copy, hashlib, json, re, shutil
+
+ROOT = Path(__file__).resolve().parent
+BEFORE, AFTER = ROOT / 'before', ROOT / 'after'
+def save(name, body):
+    p = AFTER / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(body, encoding='utf-8', newline='\n')
+def once(s, old, new):
+    assert s.count(old) == 1, (old[:100], s.count(old))
+    return s.replace(old, new, 1)
+
+source = (BEFORE / 'sections/clx-square-pdp.liquid').read_text(encoding='utf-8')
+s = source
+s = once(s, "{% render 'celeste-pdp-new-styles', section: section %}", "{% render 'celeste-pdp-new-styles', section: section %}\n{{ 'clx-v7-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-offers.js' | asset_url | script_tag }}")
+# The exact two V3 pair cards are repeated; original media and swatch rendering survive.
+start = s.index('  <div class="clx-pair__step">')
+end = s.index('\n</div>\n{%- endcapture -%}', start)
+two = s[start:end]
+copies = ''
+for group in range(1, 4):
+    part = two
+    for role in ('paid', 'free'):
+        newrole = role if group == 1 else role + str(group)
+        part = part.replace('"' + role + '"', '"' + newrole + '"').replace("'" + role + "'", "'" + newrole + "'")
+    part = part.replace('<div class="clx-pair__step', '<div data-v7-group="' + str(group) + '" class="clx-pair__step')
+    copies += part
+s = s[:start] + copies + s[end:]
+s = once(s, '{%- capture sq_pair_html -%}', "{%- capture sq_pair_html -%}\n{% render 'clx-v7-offers', section: section %}")
+s = once(s, 'var state = {paid: null, free: null};', "var state = {paid:null,free:null,paid2:null,free2:null,paid3:null,free3:null};\n    var v7Count = 2;\n    var v7Roles = ['paid','free','paid2','free2','paid3','free3'];")
+s = once(s, "    paint('free', startColour);", "    paint('free', startColour);\n    v7Roles.slice(2).forEach(function(role){paint(role,startColour);});")
+s = s.replace("['paid', 'free'].forEach", 'v7Roles.forEach')
+# Preserve the page's own variant/gallery, size/length, delivery, size-chart code.
+start = s.index('    function priceOnButton() {')
+end = s.index('\n    priceOnButton();', start)
+s = s[:start] + '''    function priceOnButton() {
+      var btn = section.querySelector('[data-clx-atc]');
+      if (!btn) return;
+      var amount = [10999,15900,18900][v7Count-1];
+      var tag = btn.querySelector('.clx-atc-price');
+      if (!tag) { tag=document.createElement('span');tag.className='clx-atc-price';btn.appendChild(tag); }
+      var expected='<b>'+money(amount)+'</b>';
+      if(tag.innerHTML!==expected)tag.innerHTML=expected;
+    }
+''' + s[end:]
+start = s.index('    function addBothPairs(e) {')
+end = s.index('\n    /* The button carries data-clx-atc', start)
+s = s[:start] + '''    function addBothPairs(e) {
+      if(e){e.preventDefault();e.stopImmediatePropagation();}
+      if(window.CelesteV7)window.CelesteV7.review(section, v7Roles.slice(0,v7Count*2).map(function(role){return {role:role,colour:state[role],variant:findVariant(state[role])};}), v7Count);
+      return true;
+    }
+''' + s[end:]
+# Install after the source's variant state exists. Pricing is an explicit draft gate.
+needle = '    // the variants are parsed by now, so the button can carry its price\n    priceOnButton();'
+s = once(s, needle, needle + '''
+    if(window.CelesteV7) window.CelesteV7.mount({root:root,section:section,setTier:function(n){v7Count=n;priceOnButton();}});
+    section.addEventListener('submit',function(e){
+      if(e.target.matches('form[action*="/cart/add"]')){e.preventDefault();e.stopImmediatePropagation();addBothPairs(e);}
+    },true);
+''')
+# The source has a stale expanded matrix referencing another product. On V7 the
+# complete 96-variant ProductJson is authoritative; never inject foreign IDs.
+start = s.index('{%- if selected_product.metafields.custom.pdp_variant_matrix != blank -%}')
+end = s.index('{%- endif -%}', start) + len('{%- endif -%}')
+s = s[:start] + '{% comment %}V7 uses only its own complete ProductJson variants.{% endcomment %}' + s[end:]
+schema = re.search(r'{% schema %}([\s\S]*?){% endschema %}', s)
+data = json.loads(schema[1]);data['name']='UltraSculpt V7 offers';data['class']+=' clx-v7'
+data['presets']=[{'name':'UltraSculpt V7 offers'}]
+s = s[:schema.start(1)] + json.dumps(data,ensure_ascii=False) + s[schema.end(1):]
+# The live grandfathered section is 334 KB. New files have a 256 KB limit.
+# Include retains the exact Liquid scope and output; only new V7 files use it.
+chunks = list(re.finditer(r'<(script|style)\b[^>]*>[\s\S]*?</\1>', s))
+for i, chunk in reversed(list(enumerate(chunks))):
+    if len(chunk[0]) < 1500: continue
+    name = 'clx-v7-source-part-' + str(i)
+    save('snippets/' + name + '.liquid', chunk[0])
+    s = s[:chunk.start()] + "{% include '" + name + "' %}" + s[chunk.end():]
+assert len(s.encode('utf-8')) < 256 * 1024, len(s.encode('utf-8'))
+save('sections/clx-square-pdp-v7.liquid', s)
+
+t = json.loads(re.sub(r'/\*[\s\S]*?\*/', '', (BEFORE/'templates/product.square-hero-v3.json').read_text(encoding='utf-8')))
+original = copy.deepcopy(t)
+main = t['sections']['clx_square_pdp_main'];main['type']='clx-square-pdp-v7'
+main['settings']['product_selector']='ultrasculpt-high-waisted-tummy-control-leggings-v7-0'
+# Only inherited alternate purchase routes/old quantity offers are disabled.
+main['settings'].update(use_sticky_atc=False,use_sticky_atc_on_mobile=False,enable_dynamic_checkout=False,sq_installments='')
+main['blocks']['clx_dynamic_checkout']['settings']['show_dynamic_checkout']=False
+main['blocks']['buy_buttons_pDnqib']['settings'].update(show_atc_button=False,show_dynamic_checkout=False)
+main['blocks']['clx_qty_break']['settings']['custom_liquid']='{% comment %}Replaced by isolated V7 offer selector above the pair cards.{% endcomment %}'
+save('templates/product.square-hero-v7.json', json.dumps(t,ensure_ascii=False,indent=2))
+assert original['order']==t['order']
+for key in original['sections']:
+    if key!='clx_square_pdp_main':assert original['sections'][key]==t['sections'][key],key
+for file in (ROOT/'src').iterdir():
+    kind = 'snippets' if file.suffix=='.liquid' else 'assets'
+    save(kind+'/'+file.name,file.read_text(encoding='utf-8'))
+(AFTER/'assets').mkdir(parents=True,exist_ok=True)
+shutil.copyfile(ROOT.parent/'offer-v3-bundles/assets/leggings-model-cutout.png',AFTER/'assets/clx-v7-leggings-cutout.png')
+manifest={p.relative_to(AFTER).as_posix():{'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in AFTER.rglob('*') if p.is_file()}
+(ROOT/'build-manifest.json').write_text(json.dumps({'files':manifest,'preserved_sections':list(k for k in t['sections'] if k!='clx_square_pdp_main'),'preserved_order':t['order']},indent=2),encoding='utf-8')
+print('Built V7: all section order and 10 non-purchase sections preserved; isolated offer UI and draft checkout gate.')

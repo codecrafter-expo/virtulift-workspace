@@ -11,7 +11,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 | Project | What it is |
 |---|---|
-| `celeste-bundle-sourcing` | Amazon gym-apparel candidates, size/price limitations, and Buy 3 Get 2 / Buy 2 Get 1 margin models |
+| `celeste-bundle-sourcing` | Supplier/margin models, offer previews, and the unpublished V7 Shopify product/template derived from V3 |
 | `celeste-shopify-theme` | Main theme working copy |
 | `celeste-live-theme-145901649971` | Mirror of the published live theme |
 | `celeste-lamour-theme-v1-0-0-backup` | Rollback snapshot |

@@ -1,0 +1,131 @@
+<script data-clx-ship-js>
+(function () {
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+                'August', 'September', 'October', 'November', 'December'];
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var CUTOFF_HOUR = {{ section.settings.sq_ship_cutoff_hour | default: 14 }};
+
+  function addBusinessDays(from, n) {
+    var d = new Date(from.getTime());
+    if (d.getHours() >= CUTOFF_HOUR) n += 1;        // past today's cut-off
+    var added = 0;
+    while (added < n) {
+      d.setDate(d.getDate() + 1);
+      var wd = d.getDay();
+      if (wd !== 0 && wd !== 6) added++;
+    }
+    return d;
+  }
+  function longDate(d) { return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function shortDate(d) { return DAYS[d.getDay()].slice(0, 3) + ', ' + longDate(d); }
+
+  function init(root) {
+    if (!root || root.getAttribute('data-clx-ship-ready')) return;
+    root.setAttribute('data-clx-ship-ready', '1');
+
+    var sid = root.getAttribute('data-section-id');
+    var days = {
+      free: parseInt(root.getAttribute('data-free-days'), 10) || 4,
+      express: parseInt(root.getAttribute('data-express-days'), 10) || 2
+    };
+    var chosen = 'free';
+
+    function paint() {
+      var now = new Date();
+      Object.keys(days).forEach(function (k) {
+        var eta = root.querySelector('[data-clx-ship-eta="' + k + '"]');
+        if (eta) eta.textContent = 'Arrives ' + shortDate(addBusinessDays(now, days[k]));
+      });
+      var head = root.querySelector('[data-clx-ship-date]');
+      if (head) head.textContent = longDate(addBusinessDays(now, days[chosen]));
+      /* Where the express charge actually lands. It is a carrier rate chosen at the
+         shipping step, not a line in the bag, so saying so here is the difference
+         between a clear page and a surprise. */
+      var note = root.querySelector('[data-clx-ship-note]');
+      if (note) {
+        var extra = chosen === 'express'
+          ? {{ section.settings.sq_ship_express_note | default: '' | json }}
+          : '';
+        note.textContent = extra;
+        note.hidden = !extra;
+      }
+      root.querySelectorAll('[data-clx-ship-opt]').forEach(function (b) {
+        var on = b.getAttribute('data-clx-ship-opt') === chosen;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      // read by the picker script when it posts the two lines
+      /* The price the choice adds, in cents, read off the option's own label so the
+         setting stays the single source of truth. The button and the bag both use it. */
+      var priceText = chosen === 'express'
+        ? {{ section.settings.sq_ship_express_price | default: '$9.99' | json }}
+        : {{ section.settings.sq_ship_free_price | default: 'FREE' | json }};
+      var m = String(priceText).replace(/[^0-9.]/g, '');
+      var cents = m ? Math.round(parseFloat(m) * 100) : 0;
+      if (!isFinite(cents)) cents = 0;
+
+      window.__clxShipping = {
+        choice: chosen,
+        label: chosen === 'express'
+          ? {{ section.settings.sq_ship_express_name | default: 'Express shipping' | json }}
+          : {{ section.settings.sq_ship_free_name | default: 'Free shipping' | json }},
+        priceText: priceText,
+        cents: cents,
+        eta: longDate(addBusinessDays(new Date(), days[chosen]))
+      };
+      // the button's figure has to follow the choice
+      document.dispatchEvent(new CustomEvent('clx:shipping'));
+    }
+
+    root.querySelectorAll('[data-clx-ship-opt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        chosen = b.getAttribute('data-clx-ship-opt');
+        paint();
+      });
+    });
+    paint();
+    // a page left open overnight would otherwise still promise yesterday's date
+    setInterval(paint, 10 * 60 * 1000);
+
+    /* ---- the add-to-bag row: wallet on the left, ATC filling the rest ---- */
+    var atc = document.getElementById('pdp-add-to-bag-' + sid);
+    var atcBlock = atc && atc.closest('.main-product__block');
+    if (!atcBlock || atcBlock.closest('.clx-atcrow')) return;
+    var panel = atcBlock.parentNode;
+
+    // only a wallet button INSIDE this product's info panel, and only one that actually
+    // rendered - Shopify omits it when the browser has no wallet, and a row built around a
+    // button that is not there would just be an empty column
+    var wallet = panel.querySelector('[data-hl-block="dynamic_checkout"]');
+    if (wallet && !wallet.querySelector('shopify-accelerated-checkout, ' +
+                                        '.shopify-payment-button, [data-shopify="payment-button"]')) {
+      wallet = null;
+    }
+
+    /* The ATC block IS the row - the wallet moves inside it rather than both moving into
+       a new wrapper. A wrapper looked tidier and was wrong: the cross-sell section inserts
+       itself after the add-to-bag block at run time, landed inside the wrapper, and took
+       the whole width, squeezing the button to nothing. Anything injected after the block
+       now lands outside the row, where it belongs. */
+    atcBlock.classList.add('clx-atcrow');
+    if (!wallet) {
+      atcBlock.classList.add('clx-atcrow--solo');
+    } else {
+      wallet.classList.add('clx-atcrow__wallet');
+      atcBlock.insertBefore(wallet, atcBlock.firstChild);
+    }
+
+    {%- if section.settings.sq_installments != blank -%}
+    var inst = document.createElement('p');
+    inst.className = 'clx-instal';
+    inst.innerHTML = {{ section.settings.sq_installments | json }};
+    atcBlock.appendChild(inst);
+    {%- endif -%}
+  }
+
+  function boot() { document.querySelectorAll('[data-clx-ship]').forEach(init); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  document.addEventListener('shopify:section:load', boot);
+})();
+</script>
