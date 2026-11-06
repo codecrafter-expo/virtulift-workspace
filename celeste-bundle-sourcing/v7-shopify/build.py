@@ -14,7 +14,7 @@ def once(s, old, new):
 
 source = (BEFORE / 'sections/clx-square-pdp.liquid').read_text(encoding='utf-8')
 s = source
-s = once(s, "{% render 'celeste-pdp-new-styles', section: section %}", "{% render 'celeste-pdp-new-styles', section: section %}\n{{ 'clx-v7-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-offers.js' | asset_url | script_tag }}")
+s = once(s, "{% render 'celeste-pdp-new-styles', section: section %}", "{% render 'celeste-pdp-new-styles', section: section %}\n{{ 'clx-v7-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-gallery.js' | asset_url | script_tag }}\n{{ 'clx-v7-offers.js' | asset_url | script_tag }}")
 # The exact two V3 pair cards are repeated; original media and swatch rendering survive.
 start = s.index('  <div class="clx-pair__step">')
 end = s.index('\n</div>\n{%- endcapture -%}', start)
@@ -38,7 +38,7 @@ end = s.index('\n    priceOnButton();', start)
 s = s[:start] + '''    function priceOnButton() {
       var btn = section.querySelector('[data-clx-atc]');
       if (!btn) return;
-      var amount = [10999,15900,18900][v7Count-1];
+      var amount = [6495,11995,16995][v7Count-1];
       var tag = btn.querySelector('.clx-atc-price');
       if (!tag) { tag=document.createElement('span');tag.className='clx-atc-price';btn.appendChild(tag); }
       var expected='<b>'+money(amount)+'</b>';

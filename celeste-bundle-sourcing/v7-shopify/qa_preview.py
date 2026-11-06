@@ -19,7 +19,7 @@ with sync_playwright() as p:
     if decline.count() and decline.is_visible():decline.click(force=True)
     page.wait_for_timeout(500)
     # Suppress existing overlays only in the QA browser, never in theme source.
-    page.add_style_tag(content='#clc-capture,#shopify-pc__banner,iframe#preview-bar-iframe{display:none!important}html,body{overflow:auto!important;position:static!important}')
+    page.add_style_tag(content='#clc-capture,#shopify-pc__banner,iframe#preview-bar-iframe{display:none!important}')
     (OUT/'preview.html').write_text(page.content(),encoding='utf-8')
     (OUT/'preview.txt').write_text(page.locator('body').inner_text(),encoding='utf-8')
     page.screenshot(path=str(OUT/'preview-top.png'),full_page=False)
@@ -34,7 +34,7 @@ with sync_playwright() as p:
                 page.locator(f'[data-v7-tier="{n}"]').click(force=True)
                 assert page.locator('[data-v7-group]:visible').count()==n*2
                 assert page.locator('.v7-gift.is-locked').count()==3-n
-                assert page.locator('[data-v7-price]').inner_text()==['$109.99','$159','$189'][n-1]
+                assert page.locator('[data-v7-price]').inner_text()==['$64.95','$119.95','$169.95'][n-1]
                 rects=page.locator('.v7-tier-top').evaluate_all('(els)=>els.map(e=>({copy:e.querySelector(".v7-copy").getBoundingClientRect().right,price:e.querySelector(".v7-price").getBoundingClientRect().left,art:e.querySelector(".v7-products").getBoundingClientRect().right,text:e.querySelector(".v7-copy").getBoundingClientRect().left}))')
                 assert all(r['copy']<=r['price']+1 and r['art']<=r['text']+1 for r in rects),rects
                 assert page.locator('.v7-gift').evaluate_all('(els)=>Math.max(...els.map(e=>e.getBoundingClientRect().top))-Math.min(...els.map(e=>e.getBoundingClientRect().top))<1')
@@ -51,7 +51,40 @@ with sync_playwright() as p:
             page.locator('[data-clx-pair]').evaluate('(e)=>e.scrollIntoView({block:"start"})')
             page.wait_for_timeout(200)
             page.screenshot(path=str(OUT/f'pairs-{width}.png'))
+        gallery_checks=[]
+        for width,height in [(1024,768),(1440,900),(1920,1080)]:
+            page.set_viewport_size({'width':width,'height':height})
+            page.locator('[data-v7-tier="3"]').click(force=True)
+            assert page.locator('.v7-desktop-gallery').count()==0
+            assert page.locator('.pdp-image-grid').evaluate('(g)=>getComputedStyle(g).gridTemplateColumns.split(" ").length')==2
+            for target in ['[data-v7-offers]','[data-clx-pair]','.pdp-size-btn','[data-clx-atc]']:
+                loc=page.locator('.clx-v7 '+target).first
+                loc.evaluate('(e)=>window.scrollTo(0,e.getBoundingClientRect().top+window.scrollY-150)')
+                page.wait_for_timeout(300)
+                visible=page.locator('.pdp-image-grid .pdp-media-item.is-visible').evaluate_all('(els)=>els.map(e=>e.getBoundingClientRect()).filter(r=>r.bottom>150&&r.top<innerHeight-30).length')
+                assert visible>0,{'width':width,'target':target}
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                gallery_checks.append({'width':width,'target':target,'original_two_column_grid':True,'visible_images':visible})
+            page.screenshot(path=str(OUT/f'sticky-gallery-{width}.png'))
+        expected=json.loads((ROOT/'native-gallery.json').read_text())
+        mapping={r['alt']:r['url'].split('?')[0] for r in expected}
+        actual=page.locator('.pdp-image-grid .pdp-media-item[data-media-alt]').evaluate_all('(els)=>els.map(e=>({alt:e.dataset.mediaAlt,url:e.querySelector("img").src.split("?")[0]}))')
+        assert len(actual)==62
+        assert all(mapping[r['alt']]==r['url'] for r in actual)
+        for colour in ['Black','Hot Fudge','Carbon','Volcanic Ash','Evening Red','Grass Grey Green']:
+            sw=page.locator(f'[data-clx-card="paid"][data-clx-colour="{colour}"]');sw.focus();sw.press('Enter')
+            page.wait_for_timeout(500)
+            imgs=page.locator('.pdp-image-grid .pdp-media-item.is-visible img')
+            assert imgs.count()>=6
+            for img in imgs.all():
+                img.scroll_into_view_if_needed()
+                img.evaluate('(i)=>i.loading="eager"')
+                page.wait_for_function('(i)=>i.complete&&i.naturalWidth>0',arg=img.element_handle())
+                assert img.evaluate('(i)=>i.naturalHeight>i.naturalWidth')
+            assert all(colour+' - ' in a for a in page.locator('.pdp-image-grid .pdp-media-item.is-visible').evaluate_all('(els)=>els.map(e=>e.dataset.mediaAlt)'))
         page.set_viewport_size({'width':390,'height':1000})
+        assert page.locator('.v7-desktop-gallery').count()==0
+        assert page.locator('.pdp-image-grid').is_visible()
         page.locator('[data-v7-tier="2"]').click(force=True)
         for colour in ['Black','Hot Fudge','Carbon','Volcanic Ash','Evening Red','Grass Grey Green']:
             sw=page.locator(f'[data-clx-card="free2"][data-clx-colour="{colour}"]');sw.focus();sw.press('Enter')
@@ -59,13 +92,13 @@ with sync_playwright() as p:
         page.locator('.clx-v7 .pdp-option-selector[data-option-position="3"][data-option-value="S"]').first.click(force=True)
         page.locator('[data-clx-atc]').click(force=True)
         assert page.locator('.v7-review').is_visible()
-        assert 'Offer total: $159' in page.locator('.v7-review').inner_text()
+        assert 'Offer total: $119.95' in page.locator('.v7-review').inner_text()
         assert not cart_posts,cart_posts
         page.locator('.v7-close').click()
         page.locator('[data-v7-offers]').evaluate('(e)=>{window.scrollTo(0,e.getBoundingClientRect().top+window.scrollY-80)}')
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT/'approved-mobile.png'))
         assert not errors,errors
-        (OUT/'checks.json').write_text(json.dumps({'results':results,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$159'},indent=2))
+        (OUT/'checks.json').write_text(json.dumps({'results':results,'desktop_gallery':gallery_checks,'portrait_colours':6,'page_errors':errors,'all_six_colours':True,'only_v7_variant_ids':True,'cart_writes':len(cart_posts),'draft_review_total':'$119.95'},indent=2))
         print('PASS: 2/4/6 pair selection, six colours, galleries, locked gifts and offer alignment at all four widths.')
     browser.close()

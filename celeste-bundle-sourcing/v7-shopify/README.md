@@ -1,6 +1,6 @@
 # UltraSculpt V7 — V3 plus bundle offers
 
-Created through authenticated Shopify Admin API on November 5, 2026.
+Created through authenticated Shopify Admin API on November 5, 2026. Portrait-source and pricing revision verified November 6, 2026.
 
 - Product: `8055876124723`, **DRAFT**, `ultrasculpt-high-waisted-tummy-control-leggings-v7-0`.
 - Template: `product.square-hero-v7.json`.
@@ -21,13 +21,15 @@ Live V3 section/template MD5 checksums were reread and matched the original snap
 
 ## Isolated additions
 
-| Offer | Total leggings | Displayed price | Comparison basis |
+| Offer | Total leggings | Displayed price | Proposed bundle value |
 | --- | ---: | ---: | --- |
-| Buy 1, Get 1 FREE | 2 | $109.99 | None |
-| Buy 2, Get 2 FREE | 4 | $159 | $219.98 = two baseline offers |
-| Buy 3, Get 3 FREE | 6 | $189 | $329.97 = three baseline offers |
+| Buy 1, Get 1 FREE | 2 | $64.95 | $129.90 |
+| Buy 2, Get 2 FREE | 4 | $119.95 | $259.80 |
+| Buy 3, Get 3 FREE | 6 | $169.95 | $389.70 |
 
-Comparisons are explicitly against multiple $109.99 two-pair offers, not invented historical retail prices. Savings are $60.98 / 28% and $140.97 / 43% (rounded).
+The user approved this lower price ladder. Proposed bundle values use $64.95 per pair and are explicitly labelled as proposed values, not previous selling prices. Do not present them as verified historical discounts. The larger bundles save $9.95 and $24.90 compared with buying two or three $64.95 two-pair offers.
+
+Estimated contribution at the approved assumptions is -$15.55 / $7.05 / $26.05, respectively: $25 / $50 / $75 product cost, $50 CAC, 3% + $0.30 payment fees, a 5% revenue return allowance, and $0 / $3 / $5 handling allowances. These are planning estimates, not guaranteed net profits; the user accepted the lower-priced ladder despite the earlier profit target.
 
 The module adds compact Resilia-style cards, a Fall & Holiday bundle header, transparent walking-legging artwork, selected-tier details, and three gift slots with blur and lock overlays. V3's existing two-card colour/gallery component repeats to accommodate 2, 4 or 6 independently coloured pairs. Size and length remain shared, just as in V3. All six original V3 colours and existing fit options remain unchanged; this build does not substitute the separate supplier palette from the local mockup.
 
@@ -37,7 +39,15 @@ Only competing purchase paths are disabled: old quantity-break snippet, duplicat
 
 **This is a Shopify draft design, not a launched checkout offer.** The V7 variant prices still match V3 at $49.95. No active discount rule has been created for the proposed tier totals. The V7 purchase handler opens a clearly labelled bundle-review dialog and cannot post the bundle to the cart. Alternate main-product purchase paths are disabled. Do not publish this template with the current gate removed.
 
-Before launch, implement and validate a server-side bundle discount scoped only to the V7 product. Required totals: 2 / 4 / 6 selected variants = $109.99 / $159 / $189 before shipping/tax. Validate mixed colours, same variants repeated, independent bundle IDs, quantity edits, incomplete sets, multiple sets, other products, currency/Markets handling, inventory/fulfillment mappings, refund handling and competing discounts. Client line-item properties must not grant arbitrary free merchandise. The existing live BOGO rule must remain unaffected. Then connect the reviewed variant IDs to a single cart-add request and verify cart + checkout totals before requesting publishing approval.
+Before launch, implement and validate server-side bundle pricing scoped only to the V7 product. Required totals: 2 / 4 / 6 selected variants = $64.95 / $119.95 / $169.95 before shipping/tax. Validate mixed colours, same variants repeated, independent bundle IDs, quantity edits, incomplete sets, multiple sets, other products, currency/Markets handling, inventory/fulfillment mappings, refund handling and competing discounts. Client line-item properties must not grant arbitrary free merchandise. The existing live BOGO rule must remain unaffected. Then connect the reviewed variant IDs to a single cart-add request and verify cart + checkout totals before requesting publishing approval.
+
+## Portrait images and original layout
+
+The final revision preserves V3's original two-column desktop image grid. It does not add a single-image carousel or a vertical thumbnail sidebar. Only the desktop image sources and natural portrait sizing are replaced. The existing media panel uses bottom-aware sticky positioning so its final rows remain visible beside the longer purchase form. Mobile restores the original V3 image sources and native gallery controls.
+
+All 62 desktop images across all six colours reuse existing Shopify-hosted portraits without image editing. `native-gallery.json` records the exact URLs, matching media alt text, dimensions and downloaded SHA-256 hashes. These were reconciled with the established `celeste-black-recreate/gallery-complete-20261014/gallery-manifest.json`, including the original black references, feature callouts, poses and ordering. The deployed configuration contains no newly generated portrait assets. The original native gallery's visible-item limit is retained.
+
+Verification passed 12 offer/viewport combinations at 320, 390, 768 and 1440 pixels, all six colour galleries, all 62 source mappings, and desktop scrolling at 1024, 1440 and 1920 pixels. The purchase button opens the $119.95 draft review with no cart writes. No JavaScript page errors were observed. See `verification.json` and the API readback in `deployment-checksums.json`.
 
 ## Files and verification
 
@@ -47,6 +57,7 @@ Before launch, implement and validate a server-side bundle discount scoped only 
 - `after/`: the exact generated V7 deployment files. The PNG remains local/CDN under the repository's standing raster exclusion rule.
 - `build-manifest.json`: hashes and section-preservation evidence.
 - `shopify-audit.json`: IDs, status, parity checks and original checksums.
+- `native-gallery.json`: all 62 existing portrait sources and file hashes; `download_gallery.py` can retrieve them for source verification.
 - `qa_preview.py`: bot-labelled, read-only interactive preview QA. Existing marketing overlays are suppressed only in the QA browser for screenshots, not in theme files.
 - `check_routes.py`: preview routing investigation.
 
