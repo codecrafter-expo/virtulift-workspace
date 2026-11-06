@@ -1,0 +1,15 @@
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+const model=require('./model.js'),base=model.calculate(model.defaults);
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+near(base.rows[0].newVip,80);near(base.rows[0].newGuests,20);near(base.rows[0].bundle2,52);near(base.rows[0].bundle4,20);near(base.rows[0].bundle6,8);near(base.rows[1].paidMembers,52);near(base.rows[2].paidMembers,93.6);near(base.rows[1].repeatOrders,0);
+for(const r of base.rows){near(r.openingMembers-r.cancellations,r.paidMembers);near(r.newVip+r.newGuests,100);near(r.netRevenue-r.costs,r.profit);near(r.openingStock+r.purchaseUnits-r.totalUnits,r.endingStock);near(r.operatingCash,r.profit+r.cogs+r.replacementCogs-r.inventoryPayment);near(r.adSpend,4000);}
+near(base.summary.endingCash,base.summary.profit-model.defaults.setup-base.summary.inventory);
+const zero=model.calculate({...model.defaults,vip:0,guestConvert:0});near(zero.summary.mrr,0);
+const all=model.calculate({...model.defaults,vip:100});near(all.rows[0].bundle2,65);
+const fullChurn=model.calculate({...model.defaults,churn1:100});near(fullChurn.summary.mrr,0);
+const converted=model.calculate({...model.defaults,vip:0,guestConvert:100});near(converted.rows[1].guestConversions,100);near(converted.rows[1].paidMembers,0);near(converted.rows[2].paidMembers,65);
+const html=fs.readFileSync(path.join(__dirname,'template.html'),'utf8').replace('/* MODEL */',()=>fs.readFileSync(path.join(__dirname,'model.js'),'utf8')).replace('/* APP */',()=>fs.readFileSync(path.join(__dirname,'app.js'),'utf8'));
+fs.writeFileSync(path.join(__dirname,'Celeste-VIP-12-Month-Dashboard.html'),html);
+fs.writeFileSync(path.join(__dirname,'base-model.json'),JSON.stringify({assumptions:model.defaults,...base,presets:Object.fromEntries(Object.entries(model.presets).map(([k,a])=>[k,{assumptions:a,...model.calculate(a)}]))},null,2));
+const keys=Object.keys(base.rows[0]);fs.writeFileSync(path.join(__dirname,'monthly-base.csv'),keys.join(',')+'\n'+base.rows.map(r=>keys.map(k=>r[k]).join(',')).join('\n'));
+console.log('PASS: cohort, guest conversion, churn, inventory, profit, and cash reconciliation. Built dashboard and base exports.');
