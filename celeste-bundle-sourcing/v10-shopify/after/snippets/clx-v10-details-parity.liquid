@@ -1,0 +1,207 @@
+{%- comment -%}
+  snippets/hl-pdp-parity.liquid: Halara parity layer for sections/shopdev-halara-legging-product-page-new.liquid.
+  Renders the Halara header, loads assets/hl-pdp-parity.css and makes the small DOM changes CSS can't:
+  - price row: moves the offer pill next to the price with a divider (mobile)
+  - size buttons: marks their container as a 3-column grid
+  - hides the delivery-estimate custom-liquid block (Halara has none under the add button)
+  - mobile order: the cross-sell tabs section moves under the add button; the shipping/returns/payment block moves
+    below the product-details panel (restored on desktop)
+{%- endcomment -%}
+{%- render 'hl-header' -%}
+{{ 'hl-pdp-parity.css' | asset_url | stylesheet_tag }}
+<style>
+  .hl-sticky-variant { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #F2F2F0;
+    font: 700 12px/1.5 'Mukta', -apple-system, sans-serif; color: #252A2B; vertical-align: middle; }
+</style>
+<script>
+(() => {
+  if (window.__hlPdpParity) return;
+  window.__hlPdpParity = true;
+  document.body.classList.add('hl-pdp-page');
+  const mq = matchMedia('(max-width: 1023px)');
+  const root = document.currentScript ? document.currentScript.closest('.shopify-section') : document.querySelector('.shopify-section.shopdev');
+  const q = (sel, el = document) => el.querySelector(sel);
+
+  const setup = () => {
+    const sec = root || q('.shopify-section.shopdev');
+    if (!sec) return;
+    // mobile price row: pill after the price, behind a divider
+    const priceRow = q('.pdp-mobile-summary-price', sec);
+    const pill = q('.pdp-mobile-rating-row .pdp-promo-pill', sec);
+    if (priceRow && pill && !priceRow.querySelector('.pdp-promo-pill')) {
+      const div = document.createElement('span');
+      div.className = 'hl-divider';
+      div.setAttribute('aria-hidden', 'true');
+      priceRow.append(div, pill);
+    }
+    // desktop: Halara puts the offer pill on the rating row, after the review count (layout-diff P-18)
+    const dPill = q('[data-hl-block="product_price"] .pdp-inline-promo-pill, [data-hl-block="product_price"] .pdp-promo-pill', sec);
+    const ratingBlock = q('[data-hl-block="product_rating"]', sec);
+    if (dPill && ratingBlock) {
+      if (!mq.matches && !ratingBlock.contains(dPill)) {
+        if (!dPill.dataset.hlHome) dPill.dataset.hlHome = '1';
+        const div = document.createElement('span');
+        div.className = 'hl-divider';
+        div.setAttribute('aria-hidden', 'true');
+        ratingBlock.append(div, dPill);
+      } else if (mq.matches && ratingBlock.contains(dPill) && dPill.dataset.hlHome) {
+        const price = q('[data-hl-block="product_price"]', sec);
+        ratingBlock.querySelector('.hl-divider')?.remove();
+        if (price) price.append(dPill);
+      }
+    }
+    // size grid
+    sec.querySelectorAll('[data-hl-block="size_selector"] .pdp-size-btn').forEach((b) => b.parentElement.classList.add('hl-size-grid'));
+    // delivery estimate block
+    sec.querySelectorAll('[data-hl-block="custom_liquid"]').forEach((b) => {
+      const t = b.textContent.replace(/\s+/g, ' ');
+      if (/Get it .*shipping/i.test(t) || /easy returns \+ fit guarantee/i.test(t)) b.style.display = 'none';
+    });
+    // title expand toggle (Halara circle chevron next to the brand line)
+    const summary = q('.pdp-mobile-summary', sec);
+    if (summary && q('.hl-title-long', summary) && !q('.hl-title-toggle', summary)) {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'hl-title-toggle';
+      t.setAttribute('aria-label', 'Show full product name');
+      t.setAttribute('aria-expanded', 'false');
+      t.innerHTML = '<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+      t.addEventListener('click', () => {
+        const open = summary.classList.toggle('hl-title-open');
+        t.setAttribute('aria-expanded', String(open));
+      });
+      summary.append(t);
+    }
+    // fit note above the size buttons (Halara)
+    const sizeBlock = q('[data-hl-block="size_selector"]', sec);
+    const fitCue = q('.clx-fit-cue', sec);
+    const sizeGrid = sizeBlock && q('.hl-size-grid', sizeBlock);
+    if (fitCue && sizeGrid && fitCue.nextElementSibling !== sizeGrid) {
+      const cueBlock = fitCue.closest('[data-hl-block="custom_liquid"]');
+      sizeGrid.before(fitCue);
+      fitCue.style.margin = '0 0 12px';
+      if (cueBlock && !cueBlock.textContent.trim()) cueBlock.style.display = 'none';
+    }
+    // PRODUCT ID line under the description (Halara)
+    const fabric = q('[data-hl-block="fabric_info"] .pdp-fabric-info-shell', sec) || q('[data-hl-block="fabric_info"]', sec);
+    if (fabric && !q('.hl-product-id', sec)) {
+      const pid = document.createElement('p');
+      pid.className = 'hl-product-id';
+      pid.textContent = 'PRODUCT ID: ' + {{ product.id | append: '' | json }};
+      fabric.append(pid);
+    }
+    // mobile order
+    const info = q('.m-product-info--wrapper', sec);
+    if (info) {
+      info.style.display = mq.matches ? 'flex' : '';
+      info.style.flexDirection = mq.matches ? 'column' : '';
+    }
+    placeMovable(sec);
+  };
+
+  // looked up lazily: the neighbouring sections are parsed after this script runs
+  let tabs, tabsHome, ship, shipHome, details, looked = false;
+  const lookup = () => {
+    if (looked) return;
+    looked = true;
+    tabs = document.querySelector('.pdp-cross-sell-tabs-section');
+    tabsHome = tabs && { parent: tabs.parentElement, next: tabs.nextSibling };
+    ship = root && root.querySelector('[data-hl-block="shipping_returns"]');
+    shipHome = ship && { parent: ship.parentElement, next: ship.nextSibling };
+    details = document.querySelector('[class*="ai-product-details-am"]');
+  };
+
+  const placeMovable = (sec) => {
+    // These draft PDPs have their own details placement; preserve the rest of parity.
+    if (sec.matches('.clx-v10, .clx-v8')) return;
+    lookup();
+    const atc = q('[data-hl-block="add_to_bag"]', sec);
+    if (tabs && atc) {
+      if (mq.matches && !tabs.classList.contains('hl-moved')) {
+        atc.after(tabs);
+        tabs.classList.add('hl-moved');
+        tabs.style.order = '5';
+      } else if (!mq.matches && tabs.classList.contains('hl-moved')) {
+        tabsHome.parent.insertBefore(tabs, tabsHome.next);
+        tabs.classList.remove('hl-moved');
+        tabs.style.order = '';
+      }
+    }
+    if (ship && details) {
+      const detailsSection = details.closest('.shopify-section') || details;
+      if (mq.matches && !ship.classList.contains('hl-ship-block')) {
+        detailsSection.after(ship);
+        ship.classList.add('hl-ship-block');
+      } else if (!mq.matches && ship.classList.contains('hl-ship-block')) {
+        shipHome.parent.insertBefore(ship, shipHome.next);
+        ship.classList.remove('hl-ship-block');
+      }
+    }
+    // Halara mobile order inside the info column:
+    // options (1) → add button (4) → cross-sell tabs (5) → offerings (10) → other blocks (20) → description (50)
+    if (atc) {
+      let after = false;
+      atc.parentElement.querySelectorAll(':scope > *').forEach((b) => {
+        if (b === atc) { after = true; b.style.order = mq.matches ? '4' : ''; return; }
+        if (b === tabs) { b.style.order = mq.matches ? '5' : ''; return; }
+        if (!mq.matches) { b.style.order = ''; return; }
+        const t = b.dataset.hlBlock;
+        if (!after) b.style.order = '1';
+        else if (t === 'offerings') b.style.order = '10';
+        else if (t === 'fabric_info') b.style.order = '50';
+        else b.style.order = '20';
+      });
+    }
+  };
+
+  // ---- parity item 3b: after an add, aim the cross-sell strip at the product's own offer (Halara m-J2-02b)
+  const offerText = () => {
+    const pill = q('.pdp-promo-pill, .pdp-inline-promo-pill');
+    return pill ? pill.textContent.replace(/\s+/g, ' ').trim().toLowerCase() : '';
+  };
+  const switchToOfferTab = () => {
+    const tabsEl = document.querySelectorAll('.pdp-cross-sell-tab');
+    if (!tabsEl.length) return;
+    const want = offerText();
+    let target = null;
+    tabsEl.forEach((t) => {
+      const label = t.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (target) return;
+      if (label && want && (label === want || (label.length > 6 && want.indexOf(label) >= 0))) target = t;
+      else if (label.indexOf('% off') >= 0) target = t;
+    });
+    if (target && target.getAttribute('aria-selected') !== 'true') target.click();
+  };
+  document.addEventListener('hl:pdp:added', () => setTimeout(switchToOfferTab, 120));
+
+  // ---- parity item 2b: the sticky add bar carries the chosen colour and size
+  const syncSticky = () => {
+    const sticky = document.querySelector('[class*="pp-sticky-atc"]');
+    if (!sticky) return;
+    const info = sticky.querySelector('.pp-sticky-product-info') || sticky;
+    let chip = sticky.querySelector('.hl-sticky-variant');
+    const picked = [];
+    const colour = document.querySelector('.pdp-color-name, [data-hl-selected-color]');
+    if (colour && colour.textContent.trim()) picked.push(colour.textContent.trim());
+    const size = document.querySelector('.pdp-size-btn.is-selected, .pdp-size-btn[aria-pressed="true"], .pdp-size-btn.selected');
+    if (size && size.textContent.trim()) picked.push(size.textContent.trim());
+    if (!picked.length) { if (chip) chip.remove(); return; }
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'hl-sticky-variant';
+      info.appendChild(chip);
+    }
+    chip.textContent = picked.join(' / ');
+  };
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('.pdp-size-btn, .pdp-color-swatch, [data-hl-swatch]')) setTimeout(syncSticky, 60);
+  }, true);
+  document.addEventListener('variant:changed', () => setTimeout(syncSticky, 60));
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+  window.addEventListener('load', () => { setup(); syncSticky(); });
+  (mq.addEventListener ? mq.addEventListener('change', setup) : mq.addListener(setup));
+  document.addEventListener('shopify:section:load', setup);
+})();
+</script>
+
