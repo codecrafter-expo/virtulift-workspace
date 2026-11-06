@@ -85,6 +85,7 @@
           });
         }
       }
+      root.dispatchEvent(new CustomEvent('clx:pair-change',{detail:{role:role,colour:colour}}));
     }
 
     function choose(role, colour) {
@@ -445,7 +446,14 @@
 
     // the variants are parsed by now, so the button can carry its price
     priceOnButton();
-    if(window.CelesteV7) window.CelesteV7.mount({root:root,section:section,setTier:function(n){v7Count=n;priceOnButton();}});
+    if(window.CelesteV7) window.CelesteV7.mount({root:root,section:section,
+      setTier:function(n){v7Count=n;priceOnButton();},
+      getColours:function(){return v7Roles.slice(0,v7Count*2).map(function(role){return state[role];});},
+      applyColours:function(colours){
+        if(!Array.isArray(colours)||colours.length!==v7Count*2)return;
+        colours.forEach(function(colour,i){choose(v7Roles[i],colour);});
+      }
+    });
     section.addEventListener('submit',function(e){
       if(e.target.matches('form[action*="/cart/add"]')){e.preventDefault();e.stopImmediatePropagation();addBothPairs(e);}
     },true);

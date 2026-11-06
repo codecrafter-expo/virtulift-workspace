@@ -7,10 +7,11 @@
  const lock='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="4" y="9" width="16" height="13" rx="3" fill="currentColor"/><circle cx="12" cy="14" r="1.5" fill="white"/><path d="M12 15v3" stroke="white" stroke-width="1.5"/></svg>';
  const shipping='<svg class="v7-shipping-icon" viewBox="0 0 96 72" aria-hidden="true"><path d="M7 53h82V14H37v13H21L7 45Z" fill="currentColor" stroke="#e1e7dc" stroke-width="3" stroke-linejoin="round"/><path d="M15 42h18V31H23Z" fill="white"/><path d="M3 34h9M1 42h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="54" r="8" fill="currentColor" stroke="white" stroke-width="3"/><circle cx="73" cy="54" r="8" fill="currentColor" stroke="white" stroke-width="3"/><text x="62" y="32" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="13" font-weight="700">FREE</text><text x="62" y="43" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="8" font-weight="700">SHIPPING</text></svg>';
  window.CelesteV7={
-  mount({root,section,setTier}){
+  mount({root,section,setTier,applyColours,getColours}){
    const host=section.querySelector('[data-v7-offers]');if(!host||host.dataset.ready)return;host.dataset.ready='1';
    const image=esc(host.dataset.cutout);let selected=2;
    if(window.CelesteV7Gallery)window.CelesteV7Gallery.mount(section);
+   const presetUI=window.CelesteV7Presets?.mount({root,applyColours,getColours});
    const stack=n=>`<span class="v7-stack" style="--n:${n}">${Array.from({length:n},(_,i)=>`<img src="${image}" alt="" style="--i:${i}" width="32" height="56">`).join('')}</span>`;
    const group=n=>`<span class="v7-item-group">${stack(n)}</span>`;
    const freeRow=n=>`<span class="v7-detail-row"><span class="v7-check" aria-hidden="true">&#10003;</span><span><b>${n} FREE ${n===1?'pair':'pairs'} <span class="v7-inline-value">(${money(proposedUnitValue*n)} value)</span></b><small>Pick the colours you love.</small></span></span>`;
@@ -38,6 +39,7 @@
     root.querySelectorAll('[data-v7-group]').forEach((step,i)=>{const g=+step.dataset.v7Group;step.hidden=g>n;step.querySelector('.clx-pair__num').textContent=i+1;step.querySelector('.clx-pair__labtext').textContent=i%2?(n===1?'Free pair':`Free pair ${g}`):(n===1?'Colour':`Pair ${g}`);});
     root.querySelector('.clx-pair__offer b').textContent=`BUY ${n}, GET ${n} FREE`;
     root.querySelector('.clx-pair__prompt > span:last-child').textContent=n===1?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${n} pairs are free.`;
+    presetUI?.update(n);
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
    }
    host.addEventListener('click',e=>{const b=e.target.closest('[data-v7-tier]');if(b)render(+b.dataset.v7Tier);});

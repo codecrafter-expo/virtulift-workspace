@@ -14,7 +14,7 @@ def once(s, old, new):
 
 source = (BEFORE / 'sections/clx-square-pdp.liquid').read_text(encoding='utf-8')
 s = source
-s = once(s, "{% render 'celeste-pdp-new-styles', section: section %}", "{% render 'celeste-pdp-new-styles', section: section %}\n{{ 'clx-v7-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-gallery.js' | asset_url | script_tag }}\n{{ 'clx-v7-offers.js' | asset_url | script_tag }}")
+s = once(s, "{% render 'celeste-pdp-new-styles', section: section %}", "{% render 'celeste-pdp-new-styles', section: section %}\n{{ 'clx-v7-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-presets.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v7-gallery.js' | asset_url | script_tag }}\n{{ 'clx-v7-presets.js' | asset_url | script_tag }}\n{{ 'clx-v7-offers.js' | asset_url | script_tag }}")
 # The exact two V3 pair cards are repeated; original media and swatch rendering survive.
 start = s.index('  <div class="clx-pair__step">')
 end = s.index('\n</div>\n{%- endcapture -%}', start)
@@ -32,6 +32,8 @@ s = once(s, '{%- capture sq_pair_html -%}', "{%- capture sq_pair_html -%}\n{% re
 s = once(s, 'var state = {paid: null, free: null};', "var state = {paid:null,free:null,paid2:null,free2:null,paid3:null,free3:null};\n    var v7Count = 2;\n    var v7Roles = ['paid','free','paid2','free2','paid3','free3'];")
 s = once(s, "    paint('free', startColour);", "    paint('free', startColour);\n    v7Roles.slice(2).forEach(function(role){paint(role,startColour);});")
 s = s.replace("['paid', 'free'].forEach", 'v7Roles.forEach')
+# Signal manual colour changes without replacing the original pair/gallery logic.
+s = once(s, "    }\n\n    function choose(role, colour) {", "      root.dispatchEvent(new CustomEvent('clx:pair-change',{detail:{role:role,colour:colour}}));\n    }\n\n    function choose(role, colour) {")
 # Preserve the page's own variant/gallery, size/length, delivery, size-chart code.
 start = s.index('    function priceOnButton() {')
 end = s.index('\n    priceOnButton();', start)
@@ -54,7 +56,14 @@ s = s[:start] + '''    function addBothPairs(e) {
 # Install after the source's variant state exists. Pricing is an explicit draft gate.
 needle = '    // the variants are parsed by now, so the button can carry its price\n    priceOnButton();'
 s = once(s, needle, needle + '''
-    if(window.CelesteV7) window.CelesteV7.mount({root:root,section:section,setTier:function(n){v7Count=n;priceOnButton();}});
+    if(window.CelesteV7) window.CelesteV7.mount({root:root,section:section,
+      setTier:function(n){v7Count=n;priceOnButton();},
+      getColours:function(){return v7Roles.slice(0,v7Count*2).map(function(role){return state[role];});},
+      applyColours:function(colours){
+        if(!Array.isArray(colours)||colours.length!==v7Count*2)return;
+        colours.forEach(function(colour,i){choose(v7Roles[i],colour);});
+      }
+    });
     section.addEventListener('submit',function(e){
       if(e.target.matches('form[action*="/cart/add"]')){e.preventDefault();e.stopImmediatePropagation();addBothPairs(e);}
     },true);
@@ -110,6 +119,9 @@ for key in original['sections']:
 for file in (ROOT/'src').iterdir():
     kind = 'snippets' if file.suffix=='.liquid' else 'assets'
     body=file.read_text(encoding='utf-8')
+    if file.name=='clx-v7-presets.js':
+        preset_data=json.loads((ROOT/'preset-addition/presets.json').read_text(encoding='utf-8'))
+        body=once(body,'__CLX_V7_PRESETS__',json.dumps(preset_data,ensure_ascii=False,separators=(',',':')))
     if file.name=='clx-v7-offers.liquid':
         body=once(body,"{% render 'clx-v7-palette', section: section %}","{% render 'clx-v7-palette', section: section %}\n{% render 'clx-v7-opening', section: section %}")
     save(kind+'/'+file.name,body)
