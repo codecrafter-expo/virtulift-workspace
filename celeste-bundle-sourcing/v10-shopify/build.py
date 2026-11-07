@@ -5,7 +5,7 @@ import hashlib,json,re
 ROOT=Path(__file__).resolve().parent
 BEFORE,AFTER=ROOT/'before',ROOT/'after'
 config=json.loads((ROOT/'config.json').read_text())
-tier=config['fixed_tier']
+tier=config['default_tier']
 assert tier in (1,2,3)
 
 def namespace(text):
@@ -25,27 +25,9 @@ for source in BEFORE.rglob('*'):
         # Remove the entire screenshot section, rather than hiding it with CSS.
         body="{% render 'clx-v10-palette', section: section %}\n{% render 'clx-v10-opening', section: section %}\n{% render 'clx-v10-portraits' %}\n"
     elif name=='assets/clx-v10-offers.js':
-        start=body.index('  mount(')
-        end=body.index('  review(',start)
-        body=body[:start]+'''  mount({root,section,setTier,applyColours,getColours}){
-   if(root.dataset.v10Ready)return;root.dataset.v10Ready='1';
-   const n=FIXED_TIER;
-   if(window.CelesteV10Gallery)window.CelesteV10Gallery.mount(section);
-   const presetUI=window.CelesteV10Presets?.mount({root,applyColours,getColours});
-   setTier(n);
-   root.querySelectorAll('[data-v10-group]').forEach((step,i)=>{
-    const group=+step.dataset.v10Group;step.hidden=group>n;
-    step.querySelector('.clx-pair__num').textContent=i+1;
-    step.querySelector('.clx-pair__labtext').textContent=i%2?(n===1?'Free pair':`Free pair ${group}`):(n===1?'Colour':`Pair ${group}`);
-   });
-   root.querySelector('.clx-pair__offer b').textContent=`BUY ${n}, GET ${n} FREE`;
-   root.querySelector('.clx-pair__prompt > span:last-child').textContent=n===1?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${n} pairs are free.`;
-   presetUI?.update(n);
-   requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
-  },
-'''.replace('FIXED_TIER',str(tier))+body[end:]
-        body=re.sub(r'^ const (proposedUnitValue|lock|shipping)=.*\n','',body,flags=re.M)
-        assert 'data-v10-offers' not in body and 'data-v10-tiers' not in body
+        body=(ROOT/'src/clx-v10-offers.js').read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier))
+    elif name in ('assets/clx-v10-presets.js','assets/clx-v10-presets.css'):
+        body=(ROOT/'src'/Path(name).name).read_text(encoding='utf-8')
     elif name=='snippets/clx-v10-source-part-2.liquid':
         body=body.replace('var v10Count = 2;',f'var v10Count = {tier};')
     elif name=='templates/product.square-hero-v10.json':
@@ -53,13 +35,22 @@ for source in BEFORE.rglob('*'):
         main=template['sections']['clx_square_pdp_main']
         main['type']='clx-square-pdp-v10'
         main['settings']['product_selector']=config['handle']
-        main['blocks']['clx_qty_break']['settings']['custom_liquid']='{% comment %}V10 uses a fixed bundle without the offer comparison section.{% endcomment %}'
+        main['blocks']['clx_qty_break']['settings']['custom_liquid']='{% comment %}V10 uses a compact three-way offer toggle in the pair picker.{% endcomment %}'
         body=json.dumps(template,ensure_ascii=False,indent=2)
     elif name=='sections/clx-square-pdp-v10.liquid':
         body=body.replace('UltraSculpt V10 offers','UltraSculpt V10')
+        body=body.replace("{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}", "{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v10-offer-toggle.css' | asset_url | stylesheet_tag }}",1)
+        old=re.search(r'  \{%- if sq_pair_offer != blank -%\}\n  <p class="clx-pair__offer">[\s\S]*?</p>\n  \{%- endif -%\}',body)
+        assert old, 'Original green offer banner missing'
+        body=body[:old.start()]+"  {% render 'clx-v10-offer-toggle', section: section %}"+body[old.end():]
+
     save(name,body)
+
+for name in ['clx-v10-offer-toggle.css','clx-v10-offer-toggle.liquid']:
+    kind='snippets' if name.endswith('.liquid') else 'assets'
+    save(kind+'/'+name,(ROOT/'src'/name).read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier)))
 
 files={p.relative_to(AFTER).as_posix():{'bytes':p.stat().st_size,'md5':hashlib.md5(p.read_bytes()).hexdigest()} for p in AFTER.rglob('*') if p.is_file()}
 assert all(v['bytes']<256*1024 for v in files.values())
-(ROOT/'build-manifest.json').write_text(json.dumps({'fixed_tier':tier,'files':files},indent=2),encoding='utf-8')
-print(json.dumps({'files':len(files),'tier':tier,'pairs':tier*2,'removed':['Bundle & Save header','offer comparison cards','Gifts Unlocked']}))
+(ROOT/'build-manifest.json').write_text(json.dumps({'default_tier':tier,'files':files},indent=2)+'\n',encoding='utf-8',newline='\n')
+print(json.dumps({'files':len(files),'default_tier':tier,'available_tiers':[1,2,3],'removed':['Bundle & Save header','offer comparison cards','Gifts Unlocked']}))

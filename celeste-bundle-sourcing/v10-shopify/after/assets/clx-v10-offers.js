@@ -5,20 +5,29 @@
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  window.CelesteV10={
   mount({root,section,setTier,applyColours,getColours}){
-   if(root.dataset.v10Ready)return;root.dataset.v10Ready='1';
-   const n=2;
+   const selector=root.querySelector('[data-v10-select-offer]');
+   if(!selector||root.dataset.v10Ready)return;root.dataset.v10Ready='1';
    if(window.CelesteV10Gallery)window.CelesteV10Gallery.mount(section);
    const presetUI=window.CelesteV10Presets?.mount({root,applyColours,getColours});
-   setTier(n);
-   root.querySelectorAll('[data-v10-group]').forEach((step,i)=>{
-    const group=+step.dataset.v10Group;step.hidden=group>n;
-    step.querySelector('.clx-pair__num').textContent=i+1;
-    step.querySelector('.clx-pair__labtext').textContent=i%2?(n===1?'Free pair':`Free pair ${group}`):(n===1?'Colour':`Pair ${group}`);
+   const inputs=[...selector.querySelectorAll('[data-v10-offer-choice]')];
+   function selectOffer(n,announce=false){
+    if(![1,2,3].includes(n))return;
+    setTier(n);root.dataset.v10Tier=String(n);selector.classList.toggle('is-multi',n>1);
+    inputs.forEach(input=>{input.checked=Number(input.value)===n;});
+    root.querySelectorAll('[data-v10-group]').forEach((step,i)=>{
+     const group=+step.dataset.v10Group;step.hidden=group>n;
+     step.querySelector('.clx-pair__num').textContent=i+1;
+     step.querySelector('.clx-pair__labtext').textContent=i%2?(n===1?'Free pair':`Free pair ${group}`):(n===1?'Colour':`Pair ${group}`);
+    });
+    root.querySelector('.clx-pair__prompt > span:last-child').textContent=n===1?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${n} pairs are free.`;
+    presetUI?.update(n);
+    if(announce)selector.querySelector('[data-v10-offer-announcement]').textContent=`Buy ${n}, Get ${n} Free selected. ${n*2} pairs for ${money(prices[n-1])}.`;
+    requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+   }
+   selector.addEventListener('change',event=>{
+    if(event.target.matches('[data-v10-offer-choice]'))selectOffer(Number(event.target.value),true);
    });
-   root.querySelector('.clx-pair__offer b').textContent=`BUY ${n}, GET ${n} FREE`;
-   root.querySelector('.clx-pair__prompt > span:last-child').textContent=n===1?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${n} pairs are free.`;
-   presetUI?.update(n);
-   requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+   selectOffer(Number(inputs.find(input=>input.checked)?.value)||2);
   },
   review(section,pairs,n){
    let dialog=section.querySelector('.v10-review');

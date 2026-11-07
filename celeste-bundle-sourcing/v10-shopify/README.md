@@ -1,4 +1,4 @@
-# UltraSculpt V10 — V7 clone without the offer comparison section
+# UltraSculpt V10 — V7 clone with a compact Select Offer toggle
 
 Created November 6, 2026 at the owner's request. Shopify product `8057659490355` is a DRAFT named **UltraSculpt High-Waisted Tummy Control Leggings V10.0**, handle `ultrasculpt-high-waisted-tummy-control-leggings-v10-0`, assigned template `square-hero-v10`.
 
@@ -10,7 +10,11 @@ The entire pictured section is absent from the V10 DOM: Bundle & Save header, al
 
 The remainder of V7 is preserved: header and opening, gallery, product copy, colour instruction box, premade colour choices, individual pair cards, native shared size/length controls, delivery, CTA, four detail accordions, service/payment sections and cross-sell.
 
-With no replacement bundle chosen by the owner, V10 retains V7's initial selection: **Buy 2, Get 2 Free — four leggings for $114.95**. `config.json.fixed_tier` controls this fixed selection. Removing the tier chooser does not silently change the bundle to two or six pairs.
+The former solid-green offer banner is now a **Select Offer** segmented control, based on the actual Grün’s “How many Adults?” control at https://gruns.co/products/gruns. Three equal segments stay in one row on mobile and desktop: **Buy 1 Get 1 Free ($64.95)**, **Buy 2 Get 2 Free ($114.95)**, and **Buy 3 Get 3 Free ($159.95)**. Each label uses two concise lines. The default remains tier 2; `config.json.default_tier` controls the initial selection.
+
+Changing the offer updates the visible 2/4/6 pair cards, instruction copy, four premade colour packs for that tier, CTA price and draft review. Existing manual colours and shared size/length choices are preserved. Native radio inputs provide keyboard navigation; the selected segment uses a pale mint background and the larger offers activate the “Buy More. Save More.” badge.
+
+The premade choices now appear under **Select Bundle** in one row of four compact buttons on mobile and desktop. Each button has a short name and colour dots. Long colour lists and the explanatory paragraph are removed; full colour contents remain in accessible labels and the selected pair photos below. Underlying preset IDs and supplier colour compositions are unchanged.
 
 The existing draft-only review behaviour is preserved. No purchase, checkout, subscription or fulfillment integration was enabled.
 
@@ -18,18 +22,23 @@ The existing draft-only review behaviour is preserved. No purchase, checkout, su
 
 `before/` contains the 22 V7 text files copied only after verifying their checksums against the Shopify Admin theme. `build.py` produces independent V10-named files in `after/`. V10 has its own section, template, styles, scripts and snippets. Shared theme components and existing image URLs remain shared, as in a normal Shopify template duplicate.
 
-The V10 controller initializes the fixed bundle without an offer host. Palette/opening styles and portrait configuration remain available outside the removed section, allowing the original galleries and presets to keep working.
+The V10 controller initializes and switches bundles without the removed comparison-card host. Palette/opening styles and portrait configuration remain available outside the removed section. The offer and preset selectors' five editable source files are in `src/`; the build copies them into `after/`. There are now 24 isolated V10 files.
 
-Rebuild: `python celeste-bundle-sourcing/v10-shopify/build.py`. Browser QA: `python celeste-bundle-sourcing/v10-shopify/qa_v10.py`, with the private preview URL in ignored `access.private.json`.
+Rebuild: `python celeste-bundle-sourcing/v10-shopify/build.py`. Current browser QA: `python celeste-bundle-sourcing/v10-shopify/offer-toggle/qa_toggle.py`, with the private preview URL in ignored `access.private.json`. The earlier `qa_v10.py` and root QA summary document the initial fixed-bundle clone, before this selector revision.
 
 ## Verification evidence
 
 - `product-verification.json`: duplicate operation COMPLETE; all 96 variant definitions, 62 media items, options, description, vendor, product type and tags preserved.
 - `v7-preservation.json` and `deployment-verification.json`: V7 pre/post hashes unchanged; all 22 V10 files match the local build; theme remains UNPUBLISHED.
-- `qa-summary.json`: bot-labelled browser checks and responsive evidence; screenshots are local in ignored `qa/`.
+- Root `qa-summary.json`: original clone checks, retained as historical evidence.
+- `offer-toggle/research/RESEARCH.md`: live Grün’s measurements and interaction findings.
+- `offer-toggle/deployment-verification.json`: all 24 current V10 files match the build; all 22 V7 files are unchanged; product/theme remain DRAFT/UNPUBLISHED.
+- `offer-toggle/qa-summary.json`: current bot-labelled responsive interaction checks; screenshots are local in ignored `offer-toggle/qa/`.
 
 All cart/checkout writes are blocked during QA. No publication or AutoDS changes are authorized by this build.
 
 ## Rollback
 
 V7 remains the untouched fallback. V10's files and product are isolated; do not restore V10 files over V7. If a V10 revision is needed, rebuild only this directory and update only filenames containing `v10` in the existing unpublished theme.
+
+`offer-toggle/before/` contains the previous V10 build/config and the replaced theme files. Restoring the prior V10 section/controller/template removes the selector; the two newly added selector files can remain unreferenced. The root `before/` remains the original V7 source snapshot.
