@@ -28,6 +28,17 @@ for source in BEFORE.rglob('*'):
         body=(ROOT/'src/clx-v10-offers.js').read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier))
     elif name in ('assets/clx-v10-presets.js','assets/clx-v10-presets.css'):
         body=(ROOT/'src'/Path(name).name).read_text(encoding='utf-8')
+    elif name=='snippets/clx-v10-opening.liquid':
+        # Two benefits per row, each on one line; retain the original icon color.
+        scope='body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp '
+        polish=scope+'.clx-sq-benefit-text{white-space:nowrap!important}\n'
+        polish+='@media(max-width:1023px){'+scope+'.clx-sq-benefit-text{font-size:13px!important}'+scope+'.clx-sq-ico{width:16px!important;height:16px!important;flex-basis:16px!important}'+scope+'.clx-sq-ico :is(svg,img){width:16px!important;height:16px!important;max-width:16px!important}}\n'
+        polish+='@media(max-width:360px){'+scope+'.clx-sq-benefit-text{font-size:11.5px!important}'+scope+'.clx-sq-benefits{column-gap:8px!important}'+scope+'.clx-sq-benefit{gap:4px!important}'+scope+'.clx-sq-ico{width:14px!important;height:14px!important;flex-basis:14px!important}'+scope+'.clx-sq-ico :is(svg,img){width:14px!important;height:14px!important;max-width:14px!important}}\n'
+        body=body.replace('</style>',polish+'</style>')
+    elif name=='snippets/clx-v10-palette.liquid':
+        old='body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp .clx-cmplink span{color:#095946!important}'
+        assert old in body
+        body=body.replace(old,'body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp :is(.clx-cmplink--page,.clx-cmplink--page span){font-family:Mukta,-apple-system,BlinkMacSystemFont,Roboto,Ubuntu,sans-serif!important;font-size:14px!important;font-weight:400!important;line-height:1.65!important;color:#333!important}')
     elif name=='snippets/clx-v10-source-part-2.liquid':
         body=body.replace('var v10Count = 2;',f'var v10Count = {tier};')
         gallery_urls='var urls = (colourMedia[colour] || []).slice(0, 8);'
@@ -41,6 +52,14 @@ for source in BEFORE.rglob('*'):
         main=template['sections']['clx_square_pdp_main']
         main['type']='clx-square-pdp-v10'
         main['settings']['product_selector']=config['handle']
+        benefits={
+            'sq_benefit_shape':('Sculpt & Squat-Proof','waist'),
+            'sq_benefit_squat':('Super Soft & Opaque','feather'),
+            'sq_benefit_pockets':('Deep Pockets','pocket'),
+            'sq_benefit_fit':('Fits Every Body','ruler'),
+        }
+        for key,(text,icon) in benefits.items():
+            main['blocks'][key]['settings'].update(text=text,icon_name=icon)
         main['blocks']['clx_qty_break']['settings']['custom_liquid']='{% comment %}V10 uses a compact three-way offer toggle in the pair picker.{% endcomment %}'
         body=json.dumps(template,ensure_ascii=False,indent=2)
     elif name=='sections/clx-square-pdp-v10.liquid':

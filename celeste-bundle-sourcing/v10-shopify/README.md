@@ -30,6 +30,8 @@ The November 9 refinement uses the existing approved 1254×1254 black walking im
 
 ## Verification evidence
 
+The subsequent `style-polish/QA.md` refinement softens pair-gallery arrows, matches Compare Length to Size Chart, and updates the four benefit labels/icons, including Fits Every Body in two rows with no label wrapping. It preserves gallery source and navigation behavior.
+
 - `product-verification.json`: duplicate operation COMPLETE; all 96 variant definitions, 62 media items, options, description, vendor, product type and tags preserved.
 - `v7-preservation.json` and `deployment-verification.json`: V7 pre/post hashes unchanged; all 22 V10 files match the local build; theme remains UNPUBLISHED.
 - Root `qa-summary.json`: original clone checks, retained as historical evidence.
