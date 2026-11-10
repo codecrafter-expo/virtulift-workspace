@@ -28,6 +28,9 @@ for source in BEFORE.rglob('*'):
         body=(ROOT/'src/clx-v10-offers.js').read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier))
     elif name in ('assets/clx-v10-presets.js','assets/clx-v10-presets.css'):
         body=(ROOT/'src'/Path(name).name).read_text(encoding='utf-8')
+    elif name=='assets/clx-v10-details.css':
+        # Inset the V10 mobile carousel without changing shared cross-sell layouts.
+        body+='\n@media(max-width:767px){\n body #MainContent:has(> .clx-v10) .pdp-cross-sell-scroller{padding-left:16px!important;padding-right:16px!important;scroll-padding-left:16px;scroll-padding-right:16px}\n}\n'
     elif name=='snippets/clx-v10-opening.liquid':
         # Two benefits per row, each on one line; retain the original icon color.
         scope='body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp '
