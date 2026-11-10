@@ -39,6 +39,13 @@ for source in BEFORE.rglob('*'):
         old='body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp .clx-cmplink span{color:#095946!important}'
         assert old in body
         body=body.replace(old,'body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp :is(.clx-cmplink--page,.clx-cmplink--page span){font-family:Mukta,-apple-system,BlinkMacSystemFont,Roboto,Ubuntu,sans-serif!important;font-size:14px!important;font-weight:400!important;line-height:1.65!important;color:#333!important}')
+        # The delivery margin and purchase block padding previously added to 34px.
+        # Give the purchase block sole ownership of the 12px gap below the divider.
+        scope='body #MainContent #shopify-section-{{ section.id }}.clx-v10.clx-sqp '
+        spacing=scope+'.clx-ship__eta{margin-bottom:0!important}\n'
+        spacing+=scope+'.clx-ship__note[hidden]{display:none!important}\n'
+        spacing+=scope+'.main-product__block[data-hl-block="add_to_bag"]{padding-top:12px!important}\n'
+        body=body.replace('</style>',spacing+'</style>')
     elif name=='snippets/clx-v10-source-part-2.liquid':
         body=body.replace('var v10Count = 2;',f'var v10Count = {tier};')
         gallery_urls='var urls = (colourMedia[colour] || []).slice(0, 8);'
@@ -52,6 +59,7 @@ for source in BEFORE.rglob('*'):
         main=template['sections']['clx_square_pdp_main']
         main['type']='clx-square-pdp-v10'
         main['settings']['product_selector']=config['handle']
+        main['settings']['sq_body']='A soft, high waisted fit that moves with you.'
         benefits={
             'sq_benefit_shape':('Sculpt & Squat-Proof','waist'),
             'sq_benefit_squat':('Super Soft & Opaque','feather'),
