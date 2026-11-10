@@ -7,13 +7,13 @@
  const names={'two-1':'Everyday','two-2':'All Black','two-3':'Soft Mix','two-4':'Earth Mix','four-2':'Everyday','four-1':'All Black','four-3':'Cool Mix','four-4':'Rich Mix','six-4':'All Colours','six-1':'All Black','six-2':'Dark Mix','six-3':'Core Mix'};
  const label=pack=>names[pack.id]||pack.label;
  window.CelesteV10Presets={mount({root,applyColours,getColours}){
-  const prompt=root.querySelector('.clx-pair__prompt');
-  if(!prompt||root.querySelector('[data-v10-presets]'))return null;
+  const offer=root.querySelector('[data-v10-select-offer]');
+  if(!offer||root.querySelector('[data-v10-presets]'))return null;
   const host=document.createElement('section');
   host.className='v10-presets';host.dataset.v10Presets='';
   host.setAttribute('aria-label','Select Bundle');
   host.innerHTML='<div class="v10-presets-heading"><h3>Select Bundle</h3></div><div class="v10-presets-grid" role="group" aria-label="Colour bundle choices"></div><span class="v10-presets-status" aria-live="polite" aria-atomic="true"></span>';
-  prompt.after(host);
+  offer.after(host);
   const grid=host.querySelector('.v10-presets-grid');
   const status=host.querySelector('.v10-presets-status');
   let tier=0,applying=false,queued=false;

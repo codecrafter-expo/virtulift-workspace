@@ -30,6 +30,12 @@ for source in BEFORE.rglob('*'):
         body=(ROOT/'src'/Path(name).name).read_text(encoding='utf-8')
     elif name=='snippets/clx-v10-source-part-2.liquid':
         body=body.replace('var v10Count = 2;',f'var v10Count = {tier};')
+        gallery_urls='var urls = (colourMedia[colour] || []).slice(0, 8);'
+        assert gallery_urls in body, 'Native pair gallery URL list missing'
+        body=body.replace(gallery_urls, gallery_urls+'\n      if (window.CelesteV10PairGallery) urls = window.CelesteV10PairGallery.transformUrls(colour, urls);',1)
+        gallery_end='    }\n\n    function wireStrip(role) {'
+        assert gallery_end in body, 'Native pair gallery boundary missing'
+        body=body.replace(gallery_end,'      if (window.CelesteV10PairGallery) window.CelesteV10PairGallery.mount(root, role);\n'+gallery_end,1)
     elif name=='templates/product.square-hero-v10.json':
         template=json.loads(body)
         main=template['sections']['clx_square_pdp_main']
@@ -40,13 +46,24 @@ for source in BEFORE.rglob('*'):
     elif name=='sections/clx-square-pdp-v10.liquid':
         body=body.replace('UltraSculpt V10 offers','UltraSculpt V10')
         body=body.replace("{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}", "{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v10-offer-toggle.css' | asset_url | stylesheet_tag }}",1)
+        body=body.replace("{{ 'clx-v10-presets.js' | asset_url | script_tag }}", "{{ 'clx-v10-pair-gallery.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v10-pair-gallery.js' | asset_url | script_tag }}\n{{ 'clx-v10-presets.js' | asset_url | script_tag }}",1)
         old=re.search(r'  \{%- if sq_pair_offer != blank -%\}\n  <p class="clx-pair__offer">[\s\S]*?</p>\n  \{%- endif -%\}',body)
         assert old, 'Original green offer banner missing'
         body=body[:old.start()]+"  {% render 'clx-v10-offer-toggle', section: section %}"+body[old.end():]
+        prompt=re.search(r'  \{%- if section.settings.sq_pair_prompt != blank -%\}\n  <p class="clx-pair__prompt">[\s\S]*?</p>\n  \{%- endif -%\}',body)
+        assert prompt, 'Original colour instruction box missing'
+        body=body[:prompt.start()]+body[prompt.end():]
+        trust=re.search(r'  <ul class="clx-ship__trust">[\s\S]*?</ul>',body)
+        assert trust, 'Original shipping reassurance bullets missing'
+        trust_markup=trust.group(0).replace('class="clx-ship__trust"','class="clx-ship__trust v10-atc-trust"')
+        body=body[:trust.start()]+body[trust.end():]
+        cta=re.search(r'<button type="button" data-clx-atc[\s\S]*?</button>',body)
+        assert cta, 'Original Add to Bag button missing'
+        body=body[:cta.end()]+'\n'+trust_markup+body[cta.end():]
 
     save(name,body)
 
-for name in ['clx-v10-offer-toggle.css','clx-v10-offer-toggle.liquid']:
+for name in ['clx-v10-offer-toggle.css','clx-v10-offer-toggle.liquid','clx-v10-pair-gallery.js','clx-v10-pair-gallery.css']:
     kind='snippets' if name.endswith('.liquid') else 'assets'
     save(kind+'/'+name,(ROOT/'src'/name).read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier)))
 

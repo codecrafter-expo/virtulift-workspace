@@ -19,7 +19,6 @@
      step.querySelector('.clx-pair__num').textContent=i+1;
      step.querySelector('.clx-pair__labtext').textContent=i%2?(n===1?'Free pair':`Free pair ${group}`):(n===1?'Colour':`Pair ${group}`);
     });
-    root.querySelector('.clx-pair__prompt > span:last-child').textContent=n===1?'Choose a colour for each pair — your second pair is free.':`Choose a colour for each pair — ${n} pairs are free.`;
     presetUI?.update(n);
     if(announce)selector.querySelector('[data-v10-offer-announcement]').textContent=`Buy ${n}, Get ${n} Free selected. ${n*2} pairs for ${money(prices[n-1])}.`;
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
