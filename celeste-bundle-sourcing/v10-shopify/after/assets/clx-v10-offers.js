@@ -2,7 +2,6 @@
  'use strict';
  const prices=[6495,11495,15995];
  const money=c=>'$'+(c/100).toFixed(2).replace(/\.00$/,'');
- const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  window.CelesteV10={
   mount({root,section,setTier,applyColours,getColours}){
    const selector=root.querySelector('[data-v10-select-offer]');
@@ -27,13 +26,6 @@
     if(event.target.matches('[data-v10-offer-choice]'))selectOffer(Number(event.target.value),true);
    });
    selectOffer(Number(inputs.find(input=>input.checked)?.value)||2);
-  },
-  review(section,pairs,n){
-   let dialog=section.querySelector('.v10-review');
-   if(!dialog){dialog=document.createElement('dialog');dialog.className='v10-review';section.appendChild(dialog);}
-   const hasSize=!!section.querySelector('.pdp-option-selector.active[data-option-position="3"]');
-   dialog.innerHTML=`<button type="button" class="v10-close" aria-label="Close bundle review">×</button><h2>Your ${n*2}-pair bundle</h2><p>${pairs.map((p,i)=>`${i%2?'FREE':'Paid'} pair ${Math.floor(i/2)+1}: ${esc(p.colour)}${hasSize&&p.variant?' · '+esc(p.variant.option2)+' · '+esc(p.variant.option3):' · Select size'}`).join('<br>')}</p><p><b>Offer total: ${money(prices[n-1])}</b></p><p>This is a draft preview. Nothing has been added to your bag. Shopify checkout pricing must be connected and validated before launch.</p>`;
-   dialog.querySelector('button').onclick=()=>dialog.close();dialog.showModal();
   }
  };
 })();

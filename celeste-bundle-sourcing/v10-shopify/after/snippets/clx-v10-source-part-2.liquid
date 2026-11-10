@@ -363,7 +363,7 @@
         var v = variants[i], ok = true;
         for (var p = 1; p <= 3; p++) {
           var want = p === colourPos ? colour : chosen(String(p));
-          if (want == null) continue;
+          if (want == null) { ok = false; break; }
           if (String(v['option' + p]) !== String(want)) { ok = false; break; }
         }
         if (ok) return v;
@@ -424,27 +424,41 @@
       } catch (e) { return null; }
     }
 
+    var cartPending = false;
     function addBothPairs(e) {
-      if(e){e.preventDefault();e.stopImmediatePropagation();}
-      if(window.CelesteV10)window.CelesteV10.review(section, v10Roles.slice(0,v10Count*2).map(function(role){return {role:role,colour:state[role],variant:findVariant(state[role])};}), v10Count);
+      if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (cartPending) return true;
+      if (!window.CelesteV10Cart) {
+        var error = section.querySelector('[data-v10-cart-error]');
+        if (!error) {
+          error = document.createElement('p');
+          error.setAttribute('data-v10-cart-error', '');
+          error.setAttribute('role', 'alert');
+          section.querySelector('[data-clx-atc]').insertAdjacentElement('afterend', error);
+        }
+        error.textContent = 'Your bag could not load. Please refresh the page and try again.';
+        return true;
+      }
+      var pairs = v10Roles.slice(0, v10Count * 2).map(function(role) {
+        return {role: role, colour: state[role], variant: findVariant(state[role])};
+      });
+      cartPending = true;
+      Promise.resolve(window.CelesteV10Cart.add({
+        section: section, pairs: pairs, n: v10Count,
+        selection: {length: chosen('2'), size: chosen('3')},
+        fetcher: cleanFetch()
+      })).finally(function() { cartPending = false; });
       return true;
     }
 
-    /* The button carries data-clx-atc because the build turned it from type=submit into
-       a plain button (see build.py): nothing else on the page listens to it, so this is
-       the only handler and there is no race and no second line. If the variants cannot be
-       resolved the form is submitted the old way, so the button is never dead. */
+    // Own only this V10 section. Do not fall back to the native one-variant form.
     function atcClick(e) {
       var hit = e.target && e.target.closest && e.target.closest('[data-clx-atc]');
-      if (!hit) return;
-      note('atc');
-      if (!addBothPairs(e)) {
-        var f = hit.closest('form');
-        note('falling back to the form');
-        if (f) f.submit();
-      }
+      if (!hit || !section.contains(hit)) return;
+      addBothPairs(e);
     }
     document.addEventListener('click', atcClick, true);
+
 
     // the variants are parsed by now, so the button can carry its price
     priceOnButton();

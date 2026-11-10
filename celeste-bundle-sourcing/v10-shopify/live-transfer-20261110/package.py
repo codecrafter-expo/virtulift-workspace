@@ -7,7 +7,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 build = json.loads((ROOT / 'build-manifest.json').read_text(encoding='utf-8'))
-remote = json.loads((HERE / 'remote-state.json').read_text(encoding='utf-8'))
+remote = json.loads((HERE / 'remote-state.json').read_text(encoding='utf-8-sig'))
 remote_files = {f['filename']: f['checksumMd5'] for f in remote['draft']['files']['nodes']}
 assert remote['live']['role'] == 'MAIN'
 assert remote['live']['files']['nodes'] == []
@@ -22,7 +22,15 @@ for name, expected in sorted(build['files'].items()):
     assert not secret.search(data), name
     files.append({'filename': name, 'bytes': len(data), 'md5': md5,
                   'sha256': hashlib.sha256(data).hexdigest()})
-assert len(files) == len(remote_files) == 26
+shared = ROOT / 'cart-validation/after/sb-cart.js'
+data = shared.read_bytes()
+md5 = hashlib.md5(data).hexdigest()
+assert md5 == remote_files['assets/sb-cart.js']
+assert not secret.search(data)
+files.append({'filename': 'assets/sb-cart.js', 'bytes': len(data), 'md5': md5,
+              'sha256': hashlib.sha256(data).hexdigest(),
+              'shared_asset': True, 'scope': 'V10 whole-bundle removal only'})
+assert len(files) == len(remote_files) == 28
 manifest = {'created_on': '2026-11-10', 'purpose': 'manual V10-only transfer; not a full theme',
             'source_theme_id': '147038044211', 'target_theme_id': '146022301747',
             'product_id': '8057659490355', 'template_suffix': 'square-hero-v10',
@@ -30,11 +38,12 @@ manifest = {'created_on': '2026-11-10', 'purpose': 'manual V10-only transfer; no
 (HERE / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
 with zipfile.ZipFile(HERE / 'v10-files-only.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
     for f in files:
-        archive.write(ROOT / 'after' / f['filename'], 'theme-files/' + f['filename'])
+        source = shared if f['filename'] == 'assets/sb-cart.js' else ROOT / 'after' / f['filename']
+        archive.write(source, 'theme-files/' + f['filename'])
     for name in ['README.md', 'manifest.json']:
         archive.write(HERE / name, name)
 with zipfile.ZipFile(HERE / 'v10-files-only.zip') as archive:
     assert archive.testzip() is None
-    assert len(archive.namelist()) == 28
+    assert len(archive.namelist()) == 30
 print(json.dumps({'theme_files': len(files), 'draft_hashes_match': True,
                   'secret_scan': 'passed', 'zip_bytes': (HERE / 'v10-files-only.zip').stat().st_size}))

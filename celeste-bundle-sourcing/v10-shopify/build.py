@@ -51,6 +51,12 @@ for source in BEFORE.rglob('*'):
         body=body.replace('</style>',spacing+'</style>')
     elif name=='snippets/clx-v10-source-part-2.liquid':
         body=body.replace('var v10Count = 2;',f'var v10Count = {tier};')
+        # Resolve all three options exactly; never silently substitute the first size.
+        assert 'if (want == null) continue;' in body
+        body=body.replace('if (want == null) continue;', 'if (want == null) { ok = false; break; }', 1)
+        cart_start=body.index('    function addBothPairs(e) {')
+        cart_end=body.index('    // the variants are parsed by now', cart_start)
+        body=body[:cart_start]+(ROOT/'src/clx-v10-cart-entry.js').read_text(encoding='utf-8')+'\n\n'+body[cart_end:]
         gallery_urls='var urls = (colourMedia[colour] || []).slice(0, 8);'
         assert gallery_urls in body, 'Native pair gallery URL list missing'
         body=body.replace(gallery_urls, gallery_urls+'\n      if (window.CelesteV10PairGallery) urls = window.CelesteV10PairGallery.transformUrls(colour, urls);',1)
@@ -75,6 +81,7 @@ for source in BEFORE.rglob('*'):
         body=json.dumps(template,ensure_ascii=False,indent=2)
     elif name=='sections/clx-square-pdp-v10.liquid':
         body=body.replace('UltraSculpt V10 offers','UltraSculpt V10')
+        body=body.replace("{{ 'clx-v10-offers.js' | asset_url | script_tag }}", "{{ 'clx-v10-cart.js' | asset_url | script_tag }}\n{{ 'clx-v10-offers.js' | asset_url | script_tag }}",1)
         body=body.replace("{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}", "{{ 'clx-v10-offers.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v10-offer-toggle.css' | asset_url | stylesheet_tag }}",1)
         body=body.replace("{{ 'clx-v10-presets.js' | asset_url | script_tag }}", "{{ 'clx-v10-pair-gallery.css' | asset_url | stylesheet_tag }}\n{{ 'clx-v10-pair-gallery.js' | asset_url | script_tag }}\n{{ 'clx-v10-presets.js' | asset_url | script_tag }}",1)
         old=re.search(r'  \{%- if sq_pair_offer != blank -%\}\n  <p class="clx-pair__offer">[\s\S]*?</p>\n  \{%- endif -%\}',body)
@@ -93,7 +100,7 @@ for source in BEFORE.rglob('*'):
 
     save(name,body)
 
-for name in ['clx-v10-offer-toggle.css','clx-v10-offer-toggle.liquid','clx-v10-pair-gallery.js','clx-v10-pair-gallery.css']:
+for name in ['clx-v10-offer-toggle.css','clx-v10-offer-toggle.liquid','clx-v10-pair-gallery.js','clx-v10-pair-gallery.css','clx-v10-cart.js']:
     kind='snippets' if name.endswith('.liquid') else 'assets'
     save(kind+'/'+name,(ROOT/'src'/name).read_text(encoding='utf-8').replace('__DEFAULT_TIER__',str(tier)))
 
