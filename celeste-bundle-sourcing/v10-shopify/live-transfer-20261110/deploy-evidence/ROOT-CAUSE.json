@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-10",
+  "rootCauseFound": {
+    "symptom": "Add to Cart showed 'Cannot find variant No new bundle was kept. Your existing bag was not changed.'",
+    "cause": "The product was ACTIVE but published to ZERO sales channels (publishedAt null, channels []). Shopify renders the page for a logged-in staff account but will not resolve a variant for the cart.",
+    "myFault": "My own revert helper set status DRAFT and then unpublished, WITHOUT checking userErrors on the status call. The status change did not stick, the unpublish did, and the product was left half-published. The publish path checked userErrors; the revert path did not.",
+    "fix": "publishablePublish to the Online Store publication with userErrors checked, then assert status ACTIVE + publishedAt + onlineStoreUrl."
+  },
+  "stateNow": {
+    "status": "ACTIVE",
+    "publishedAt": "2026-11-10T23:52:29Z",
+    "channels": [
+      [
+        "Online Store",
+        true
+      ]
+    ],
+    "url": "https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0"
+  },
+  "hypothesesRuledOut": [
+    "cart transform merging the lines - the shop has none (cartTransforms: 0)",
+    "the gift sweep in layout/theme.liquid - it matches only lines whose handle starts with 'celeste-free-gift-' AND are $0; V10 free pairs are the leggings product, so it cannot touch them. It is also client-side, and the probes run no JavaScript."
+  ],
+  "stillOpen": {
+    "what": "One add during the earlier runs returned HTTP 200 and then showed no lines, while the product WAS correctly published. The channel fault does not account for that one.",
+    "suspicion": "bot/fraud protection - it happened amid heavy automated cart writes that later escalated to sustained HTTP 429s",
+    "notProven": true
+  },
+  "testingBlocked": {
+    "what": "celestelamour.com and the myshopify origin both return HTTP 429 'Verifying your connection' to the CelesteQAbot UA from this IP.",
+    "observed": "cleared after ~25 minutes, then re-tripped on the first probe",
+    "effect": "independent re-verification of the three tiers after the channel fix is NOT done; the owner's own browser is unaffected"
+  },
+  "bannerFindingSoFar": {
+    "issue": "the green announcement bar sits mid-page on desktop, over the gallery",
+    "established": "V10 already carries the corrected measureHeader (it reads getBoundingClientRect().bottom, the V3 fix), so it is not the old height-vs-bottom bug",
+    "next": "read --clx-hdr on the live page; the bar is roughly 90px lower than the header's bottom edge, so something is setting that variable too large"
+  }
+}
