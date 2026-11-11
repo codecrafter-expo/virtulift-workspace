@@ -1,6 +1,8 @@
 # Celeste Packs v2.0 — original template baseline
 
-**Current state:** User rejected the redesign and requested only a duplicate of the original template. `templates/product.tc-pack-v2.json` is now an exact copy of live `templates/product.tc-pack.json` (Shopify checksum `c48fa9dd34aaa558a821f08972b03a30`). The former redesign assets remain unreferenced. Preview with original product data, without modifying the original product: https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?preview_theme_id=147201294387&view=tc-pack-v2
+**Step 1 (current):** On the duplicate only, the existing mobile title, rating and price are relocated below the media panel. Brand remains above the gallery; styling and other controls are retained. Desktop restores the original DOM position. Implemented by the new `cl-v2-summary-position` section referenced only from `product.tc-pack-v2.json`. Mobile 390px verified below-gallery placement, original 16px left inset and no overflow; desktop 1440px verified restoration. No original template, shared section or product mutation.
+
+**Previous baseline:** User rejected the redesign and requested only a duplicate of the original template. `templates/product.tc-pack-v2.json` is now an exact copy of live `templates/product.tc-pack.json` (Shopify checksum `c48fa9dd34aaa558a821f08972b03a30`). The former redesign assets remain unreferenced. Preview with original product data, without modifying the original product: https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?preview_theme_id=147201294387&view=tc-pack-v2
 
 The supplier variant draft product is retained but is not the exact baseline preview above. No new design changes or product mutations were made. The previous build record below is historical and its design QA no longer describes the current template.
 

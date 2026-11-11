@@ -50,5 +50,9 @@ payload = {'identifier': {'id': 'gid://shopify/Product/8065544749107'}, 'input':
 for folder in ['assets', 'layout', 'sections', 'templates']:
     (OUT / folder).mkdir(parents=True, exist_ok=True)
 (OUT / 'assets/cl-packs-v2-data.js').write_text('window.CelestePacksV2 = ' + json.dumps(catalog, ensure_ascii=False) + ';', encoding='utf-8')
-(OUT / 'templates/product.tc-pack-v2.json').write_text((ROOT / 'original-template-copy.json').read_text(encoding='utf-8'), encoding='utf-8')
+baseline = (ROOT / 'original-template-copy.json').read_text(encoding='utf-8')
+template = json.loads(baseline[baseline.index('{'):])
+template['sections']['cl_v2_summary_position'] = {'type': 'cl-v2-summary-position', 'settings': {}}
+template['order'].append('cl_v2_summary_position')
+(OUT / 'templates/product.tc-pack-v2.json').write_text(json.dumps(template, ensure_ascii=False, indent=2), encoding='utf-8')
 print(json.dumps({'variants': len(variants), 'combinations': {x['count']: len(x['packs']) for x in catalog}, 'excludedRows': len(omitted)}))
