@@ -1,4 +1,8 @@
-# Celeste Packs v2.0 — isolated supplier draft
+# Celeste Packs v2.0 — original template baseline
+
+**Current state:** User rejected the redesign and requested only a duplicate of the original template. `templates/product.tc-pack-v2.json` is now an exact copy of live `templates/product.tc-pack.json` (Shopify checksum `c48fa9dd34aaa558a821f08972b03a30`). The former redesign assets remain unreferenced. Preview with original product data, without modifying the original product: https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?preview_theme_id=147201294387&view=tc-pack-v2
+
+The supplier variant draft product is retained but is not the exact baseline preview above. No new design changes or product mutations were made. The previous build record below is historical and its design QA no longer describes the current template.
 
 Built November 11, 2026. Theme **147201294387**, `Celeste Packs v2.0 - Supplier Draft`, remains UNPUBLISHED. Product **8065544749107**, `UltraSculpt™ High-Rise Pocket Legging Packs v2.0`, remains DRAFT, handle `ultrasculpt-high-rise-legging-packs-v2-0`, template suffix `tc-pack-v2`.
 
