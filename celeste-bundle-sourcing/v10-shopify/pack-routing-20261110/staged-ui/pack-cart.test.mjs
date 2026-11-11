@@ -10,7 +10,7 @@ function setup(tier,options={}) {
   const variant={productId:'101',variantId:'102',handle:'synthetic-test-pack',sku:'TEST-PACK',available:true,ordinaryPack:true,discountIsolationVerified:true,currency:'USD',priceCents:prices[tier-1]};
   const row={presetId:'test-'+tier,label:'Test pack',tier,garments:tier*2,storeColours:colours,mappedToAutoDS:true,
     supplier:{name:'Amazon US',region:'US',size:'Large',length:'Supplier standard',quantity:1,childAsin:'B000000001',childVerified:true},
-    shopify:variant};
+    shopify:variant,presentation:{v:1,size:'Large',length:'',pairs:colours.map(colour=>({colour,image:'https://cdn.shopify.com/test.png'}))}};
   const catalog={schemaVersion:1,enabled:true,rows:[row]};
   const selection={presetId:row.presetId,tier,colours,supplierSize:'Large',supplierLength:'Supplier standard',currency:'USD'};
   const cart={currency:'USD',items:[{key:'unrelated',variant_id:999,quantity:2,final_line_price:2000,properties:{unchanged:'yes'}}]};

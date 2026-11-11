@@ -8,6 +8,7 @@ ROOT=HERE.parent
 data=json.loads((ROOT/'mapping.json').read_text(encoding='utf-8-sig'))
 palette={'Black':'#080808','Hot Fudge':'#3e2723','Volcanic Ash':'#5b5d5b','Carbon':'#243640','Evening Red':'#8e2033','Grass Grey Green':'#707c64'}
 source={p['id']:p for p in data['sourcePresets']}
+cart_images=json.loads((ROOT/'live-cart-reference/cart-images.json').read_text(encoding='utf-8'))
 products={}
 for count in (2,4,6):
     product=json.loads((ROOT/f'shopify/created-{count}-pack.json').read_text(encoding='utf-8'))['product']
@@ -25,6 +26,9 @@ for r in data['rows']:
     p=source[r['PresetID']]
     rows.append({'presetId':r['PresetID'],'label':r['Bundle'],'tier':r['PackGarments']//2,
         'garments':r['PackGarments'],'storeColours':p['supplierComposition'],'mappedToAutoDS':False,
+        'presentation':{'v':1,'size':r['SupplierSize'],'length':'Regular' if r['PackGarments']==2 else '',
+            'pairs':[{'colour':colour,'image':cart_images[alias]['src'],'imageColour':alias}
+                for colour,alias in zip(p['supplierComposition'],p['candidateStoreColorAliases'])]},
         'supplier':{'name':'Amazon US','region':'US','size':r['SupplierSize'],
             'length':'Regular' if r['PackGarments']==2 else 'Supplier standard length; no length choice',
             'quantity':1,'childAsin':r['BuyID'],'childVerified':r['CatalogVerified']},

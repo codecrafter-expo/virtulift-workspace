@@ -5,6 +5,7 @@ import json
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlparse
 from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parent
@@ -54,12 +55,43 @@ def main():
     config = read('staged-ui/config.disabled.json')
     assert config['catalog']['enabled'] is False
     assert len(config['catalog']['rows']) == 56 and len(config['ui']['presets']) == 12
-    manifest = read('staged-ui/build/manifest.json')
-    assert len(manifest['files']) == 8 and manifest['catalogEnabled'] is False
-    for name, record in manifest['files'].items():
-        data = (ROOT / 'staged-ui/build' / name).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == record['sha256'], name
-    print('PASS: 12 presets, 56 exact SKU/ASIN/size links, 3 draft products, 6 workbook tabs, 8 staged file hashes; routing disabled.')
+    images = read('live-cart-reference/cart-images.json')
+    map_by_sku = {r['SKU']: r for r in rows}
+    for row in config['catalog']['rows']:
+        mapped = map_by_sku[row['shopify']['sku']]
+        assert row['shopify']['variantId'] == mapped['ShopifyVariantID']
+        assert not row['mappedToAutoDS'] and not row['shopify']['available']
+        assert not row['shopify']['discountIsolationVerified']
+        view = row['presentation']
+        assert view['v'] == 1 and view['size'] == row['supplier']['size']
+        expected_length = '' if row['supplier']['length'] == 'Supplier standard length; no length choice' else row['supplier']['length']
+        assert view['length'] == expected_length
+        assert len(view['pairs']) == row['garments']
+        assert [pair['colour'] for pair in view['pairs']] == row['storeColours']
+        for pair in view['pairs']:
+            assert pair['image'] == images[pair['imageColour']]['src']
+            uri = urlparse(pair['image'])
+            assert uri.scheme == 'https' and uri.hostname in {'cdn.shopify.com', 'celestelamour.com'}
+    for folder, expected in [('staged-ui', 8), ('staged-cart', 1)]:
+        manifest = read(folder + '/build/manifest.json')
+        assert len(manifest['files']) == expected
+        if folder == 'staged-ui':
+            assert manifest['catalogEnabled'] is False
+        else:
+            assert manifest['shopifyCartItemsExpanded'] is False
+            original = ROOT / 'live-cart-reference/admin-assets/sb-cart.js'
+            assert hashlib.sha256(original.read_bytes()).hexdigest() == manifest['sourceSha256']
+        for name, record in manifest['files'].items():
+            data = (ROOT / folder / 'build' / name).read_bytes()
+            assert hashlib.sha256(data).hexdigest() == record['sha256'], name
+    live = read('live-cart-reference/live-inspection.json')
+    assert live['theme']['id'] == 146022301747 and live['theme']['role'] == 'main'
+    assert live['isolatedBotCart'] is True and live['orderPlaced'] is False
+    for tier in live['tiers']:
+        count = tier['tier'] * 2
+        assert len(tier['items']) == tier['cart']['item_count'] == count
+        assert tier['cart']['total_price'] == int(prices[count] * 100)
+    print('PASS: 12 presets, 56 exact SKU/ASIN/size/photo routes, 3 draft products, 6 workbook tabs, 9 staged file hashes, 3 live cart baselines; routing disabled.')
 
 if __name__ == '__main__':
     main()

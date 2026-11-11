@@ -1,6 +1,6 @@
 # V10 supplier-pack routing architecture
 
-Research date: 10 November 2026. Architecture review only; no Shopify or AutoDS changes made by this review.
+Updated 10 November 2026 after inspecting published V10 and all three live cart offers. This package stages the replacement; it does not deploy it. V10 is already ACTIVE on MAIN theme 146022301747. The three supplier-pack products remain DRAFT and their AutoDS connections are pending.
 
 ## Required result
 
@@ -48,7 +48,17 @@ The user chose fixed supplier packs only on 10 November. Replace the V10 add-to-
 3. Require the exact pack variant to be available and its price to equal the tier price. If the mapping is absent, unapproved, or incompatible, do not route to the pack.
 4. Add one pack variant, `quantity: 1`, using Shopify's locale-aware Ajax cart route. Display the full pack contents as helpful line properties. Use a unique request/group property for own-attempt recovery and duplicate protection.
 5. Verify the returned cart contains exactly one new pack line with quantity 1, correct variant, and the expected pack price. The original n-free-line assertion is not applicable to this path: the bundle price includes the free garments inside the single SKU.
-6. Render the pack as one ordinary bag item. Removing it removes that one line. Do not apply the single-legging renderer's paid/free split or multiply quantity by the garment count.
+6. Preserve the current bag appearance with 2/4/6 presentation rows, alternating paid and FREE. The narrowly scoped `staged-cart` adapter expands only the renderer's in-memory view of the pack. It does not expand Shopify cart items, mutate order lines, or emit component analytics items. Every visible Remove bundle control targets the same real parent line key. Header garment count is presentational; Shopify quantity remains one pack.
+
+## Live cart presentation contract
+
+The live reference is recorded in `live-cart-reference/live-inspection.json` and six mobile/desktop screenshots. The current live `sb-cart.js` and `sb-cart.css` are saved under `live-cart-reference/admin-assets`. Keep that CSS unchanged. The nine-file installation consists of the eight V10 UI files plus the single shared cart JavaScript adapter, all built from current MAIN snapshots. Re-fetch and compare those files before installing, because this is a live store and subsequent changes must be merged rather than overwritten.
+
+Each verified route includes `presentation` metadata: literal supplier colours, exact supplier size, valid length when supplied, and existing Shopify cart image URLs. The resolver serializes it into private `_clx_pack_view` on the one real cart item. The adapter recognizes only the three dedicated pack product IDs. It reuses the existing row markup for product photos, option text, paid prices, FREE styling, badges and removal controls. Literal supplier colours replace marketing aliases where they differ; the chosen photos remain existing store assets rather than evidence of exact shade equivalence.
+
+The authoritative parent `final_line_price` is allocated across the paid presentation rows with exact cent rounding; the FREE rows remain zero. For one pack this is $64.95, $57.48 + $57.47, or $53.32 + $53.32 + $53.31. These rows are never supplier items. Legacy products retain their original renderer and cart behavior. Bad presentation metadata falls back to the ordinary parent row; the add resolver rejects missing/inconsistent metadata before submitting a new pack.
+
+Standard Shopify checkout will show one actual pack line and its contents properties. The theme's visual rows do not imply an identical expanded native checkout. Neither a screenshot nor a correct cart response proves an AutoDS order was ingested.
 
 Shopify's Ajax API adds variant IDs with explicit quantity and optional line properties; it does not transform selected component lines into an AutoDS supplier pack. [Shopify Cart API](https://shopify.dev/docs/api/ajax/reference/cart).
 
@@ -69,7 +79,7 @@ The existing November 6 source workbook is candidacy evidence, not installed Aut
 - No XS or 7/8 pack option was established. Two-pack combined sizes cannot be treated as physically distinct S and M sizes without a documented customer-facing mapping.
 - Store `Evening Red` maps provisionally to Wine/Burgundy; the supplied individual fallback's Red is not an exact substitute.
 
-Supplier research agents are refreshing these observations. Final eligibility must come from their evidence, not this historical summary. Do not manufacture unavailable size/length choices to fill the grid.
+The packaged mapping now records 12 presets and 56 exact size-specific child ASINs, matched to three draft pack products and read back from Shopify. Recheck current stock, delivery and exact supplier selections before activation; AutoDS mapping is still pending. Do not manufacture unavailable size/length choices to fill the grid.
 
 ## AutoDS installation and controls
 

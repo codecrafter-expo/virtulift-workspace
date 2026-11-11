@@ -1,13 +1,20 @@
 # Fixed supplier-pack resolver (staged only)
 
-This is not wired into V10 or deployed. It has no network or storefront side effects,
-contains no real Shopify variant IDs, and ships with a disabled empty catalog.
+This pure resolver has no network or storefront side effects and is not deployed.
+The separate `staged-ui/config.disabled.json` supplies 56 real draft variant IDs;
+all routing remains disabled until supplier and AutoDS verification is complete.
 
 Import `resolveSupplierPack(selection, catalog)` from
 `resolve-supplier-pack.mjs`. The function returns either an explicit blocking reason
 or `{ok:true,item,route,expectedTotalCents}`. A successful `item` is an ordinary pack
 variant at quantity **1** suitable for a separately implemented Cart API caller.
 It contains no old V10 component-discount or split-cart properties.
+
+Each row also requires validated `presentation` metadata: exact supplier size,
+valid length, literal colours in pack order, and allowlisted existing cart image
+URLs. The resolver writes private `_clx_pack_view` JSON onto the single item.
+The separate `staged-cart` adapter renders the current paid/FREE row appearance
+from this metadata without creating component cart or order lines.
 
 The `selection` requires `presetId`, numeric `tier` 1/2/3, `colours`, exact
 `supplierSize`, exact `supplierLength`, `currency:'USD'`, and a unique `attemptId`.

@@ -68,6 +68,15 @@ export function resolveSupplierPack(selection, catalog) {
   if (variant.currency !== 'USD' || variant.priceCents !== PRICE_CENTS[selection.tier]) {
     return fail('PRICE_MISMATCH', 'The pack price needs to be refreshed before ordering.');
   }
+  // View metadata describes this one real item. It never creates component items.
+  const view = row.presentation;
+  if (!view || view.v !== 1 || view.size !== source.size || typeof view.length !== 'string' ||
+      (view.length !== '' && view.length !== source.length) ||
+      !Array.isArray(view.pairs) || view.pairs.length !== row.garments ||
+      view.pairs.some((pair, i) => !pair || pair.colour !== row.storeColours[i] ||
+        typeof pair.image !== 'string' || !/^https:\/\/(?:cdn\.shopify\.com\/|celestelamour\.com\/cdn\/)/.test(pair.image))) {
+    return fail('PRESENTATION_INCOMPLETE', 'This pack could not load correctly. Please refresh.');
+  }
   const label = text(row.label) ? row.label : selection.presetId;
   return {
     ok: true,
@@ -78,7 +87,10 @@ export function resolveSupplierPack(selection, catalog) {
       Length: source.length,
       _clx_pack_id: row.presetId,
       _clx_pack_attempt: selection.attemptId,
-      _clx_pack_garments: String(row.garments)
+      _clx_pack_garments: String(row.garments),
+      _clx_pack_view: JSON.stringify({v:1,size:view.size,length:view.length,pairs:view.pairs.map(pair=>({
+        colour:pair.colour,image:pair.image,...(text(pair.imageColour)?{imageColour:pair.imageColour}:{})
+      }))})
     }},
     route: {presetId: row.presetId, shopifyProductId: variant.productId,
       shopifyVariantId: variant.variantId, sku: variant.sku,

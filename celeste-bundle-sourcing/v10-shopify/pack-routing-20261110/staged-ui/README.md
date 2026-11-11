@@ -41,13 +41,16 @@ Pass a JSON document with:
 ```
 
 This example is intentionally incomplete: each preset needs actual catalog rows.
-The catalog schema is unchanged from `../staged/resolve-supplier-pack.mjs`.
+The catalog schema is defined by `../staged/resolve-supplier-pack.mjs`.
 Each row also needs `shopify.handle` for the authoritative Ajax product preflight.
 `storeColours` must match its catalog rows exactly; these are order contents.
 `imageColours` only indexes the existing V10 gallery media. Do not treat a visual
 alias as proof of exact supplier shade. `supplierColours` is customer-visible.
 Optional `notice` can disclose a material pack-specific detail such as delayed
 dispatch. The data asset includes no credentials.
+Every row requires validated `presentation` metadata for the existing cart photos,
+literal supplier colours and size. `make_disabled_config.py` reads the captured
+`live-cart-reference/cart-images.json`; it does not generate substitute images.
 
 ```powershell
 python celeste-bundle-sourcing/v10-shopify/pack-routing-20261110/staged-ui/build_staged_ui.py --config PATH_TO_REVIEWED_CONFIG.json
@@ -55,7 +58,8 @@ python celeste-bundle-sourcing/v10-shopify/pack-routing-20261110/staged-ui/build
 
 The output is eight scoped theme files and a hash manifest in `staged-ui/build`.
 The builder asserts each exact source hook exists once and refuses output outside
-its staging directory. It reads the current `v10-shopify/after` files and does not
+its staging directory. It reads the captured current MAIN files in
+`live-cart-reference/theme-source` and does not
 run or change the existing canonical builder. Integrate these files only after
 the actual ordinary pack products, server prices, and AutoDS mapping are ready.
 
@@ -91,8 +95,10 @@ items. Keep the catalog disabled while those required mappings are incomplete.
 
 ## Activation sequence for Claude Code
 
-1. Back up these eight target theme files from the destination theme; do not
-   publish or replace the whole draft theme. Preserve V7/V8 and all shared files.
+1. V10 is already live. Back up the eight V10 target files and shared
+   `assets/sb-cart.js` from current MAIN. Compare fresh reads against the packaged
+   baselines and merge any intervening changes. Do not publish the draft theme.
+   Preserve V7/V8 and all other shared files, including `sb-cart.css`.
 2. Connect the 56 ordinary pack variants to their exact Amazon child Buy IDs in
    AutoDS. Buy quantity is 1 for every row. Preserve all existing automation and
    monitoring preferences. Check every size and colour composition.
@@ -103,12 +109,18 @@ items. Keep the catalog disabled while those required mappings are incomplete.
    discount. The ordinary variant price is the whole pack: 6495/11495/15995 cents.
    Set each reviewed row's `mappedToAutoDS`, `shopify.available`, and
    `discountIsolationVerified` accurately; only then enable the catalog.
-5. Build with the enabled reviewed config. Copy exactly the eight files from
-   `build/manifest.json` to the requested theme. Existing V10 assets not listed
-   in that manifest remain dependencies and are not replaced by this patch.
+5. Build with the enabled reviewed config, and run
+   `../staged-cart/build_cart_adapter.py`. Deploy the eight files from
+   `build/manifest.json` together with `../staged-cart/build/assets/sb-cart.js`:
+   nine files total. Existing assets not listed remain dependencies. The shared
+   cart change is restricted to the three new pack product IDs.
 6. Run bot-tagged V10 responsive/cart/checkout QA. Confirm one cart/order line
    with quantity 1 and a supplier pack SKU, full pack price, colour contents,
    supplier size, and matching AutoDS pack. Do not place a customer order.
+   The storefront bag must still display 2/4/6 individual-looking rows with the
+   live paid/FREE styling, correct garment count and bundle removal. These are
+   view-only rows; native checkout still has one real pack line. Compare against
+   `live-cart-reference/live-cart-393-tier-*.png` and the desktop captures.
 7. Report the exact files, product/variant IDs, remaining mapping gaps, and
    rollback location. This staging package itself is not a deployment approval.
 

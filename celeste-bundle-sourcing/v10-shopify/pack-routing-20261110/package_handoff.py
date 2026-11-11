@@ -11,22 +11,35 @@ ROOT_FILES = [
     'README.md', 'QA.md', 'CLAUDE-INSTALL-PROMPT.md', 'ARCHITECTURE.md',
     'V10-AMAZON-PACK-MAP.xlsx', 'SIZE-SPECIFIC-MAPPING.csv', 'BUNDLE-OVERVIEW.csv',
     'AUTODS-CONNECT-PENDING-DO-NOT-UPLOAD.csv', 'mapping.json', 'routing-disabled.json',
-    'build_pack_map.py', 'validate_handoff.py', 'package_handoff.py',
+    'build_pack_map.py', 'validate_handoff.py', 'package_handoff.py', 'inspect_live_cart.py',
 ]
 SOURCE_FILES = [
     'research/leafigure-two-pack.json', 'research/leafigure-two-pack.md',
     'research/four-six.json', 'research/four-six.md',
+    'live-cart-reference/live-inspection.json',
+    'live-cart-reference/cart-images.json', 'live-cart-reference/pair-images.json',
+    'live-cart-reference/admin-assets/sb-cart.js',
+    'live-cart-reference/admin-assets/sb-cart.css',
+    'live-cart-reference/admin-assets/clx-v10-cart.js',
+    'live-cart-reference/theme-source/assets/clx-v10-offers.js',
+    'live-cart-reference/theme-source/snippets/clx-v10-source-part-2.liquid',
+    'live-cart-reference/theme-source/sections/clx-square-pdp-v10.liquid',
+    'live-cart-reference/live-v10-mobile.png',
 ]
+SOURCE_FILES += [f'live-cart-reference/live-cart-{width}-tier-{tier}.png'
+                 for width in (393, 1440) for tier in (1, 2, 3)]
 
 def main():
     validate()
     files = [ROOT / n for n in ROOT_FILES + SOURCE_FILES]
     for folder, suffixes in [('shopify', {'.json'}), ('staged', {'.mjs', '.md'}),
-                             ('staged-ui', {'.js', '.mjs', '.css', '.json', '.py', '.md'})]:
+                             ('staged-ui', {'.js', '.mjs', '.css', '.json', '.py', '.md'}),
+                             ('staged-cart', {'.js', '.mjs', '.json', '.py', '.md'})]:
         files += [p for p in (ROOT / folder).iterdir() if p.is_file() and p.suffix in suffixes]
-    manifest = json.loads((ROOT/'staged-ui/build/manifest.json').read_text())
-    files += [ROOT/'staged-ui/build'/n for n in manifest['files']]
-    files.append(ROOT/'staged-ui/build/manifest.json')
+    for folder in ('staged-ui', 'staged-cart'):
+        manifest = json.loads((ROOT/folder/'build/manifest.json').read_text())
+        files += [ROOT/folder/'build'/n for n in manifest['files']]
+        files.append(ROOT/folder/'build/manifest.json')
     files = sorted(set(files))
     secret = re.compile(rb'(?:shpat_[A-Za-z0-9]{12,}|shpss_[A-Za-z0-9]{12,}|ghp_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)')
     for p in files:

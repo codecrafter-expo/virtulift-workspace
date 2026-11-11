@@ -72,6 +72,6 @@ def build(config_path,source,output):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--config',type=Path,required=True)
-    parser.add_argument('--source',type=Path,default=V10/'after')
+    parser.add_argument('--source',type=Path,default=HERE.parent/'live-cart-reference/theme-source')
     parser.add_argument('--output',type=Path,default=HERE/'build')
     args=parser.parse_args();build(args.config,args.source,args.output)

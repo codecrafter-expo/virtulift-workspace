@@ -12,6 +12,7 @@ function fixture(tier = 1) {
       quantity: 1, childAsin: 'B000000001', childVerified: true},
     shopify: {productId: '101', variantId: '102', sku: `TEST-P${tier * 2}`, available: true,
       ordinaryPack: true, discountIsolationVerified: true, currency: 'USD', priceCents: prices[tier - 1]}};
+  row.presentation={v:1,size:row.supplier.size,length:'',pairs:colours.map(colour=>({colour,image:'https://cdn.shopify.com/test.png'}))};
   return {row, catalog: {schemaVersion: 1, enabled: true, rows: [row]},
     selection: {presetId: row.presetId, tier, colours: [...colours], supplierSize: 'Small-Medium',
       supplierLength: 'Supplier standard', currency: 'USD', attemptId: 'test-attempt-123'}};
@@ -41,9 +42,23 @@ test('multiset matching permits reordered contents without changing the pack', (
 test('repeated-colour counts are preserved', () => {
   const f = fixture(2); f.row.storeColours = ['Black', 'Black', 'Navy', 'Navy'];
   f.selection.colours = ['Navy', 'Black', 'Navy', 'Black'];
+  f.row.presentation.pairs=f.row.storeColours.map(colour=>({colour,image:'https://cdn.shopify.com/test.png'}));
   assert.equal(run(f).ok, true);
   f.selection.colours = ['Black', 'Black', 'Black', 'Navy'];
   assert.equal(run(f).code, 'CONTENTS_MISMATCH');
+});
+
+test('one pack carries enough view metadata for the existing paid/free cart rows',()=>{
+  const f=fixture(3),result=run(f),view=JSON.parse(result.item.properties._clx_pack_view);
+  assert.equal(view.pairs.length,6);assert.equal(view.size,'Small-Medium');
+  assert.deepEqual(view.pairs.map(p=>p.colour),f.row.storeColours);
+  assert.equal(result.item.quantity,1);
+});
+test('missing or inconsistent cart presentation never falls back to a generic pack card',()=>{
+  const f=fixture();delete f.row.presentation;
+  assert.equal(run(f).code,'PRESENTATION_INCOMPLETE');
+  const g=fixture();g.row.presentation.pairs[0].colour='Other';
+  assert.equal(run(g).code,'PRESENTATION_INCOMPLETE');
 });
 test('stale preset and wrong garment count cannot route', () => {
   const f = fixture(); f.selection.colours[1] = 'Brown';
