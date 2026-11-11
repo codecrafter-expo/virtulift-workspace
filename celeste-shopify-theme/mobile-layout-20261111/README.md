@@ -1,5 +1,7 @@
 # Celeste mobile product layout — November 11, 2026
 
+**Superseded and rolled back November 11:** the user corrected the reference URL and requested a separate v2.0 product. This draft's original layout and product template have been restored byte-for-byte from MAIN. Four new files remain inactive because the Shopify connector blocked deletion. Use `../packs-v2-20261111/` for the current isolated draft; the historical build below is not the current deployment.
+
 Review theme: **Celeste Mobile Layout - Nov 11 DRAFT**, ID `147191726131`, UNPUBLISHED.
 
 [Preview the product](https://celestelamour.com/products/ultrasculpt-high-rise-pocket-legging-packs?preview_theme_id=147191726131)
