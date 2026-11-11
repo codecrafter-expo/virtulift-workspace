@@ -76,6 +76,14 @@ store earlier today. The brief's own gates say the same thing from the other dir
 
 So the route stays staged and `enabled:false`, and nothing was published.
 
+## Decision taken 2026-11-10: NOT YET
+
+The owner was asked and said **not yet** to both steps below. So the packs stay
+DRAFT, AutoDS is not resynced, no connection is saved, and the nine files stay
+staged. Do not publish the pack products or run the resync in a later pass on the
+assumption that it was merely unfinished - it was declined for now. Ask again
+before acting on either.
+
 ## What needs a decision
 
 Two steps, both outward-facing and both the owner's call:
