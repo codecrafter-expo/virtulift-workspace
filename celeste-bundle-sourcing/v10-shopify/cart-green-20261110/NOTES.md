@@ -32,8 +32,9 @@ A theme-wide sweep of 484 files found `--sb-green` declared in THREE places:
 
 The bag redeclares its tokens on `.sb-cart` instead of inheriting them (see that file's own
 header), so the three are independent and this cannot leak. The request was the cart, so
-only the cart moved. **The other two surfaces are still on #244317** - worth knowing if the
-rest of the store should follow.
+only the cart moved. **The other two surfaces are still on #244317 and that is DELIBERATE** -
+the owner was asked on 2026-11-10 and said to leave them. Do not "tidy" them to #095946
+in a later pass; the bag matching the V10 page is the whole of what was wanted.
 
 The bag is one surface for the whole store, so this shows on every product's cart, not only
 V10's. There is only one cart.
