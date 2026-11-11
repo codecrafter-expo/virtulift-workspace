@@ -50,3 +50,9 @@ These sources do not establish that a repeated cart total causes abandonment. Th
 ## Scope
 
 Research and recommendation only. Nothing has been deployed to the store.
+
+## Requested visual preview
+
+`render_preview.py` applies `preview.css` and temporary text replacements inside an isolated browser only. It does not upload theme files. The requested four-pair preview was captured at 393 × 852 and 430 × 932; the amount appears once in the footer at 20px/600, and the CTA says “Continue to checkout →”. Both captures passed visibility and horizontal-overflow checks. See `preview-validation.json`.
+
+Local visual outputs: `proposed-cart-393.png` and `proposed-cart-430.png`. Generated screenshots are excluded from Git by the repository's existing image policy. This preview uses “Subtotal” and “Taxes calculated at checkout”; confirm the tax-inclusive/exclusive configuration before applying that wording live.
