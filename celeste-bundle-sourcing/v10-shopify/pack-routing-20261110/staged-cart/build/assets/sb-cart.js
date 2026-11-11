@@ -721,4 +721,3 @@ function packVisualCount(rows) {
   }
   refresh();
 })();
-
