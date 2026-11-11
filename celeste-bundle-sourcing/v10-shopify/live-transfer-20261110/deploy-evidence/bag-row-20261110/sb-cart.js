@@ -152,7 +152,12 @@
       free: free,
       pair: prop(item, '_sb_pair'),
       set: prop(item, '_sb_set'),
-      name: prop(item, '_sb_name') || item.product_title,
+      /* The offer used to be welded onto the line name, so a row read
+         "UltraSculpt Leggings - Buy 2, Get 2 FREE" above a badge saying the same
+         thing again. New adds carry the clean name; this takes the suffix off the
+         bags that already hold the old one, so nobody has to empty their bag. */
+      name: (prop(item, '_sb_name') || item.product_title || '')
+        .replace(/\s*[-–—]\s*Buy\s*\d+\s*,\s*Get\s*\d+\s*FREE\s*$/i, ''),
       addon: prop(item, '_sb_addon') === '1',
       compare: cmp * qty,
       effective: effective
@@ -397,7 +402,7 @@
          indivisible and any row has to be able to take the whole thing out. */
       var tier = prop(it, '_clx_v10_tier');
       var v10Offer = 'Buy ' + esc(tier) + ', Get ' + esc(tier) + ' FREE';
-      under = '<div class="sb-line__meta">' +
+      under = '<div class="sb-line__meta sb-line__meta--v10">' +
         (r.free
           ? '<span class="sb-line__tag">BUY ' + esc(tier) + ', GET ' + esc(tier) + ' FREE</span>'
           : '<span class="sb-line__pair">' + v10Offer + '</span>') +
@@ -422,7 +427,7 @@
 
     return '' +
       '<div class="sb-line' + (r.free ? ' sb-line--free' : '') + '">' +
-        (it.image ? '<img class="sb-line__img" src="' + esc(img(it.image, 180)) + '" alt="" loading="lazy" width="76" height="92">' : '') +
+        (it.image ? '<img class="sb-line__img" src="' + esc(img(it.image, 180)) + '" alt="" loading="lazy" width="76" height="76">' : '') +
         '<div class="sb-line__mid">' +
           '<p class="sb-line__t">' + titleHtml(r.name) + '</p>' +
           '<p class="sb-line__v">' + variantLine(it) + '</p>' +

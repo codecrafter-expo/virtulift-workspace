@@ -50,3 +50,35 @@ the DOM - and should be re-run once the block lifts.
 Note: a read of a theme file immediately after themeFilesUpsert returned the PRE-write
 content with no error. It converged on the next read. Do not read back in the same
 breath as the write and conclude it failed.
+
+---
+
+## 3. Grey band above and below every cart thumbnail (2026-11-10)
+
+`.sb-line__img` was `76x92` with `object-fit:contain` over `background:var(--sb-card)`
+(#F3F1EC). The cart photographs are **1254x1254 - square** (confirmed from the Admin API,
+every Black 7/8 variant). A square image contained in a 0.826 box renders 76x76 and leaves
+8px of card beige above and below. The breakpoints had the same shape: 64x78 and 56x68.
+
+Recolouring the strip would not have fixed it. Sampling the photograph's own corners gives
+**rgb(218,223,228)** - a cool grey-blue - against the card's warm **rgb(243,241,236)**. Any
+colour behind a contained image is a second off-white meeting the first, so a white fill
+would have traded a beige band for a white one, not removed the seam.
+
+So the letterbox was removed rather than restyled: the box is squared to the asset
+(76x76, 64x64, 56x56) and `object-fit:cover` guarantees a fill for anything in the bag that
+is not square - the upsell tank, the belt bag. At a matching aspect cover crops nothing, so
+the leggings photographs are untouched. The `<img>` width/height attributes were squared
+too so the row reserves the right space before the CSS lands.
+
+Checked across the whole live theme: exactly 3 CSS rules target `.sb-line__img`, all three
+are these, nothing else overrides the height.
+
+Shared with the V3 bag deliberately - the same letterboxing was there, on the same media.
+
+Hashes: sb-cart.css 70a35a0a -> 765b15ca, sb-cart.js 3534a5d6 -> e41664f1. Read-back matched.
+
+NOT SEEN RENDERED: the cart add returned HTTP 429 again. The geometry is deterministic
+(square asset + square box + cover cannot letterbox), but that is an argument, not an
+observation. verify_thumb.py measures box ratio, image ratio and the actual band in pixels;
+re-run it when the block lifts.
