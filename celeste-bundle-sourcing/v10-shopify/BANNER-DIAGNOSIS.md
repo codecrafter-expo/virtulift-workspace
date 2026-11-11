@@ -1,4 +1,11 @@
-# Desktop banner: cause found, fix NOT yet applied
+# Desktop banner: RESOLVED 2026-11-10
+
+> Fixed and verified. See `banner-desktop-20261110/NOTES.md` for what shipped.
+> The analysis below stands, with one correction: the breakpoint used was
+> **1024**, not the 768 proposed here - 1024 is the header's own desktop
+> breakpoint, and below it the page uses the signed-off phone layout.
+> The fix went into `clx-v10-palette.liquid`, which is section-scoped, so the
+> shared snippet was never touched and V3 was never at risk.
 
 Date: 2026-11-10. Written at a usage limit, before any edit was made.
 
