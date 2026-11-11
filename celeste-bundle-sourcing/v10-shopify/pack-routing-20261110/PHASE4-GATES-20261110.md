@@ -60,6 +60,38 @@ Also noted: AutoDS has no API here. It is browser-only through the owner's signe
 session, and the built-in pane cannot attach a file to an upload dialog the way the Chrome
 extension can — Chrome was not connected this session.
 
+## GATE 3b — AUTO ORDER IS ALREADY ON  ⚠ the brief's assumption is false
+
+Checked Supplier Settings → Amazon US before uploading anything. Read from the antd
+wrapper classes, not from `aria-checked`, because the two disagree on this page and the
+wrapper is the one that is right:
+
+| setting | tab | state |
+|---|---|---|
+| Stock Monitoring | Lister | **OFF** (`ant-switch`, aria false) |
+| Price Monitoring | Lister | **OFF** (`ant-switch`, aria false) |
+| Process orders using "Fulfilled by AutoDS" | Orders | **ON** (`ant-checkbox-checked`) |
+| **Automatic orders** | Orders | **ON** (`ant-checkbox-checked`) |
+| Hipshipper | Orders | OFF |
+| Mark order as Delivered automatically | Orders | OFF |
+| Override customer's phone number | Orders | ON |
+
+The brief says to connect with "Price Monitoring, Stock Monitoring and Auto Order OFF".
+Two of those three hold. **Automatic orders does not** — it is already enabled for Amazon
+US on this store, and the page states "Changes will be applied only for the new products",
+so anything connected now inherits it.
+
+That is almost certainly deliberate for the existing live dropshipping products. It was
+not switched off, because that setting is global to the supplier and would change
+fulfillment for every product on the store, not just the packs — far more disruptive than
+this task.
+
+Why it is not urgent today: the packs are DRAFT with zero stock, so no order can reach
+them and automatic purchasing cannot fire. It becomes real the moment Gates 1 and 2 are
+cleared. Before publishing, decide whether a pack order should automatically buy its
+Amazon ASIN — a 6-pack is one ASIN at buy quantity 1 and $159.95 of real money per
+mistake.
+
 ## GATE 4 — discount exposure  ✅ CLEAR
 
 The packs auto-joined `Free Item Code - Eligible (internal)` 305504780339, which the brief
