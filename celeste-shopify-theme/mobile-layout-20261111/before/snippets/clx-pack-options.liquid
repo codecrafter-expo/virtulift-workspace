@@ -1,0 +1,142 @@
+{%- comment -%}
+  clx-pack-options: True Classic's Size / Length rows + the desktop layout fixes, on the pack page only.
+  Rendered by snippets/clx-pack.liquid when pk_features contains 'options'. Owner, 2026-10-08:
+  "fix the desktop version ... ensure size and length section looks like true classic as well" and
+  "remove the Buy 2, Get 1 Free promo text and replace with Bundle & Save".
+
+  Measured on TC's own pages (audit/data/tc_opts2.json, tc1 + tc6 at 1440, 2026-10-08), info column 588 px:
+    heading row   flex, label left / link right, 25 px tall, 10 px above the chips.
+                  label  <p> 16px / 400 / #0C0A09, the text "Length:" then <strong> 16px / 700 for the value.
+                  link   14px / 400 / #0C0A09, right-aligned ("Compare Lengths", "Size Guide").
+    chips         ONE row, equal columns, 8 px gap, 39 px tall, radius 5, 1 px border, 14 px.
+                  idle    border #DBDBDB, background #fff, weight 400.
+                  active  border + background #0C0A09, white, weight 700.
+    gallery       position: sticky (TC: .liquid-pdp__gallery.is-sticky, top 109px) - the photo stays while the
+                  info column scrolls. Celeste made the INFO panel sticky instead, and it is 2344 px tall, so
+                  nothing ever stuck and the left half of the desktop page was blank for ~1700 px.
+
+  What this file changes on Celeste, all inside .pp-section-{{ pg_sid }}:
+    1. .m-product-info--wrapper is capped at 449 px by the theme inside a 608 px column - released to 100 %.
+    2. the media panel becomes the sticky one (top 84px, the offset the theme already uses for the info panel).
+    3. the Size grid was 3 columns for 5 sizes (a ragged 3 + 2, then 3 + 1 for the plus family) - one row each.
+    4. the heading becomes TC's "Length: 7/8 Length" / "Size: M (8/10)"; the bold weight moves off the label
+       and onto the chosen value, which is what TC bolds.
+    5. the main product's own "Buy 2, Get 1 Free" labels read "Bundle & Save". Cross-sell and shop-the-look
+       cards are OTHER products and keep their own offer text.
+{%- endcomment -%}
+{%- assign po_sec = '.pp-section-' | append: pg_sid -%}
+<style>
+  /* hl-pdp-parity.css reaches these with `body.hl-pdp-page #MainContent .shopdev .pdp-size-btn` and friends, all
+     !important - one class more than a plain section scope. Every rule below doubles the section class (and the
+     target class where parity names it directly) so it wins on specificity rather than on source order. */
+  {%- assign S = 'body.hl-pdp-page #MainContent .pp-section-' | append: pg_sid | append: '.pp-section-' | append: pg_sid -%}
+
+  /* ---------------------------------------------------------------- heading row (TC) */
+  {{ S }} .pdp-option-heading-row, {{ S }} .pdp-size-heading-row {
+    display: flex !important; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px !important; }
+  {{ S }} .pdp-size-heading-left { display: inline-flex; align-items: baseline; gap: 6px; }
+  {{ S }} .pdp-option-heading.pdp-option-heading {
+    font-size: 16px !important; font-weight: 400 !important; line-height: 25px !important; color: #333 !important; }
+  {{ S }} .pdp-option-selected-label.pdp-option-selected-label {
+    font-size: 16px !important; font-weight: 700 !important; line-height: 25px !important; color: #333 !important; }
+  /* no size chosen yet: TC always has one, Celeste starts empty - keep the prompt, muted */
+  {{ S }} .pdp-option-selected-label.clx-po-empty {
+    font-weight: 400 !important; color: #747474 !important; }
+  {{ S }} .pdp-size-chart-link.pdp-size-chart-link, {{ S }} .clx-pk-cmp.clx-pk-cmp {
+    flex: 0 0 auto; padding: 0 !important; border: 0 !important; background: none !important; font-size: 14px !important;
+    font-weight: 400 !important; line-height: 21px !important; color: #333 !important; text-decoration: underline !important;
+    text-underline-offset: 2px; cursor: pointer; }
+
+  /* ---------------------------------------------------------------- chips: ONE row, TC's look */
+  {{ S }} .pdp-option-button-grid.pdp-option-button-grid, {{ S }} .hl-size-grid.hl-size-grid, {{ S }} .bsc-family.bsc-family {
+    display: grid !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important;
+    grid-template-columns: none !important; gap: 8px !important; }
+  {{ S }} .bsc-family.bsc-family { margin-top: 8px !important; }
+  {{ S }} .pdp-size-btn.pdp-size-btn, {{ S }} .pdp-option-selector.pdp-option-selector {
+    display: flex !important; align-items: center !important; justify-content: center !important; gap: 4px;
+    width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important;
+    margin: 0 !important; padding: 0 6px !important; border: 1px solid #dbdbdb !important; border-radius: 5px !important;
+    background: #fff !important; font-family: var(--clx-pk-font, "DM Sans"), system-ui, sans-serif !important;
+    font-size: 14px !important; font-weight: 400 !important; line-height: 20px !important; color: #333 !important;
+    white-space: nowrap; text-decoration: none !important;
+    transition: background-color .15s, border-color .15s, color .15s; }
+  {{ S }} .pdp-size-btn .pdp-size-us.pdp-size-us {
+    display: inline !important; margin: 0 !important; font-size: 12px !important; line-height: inherit !important;
+    font-weight: inherit !important; color: inherit !important; opacity: .65; }
+  {{ S }} .pdp-size-btn.pdp-size-btn:hover:not(.active):not([disabled]) { border-color: #333 !important; }
+  {{ S }} .pdp-size-btn.pdp-size-btn.active, {{ S }} .pdp-option-selector.pdp-option-selector.active,
+  {{ S }} .pdp-size-btn.pdp-size-btn[aria-pressed="true"] {
+    border-color: #0b0b0b !important; background: #0b0b0b !important; color: #fff !important; font-weight: 700 !important; }
+  {{ S }} .pdp-size-btn.active .pdp-size-us { opacity: .8; }
+  {{ S }} .pdp-size-btn[disabled], {{ S }} .pdp-size-btn.is-disabled { opacity: .4; }
+  /* the plus-size tiles link to the plus product; keep TC's chip shape, drop the stray caret padding */
+  {{ S }} .bsc-family__tile.bsc-family__tile { padding: 0 6px !important; }
+
+  /* The rating row carries the offer pill. The theme's variant re-render adds a SECOND one inside the price block
+     (desktop only - the price block is hidden on phones, where the sticky summary carries its own), so the page
+     showed the pill twice from the first size click onwards. Keep the one the page loads with. */
+  {{ S }} .pdp-block-price .pdp-promo-pill { display: none !important; }
+
+  /* the fit tip sits between the heading and the chips; TC has no such line, so keep it quiet */
+  {{ S }} .pdp-size-option-block .pdp-fit-note, {{ S }} .pdp-size-option-block .pdp-size-fit-note {
+    margin: 0 0 10px !important; font-size: 13px !important; line-height: 19px !important; color: #747474 !important; }
+
+  @media (min-width: 1024px) {
+    /* 1. the theme caps the whole info column's content at 449 px inside a 608 px track */
+    {{ S }} .m-product-info--wrapper.m-product-info--wrapper { max-width: 100% !important; width: 100% !important; }
+    /* 2. TC sticks the GALLERY and scrolls the copy; Celeste stuck the 2344 px info panel, so nothing stuck */
+    {{ S }} .pdp-media-panel.pdp-media-panel { position: sticky !important; top: 84px !important; align-self: start !important; }
+    {{ S }} .pdp-info-panel.pdp-info-panel { position: static !important; }
+  }
+</style>
+<script>
+  (function () {
+    var SID = {{ pg_sid | json }};
+    var sec = document.querySelector('.pp-section-' + SID.replace(/[^\w-]/g, ''));
+    if (!sec) return;
+
+    /* The main product's own offer label. Its real offer here is the pack ladder, so the page says what the
+       shopper gets rather than naming one tier. Cross-sell and shop-the-look cards are other products and are
+       left alone - their "Buy 2, Get 1 Free" is true for them. */
+    var OFFER = 'Bundle & Save', OLD = /buy\s*2,?\s*get\s*1\s*free/i;
+    var OWN = '.pdp-promo-text, .pdp-promo-pill .pdp-promo-text, .pdp-offering-promo-card small';
+    var relabel = function (root) {
+      (root || sec).querySelectorAll(OWN).forEach(function (el) {
+        if (el.closest('.pdp-cross-sell-card, .celeste-stl, .pdp-cross-sell-tabs')) return;
+        if (OLD.test(el.textContent || '')) el.textContent = OFFER;
+      });
+    };
+
+    /* TC's heading: the label carries the colon and normal weight, the chosen value carries the bold. */
+    var LABEL = { 'pdp-length-option-block': 'Length:', 'pdp-size-option-block': 'Size:' };
+    var heads = function () {
+      Object.keys(LABEL).forEach(function (blockCls) {
+        sec.querySelectorAll('.' + blockCls).forEach(function (blk) {
+          var h = blk.querySelector('.pdp-option-heading');
+          if (h && h.textContent.trim() !== LABEL[blockCls]) h.textContent = LABEL[blockCls];
+          var v = blk.querySelector('.pdp-option-selected-label');
+          if (!v) return;
+          var chosen = blk.querySelector('.pdp-size-btn.active, .pdp-option-selector.active');
+          var txt = chosen ? (chosen.innerText || '').replace(/\s+/g, ' ').trim() : '';
+          if (!txt && blockCls === 'pdp-size-option-block') { txt = 'Select a size'; v.classList.add('clx-po-empty'); }
+          else v.classList.remove('clx-po-empty');
+          if (txt && v.textContent.trim() !== txt) v.textContent = txt;
+        });
+      });
+    };
+
+    var apply = function () { relabel(); heads(); };
+    apply();
+    /* the theme re-renders both rows on every variant change */
+    var pending = 0;
+    var mo = new MutationObserver(function () {
+      if (pending) return;
+      pending = requestAnimationFrame(function () { pending = 0; apply(); });
+    });
+    mo.observe(sec, { childList: true, subtree: true, characterData: true });
+    document.addEventListener('clx-pack:change', apply);
+    /* the mobile summary bar and the offerings panel mount late */
+    [400, 1200, 3000].forEach(function (ms) { setTimeout(function () { relabel(document); apply(); }, ms); });
+  }());
+</script>
+

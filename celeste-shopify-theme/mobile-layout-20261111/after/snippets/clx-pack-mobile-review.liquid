@@ -1,0 +1,2009 @@
+{%- comment -%}
+  clx-pack.liquid - True Classic's PDP quantity section, rebuilt for the two
+  Celeste UltraSculpt legging PDPs.
+  ===========================================================================
+
+  SOURCE OF TRUTH
+  True Classic's live PDP (/products/black-triblend-long-sleeve and its 3/6
+  pack siblings), measured 2026-10-06 at 375px and from its authored CSS.
+  Every value below that has a TC origin is TC's own number; the components
+  (slot editor, bundle slots) follow theme 145484972083's pdp-pack build, which
+  is where they were first reproduced for Celeste.
+
+  WHAT IT RENDERS - True Classic's six buy-box blocks, in TC's order:
+    A  Quantity: <tier>     6-Pack / 3-Pack / Singles          (<product-pack-selector>)
+    B  Color / Colors       Singles: 9 swatches + "More"       (<product-colors>)
+                            Packs: preset tiles + "Customize", a Custom Pack tile, "+"
+    C  Your Bundle n / N    slots + the add/edit popup          (<t-custom-pack>)
+    D  price row            $/legging, was, total, FALLSALE      (.liquid-pdp__price-row)
+    E  Arrives MM/DD-MM/DD  + "Ships Free" / "Add $x for ..."    (.cart-summary__expected-shipping)
+    F  quantity + Add To Cart                                   (.liquid-pdp__builder-button-wrapper)
+  On these two PDPs it hides the theme's own colour block and Add to Bag; both
+  stay in the DOM as the source of truth (this widget drives them, never
+  replaces them), so removing the block restores the PDP exactly.
+
+  BEHAVIOUR, matched to TC's TCustomPack element (read 2026-10-06):
+    - tier click: Singles shows swatches; a pack selects preset #1 (Top Seller).
+    - preset tile: selects that pack; leaves bundle mode.
+    - "Customize" on a tile: bundle mode, slots pre-filled with that pack's
+      colours at the current size. The popup does NOT open.
+    - Custom Pack tile: bundle mode, empty slots. The popup does NOT open; Add
+      To Cart reads "Choose Legging Sizes" and stays disabled until N / N.
+    - empty slot -> popup in add mode; filled slot -> edit mode ("Update").
+    - confirm closes the popup. TC does NOT auto-advance to the next slot.
+    - "tap to customize" shakes the slot grid; it bounces twice on first view.
+    - changing the main size (or length) re-sizes every slot, as TC's
+      applyMainSizeToAllSlots does.
+
+  WHERE IT DELIBERATELY DIFFERS FROM TC
+    - Cart model. TC posts ONE pack product per tier. Celeste has no pack
+      products; the tiers are one product x N lines, priced by the BXGY
+      "Buy 2, Get 1 Free" (3) and the "6-Pack Bundle" automatic (6). Same
+      form-shaping add as before: native id disabled, items[N][id] written,
+      the theme's bag router posts it.
+    - Font. TC uses Sk-Modernist, whose web licence is unclear. --clx-pk-font
+      is the one place to swap it in; DM Sans (open licence) stands in.
+    - Breakpoints. TC switches its price row and offer text on the VIEWPORT
+      (>=769px). Its desktop column is wide; Celeste's is 34% (~300-450px), so
+      viewport rules would overflow it. The same switches are keyed on this
+      widget's own width instead - TC's look at every real width.
+    - Promo price shows exact cents ($79.84), never TC's whole-dollar rounding
+      ($79.99 -> "$80"), so the line always equals what checkout charges.
+    - Length. TC packs vary only by size; Celeste also varies by length, so the
+      popup carries a Length row above Size.
+
+  GOTCHAS CARRIED FORWARD
+    - Inside a custom_liquid block, section-level {% assign %} vars are nil;
+      use the global `product`.
+    - The section sets #pdp-variant-id-<sid>.value with no change event; watch
+      option clicks instead.
+    - The live theme beats the UA's [hidden] rule; it is forced here.
+    - Shopify applies ONE product-class discount per line: the 6-pack discount
+      outbids the BXGY rather than stacking. FALLSALE is ORDER class, which is
+      the only way a code layers on top; Shopify floors its cents.
+
+  Params:
+    pk_section_id   (required) section.id
+    pk_handles      csv allowlist (default: the two commissioned PDPs)
+    pk_all_eligible true -> every member of buy-2-get-1-free
+    pk_free_ship    free-shipping threshold, cents (default 7500)
+    pk_unit_noun    "/legging"
+    pk_promo_code   default FALLSALE; '' hides the promo row
+    pk_promo_pct    default 20
+    pk_ship_min_days / pk_ship_max_days   Standard shipping transit, business days (default 3 / 5 - keep equal to
+                    the Standard rate in Settings > Shipping and the bag's delivery_min_days / delivery_max_days)
+    pk_ship_cutoff  store-time hour after which an order ships the next weekday (default 12)
+    pk_ship_tz      store IANA time zone (default America/New_York)
+    pk_default_tier 1 / 3 / 6 (default 1): the tier a link without ?pack= opens on (the pack page: 6, as TC's pack URLs)
+    pk_features     csv, pack page only (templates/product.tc-pack.json):
+                    gallery  - the product gallery follows the pack (snippets/clx-pack-gallery.liquid)
+                    guide    - TC's Length "Compare" pop-up + tile "Size Guide", for leggings (snippets/clx-pack-guide.liquid)
+                    tcgallery - TC's gallery look: desktop rail + one photo + hover zoom, phone paired first slide + bar
+                    packpage - hide the Length row's links to other products (Capri)
+                    options  - TC's Size / Length rows + the desktop layout fixes (snippets/clx-pack-options.liquid)
+{%- endcomment -%}
+
+{%- liquid
+  assign pk_p = pk_product | default: product
+  assign pk_sid = pk_section_id
+  assign pk_ship_min = pk_free_ship | default: 7500
+  assign pk_noun = pk_unit_noun | default: 'legging'
+  assign pk_v = pk_p.selected_or_first_available_variant
+  assign pk_unit = pk_v.price
+  assign pk_unit_cmp = pk_v.compare_at_price
+
+  assign pk_eligible = false
+  for c in pk_p.collections
+    if c.handle == 'buy-2-get-1-free'
+      assign pk_eligible = true
+      break
+    endif
+  endfor
+
+  assign pk_allow = pk_handles | default: 'ultrasculpt-everyday-legging-b2g1f-49-95,lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings'
+  assign pk_allow_list = pk_allow | split: ','
+  assign pk_in_scope = false
+  if pk_all_eligible
+    assign pk_in_scope = true
+  else
+    for h in pk_allow_list
+      assign h_clean = h | strip
+      if h_clean == pk_p.handle
+        assign pk_in_scope = true
+        break
+      endif
+    endfor
+  endif
+  assign pk_show = false
+  if pk_in_scope and pk_eligible
+    assign pk_show = true
+  endif
+-%}
+
+{%- if pk_show and pk_p and pk_v -%}
+{%- liquid
+  assign pk_colour_ix = -1
+  for opt in pk_p.options_with_values
+    assign oname = opt.name | downcase
+    if oname contains 'color' or oname contains 'colour'
+      assign pk_colour_ix = forloop.index0
+    endif
+  endfor
+  assign pk_colours = pk_p.options_with_values[pk_colour_ix].values
+
+  comment
+    3-Pack = the BXGY pays for 2 of 3, derived from the live unit price.
+    6-Pack = custom.pack_six_price when set (written by tools/set_pack_price.py in
+    the same run that creates the matching discount), else two BXGY rounds.
+  endcomment
+  assign pk3_total = pk_unit | times: 2
+  assign pk6_mf = pk_p.metafields.custom.pack_six_price.value
+  if pk6_mf
+    assign pk6_total = pk6_mf | times: 100 | round
+  else
+    assign pk6_total = pk_unit | times: 4
+  endif
+
+  assign pk_code = pk_promo_code | default: 'FALLSALE'
+  assign pk_code_pct = pk_promo_pct | default: 20
+
+  comment
+    Delivery window - the SAME rule as Shopify's checkout estimate for Standard shipping and the bag's
+    "Expected delivery" row (sections/hl-bag): the parcel ships today on a weekday before the 12:00 PM cutoff
+    (store time), otherwise the next weekday; then 3-5 transit BUSINESS days, weekends skipped. This server
+    render is only the first paint: the script recomputes it in the browser against the store's clock every
+    minute, so a cached page never shows stale dates.
+  endcomment
+  assign d_min_days = pk_ship_min_days | default: 3
+  assign d_max_days = pk_ship_max_days | default: 5
+  assign d_cut = pk_ship_cutoff | default: 12
+  assign d_ship = 'now' | date: '%s' | plus: 0
+  assign d_hour = 'now' | date: '%H' | plus: 0
+  assign d_wday = 'now' | date: '%u' | plus: 0
+  if d_wday > 5 or d_hour >= d_cut
+    for i in (1..7)
+      assign d_ship = d_ship | plus: 86400
+      assign d_w = d_ship | date: '%u' | plus: 0
+      if d_w < 6
+        break
+      endif
+    endfor
+  endif
+  assign d_low_s = d_ship
+  assign d_left = d_min_days | plus: 0
+  for i in (1..40)
+    if d_left < 1
+      break
+    endif
+    assign d_low_s = d_low_s | plus: 86400
+    assign d_w = d_low_s | date: '%u' | plus: 0
+    if d_w < 6
+      assign d_left = d_left | minus: 1
+    endif
+  endfor
+  assign d_high_s = d_ship
+  assign d_left = d_max_days | plus: 0
+  for i in (1..40)
+    if d_left < 1
+      break
+    endif
+    assign d_high_s = d_high_s | plus: 86400
+    assign d_w = d_high_s | date: '%u' | plus: 0
+    if d_w < 6
+      assign d_left = d_left | minus: 1
+    endif
+  endfor
+-%}
+
+<div class="clx-pk"
+     id="clx-pk-{{ pk_sid }}"
+     data-clx-pk
+     data-section-id="{{ pk_sid }}"
+     data-form-id="pdp-product-form-{{ pk_sid }}"
+     data-handle="{{ pk_p.handle | escape }}"
+     data-unit-price="{{ pk_unit }}"
+     data-unit-compare="{{ pk_unit_cmp | default: 0 }}"
+     data-six-price="{{ pk6_total }}"
+     data-ship-min="{{ pk_ship_min }}"
+     data-colour-axis="{{ pk_colour_ix }}"
+     data-noun="{{ pk_noun | escape }}"
+     data-code="{{ pk_code | escape }}"
+     data-code-pct="{{ pk_code_pct }}"
+     data-features="{{ pk_features | default: '' | escape }}"
+     data-default-tier="{{ pk_default_tier | default: 1 }}"
+     data-mode="single">
+
+  {%- comment -%} ===== A. Quantity ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__qty">
+    <div class="clx-pk__label"><pk-t>Quantity:</pk-t> <strong data-pk-qty-label>Single</strong></div>
+    <div class="clx-pk__tiers" role="radiogroup" aria-label="Quantity:">
+      <label class="clx-pk__tier clx-pk__tier--best" for="clx-pk-t6-{{ pk_sid }}">
+        <pk-t class="clx-pk__tierbadge">Best Deal</pk-t>
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t6-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="6" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">6-Pack</pk-t>
+        <small data-pk-save6></small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t3-{{ pk_sid }}">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t3-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="3" data-pk-tier>
+        <pk-t class="clx-pk__tier-name">3-Pack</pk-t>
+        <small data-pk-save3></small>
+      </label>
+      <label class="clx-pk__tier" for="clx-pk-t1-{{ pk_sid }}" translate="no">
+        <input class="clx-pk__vh" type="radio" id="clx-pk-t1-{{ pk_sid }}" name="clx-pk-tier-{{ pk_sid }}" value="1" data-pk-tier checked>
+        <pk-t class="clx-pk__tier-name">Singles</pk-t>
+        <small>{{ pk_colours.size }} colors</small>
+      </label>
+    </div>
+  </div>
+
+  {%- comment -%} ===== B. Color(s) ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__colors">
+    <div class="clx-pk__label">
+      <pk-t data-pk-colors-word>Color:</pk-t>
+      <strong data-pk-colors-value aria-live="polite"></strong>
+      <a href="#" class="clx-pk__toggle" data-pk-colors-toggle role="button" aria-expanded="false" hidden></a>
+    </div>
+    <div class="clx-pk__swatches" data-pk-swatches data-limit="9" role="radiogroup" aria-label="Color"></div>
+    <div class="clx-pk__tiles" data-pk-tiles role="radiogroup" aria-label="Pack options" hidden></div>
+  </div>
+
+  {%- comment -%} ===== C. Your Bundle ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__bundle" data-pk-bundle hidden>
+    <div class="clx-pk__bundle-inner">
+      <div class="clx-pk__bundle-head">
+        <pk-t>Your Bundle<pk-t class="clx-pk__bundle-div" aria-hidden="true"> | </pk-t><button type="button" class="clx-pk__bundle-cta" data-pk-cta><pk-t class="clx-pk__cta-d">click to customize </pk-t><pk-t class="clx-pk__cta-m">tap to customize </pk-t><pk-t class="clx-pk__cta-arrow" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3Q14 3 14 14"/><path d="M11 11l3 3.5 3-3.5"/></svg></pk-t></button></pk-t>
+        <pk-t class="clx-pk__bundle-count" data-pk-count>0 / 3</pk-t>
+      </div>
+      <div class="clx-pk__slots" data-pk-slots></div>
+    </div>
+  </div>
+
+  {%- comment -%} ===== D. Price row ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__price-row">
+    <div class="clx-pk__pd">
+      <div class="clx-pk__pd-top">
+        <pk-t class="clx-pk__per" data-pk-per hidden><pk-t data-pk-per-val></pk-t><pk-t class="clx-pk__per-label">/{{ pk_noun }}</pk-t></pk-t>
+        <div class="clx-pk__pi" data-pk-pi>
+          <s data-pk-was hidden></s>
+          <pk-t data-pk-total>{{ pk_unit | money }}</pk-t>
+        </div>
+      </div>
+      {%- if pk_code != blank -%}
+      <div class="clx-pk__dc" data-pk-dc data-applied="false">
+        <div class="clx-pk__dc-content">
+          <div class="clx-pk__dc-details">
+            <pk-t class="clx-pk__dc-name">
+              <pk-t class="clx-pk__dc-price" data-pk-dc-price></pk-t>
+              <pk-t class="clx-pk__dc-offer">{{ pk_code_pct }}% OFF with {{ pk_code }}</pk-t>
+            </pk-t>
+          </div>
+          <button type="button" class="clx-pk__dc-btn" data-pk-dc-btn>
+            <pk-t class="clx-pk__dc-price clx-pk__dc-btn-price" data-pk-dc-btn-price></pk-t>
+            <pk-t class="clx-pk__dc-btn-text" data-pk-dc-btn-text>Apply Code</pk-t>
+            <pk-t class="clx-pk__dc-check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.3l2.4 2.4 5.2-5.4"/></svg></pk-t>
+          </button>
+        </div>
+        <div class="clx-pk__dc-status" data-pk-dc-status role="status" hidden></div>
+      </div>
+      {%- endif -%}
+    </div>
+  </div>
+
+  {%- comment -%} ===== E. Delivery ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__ship">
+    <pk-t class="clx-pk__ship-text">
+      <svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 7.5h10v9.5"/><path d="M7.5 7.5v2"/><path d="M17.5 10.5h3.4l3 3.3v3.7h-2"/><path d="M17.5 17.5h-6.2"/><path d="M8.6 17.5H7.5v-1.4"/><circle cx="10" cy="18.3" r="1.6"/><circle cx="20.4" cy="18.3" r="1.6"/><path d="M1.5 10.5h4"/><path d="M2.5 13h3"/><path d="M3.5 15.5h2"/></svg>
+      <pk-t>
+        {%- if d_low_s > 0 and d_high_s > 0 -%}
+          <pk-t>Arrives</pk-t> <pk-t class="clx-pk__ship-date" data-pk-ship-date data-min="{{ d_min_days }}" data-max="{{ d_max_days }}" data-cutoff="{{ d_cut }}" data-tz="{{ pk_ship_tz | default: 'America/New_York' | escape }}">{{ d_low_s | date: '%m/%d' }} - {{ d_high_s | date: '%m/%d' }}</pk-t>
+        {%- else -%}
+          <pk-t>Ships in 2 business days</pk-t>
+        {%- endif -%}
+      </pk-t>
+    </pk-t>
+    <pk-t class="clx-pk__ship-free is-hidden" data-pk-shipfree data-state="" aria-hidden="true"></pk-t>
+  </div>
+
+  {%- comment -%} ===== F. Quantity + Add To Cart ===== {%- endcomment -%}
+  <div class="clx-pk__block clx-pk__buy">
+    <div class="clx-pk__qtysel" data-pk-qtysel>
+      <select aria-label="Quantity" data-pk-qtyselect>
+        {%- for n in (1..15) -%}<option value="{{ n }}">{{ n }}</option>{%- endfor -%}
+      </select>
+    </div>
+    <button type="button" class="clx-pk__atc" data-pk-atc>Add To Cart</button>
+  </div>
+
+  <div class="clx-pk__io" data-pk-io hidden></div>
+
+  {%- comment -%} ===== The popup (moved to <body> at boot so no ancestor can clip it) ===== {%- endcomment -%}
+  <div class="clx-pk-sheet" id="clx-pk-sheet-{{ pk_sid }}" data-pk-overlay data-open="false" role="dialog" aria-modal="true" aria-label="Add a {{ pk_noun }} to your bundle" aria-hidden="true" inert>
+    <div class="clx-pk-sheet__panel">
+      <div class="clx-pk-sheet__body">
+        <div class="clx-pk-sheet__gallery">
+          <button type="button" class="clx-pk-sheet__close" data-pk-close><pk-t class="clx-pk__vh">Close</pk-t><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+          <div class="clx-pk-sheet__strip" data-pk-strip></div>
+          <div class="clx-pk-sheet__arrows">
+            <button type="button" class="clx-pk-sheet__arrow" data-pk-arrow="-1" aria-label="Previous image"><svg viewBox="0 0 8 14" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg></button>
+            <button type="button" class="clx-pk-sheet__arrow" data-pk-arrow="1" aria-label="Next image"><svg viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg></button>
+          </div>
+          <div class="clx-pk-sheet__progress" aria-hidden="true"><pk-t data-pk-progress></pk-t></div>
+        </div>
+        <div class="clx-pk-sheet__opt" data-pk-len-row>
+          <div class="clx-pk-sheet__opt-head"><div class="clx-pk-sheet__opt-label"><pk-t>Length:</pk-t> <strong data-pk-len-display></strong></div></div>
+          <div class="clx-pk-sheet__chips" data-pk-lens role="radiogroup" aria-label="Length"></div>
+        </div>
+        <div class="clx-pk-sheet__opt">
+          <div class="clx-pk-sheet__opt-head">
+            <div class="clx-pk-sheet__opt-label"><pk-t>Size:</pk-t> <strong data-pk-size-display></strong></div>
+            <button type="button" class="clx-pk-sheet__guide" data-pk-guide>Size Guide</button>
+          </div>
+          <div class="clx-pk-sheet__chips" data-pk-sizes role="radiogroup" aria-label="Size"></div>
+        </div>
+        <div class="clx-pk-sheet__colorhead"><pk-t>Color:</pk-t> <strong data-pk-sheet-colour></strong></div>
+        <div class="clx-pk__swatches clx-pk-sheet__swatches" data-pk-sheet-swatches data-limit="9" role="radiogroup" aria-label="Color"></div>
+      </div>
+      <div class="clx-pk-sheet__footer">
+        <button type="button" class="clx-pk-sheet__confirm" data-pk-confirm disabled aria-disabled="true"><pk-t data-pk-confirm-text>Select a size</pk-t></button>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" data-pk-config>
+    {
+      "colours": [
+        {%- comment -%}
+          Each colour's FIRST photo is a clean waist-down shot on almost every colourway,
+          which is what the slots and tiles want. A few colourways lead with callout
+          graphics instead (UltraSculpt Dawn Brown: photos 1-6; Sculpt Scrunch Carbon:
+          photo 1), so custom.pack_colour_images can name the photo to use, 1-based
+          within that colour: {"Dawn Brown": 8}. Only this widget reads it; the
+          product's own gallery order is untouched.
+        {%- endcomment -%}
+        {%- assign pk_pick = pk_p.metafields.custom.pack_colour_images.value -%}
+        {%- for cname in pk_colours -%}
+          {%- assign want = 1 -%}
+          {%- if pk_pick and pk_pick[cname] -%}{%- assign want = pk_pick[cname] | plus: 0 -%}{%- endif -%}
+          {%- assign hit = '' -%}
+          {%- assign first = '' -%}
+          {%- assign k = 0 -%}
+          {%- for m in pk_p.media -%}
+            {%- if m.alt == cname and m.preview_image -%}
+              {%- assign k = k | plus: 1 -%}
+              {%- if first == '' -%}{%- assign first = m.preview_image | image_url: width: 400 -%}{%- endif -%}
+              {%- if k == want -%}{%- assign hit = m.preview_image | image_url: width: 400 -%}{%- break -%}{%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if hit == '' -%}{%- assign hit = first -%}{%- endif -%}
+          {"name":{{ cname | json }},"img":{{ hit | json }},"pick":{{ want }}}{%- unless forloop.last -%},{%- endunless -%}
+        {%- endfor -%}
+      ],
+      "fallbackImage": {{ pk_p.featured_image | image_url: width: 400 | json }},
+      "presets": {{ pk_p.metafields.custom.pack_config.value.presets | default: pk_p.metafields.pack.presets.value | json }},
+      "presets6": {{ pk_p.metafields.custom.pack_config.value.presets6 | json }},
+      "customImage": {{ pk_p.metafields.custom.pack_config.value.custom_image | json }},
+      "customImage6": {{ pk_p.metafields.custom.pack_config.value.custom_image6 | json }},
+      {%- comment -%}
+        The curated line-up per product, used until custom.pack_config is set: True Classic's tiers are
+        separate products, each with its own curated packs (3-Pack: 6 packs, 6-Pack: 5, the 6-Pack Top
+        Seller being six DIFFERENT colours). These are the same packs the pack-hero photo kit generates,
+        so the photos drop in by adding "image" to each entry in custom.pack_config.
+      {%- endcomment -%}
+      "defaults": {%- case pk_p.handle -%}
+        {%- when 'ultrasculpt-everyday-legging-b2g1f-49-95', 'ultrasculpt-high-rise-pocket-legging-packs' -%}
+        {"custom_image": {{ 'clx-pack-us-custom3.jpg' | asset_url | json }}, "custom_image6": {{ 'clx-pack-us-custom6.jpg' | asset_url | json }},
+         "custom_hero": {{ 'clx-pack-us-hero-custom3.jpg' | asset_url | json }}, "custom_hero6": {{ 'clx-pack-us-hero-custom6.jpg' | asset_url | json }},
+         "presets": [
+          {"colours": ["Black", "Mood Indigo", "Hot Fudge"], "badge": "Top Seller", "image": {{ 'clx-pack-us-3pack-top-seller.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-top-seller.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-us-3pack-all-black.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Volcanic Ash", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-core.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-core.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Deep Woodland Green"], "image": {{ 'clx-pack-us-3pack-stealth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-stealth.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-classic.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Dawn Brown", "Almond Milk"], "image": {{ 'clx-pack-us-3pack-earth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-3pack-earth.jpg' | asset_url | json }} }],
+         "presets6": [
+          {"colours": ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Almond Milk"], "badge": "Top Seller", "image": {{ 'clx-pack-us-6pack-staple.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-staple.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Black", "Almond Milk", "Almond Milk", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-black-light.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-black-light.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-us-6pack-all-black.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Carbon", "Carbon", "Almond Milk", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-classic.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Buckskin", "Almond Milk"], "image": {{ 'clx-pack-us-6pack-earth.jpg' | asset_url | json }}, "hero": {{ 'clx-pack-us-hero-6pack-earth.jpg' | asset_url | json }} }]}
+        {%- when 'lamour-ultrasculpt-high-waisted-scrunch-butt-lifting-tummy-control-pocket-shaping-training-leggings' -%}
+        {"custom_image": {{ 'clx-pack-sc-custom.jpg' | asset_url | json }}, "custom_image6": {{ 'clx-pack-sc-custom.jpg' | asset_url | json }},
+         "presets": [
+          {"colours": ["Black", "Mood Indigo", "Hot Fudge"], "badge": "Top Seller", "image": {{ 'clx-pack-sc-3pack-top-seller.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-sc-3pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Volcanic Ash", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-3pack-core.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Deep Woodland Green"], "image": {{ 'clx-pack-sc-3pack-stealth.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Carbon", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-3pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Dawn Brown", "Thick Earthy Brown"], "image": {{ 'clx-pack-sc-3pack-earth.jpg' | asset_url | json }} }],
+         "presets6": [
+          {"colours": ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Blue Flower Gray"], "badge": "Top Seller", "image": {{ 'clx-pack-sc-6pack-staple.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Black", "Blue Flower Gray", "Blue Flower Gray", "Blue Flower Gray"], "image": {{ 'clx-pack-sc-6pack-black-light.jpg' | asset_url | json }} },
+          {"colours": ["Black"], "image": {{ 'clx-pack-sc-6pack-all-black.jpg' | asset_url | json }} },
+          {"colours": ["Black", "Black", "Carbon", "Carbon", "Volcanic Ash", "Volcanic Ash"], "image": {{ 'clx-pack-sc-6pack-classic.jpg' | asset_url | json }} },
+          {"colours": ["Hot Fudge", "Hot Fudge", "Thick Earthy Brown", "Thick Earthy Brown", "Dawn Brown", "Dawn Brown"], "image": {{ 'clx-pack-sc-6pack-earth.jpg' | asset_url | json }} }]}
+        {%- else -%}null
+      {%- endcase %}
+    }
+  </script>
+</div>
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2" as="font" type="font/woff2" crossorigin>
+
+<style>
+  /* ---------------------------------------------------------------------------
+     Font. TC sets everything in Sk-Modernist (Sean Kane). Its web licence is sold per domain
+     ($25-$50+, seankanedesign.gumroad.com/l/sk-modernist); until Celeste holds one, Figtree (SIL OFL
+     1.1, the closest of 91 open faces measured) stands in, carrying Sk-Modernist's own vertical metrics
+     (hhea 1974/441 Regular, 2048/591 Bold, upm 2048) so its x-height and every baseline land on TC's
+     pixel. To switch to the real font: upload the licensed WOFFs and point --clx-pk-font at them.
+     --------------------------------------------------------------------------- */
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 96.39%; descent-override: 21.53%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 100%; descent-override: 28.86%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4q9DbZs.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 96.39%; descent-override: 21.53%; line-gap-override: 0%; }
+  @font-face { font-family: 'Clx Pk Sans'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url(https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4q9DbZs.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 100%; descent-override: 28.86%; line-gap-override: 0%; }
+  :root { --clx-pk-font: 'Clx Pk Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }   /* the sticky bar lives outside the widget */
+
+  /* ---------------------------------------------------------------------------
+     Tokens. Every colour is True Classic's own (brand vars read 2026-10-06).
+     --------------------------------------------------------------------------- */
+  .clx-pk, .clx-pk-sheet {
+    --clx-pk-font: 'Clx Pk Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --clx-ink: #0c0a09;          /* --brand-black */
+    --clx-muted: #595959;        /* label grey rgb(89,89,89) */
+    --clx-sub: #626262;          /* tier small rgb(98,98,98) */
+    --clx-line: #dbdbdb;         /* --brand-gray-light / --light-gray-border */
+    --clx-line-mid: #bcbcbc;     /* --brand-gray-medium */
+    --clx-line-dark: #acacac;    /* --brand-gray-medium-dark */
+    --clx-gray-dark: #474747;    /* --brand-gray-dark (bundle muted) */
+    --clx-slate: #667085;        /* --brand-gray-slate */
+    --clx-green: #45851e;        /* --brand-green */
+    --clx-red: #971b1b;          /* --brand-red */
+    --clx-promo: #c65e30;        /* --promo-bg-swap-background */
+    --clx-ring: #b54708;         /* selected swatch ring */
+    --clx-img: #dfe1df;          /* tile image ground */
+    --clx-img-2: #e6e7e9;        /* --brand-gray-img-bg-2 */
+    --clx-img-3: #dfdddb;        /* --brand-gray-img-bg-3 (filled slot) */
+    --clx-slot: #f9f9f9;
+    font-family: var(--clx-pk-font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeSpeed;
+  }
+  .clx-pk { container: clxpk / inline-size; margin: 20px 0 0; color: var(--clx-ink); }   /* TC --pdp-ui-gap: 20px */
+  /* the theme sets font-family on EVERY descendant (body.hl-pdp-page .shopify-section.shopdev *),
+     so inheritance alone loses - the token has to be applied to each node */
+  .clx-pk, .clx-pk *, .clx-pk-sheet, .clx-pk-sheet * { font-family: var(--clx-pk-font) !important; }
+  .clx-pk *, .clx-pk *::before, .clx-pk *::after,
+  .clx-pk-sheet *, .clx-pk-sheet *::before, .clx-pk-sheet *::after { box-sizing: border-box; }
+  .clx-pk p, .clx-pk-sheet p { margin: 0; }
+  /* <pk-t> instead of <span>: the theme forces `.pdp-info-panel p, .pdp-info-panel span
+     { font-size: 11.5px !important }`, and no theme rule can name a custom tag */
+  pk-t { font: inherit; color: inherit; }
+  .clx-pk button, .clx-pk-sheet button { font-family: inherit; letter-spacing: normal; text-transform: none; }
+  /* TC's two CTAs are text-transform: capitalize ("Select A Size", "Add To Bundle"); the reset above out-ranks a bare class */
+  .clx-pk .clx-pk__atc, .clx-pk-sheet .clx-pk-sheet__confirm { text-transform: capitalize; }
+  /* TC: a, button { -webkit-tap-highlight-color: transparent } (its preset tiles and swatches are labels and keep the default) */
+  .clx-pk__tile-edit, .clx-pk__plus, .clx-pk__more, .clx-pk__toggle, .clx-pk__tile-btn.is-custom, .clx-pk__dc-btn, .clx-pk__atc, .clx-pk__bundle-cta { -webkit-tap-highlight-color: transparent; }
+
+  /* the live theme beats the UA [hidden] rule; this widget shows/hides by it */
+  .clx-pk[hidden], .clx-pk [hidden], .clx-pk-sheet [hidden] { display: none !important; }
+  .clx-pk__vh {
+    position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* TC's .anim-slide-up on its buy-box blocks (tiers, colours, bundle, price row): rise 40px and fade in over .6s the
+     first time each one scrolls into view; the tiers wait 500ms on desktop (data-animate-delay). The class is added from
+     JS only, so nothing is ever hidden without the observer that reveals it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .clx-pk-anim { opacity: 0; transform: translateY(40px); transition: opacity .6s, transform .6s; }
+    .clx-pk-anim.is-visible { opacity: 1; transform: none; }
+  }
+
+  /* block rhythm: TC children carry 20px (--pdp-ui-gap), and the bundle, price,
+     delivery and buy rows override to 12px */
+  .clx-pk__block { margin: 0 0 20px; }
+  .clx-pk__bundle, .clx-pk__price-row, .clx-pk__ship, .clx-pk__buy { margin-bottom: 12px; }
+
+  .clx-pk__label { font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: .03em; color: var(--clx-muted); }
+  .clx-pk__label strong { font-weight: 700; color: var(--clx-ink); }
+
+  /* ---- A. tiers (.liquid-pdp__pack-selector-*) ---- */
+  .clx-pk__qty { display: flex; flex-direction: column; gap: 16px; }
+  .clx-pk__tiers { display: flex; flex-direction: row; gap: 8px; }
+  .clx-pk__tier {
+    position: relative; flex: 1 1 0%; min-height: 40px; padding: 7px 5px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 16px; font-weight: 400; line-height: 15px; text-align: center; cursor: pointer;
+    margin: 0;
+  }
+  @media (hover: hover) { .clx-pk__tier:hover { border-color: var(--clx-ink); } }
+  .clx-pk__tier:has(input:checked) { border: 1px solid var(--clx-ink); outline: 1px solid var(--clx-ink); font-weight: 700; pointer-events: none; }
+  .clx-pk__tier:has(input:focus-visible) { outline: 2px solid var(--clx-ink); outline-offset: 2px; }
+  .clx-pk__tier small { font-size: 13px; color: var(--clx-sub); text-align: center; line-height: 15px; font-weight: inherit; }   /* TC sets no weight: 700 when selected */
+  .clx-pk__tier--best small { color: var(--clx-red); }
+  .clx-pk__tierbadge {
+    position: absolute; top: -10px; left: 0; right: 0; margin: 0 auto; z-index: 1; width: fit-content;
+    padding: 3px 5px; border: 1px solid #fff; border-radius: 100px;
+    background: var(--clx-green); color: #fff; font-size: 9px; line-height: 1; font-weight: 700; text-transform: uppercase;
+  }
+  @media screen and (max-width: 399px) {
+    .clx-pk__tier { font-size: 15px; }
+    .clx-pk__tier small { font-size: 12px; }
+  }
+  /* Sk-Modernist's figures are tabular-width (0.600em) and its hyphen wide; Figtree's are narrower, so a little
+     tracking brings these strings back to TC's measured widths (worst case: per-unit 8.0% -> 1.7%, code price
+     7.5% -> 3.4%, tier names 7.2% -> 4.0%, total 4.1% -> 1.5%, date 3.6% -> 0.2%). Drop with the licensed font. */
+  .clx-pk__tier-name { letter-spacing: .02em; }
+  [data-pk-per-val] { letter-spacing: .035em; }
+  .clx-pk .clx-pk__dc-price { letter-spacing: .035em; }
+  [data-pk-total] { letter-spacing: .015em; }
+  .clx-pk__ship-date { letter-spacing: -.0175em; }
+
+  /* ---- B. colours ---- */
+  .clx-pk__colors { display: flex; flex-direction: column; gap: 16px; }
+  /* TC: #toggle-colors { text-decoration: underline; color: #0c0a09; font-weight: 600 } - no margin; the theme's
+     a { text-underline-offset: .2em } would otherwise drop the underline 2.8px lower */
+  .clx-pk__toggle { color: var(--clx-ink); font-weight: 700; text-decoration: underline; text-underline-offset: auto; cursor: pointer; }
+
+  /* swatches (.liquid-pdp__product-color-swatch) */
+  .clx-pk__swatches { --sw: 32px; display: flex; flex-wrap: wrap; justify-content: flex-start; width: 100%; gap: 4px; }
+  @media screen and (max-width: 400px) { .clx-pk__swatches { --sw: 28px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__swatches { --sw: 28px; } }
+  .clx-pk__sw {
+    position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--sw); height: var(--sw); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  }
+  .clx-pk__sw[aria-checked="true"] { outline: 2px solid var(--clx-ring); }
+  .clx-pk__sw-c { width: calc(var(--sw) - 4px); height: calc(var(--sw) - 4px); border: 1px solid var(--clx-line); border-radius: 50%; background-size: cover; background-position: center; }
+  .clx-pk__sw--light .clx-pk__sw-c { border-color: var(--clx-line-dark); }
+  .clx-pk__sw-x { display: none; position: absolute; width: 22px; height: 2px; border-radius: 1px; background: #fff; transform: rotate(45deg); }
+  .clx-pk__sw--light .clx-pk__sw-x { background: #8a8a8a; }
+  .clx-pk__sw.is-off .clx-pk__sw-c { opacity: .4; }
+  .clx-pk__sw.is-off .clx-pk__sw-x { display: block; }
+  .clx-pk__sw.is-more-hidden { display: none; }
+  .clx-pk__swatches.is-all .clx-pk__sw.is-more-hidden { display: flex; }
+  .clx-pk__more {
+    flex: none; margin: 2px 0; height: calc(var(--sw) - 4px); padding: 0 10px; border: 0;
+    border-radius: calc(var(--sw) / 2); background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; cursor: pointer;
+  }
+  .clx-pk__swatches.is-all .clx-pk__more { border: 1px solid var(--clx-line-mid); color: var(--clx-gray-dark); background: #fff; }
+
+  /* pack tiles (.liquid-pdp__product-colors-buttons--4) */
+  .clx-pk__tiles { position: relative; width: 100%; display: grid; grid-template-columns: repeat(4, 1fr) max-content; gap: 8px 2px; }
+  .clx-pk__tiles.is-all { grid-template-columns: repeat(4, 1fr); }
+  .clx-pk__tiles .is-extra { display: none; }
+  .clx-pk__tiles.is-all .is-extra { display: flex; }
+  .clx-pk__tiles.is-all .clx-pk__plus { display: none; }
+  .clx-pk__tile { position: relative; width: 100%; aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center; }
+  .clx-pk__tile-btn {
+    display: block; position: relative; width: 94%; height: 95%; padding: 0; border: 0; border-radius: 5px;
+    overflow: hidden; background: var(--clx-img); cursor: pointer;
+  }
+  .clx-pk__tile-btn[aria-checked="true"] { outline: 2px solid var(--clx-ink); }
+  @media (hover: hover) { .clx-pk__tile-btn:hover { outline: 1px solid var(--clx-ink); } .clx-pk__tile-btn[aria-checked="true"]:hover { outline-width: 2px; } }
+  .clx-pk[data-mode="bundle"] .clx-pk__tile-btn[aria-checked="true"]:not(.is-custom) { outline: none; }
+  .clx-pk__tile-media { position: absolute; inset: 0; display: flex; transform: translateY(-13px); }
+  .clx-pk__tile-media img { flex: 1 1 0; min-width: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; display: block; background: var(--clx-img); }
+  .clx-pk__tile-media.is-pack img { object-position: 50% 50%; }   /* TC: one pack photo, cover, centred */
+  /* Custom Pack photo (TC: a cover <img>, not lifted, no Customize bar). The photo replaces only the drawn colour stack;
+     the wordmark and the bold "Custom Pack" label stay live text ABOVE it (img z 0 < art z 1). TC bakes both into its
+     picture: wordmark centred at 13% of the height, label at 86% (audit/tiles/FINDINGS.md section 5). The kit's custom
+     photos are cropped for that: plain background behind both lines, bag from 22.5% to 75% of the height. */
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-stack { display: none; }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-art { z-index: 1; }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-brand,
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-label { position: absolute; left: 0; right: 0; text-align: center; transform: translateY(-50%); }
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-brand { top: 13%; color: var(--clx-ink); }   /* TC's wordmark is solid black, like its label */
+  .clx-pk__tile-btn.is-custom.has-img .clx-pk__custom-label { top: 86%; }
+  .clx-pk__tile-btn.is-custom.has-img img { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+  .clx-pk__tile-edit {
+    position: absolute; bottom: 0; left: 0; width: 100%; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 6px 12px;
+    background: #fff; color: #000; cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap;
+    border: 1px solid var(--clx-img-2); border-top: 0; border-radius: 0 0 5px 5px; transition: background .15s;
+  }
+  .clx-pk__tile-edit:hover { background: #f5f5f5; }
+  .clx-pk__tile-edit-icon { font-size: 14px; line-height: 1; flex: none; }   /* TC: U+270E text glyph, 14px */
+  @media (max-width: 767px) { .clx-pk__tile-edit { font-size: 12px; padding: 5px 9px; } }
+  @media (max-width: 389px) { .clx-pk__tile-edit-icon { display: none; } }
+  @container clxpk (max-width: 330px) { .clx-pk__tile-edit { font-size: 11px; padding: 5px 2px; } .clx-pk__tile-edit-icon { display: none; } }
+  /* TC's custom-pack image ground, measured from its corners (#e1e1e0 left, #d7d7d7 right) */
+  .clx-pk__tile-btn.is-custom { background: linear-gradient(90deg, #e1e1e0, #d7d7d7); container-type: inline-size; }
+  /* TC: a pack unavailable at the chosen size - image .5, a white X over the middle 50%, Customize .5 and inert */
+  .clx-pk__tile.is-off .clx-pk__tile-media { opacity: .5; }
+  .clx-pk__tile.is-off .clx-pk__tile-btn { cursor: default; }
+  .clx-pk__tile.is-off .clx-pk__tile-btn::after {
+    content: ""; position: absolute; top: 50%; left: 50%; z-index: 1; width: 50%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%); pointer-events: none;
+    background: linear-gradient(45deg, transparent calc(50% - 1px), #fff calc(50% - 1px), #fff calc(50% + 1px), transparent calc(50% + 1px)),
+                linear-gradient(-45deg, transparent calc(50% - 1px), #fff calc(50% - 1px), #fff calc(50% + 1px), transparent calc(50% + 1px));
+  }
+  .clx-pk__tile.is-off .clx-pk__tile-edit { opacity: .5; pointer-events: none; }
+  .clx-pk__tile-btn.is-custom[aria-checked="true"], .clx-pk[data-mode="bundle"] .clx-pk__tile-btn.is-custom { outline: 2px solid var(--clx-ink); }
+  .clx-pk__custom-art { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9% 6% 8%; }
+  .clx-pk__custom-brand { max-width: 100%; overflow: hidden; font-size: 6px; font-weight: 700; letter-spacing: .05em; color: #2b2b2b; text-transform: uppercase; white-space: nowrap; }
+  .clx-pk__custom-stack { width: 78%; display: flex; flex-direction: column; gap: 2px; }
+  .clx-pk__custom-stack pk-t { display: block; height: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  /* TC's label is baked into its image: bold, near-black, ~58% of the tile width, centred at 86% height */
+  .clx-pk__custom-label { font-size: 10cqw; font-weight: 700; line-height: 1; color: var(--clx-ink); white-space: nowrap; }
+  .clx-pk__custom-brand { font-size: max(6px, 5.5cqw); }
+  .clx-pk__badge {
+    position: absolute; top: -6px; left: 50%; right: auto; margin: 0; transform: translateX(-50%); z-index: 3; width: fit-content;
+    padding: 4px 7px; border-radius: 100px; background: var(--clx-ink); color: #fff;
+    font-size: 14px; line-height: 1; font-weight: 700; text-align: center; white-space: nowrap;
+  }
+  /* TC reaches 15px only on its 139px desktop tiles; Celeste's desktop tile is ~105px, so key it on the column */
+  @container clxpk (min-width: 560px) { .clx-pk__badge { font-size: 15px; } }
+  @media screen and (max-width: 400px) { .clx-pk__badge { font-size: 12px; } }
+  @container clxpk (max-width: 330px) { .clx-pk__badge { font-size: 11px; padding: 3px 6px; } }
+  /* TC's "rainbow-glow badge-glow--top-seller": a blurred, rotating conic glow under the pill */
+  @property --clx-glow { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  @keyframes clx-glow-rotate { to { --clx-glow: 360deg; } }
+  .clx-pk__badge::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    transform: translateY(50%) scale(.9, .5); filter: blur(20px); opacity: .5;
+    background: conic-gradient(from var(--clx-glow, 0deg), #ff4500, #ff6b00, #ffa500, #ffd700, #ffa500, #ff6b00, #ff4500);
+    animation: clx-glow-rotate 5s linear infinite;
+  }
+  @media screen and (max-width: 768px) { .clx-pk__badge::after { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .clx-pk__badge::after { animation: none; } }
+  .clx-pk__plus { display: flex; align-items: center; justify-content: center; width: 20px; margin: 0 0 0 3px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .clx-pk__plus > pk-t {
+    display: flex; align-items: center; justify-content: center; width: 20px; height: 95%;
+    border-radius: 5px; background: var(--clx-ink); color: #fff; font-size: 20px; font-weight: 700; line-height: 1;
+  }
+
+  /* ---- C. bundle (t-custom-pack) ---- */
+  .clx-pk__bundle-inner { container: clxslots / inline-size; }
+  .clx-pk__bundle-head {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__bundle-head > pk-t:first-child { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk__bundle-div { margin: 0 1px; font-weight: 400; color: var(--clx-gray-dark); }
+  .clx-pk__bundle-cta {
+    display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap;
+    font-size: 14px; font-weight: 400; line-height: 1; color: var(--clx-gray-dark);
+  }
+  .clx-pk__cta-m { display: none; }
+  @media (max-width: 767px) { .clx-pk__cta-d { display: none; } .clx-pk__cta-m { display: inline; } }
+  .clx-pk__cta-arrow { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; margin-left: 2px; transform: rotate(-20deg) translate(0, 2px); }
+  .clx-pk__cta-arrow svg { display: block; width: 100%; height: 100%; }
+  @keyframes clx-cta-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .clx-pk__bundle-cta.is-visible { animation: clx-cta-bounce .5s ease-in-out 1.5s 2; }
+  @keyframes clx-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(5px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .clx-pk__slots.is-shaking { animation: clx-shake .3s; }
+  .clx-pk__bundle-count { color: var(--clx-gray-dark); font-size: 14px; font-weight: 400; }
+  .clx-pk__slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; --colw: calc((100cqw - 40px) / 6); }
+  @container clxslots (max-width: 580px) { .clx-pk__slots { grid-template-columns: repeat(3, 1fr); --colw: calc((100cqw - 16px) / 3); } }
+  @container clxslots (min-width: 581px) { .clx-pk__slots[data-count="3"] { grid-template-columns: repeat(5, 1fr); --colw: calc((100cqw - 32px) / 5); } }
+  /* TC's desktop look (its column is 588px, so its own >=581px rules fire): 6-Pack = one row of six, 3-Pack = 5 columns.
+     Celeste's desktop column is ~450px, under that threshold, so key the same layout on the viewport instead. */
+  @media screen and (min-width: 768px) {
+    .clx-pk__slots { grid-template-columns: repeat(6, 1fr); --colw: calc((100cqw - 40px) / 6); }
+    .clx-pk__slots[data-count="3"] { grid-template-columns: repeat(5, 1fr); --colw: calc((100cqw - 32px) / 5); }
+    .clx-pk__slots .clx-pk__slot-text { font-size: 12px; }
+    .clx-pk__slots .clx-pk__slot--filled .clx-pk__slot-text { flex: 1 1 auto; }
+    .clx-pk__slots .clx-pk__slot-text > pk-t:last-child { margin-top: auto; }
+    .clx-pk__slots .clx-pk__slot-text > pk-t:first-child { text-wrap: balance; }
+  }
+  .clx-pk__slot {
+    position: relative; display: flex; flex-direction: column; align-items: center; padding: 0; overflow: hidden;
+    border: 2px dashed var(--clx-line); border-radius: 5px; background: var(--clx-slot); color: var(--clx-line);
+    cursor: pointer; transition: all .2s;
+  }
+  .clx-pk__slot--empty { justify-content: center; min-height: calc(var(--colw) * 5 / 4); }
+  .clx-pk__slot--empty:hover { border-color: var(--clx-ink); color: var(--clx-ink); }
+  .clx-pk__slot-plus { font-size: 2rem; line-height: 1; color: var(--clx-line); transition: transform .2s, color .2s; }
+  .clx-pk__slot--empty:hover .clx-pk__slot-plus { transform: scale(1.1); color: var(--clx-ink); }
+  .clx-pk__slot--filled { border-style: solid; background: var(--clx-img-3); }
+  .clx-pk__slot-img {
+    position: relative; z-index: 0; display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 50%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 10px), transparent 100%);
+    mask-composite: intersect;
+  }
+  .clx-pk__slot-swatch { display: block; width: 100%; aspect-ratio: 4 / 5; }
+  .clx-pk__slot-text {
+    position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 100%; padding: 0 0 4px; overflow: hidden; font-size: 12px; font-weight: 700; line-height: 1; color: #000; text-align: center;
+  }
+  @media (max-width: 767px) { .clx-pk__slot-text { font-size: 14px; padding-bottom: 6px; } }
+  @container clxslots (max-width: 330px) { .clx-pk__slot-text { font-size: 12px; } }
+  .clx-pk__slot--off .clx-pk__slot-img, .clx-pk__slot--off .clx-pk__slot-text { opacity: .5; }
+  .clx-pk__slot-x { position: absolute; top: 0; left: 0; z-index: 2; width: 100%; aspect-ratio: 4 / 5; pointer-events: none; }
+  .clx-pk__slot-x::before, .clx-pk__slot-x::after { content: ""; position: absolute; top: 50%; left: 50%; width: 56.57%; height: 2px; border-radius: 1px; background: #fff; }
+  .clx-pk__slot-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+  .clx-pk__slot-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+  .clx-pk__slot-hover { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+  .clx-pk__slot-hover > pk-t { display: grid; place-items: center; width: 30%; aspect-ratio: 1 / 1; border-radius: 50%; background: #fff; color: #000; }
+  .clx-pk__slot-hover svg { display: block; width: 50%; height: 50%; }
+  @media (min-width: 768px) and (hover: hover) { .clx-pk__slot--filled:hover .clx-pk__slot-hover { opacity: 1; } }
+
+  /* ---- D. price row (.liquid-pdp__price-row / .pdp-price-and-discount) ---- */
+  .clx-pk__price-row { display: flex; flex-direction: column; gap: 12px; }
+  .clx-pk__pd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .clx-pk__pd-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .clx-pk__pd:has(.clx-pk__dc) .clx-pk__pd-top { padding-bottom: 6px; border-bottom: 1px solid var(--clx-line); }
+  .clx-pk__per { display: block; align-self: baseline; white-space: nowrap; font-size: 23px; line-height: 1.4; font-weight: 700; color: var(--clx-green); }
+  .clx-pk__per-label { color: var(--clx-slate); font-size: 17px; font-weight: 400; }
+  .clx-pk__pi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 25.2px; font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--clx-ink); }
+  .clx-pk__pi s { font-weight: 400; font-size: 17px; color: var(--clx-slate); }
+  /* TC authored: .pdp-product-price-wrapper--manual-discount-active .pdp-product-price-inner { font-weight: 400 } */
+  .clx-pk__pd:has(.clx-pk__dc) .clx-pk__pi { font-weight: 400; }
+  .clx-pk__dc { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; }
+  .clx-pk__dc-content { display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: 12px; min-height: 36px; }
+  /* TC fits "$80 20% OFF with FALLSALE" + a 140px button on one line in its 370px phone column. Celeste's column is
+     358px and "$79.84" is wider than "$80", so the offer keeps its one line and the button gives way instead
+     (140 -> 92px). Below a 350px column TC wraps too (it does at 375), so the offer wraps there. */
+  .clx-pk__dc-details { flex: 1 0 auto; min-width: 0; }
+  .clx-pk__dc-offer { white-space: nowrap; }
+  @container clxpk (max-width: 350px) {
+    .clx-pk__dc-details { flex: 1 1 auto; }
+    .clx-pk__dc-offer { white-space: normal; }
+    .clx-pk .clx-pk__dc-btn { flex: 0 0 140px; }   /* out-rank the base rule below: TC's button stays 140px when the offer wraps */
+  }
+  .clx-pk__dc-name { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 8px 0; font-size: 16px; font-weight: 700; line-height: 1.2; letter-spacing: .01em; overflow-wrap: anywhere; }
+  .clx-pk__dc-price { font-size: 20px; font-weight: 700; line-height: 1; color: var(--clx-red); white-space: nowrap; }
+  .clx-pk__dc-offer { font-size: 14px; font-weight: 700; color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-btn {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    flex: 0 1 140px; width: 140px; min-width: 92px; margin-top: 4px; padding: 6px 8px;
+    border: 1px solid transparent; border-radius: 5px; background: var(--clx-promo); color: #fff;
+    font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color .2s ease-in-out, opacity .2s ease-in-out;
+  }
+  .clx-pk__dc-btn[disabled] { opacity: .5; cursor: default; pointer-events: none; }
+  .clx-pk__dc-btn-price, .clx-pk__dc-check { display: none; }
+  .clx-pk__dc-btn.is-loading .clx-pk__dc-btn-text { display: none; }
+  .clx-pk__dc-btn.is-loading::after { content: ""; width: 1rem; height: 1rem; margin-inline-start: .2rem; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: clx-spin .8s linear infinite; }
+  @keyframes clx-spin { to { transform: rotate(360deg); } }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-details { display: none; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn {
+    flex: 1 1 auto; width: 100%; justify-content: flex-start; gap: 6px; margin-top: 0; padding: 6px 0;
+    border: 0; border-radius: 0; background: transparent; color: var(--clx-ink); cursor: default; transition: none; opacity: 1;
+  }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-price { display: inline; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { color: var(--clx-ink); transform: translateY(1px); }
+  .clx-pk__dc-check { align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--clx-green); color: #fff; }
+  .clx-pk__dc[data-applied="true"] .clx-pk__dc-check { display: inline-flex; margin-left: auto; }
+  .clx-pk__dc-check svg { display: block; width: 12px; height: 12px; }
+  .clx-pk__dc-status { min-height: 1.25rem; font-size: .85rem; line-height: 1.4; color: #b42318; }
+  /* TC's >=769px rules, keyed on this column's width so a 300px desktop column keeps the stacked layout */
+  @container clxpk (min-width: 420px) {
+    .clx-pk__dc-name { width: max-content; }
+    .clx-pk__dc-offer, .clx-pk__dc-btn-text { font-size: 15px; }
+    .clx-pk__dc-offer { transform: none; }
+    .clx-pk__dc[data-applied="true"] .clx-pk__dc-btn-text { transform: none; }
+  }
+
+  /* ---- E. delivery (.cart-summary__expected-shipping) ---- */
+  .clx-pk__ship { display: flex; justify-content: flex-start; align-items: center; gap: 5px; }
+  .clx-pk__ship-text { display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1.5; color: var(--clx-ink); }
+  .clx-pk__ship-text svg { width: 26px; min-width: 20px; height: 26px; margin-right: 8px; }   /* TC: square icon in a 26px box */
+  .clx-pk__ship-text > pk-t > pk-t:first-child { margin-right: 2px; }                          /* TC: "Arrives" carries margin-right 2px */
+  .clx-pk__ship-date { font-weight: 700; white-space: nowrap; }
+  .clx-pk__ship-free {
+    display: flex; align-items: center; gap: 4px; margin-inline-start: auto; white-space: nowrap;
+    color: var(--clx-green); font-size: 14px; font-weight: 700; line-height: 1.5; animation: clx-pop .6s ease both;
+  }
+  .clx-pk__ship-free svg { width: 12px; min-width: 12px; height: auto; }
+  /* TC keeps the badge in place but invisible below its threshold (expected-shipping__ships-free--hidden) */
+  .clx-pk__ship-free { transition: opacity .3s ease-in-out; }
+  .clx-pk__ship-free.is-hidden { opacity: 0; animation: none; pointer-events: none; }
+  @keyframes clx-pop { 0% { opacity: 0; transform: scale(.9); } 60% { opacity: 1; transform: scale(1.04); } 100% { transform: scale(1); } }
+
+  /* ---- F. buy row (.liquid-pdp__builder-button-wrapper) ---- */
+  .clx-pk__buy { display: flex; flex-flow: wrap; width: 100%; }
+  .clx-pk__qtysel { display: flex; position: relative; margin-right: 10px; max-height: 46px; }
+  .clx-pk[data-mode="preset"] .clx-pk__qtysel, .clx-pk[data-mode="bundle"] .clx-pk__qtysel { display: none; }
+  .clx-pk__qtysel select {
+    height: 44px; min-height: 0; max-width: 50px; margin: 0; padding: 9px 8px; border: 1px solid var(--clx-line); border-radius: 5px;
+    background-image: none;
+    background: #fff; color: var(--clx-ink); font: 400 16px/1.5 var(--clx-pk-font); cursor: pointer;
+    -webkit-appearance: menulist; appearance: auto;
+  }
+  .clx-pk__atc {
+    flex: 1 1 0%; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin: 0;
+    padding: 10px 12px; border: 0; border-radius: 5px; background: var(--clx-ink); color: #fff;
+    font-size: 16px; font-weight: 700; line-height: 24px; text-transform: capitalize; cursor: pointer;
+  }
+  .clx-pk__atc:hover { background: #323232; }
+  .clx-pk__atc:disabled { opacity: .5; pointer-events: none; }
+  .clx-pk__atc[aria-disabled="true"], .clx-pk__atc[aria-disabled="true"]:hover { opacity: .5; background: var(--clx-ink); cursor: default; }
+  /* TC authored: .highlight-me { animation: .3s ease horizontal-shake } on the size picker */
+  @keyframes clx-size-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(5px); } 50% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .pdp-size-option-block.clx-pk-highlight { animation: clx-size-shake .3s ease; }
+  /* TC syncMainSizeFromBundle: mixed bundle sizes -> "Mixed Sizes", no size highlighted */
+  .pdp-size-option-block.clx-pk-mixed .pdp-size-btn.active, .pdp-size-option-block.clx-pk-mixed .pdp-option-selector.active,
+  body.hl-pdp-page #MainContent .shopdev .pdp-size-option-block.clx-pk-mixed .pdp-size-btn.active { border-color: #ddd !important; box-shadow: none !important; }
+
+  /* ---------------------------------------------------------------------------
+     The popup (t-custom-pack__fs-overlay). Bottom sheet below 768px, centred
+     560px modal above - TC's own transitions and timings.
+     --------------------------------------------------------------------------- */
+  .clx-pk-sheet {
+    position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; justify-content: flex-end;
+    background: rgba(0,0,0,0); pointer-events: none; transition: background .28s; color: var(--clx-ink);
+  }
+  .clx-pk-sheet[data-open="true"] { background: rgba(0,0,0,.6); pointer-events: auto; }
+  .clx-pk-sheet__panel {
+    position: relative; display: flex; flex-direction: column; max-height: 100vh; overflow: hidden;
+    background: #fff; border-radius: 22px 22px 0 0; transform: translateY(100%);
+    transition: transform .34s cubic-bezier(.32,0,.2,1), opacity .24s;
+  }
+  .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0); }
+  @media screen and (min-width: 768px) {
+    .clx-pk-sheet { justify-content: center; align-items: center; padding: 24px; }
+    .clx-pk-sheet__panel { width: 100%; max-width: 560px; max-height: 95vh; border-radius: 16px; transform: translateY(16px) scale(.98); opacity: 0; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .clx-pk-sheet[data-open="true"] .clx-pk-sheet__panel { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .clx-pk-sheet__close {
+    position: absolute; top: 12px; right: 12px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+    border: 1px solid rgba(40,40,40,.1); border-radius: 50%; background: rgba(255,255,255,.85); color: #1a1a1a;
+    cursor: pointer; backdrop-filter: blur(4px); transition: background .15s;
+  }
+  .clx-pk-sheet__close:hover { background: #fff; }
+  .clx-pk-sheet__close svg { width: 14px; height: 14px; }
+  .clx-pk-sheet__body { --xpad: 18px; flex: 1 1 auto; overflow-y: auto; padding: 0 var(--xpad) 12px; overscroll-behavior: contain; }
+  @media screen and (max-width: 767px) { .clx-pk-sheet__body { --xpad: 12px; } }
+  @media screen and (min-width: 768px) { .clx-pk-sheet__body { padding-top: 14px; } }
+  .clx-pk-sheet__gallery { position: relative; margin-bottom: 16px; }
+  @media (max-width: 767px) { .clx-pk-sheet__gallery { margin: 0 calc(var(--xpad) * -1) 16px; } }
+  /* TC's swiper: 2.25 slides per view, 4:5, spaceBetween 4 (phone) / 8 (desktop) */
+  .clx-pk-sheet__strip {
+    display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #fff;
+  }
+  .clx-pk-sheet__strip::-webkit-scrollbar { display: none; }
+  .clx-pk-sheet__slide {
+    position: relative; flex: none; display: block; width: calc((100% - 5px) / 2.25); aspect-ratio: 4 / 5; overflow: hidden;
+    scroll-snap-align: start;
+    /* TC's .skeleton-image shimmer under each photo, on a #dbdbdb ground */
+    background: #dbdbdb linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%) 0 0 / 200% 100%;
+    animation: clx-shimmer 1.5s linear infinite;
+  }
+  .clx-pk-sheet__slide.is-loaded { animation: none; background: #dbdbdb; }
+  @keyframes clx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .clx-pk-sheet__slide img {
+    display: block; width: 100%; height: 100%; object-fit: cover;
+    transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform .1s ease-out;
+  }
+  @media (min-width: 768px) {
+    .clx-pk-sheet__strip { gap: 8px; }
+    .clx-pk-sheet__slide { width: calc((100% - 10px) / 2.25); border-radius: 8px; }
+  }
+  /* TC: .zoomable-container.zoomed .zoomable-img { transform: scale(3) }, following the pointer, desktop only */
+  @media (min-width: 768px) and (hover: hover) {
+    .clx-pk-sheet__slide { cursor: zoom-in; }
+    .clx-pk-sheet__slide.is-zoomed img { transform: scale(3); }
+  }
+  /* TC's swiper progress bar: over the photos' bottom 4px, (index + 1) / N, phones only */
+  .clx-pk-sheet__progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 4px; background: #dbdbdb; pointer-events: none; }
+  .clx-pk-sheet__progress pk-t { display: block; height: 100%; width: 0; background: #000; transition: width .3s; }
+  @media (min-width: 500px) { .clx-pk-sheet__progress { display: none; } }
+  /* TC's .liquid-pdp__gallery-arrows: 20x60 pills, 8px in, centred on the photos; hidden at 500px and below */
+  .clx-pk-sheet__arrows {
+    position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: 2; height: 60px; margin: auto;
+    display: flex; justify-content: space-between; padding: 0 8px; pointer-events: none;
+  }
+  .clx-pk-sheet__arrow {
+    pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 20px; height: 100%; padding: 1px 6px;
+    border: 1px solid #dbdbdb; border-radius: 6px; background: rgba(255,255,255,.6); color: #000; cursor: pointer;
+  }
+  .clx-pk-sheet__arrow svg { display: block; width: 7px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @media (max-width: 500px) { .clx-pk-sheet__arrows { display: none; } }
+  .clx-pk-sheet__opt { margin-bottom: 16px; }
+  .clx-pk-sheet__opt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }   /* TC --pdp-variant-selector-gap */
+  .clx-pk-sheet__opt-label, .clx-pk-sheet__colorhead { font-size: 14px; line-height: 1.4; font-weight: 400; letter-spacing: .03em; color: var(--clx-muted); }
+  .clx-pk-sheet__opt-head strong, .clx-pk-sheet__colorhead strong { color: var(--clx-ink); font-weight: 700; }
+  .clx-pk-sheet__guide { position: relative; top: 1px; padding: 0; border: 0; background: none; color: var(--clx-ink); font-size: 14px; line-height: 1; white-space: nowrap; text-decoration: underline; cursor: pointer; }
+  .clx-pk-sheet__chips { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; }
+  .clx-pk-sheet__chip {
+    flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px;
+    border: 1px solid var(--clx-line); border-radius: 5px; background: #fff; color: var(--clx-ink);
+    font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
+  }
+  @media (hover: hover) { .clx-pk-sheet__chip:hover { border-color: var(--clx-ink); } }
+  .clx-pk-sheet__chip[aria-checked="true"] { border-color: var(--clx-ink); background: var(--clx-ink); color: #fff; font-weight: 700; }
+  .clx-pk-sheet__chip.is-off { opacity: .5; text-decoration: line-through; }
+  .clx-pk-sheet__colorhead { display: flex; align-items: center; gap: 4px; margin: 0 0 16px; }
+  .clx-pk-sheet__footer { flex-shrink: 0; padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .clx-pk-sheet__confirm {
+    display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px 12px; border: 0; border-radius: 5px;
+    background: var(--clx-ink); color: #fff; font-size: 16px; font-weight: 700; line-height: 24px; text-transform: capitalize; cursor: pointer;
+    transition: background-color .2s ease-in-out;
+  }
+  .clx-pk-sheet__confirm:hover { background: #323232; }
+  .clx-pk-sheet__confirm:disabled, .clx-pk-sheet__confirm[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .clx-pk-sheet, .clx-pk-sheet__panel { transition: none; } }
+</style>
+
+{%- if pk_features contains 'gallery' -%}{%- render 'clx-pack-gallery', pg_sid: pk_sid, pg_product: pk_p, pg_default_tier: pk_default_tier -%}{%- endif %}
+{%- if pk_features contains 'guide' -%}{%- render 'clx-pack-guide', pg_sid: pk_sid, pg_product: pk_p -%}{%- endif %}
+{%- if pk_features contains 'tcgallery' -%}{%- render 'clx-pack-tcgallery', pg_sid: pk_sid -%}{%- endif %}
+{%- if pk_features contains 'options' -%}{%- render 'clx-pack-options', pg_sid: pk_sid -%}{%- endif %}
+
+<script>
+(function () {
+  var SID = {{ pk_sid | json }};
+
+  /* TC's .anim-slide-up is in its markup from first paint, so a block never shows and then hides. This script runs
+     while the page is still parsing (right after the widget's markup), so set the class and start the reveal
+     observer HERE, not in boot() below - booting waits for the whole page, and fading out what the shopper already
+     sees was the round-2 finding. Rise 40px + fade .6s, once; the tiers wait 500ms on desktop. */
+  (function () {
+    var R = document.getElementById('clx-pk-' + SID);
+    if (!R || typeof IntersectionObserver === 'undefined' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var desk = window.matchMedia && matchMedia('(min-width: 769px)').matches;
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        io.unobserve(en.target);
+        var el = en.target;
+        setTimeout(function () { el.classList.add('is-visible'); }, desk && el.classList.contains('clx-pk__qty') ? 500 : 0);
+      });
+    });
+    ['.clx-pk__qty', '.clx-pk__colors', '.clx-pk__bundle-inner', '.clx-pk__price-row', '.clx-pk__ship', '.clx-pk__buy'].forEach(function (s) {
+      var el = R.querySelector(s); if (el) { el.classList.add('clx-pk-anim'); io.observe(el); }
+    });
+  }());
+
+  /* The theme's sticky-bar size gate is a window capture listener registered while the page parses; it fires in
+     registration order, so the widget's guard must be registered now (this script sits earlier in the page) and
+     filled in once the widget boots. */
+  var stickyGuard = null;
+  window.addEventListener('click', function (e) { if (stickyGuard) stickyGuard(e); }, true);
+  var ready = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn();
+  };
+
+  ready(function boot () {
+  var ROOT = document.getElementById('clx-pk-' + SID);
+  if (!ROOT || ROOT.dataset.clxPkInit) return;
+  ROOT.dataset.clxPkInit = '1';
+
+  var root = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+  var $ = function (s, r) { return (r || ROOT).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || ROOT).querySelectorAll(s)); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+  var FORM_ID = ROOT.getAttribute('data-form-id');
+  var SHIP_MIN = parseInt(ROOT.getAttribute('data-ship-min'), 10) || 0;
+  var SIX = parseInt(ROOT.getAttribute('data-six-price'), 10) || 0;
+  var NOUN = ROOT.getAttribute('data-noun') || 'item';
+  var CODE = ROOT.getAttribute('data-code') || '';
+  var PCT = parseFloat(ROOT.getAttribute('data-code-pct')) || 0;
+  var HANDLE = ROOT.getAttribute('data-handle');
+  var DEF_TIER = parseInt(ROOT.getAttribute('data-default-tier'), 10) || 1;
+  if (DEF_TIER !== 3 && DEF_TIER !== 6) DEF_TIER = 1;
+  var FEAT = {};
+  (ROOT.getAttribute('data-features') || '').split(',').forEach(function (f) { f = f.trim(); if (f) FEAT[f] = true; });
+  var IO = $('[data-pk-io]');
+  var CFG = {};
+  try { CFG = JSON.parse($('[data-pk-config]').textContent); } catch (e) { CFG = {}; }
+
+  /* ---------------------------------------------------------------- variants */
+  var json = function (id) {
+    var el = document.getElementById(id + '-' + SID);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  };
+  var VARIANTS = json('ProductJson') || [];
+  var OPTS = json('ProductOptionsJson') || [];
+  var AXES = OPTS.length || 3;
+  /* The section merges custom.pdp_variant_matrix past Liquid's 250-variant cap.
+     It has been cross-wired to another product before, so only trust it when it
+     demonstrably describes THIS product. */
+  (function mergeMatrix () {
+    var m = json('ProductMatrixJson');
+    if (!m || !m.v || !m.v.length || !m.o) return;
+    var have = Object.create(null), i;
+    for (i = 0; i < VARIANTS.length; i++) have[VARIANTS[i].id] = 1;
+    var overlap = 0;
+    for (i = 0; i < m.v.length; i++) if (have[m.v[i][0]]) overlap++;
+    if (overlap < Math.min(VARIANTS.length, m.v.length) * 0.5) return;
+    var names = m.n || [], dicts = m.o || [];
+    for (i = 0; i < m.v.length; i++) {
+      var row = m.v[i];
+      if (have[row[0]]) continue;
+      var opts = [], j;
+      for (j = 0; j < names.length; j++) { var d = dicts[j] || [], ix = row[1 + j]; opts.push(ix >= 0 && ix < d.length ? d[ix] : null); }
+      var p = 1 + names.length;
+      VARIANTS.push({ id: row[0], title: opts.filter(Boolean).join(' / '), available: row[p + 2] === 1, price: row[p], compare_at_price: row[p + 1], options: opts });
+    }
+  }());
+  if (!VARIANTS.length) { ROOT.hidden = true; return; }
+
+  var optsOf = function (v) { return (v.options || String(v.title || '').split(' / ')).slice(0, AXES); };
+  var axisOf = function (re, dflt) {
+    for (var i = 0; i < OPTS.length; i++) if (re.test(String(OPTS[i] || ''))) return i;
+    return dflt;
+  };
+  var CA = axisOf(/colou?r/i, 0), LA = axisOf(/length/i, -1), ZA = axisOf(/size/i, AXES - 1);
+  var VALUES = [];
+  for (var a = 0; a < AXES; a++) {
+    var seen = Object.create(null), list = [];
+    VARIANTS.forEach(function (v) { var x = optsOf(v)[a]; if (x != null && !seen[x]) { seen[x] = 1; list.push(x); } });
+    VALUES.push(list);
+  }
+  var byId = Object.create(null);
+  VARIANTS.forEach(function (v) { byId[String(v.id)] = v; });
+  var find = function (colour, len, size) {
+    for (var i = 0; i < VARIANTS.length; i++) {
+      var o = optsOf(VARIANTS[i]);
+      if (o[CA] === colour && (LA < 0 || o[LA] === len) && o[ZA] === size) return VARIANTS[i];
+    }
+    return null;
+  };
+  var buyable = function (colour, len, size) { var v = find(colour, len, size); return !!(v && v.available); };
+  var colourHasAny = function (colour, len) {
+    return VARIANTS.some(function (v) { var o = optsOf(v); return v.available && o[CA] === colour && (LA < 0 || !len || o[LA] === len); });
+  };
+
+  /* --------------------------------------------------------------- money */
+  var money = function (c) { var s = (Math.round(c) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); return '$' + s; };
+  var moneyTrim = function (c) { return money(c).replace(/\.00$/, ''); };
+  var dollarsFloor = function (c) { return '$' + Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+  var afterCode = function (c) { return c - Math.floor(c * PCT / 100); };       /* Shopify floors the code's cents */
+
+  /* --------------------------------------------- the main pickers above */
+  var activeValue = function (pos) {
+    var el = document.querySelector('.pdp-option-selector[data-section-id="' + SID + '"][data-option-position="' + pos + '"].active');
+    return el ? el.getAttribute('data-option-value') : null;
+  };
+  var mainColour = function () { return activeValue(CA + 1) || (VALUES[CA] && VALUES[CA][0]); };
+  var mainLength = function () { return LA < 0 ? null : (activeValue(LA + 1) || (VALUES[LA] && VALUES[LA][0])); };
+  var mainSize = function () { return activeValue(ZA + 1); };   /* null until the shopper picks - the theme's own gate */
+  var nativeId = function () { return document.getElementById('pdp-variant-id-' + SID); };
+  var nativeAtc = function () { return document.getElementById('pdp-add-to-bag-' + SID); };
+  var mainVariant = function () {
+    if (!mainSize()) return null;
+    var el = nativeId();
+    return (el && byId[String(el.value)]) || null;
+  };
+
+  /* swatch colours come from the PDP's own grid, so they can never drift */
+  var SW = (function () {
+    var map = Object.create(null);
+    document.querySelectorAll('.pdp-color-swatch[data-section-id="' + SID + '"][data-option-value]').forEach(function (btn) {
+      var inner = btn.querySelector('.pdp-swatch-inner');
+      if (!inner) return;
+      var cs = getComputedStyle(inner);
+      map[btn.getAttribute('data-option-value')] = { bg: cs.backgroundColor, img: cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '' };
+    });
+    return map;
+  }());
+  var isLight = function (rgb) {
+    var m = String(rgb || '').match(/\d+/g); if (!m) return false;
+    return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) > 205;
+  };
+
+  var pushing = false;
+  var pushMain = function (pos, value) {
+    if (!value || activeValue(pos) === value) return;
+    var btn = document.querySelector('.pdp-option-selector[data-section-id="' + SID + '"][data-option-position="' + pos + '"][data-option-value="' + String(value).replace(/"/g, '\\"') + '"]');
+    if (!btn) return;
+    pushing = true;
+    try { btn.click(); } catch (e) {}
+    setTimeout(function () { pushing = false; }, 0);
+  };
+
+  /* TC ProductForm: a click on the disabled submit with no size checked adds variant-selects.highlight-me for 500ms
+     (.3s horizontal-shake) and does nothing else - no toast, no scroll, no submit */
+  var shakeTimer = null;
+  var shakeSize = function () {
+    var lbl = document.getElementById('pdp-size-label-' + SID), blk = lbl && lbl.closest('.pdp-size-option-block');
+    if (!blk) return;
+    blk.classList.remove('clx-pk-highlight'); void blk.offsetWidth; blk.classList.add('clx-pk-highlight');
+    clearTimeout(shakeTimer); shakeTimer = setTimeout(function () { blk.classList.remove('clx-pk-highlight'); }, 500);
+  };
+
+  /* --------------------------------------------------------- colour data */
+  var COLOURS = (CFG.colours && CFG.colours.length ? CFG.colours : (VALUES[CA] || []).map(function (n) { return { name: n, img: '' }; }));
+  var CBY = Object.create(null);
+  COLOURS.forEach(function (c) { CBY[c.name] = c; });
+  var imgFor = function (name) { return (CBY[name] && CBY[name].img) || CFG.fallbackImage || ''; };
+  var cycle = function (list, n) { var out = []; for (var i = 0; i < n; i++) out.push(list[i % list.length]); return out; };
+
+  /* presets: custom.pack_config when an operator set it, else derived from the
+     product's own colour order so a new product needs no data entry */
+  /* TC's tiers are separate products, each with its OWN curated line-up (its 6-Pack Top Seller is six different
+     colours, not the 3-Pack doubled). Order of precedence per tier: custom.pack_config (presets / presets6), then
+     this product's curated defaults (the packs the hero photos are made for), then packs derived from the colour
+     order so a new product needs no data entry. Each preset may carry "image": one pack photo for its tile. */
+  var NAMES = COLOURS.map(function (c) { return c.name; });
+  var mapPresets = function (raw, tag) {
+    if (raw && typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
+    if (!Array.isArray(raw)) return [];
+    return raw.map(function (p, i) {
+      var cs = (p.colours || p.colors || []).filter(function (c) { return NAMES.indexOf(c) !== -1; });
+      /* the photo shows every colour it was made with: drop it if one of them is no longer offered (the tile then
+         falls back to the per-colour composite of what the pack really contains) */
+      var whole = cs.length === (p.colours || p.colors || []).length;
+      return cs.length ? { id: tag + i, colours: cs, badge: p.badge != null ? p.badge : (i === 0 ? 'Top Seller' : ''), img: whole ? (p.image || '') : '', hero: whole ? (p.hero || '') : '' } : null;
+    }).filter(Boolean);
+  };
+  var autoPresets = function (n, tag) {
+    var C = NAMES, list = [];
+    var add = function (cs, badge) { if (cs.length && cs.every(Boolean)) list.push({ id: tag + list.length, colours: cs, badge: badge || '', img: '' }); };
+    if (!C.length) return list;
+    if (n === 6) {
+      add(C.length >= 6 ? C.slice(0, 6) : C.slice(0, 3), 'Top Seller');
+      add([C[0]]);
+      if (C.length >= 3) { add([C[1], C[1], C[1], C[2], C[2], C[2]]); add([C[0], C[0], C[1], C[1], C[2], C[2]]); }
+      if (C.length >= 12) add(C.slice(6, 12));
+    } else {
+      add(C.length >= 3 ? [C[0], C[1], C[2]] : [C[0]], 'Top Seller');
+      add([C[0]]);
+      for (var k = 3; k <= 12 && k + 3 <= C.length; k += 3) add([C[k], C[k + 1], C[k + 2]]);
+    }
+    return list;
+  };
+  var DEF = CFG.defaults || {};
+  var pick = function (own, def, n, tag) { var l = mapPresets(own, tag); if (!l.length) l = mapPresets(def, tag); return l.length ? l : autoPresets(n, tag); };
+  var PRESETS3 = pick(CFG.presets, DEF.presets, 3, 'a');
+  var PRESETS6 = pick(CFG.presets6, DEF.presets6, 6, 'b');
+  var presetsFor = function (q) { return q === 6 ? PRESETS6 : PRESETS3; };
+  var presetById = function (id) { var all = PRESETS3.concat(PRESETS6); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; };
+
+  /* --------------------------------------------------------------- state */
+  var booting = true;   /* the sold-out switch to the editor scrolls it into view, except while the page boots */
+  var S = {
+    qty: 1,
+    mode: 'single',            /* single | preset | bundle */
+    preset: PRESETS3.length ? PRESETS3[0].id : null,
+    sel: [],                   /* bundle selections, append-ordered: {colour, len, size} */
+    colorsOpen: false, tilesOpen: false, swAll: false,
+    sheet: { index: -1, mode: 'add', colour: null, len: null, size: null, swAll: false },
+    promo: false
+  };
+
+  /* the combos actually being bought */
+  var currentItems = function () {
+    var n = S.qty, len = mainLength(), size = mainSize();
+    if (S.mode === 'single') return [{ colour: mainColour(), len: len, size: size }];
+    if (S.mode === 'preset') {
+      var p = presetById(S.preset) || presetsFor(n)[0];
+      return cycle(p ? p.colours : [mainColour()], n).map(function (c) { return { colour: c, len: len, size: size }; });
+    }
+    return S.sel.slice(0, n);
+  };
+
+  /* ----------------------------------------------------------- rendering */
+  var PENCIL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10.9 2.4l2.7 2.7-8.2 8.2-3.3.6.6-3.3z"/><path d="M9.4 3.9l2.7 2.7"/></svg>';
+  var CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 6.3l2.4 2.4 5.2-5.4"/></svg>';
+  /* TC's slot-hover edit icon is a solid pencil (Material "edit", Apache-2.0) */
+  var PENCIL_SOLID = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+  /* TC's "Ships Free" tick: filled, in an 11x8 box (own artwork) */
+  var TICK = '<svg viewBox="0 0 11 8" fill="currentColor" aria-hidden="true"><path d="M0.5 4.1L1.7 2.9L4 5.2L9.3 0L10.5 1.2L4 7.7Z"/></svg>';
+
+  /* TC's tiles, swatches and size chips are native radio groups: one tab stop per group, arrows move + select */
+  var rove = function (box) {
+    if (!box) return;
+    var items = Array.prototype.filter.call(box.querySelectorAll('[role="radio"]'), function (el) { return !el.hasAttribute('data-pk-byo'); });
+    if (!items.length) return;
+    var on = items.filter(function (el) { return el.getAttribute('aria-checked') === 'true'; })[0] || items[0];
+    items.forEach(function (el) { el.setAttribute('tabindex', el === on ? '0' : '-1'); });
+  };
+
+  var swatchHtml = function (name, checked, off, hiddenByLimit) {
+    var c = SW[name] || {};
+    var style = c.img ? 'background-image:' + c.img + ';' : ('background-color:' + (c.bg || '#d9d9d9') + ';');
+    return '<button type="button" class="clx-pk__sw' + (isLight(c.bg) ? ' clx-pk__sw--light' : '') + (off ? ' is-off' : '') + (hiddenByLimit ? ' is-more-hidden' : '') + '"'
+         + ' role="radio" aria-checked="' + (checked ? 'true' : 'false') + '" aria-label="' + esc(name) + '" data-pk-sw="' + esc(name) + '">'
+         + '<pk-t class="clx-pk__sw-c" style="' + style + '"></pk-t><pk-t class="clx-pk__sw-x"></pk-t></button>';
+  };
+
+  /* TC: 9 visible; the rest behind "More"; available colours sorted first */
+  var renderSwatchRow = function (box, current, len, size, allOpen) {
+    var limit = parseInt(box.getAttribute('data-limit'), 10) || 9;
+    var names = COLOURS.map(function (c) { return c.name; });
+    var avail = function (n) { return size ? buyable(n, len, size) : colourHasAny(n, len); };
+    names.sort(function (x, y) { return Number(!avail(x)) - Number(!avail(y)); });
+    /* the chosen colour is never hidden behind "More" */
+    var ci = names.indexOf(current);
+    if (ci >= limit) { names.splice(ci, 1); names.splice(limit - 1, 0, current); }
+    var hiddenAvail = names.slice(limit).some(avail);
+    var html = names.map(function (n, i) { return swatchHtml(n, n === current, !avail(n), i >= limit); }).join('');
+    if (names.length > limit) html += '<button type="button" class="clx-pk__more" data-pk-more aria-expanded="' + (allOpen ? 'true' : 'false') + '">' + (allOpen ? 'Less' : 'More') + '</button>';
+    box.innerHTML = html;
+    box.classList.toggle('is-all', !!allOpen);
+    var more = box.querySelector('[data-pk-more]');
+    if (more && !hiddenAvail && !allOpen) more.hidden = names.length <= limit;
+  };
+
+  var colourLine = function () {
+    var word = $('[data-pk-colors-word]'), val = $('[data-pk-colors-value]'), tog = $('[data-pk-colors-toggle]');
+    if (S.mode === 'single') { word.textContent = 'Color:'; val.textContent = mainColour() || ''; tog.hidden = true; return; }
+    word.textContent = 'Colors:';
+    if (S.mode === 'bundle') { val.textContent = 'Custom Colors'; tog.hidden = true; return; }
+    /* TC (read live 2026-10-06): count each colour and prefix "Nx " when it repeats.
+       <= 2 colours: the counted list, no toggle ("3x White", "3x Black, 3x White", "6x Black").
+       >  2 colours: the first two names WITHOUT counts + "+N More"; expanded: all WITH counts. */
+    var count = Object.create(null), names = [];
+    currentItems().forEach(function (it) { if (!it.colour) return; if (!count[it.colour]) { count[it.colour] = 0; names.push(it.colour); } count[it.colour]++; });
+    var full = names.map(function (n) { return (count[n] > 1 ? count[n] + 'x ' : '') + n; }).join(', ');
+    if (names.length <= 2) { val.textContent = full; tog.hidden = true; return; }
+    tog.hidden = false;
+    if (S.colorsOpen) { val.textContent = full; tog.textContent = 'Hide'; tog.setAttribute('aria-expanded', 'true'); }
+    else { val.textContent = names.slice(0, 2).join(', '); tog.textContent = '+' + (names.length - 2) + ' More'; tog.setAttribute('aria-expanded', 'false'); }
+  };
+
+  var tileMedia = function (colours) {
+    var uniq = [];
+    colours.forEach(function (c) { if (uniq.indexOf(c) === -1) uniq.push(c); });
+    /* TC's single-colour packs still show three garments ("3x White" = three white tees) */
+    return (uniq.length >= 3 ? uniq.slice(0, 3) : cycle(uniq, 3)).map(function (c) { return '<img src="' + esc(imgFor(c)) + '" alt="" loading="lazy" decoding="async">'; }).join('');
+  };
+
+  var mobileReview = function () { return document.documentElement.classList.contains('cl-mobile-review') && window.matchMedia('(max-width: 767px)').matches; };
+  var renderTiles = function () {
+    var box = $('[data-pk-tiles]');
+    var html = '', LIST = presetsFor(S.qty);
+    if (mobileReview()) {
+      box.innerHTML = LIST.map(function(p, i) {
+        var chosen = S.mode === 'preset' && S.preset === p.id;
+        var name = i === 0 ? 'Signature Mix' : (p.colours.every(function(c){ return c === 'Black'; }) ? 'All Black' : [...new Set(p.colours)].slice(0,2).join(' + '));
+        return '<button type="button" class="cl-review-preset" role="radio" aria-checked="' + chosen + '" data-pk-preset="' + esc(p.id) + '"><span class="cl-review-preset-dot" style="background:' + ((SW[p.colours[0]] || {}).bg || '#333') + '"></span>' + esc(name) + '</button>';
+      }).join('') + '<button type="button" class="cl-review-preset" role="radio" aria-checked="' + (S.mode === 'bundle') + '" data-pk-byo>Custom Pack</button>';
+      return;
+    }
+    /* custom.pack_config's photo first (custom_image / custom_image6), else this product's default Custom Pack photo */
+    var customImg = S.qty === 6 ? (CFG.customImage6 || CFG.customImage || DEF.custom_image6 || DEF.custom_image) : (CFG.customImage || DEF.custom_image);
+    LIST.forEach(function (p, i) {
+      /* TC's --4 grid: preset 1, the Custom Pack tile, presets 2-3, then "+"; the rest are extras */
+      var extra = i >= 3;
+      var checked = S.mode !== 'single' && S.mode !== 'bundle' && S.preset === p.id;
+      var off = !!mainSize() && p.colours.some(function (c) { return !buyable(c, mainLength(), mainSize()); });
+      var media = p.img
+        ? '<pk-t class="clx-pk__tile-media is-pack"><img src="' + esc(p.img) + '" alt="" loading="lazy" decoding="async"></pk-t>'
+        : '<pk-t class="clx-pk__tile-media">' + tileMedia(p.colours) + '</pk-t>';
+      html += '<div class="clx-pk__tile' + (extra ? ' is-extra' : '') + (off ? ' is-off' : '') + '">'
+            + (p.badge ? '<pk-t class="clx-pk__badge"><pk-t aria-hidden="true">&#x1F525;</pk-t>' + esc(p.badge) + '</pk-t>' : '')
+            + '<div class="clx-pk__tile-btn" role="radio" tabindex="0" aria-checked="' + (checked ? 'true' : 'false') + '"' + (off ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(S.qty + '-Pack: ' + cycle(p.colours, S.qty).join(', ')) + '" data-pk-preset="' + p.id + '">'
+            + media
+            + '<button type="button" class="clx-pk__tile-edit" data-pk-edit="' + p.id + '" aria-label="Customize pack"><pk-t class="clx-pk__tile-edit-icon" aria-hidden="true">&#x270E;</pk-t><pk-t>Customize</pk-t></button>'
+            + '</div></div>';
+      if (i === 0) {
+        var stack = cycle(COLOURS.slice(0, 4).map(function (c) { return (SW[c.name] || {}).bg || '#ccc'; }), 4)
+          .map(function (bg) { return '<pk-t style="background:' + bg + '"></pk-t>'; }).join('');
+        html += '<div class="clx-pk__tile">'
+              + '<div class="clx-pk__tile-btn is-custom' + (customImg ? ' has-img' : '') + '" role="radio" tabindex="0" aria-checked="' + (S.mode === 'bundle' ? 'true' : 'false') + '" aria-label="Build your own pack" data-pk-byo>'
+              + (customImg ? '<img src="' + esc(customImg) + '" alt="" loading="lazy" decoding="async">' : '')
+              + '<pk-t class="clx-pk__custom-art"><pk-t class="clx-pk__custom-brand">Celeste L&rsquo;Amour</pk-t><pk-t class="clx-pk__custom-stack">' + stack + '</pk-t><pk-t class="clx-pk__custom-label">Custom Pack</pk-t></pk-t>'
+              + '</div></div>';
+      }
+    });
+    if (LIST.length > 3) html += '<button type="button" class="clx-pk__plus" data-pk-plus aria-label="Show more packs" aria-expanded="' + (S.tilesOpen ? 'true' : 'false') + '"><pk-t aria-hidden="true">+</pk-t></button>';
+    box.innerHTML = html;
+    /* never hide the shopper's own pick behind "+" */
+    var idx = -1; LIST.forEach(function (p, i) { if (p.id === S.preset) idx = i; });
+    box.classList.toggle('is-all', S.tilesOpen || (S.mode === 'preset' && idx >= 3));
+  };
+
+  var slotLabel = function (it) {
+    var len = it.len ? (/full/i.test(it.len) ? 'Full' : (/7\/8/.test(it.len) ? '7/8' : it.len)) : '';
+    return [it.size, len].filter(Boolean).join(' · ');
+  };
+
+  var renderSlots = function () {
+    var box = $('[data-pk-slots]'), n = S.qty, html = '';
+    box.setAttribute('data-count', String(n));
+    for (var i = 0; i < n; i++) {
+      var it = mobileReview() && S.mode === 'preset' ? currentItems()[i] : S.sel[i];
+      if (it) {
+        var off = it.size && !buyable(it.colour, it.len, it.size);
+        var src = mobileReview() && it.colour === 'Black' ? {{ 'clx-pack-us-black-front.jpg' | asset_url | json }} : imgFor(it.colour);
+        html += '<button type="button" class="clx-pk__slot clx-pk__slot--filled' + (off ? ' clx-pk__slot--off' : '') + '" data-pk-slot="' + i + '" data-pk-slot-filled aria-label="Edit slot ' + (i + 1) + '">'
+              + (src ? '<img class="clx-pk__slot-img" src="' + esc(src) + '" alt="' + esc(it.colour) + '" loading="lazy">' : '<pk-t class="clx-pk__slot-swatch" style="background:' + ((SW[it.colour] || {}).bg || '#ccc') + '"></pk-t>')
+              + (off ? '<pk-t class="clx-pk__slot-x" aria-hidden="true"></pk-t>' : '')
+              + '<pk-t class="clx-pk__slot-hover" aria-hidden="true"><pk-t>' + PENCIL_SOLID + '</pk-t></pk-t>'
+              + '<pk-t class="clx-pk__slot-text"><pk-t>' + esc(it.colour) + '</pk-t><pk-t>' + esc(slotLabel(it)) + '</pk-t></pk-t>'
+              + '</button>';
+      } else {
+        html += '<button type="button" class="clx-pk__slot clx-pk__slot--empty" data-pk-slot="' + i + '" data-pk-slot-empty aria-label="Add a ' + esc(NOUN) + ' to slot ' + (i + 1) + '"><pk-t class="clx-pk__slot-plus">+</pk-t></button>';
+      }
+    }
+    box.innerHTML = html;
+    $('[data-pk-count]').textContent = Math.min(mobileReview() && S.mode === 'preset' ? currentItems().length : S.sel.length, n) + ' / ' + n;
+  };
+
+  /* ----------------------------------------------------------- pricing */
+  var totals = function () {
+    var v = mainVariant();
+    var unit = v ? v.price : parseInt(ROOT.getAttribute('data-unit-price'), 10);
+    var cmp = v ? (v.compare_at_price || 0) : (parseInt(ROOT.getAttribute('data-unit-compare'), 10) || 0);
+    var q = S.qty, total;
+    if (q === 1) total = unit;   /* TC: the quantity select feeds the form only; the row stays per-unit */
+    else if (q === 6 && SIX > 0) total = SIX;
+    else total = Math.round(unit * (q / 3) * 2);
+    return { unit: unit, cmp: cmp, was: unit * q, total: total, code: CODE ? afterCode(total) : total };
+  };
+
+  var renderPrice = function () {
+    var t = totals(), q = S.qty;
+    var per = $('[data-pk-per]'), was = $('[data-pk-was]'), tot = $('[data-pk-total]'), pi = $('[data-pk-pi]');
+    tot.textContent = money(t.total);
+    if (q === 1) {
+      /* TC's singles show the price alone (no compare-at); a struck $54.95 here would also sit on a different
+         basis from the packs' struck N x price */
+      per.hidden = true; was.hidden = true;
+    } else {
+      /* TC's per-item figure follows the applied code ($99.99 -> $26.66/shirt with FALLSALE) */
+      $('[data-pk-per-val]').textContent = money(Math.floor((S.promo ? t.code : t.total) / q));
+      per.hidden = false;
+      was.textContent = money(t.was); was.hidden = false;
+    }
+    /* tier savings, TC-style: what the pack saves against singles at the code price, floored to whole dollars */
+    var unit = t.unit;
+    var p3 = Math.round(unit * 2), p6 = SIX > 0 ? SIX : unit * 4;
+    var c3 = CODE ? afterCode(p3) : p3, c6 = CODE ? afterCode(p6) : p6;
+    $('[data-pk-save3]').textContent = 'Save ' + dollarsFloor(unit * 3 - c3);
+    $('[data-pk-save6]').textContent = 'Save ' + dollarsFloor(unit * 6 - c6);
+    if (CODE) {
+      var codePrice = moneyTrim(t.code);
+      $('[data-pk-dc-price]').textContent = codePrice;
+      $('[data-pk-dc-btn-price]').textContent = codePrice;
+    }
+    /* delivery */
+    /* the row stays per item (TC), but the badge must be true for the cart: N singles are priced by the BXGY
+       (every 3rd free), and the code comes off afterwards - Shopify tests the threshold on the discounted subtotal */
+    var units = S.qty === 1 ? (parseInt($('[data-pk-qtyselect]').value, 10) || 1) : 1;
+    var cartTotal = units > 1 ? t.unit * (units - Math.floor(units / 3)) : t.total;
+    var basis = S.promo ? afterCode(cartTotal) : cartTotal, sf = $('[data-pk-shipfree]'), free = basis >= SHIP_MIN;
+    if (!sf.firstChild) sf.innerHTML = TICK + '<pk-t>Ships Free</pk-t>';
+    sf.setAttribute('data-state', free ? 'free' : '');
+    sf.classList.toggle('is-hidden', !free);
+    sf.setAttribute('aria-hidden', free ? 'false' : 'true');
+  };
+
+  var bundleComplete = function () {
+    return S.sel.length >= S.qty && S.sel.slice(0, S.qty).every(function (it) { return it && it.size; });
+  };
+  /* could the form be shaped right now? single mode always defers to the theme's own size gate */
+  var packReady = function () {
+    if (S.mode === 'single') return true;
+    if (S.mode === 'bundle' && !bundleComplete()) return false;
+    var items = currentItems();
+    return items.length >= S.qty && items.every(function (it) { return it.size && buyable(it.colour, it.len, it.size); });
+  };
+  var renderAtc = function () {
+    var btn = $('[data-pk-atc]'), label = 'Add To Cart', disabled = false, soft = false;
+    var oos = currentItems().filter(function (it) { return it && it.size && !buyable(it.colour, it.len, it.size); }).length;
+    if (S.mode === 'bundle' && (oos || !bundleComplete())) {
+      /* TC getSubmitButtonText: the out-of-stock count wins over "Choose ... Sizes", even while unfinished */
+      label = oos ? oos + (oos === 1 ? ' Item Is' : ' Items Are') + ' Out of Stock'
+                  : 'Choose ' + NOUN.charAt(0).toUpperCase() + NOUN.slice(1) + ' Sizes';
+      disabled = true;
+    }
+    /* TC: "Select A Size" is a disabled submit at .5 whose click only shakes the size picker. aria-disabled keeps the
+       click alive for that shake without ever submitting. */
+    else if (!mainSize() && S.mode !== 'bundle') { label = 'Select A Size'; soft = true; }
+    else if (oos) { label = 'Sold Out'; disabled = true; }
+    btn.textContent = label;
+    btn.disabled = disabled;
+    if (soft) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+    /* TC's sticky bar always reads "Add To Cart" */
+    var sb = document.getElementById('pp-sticky-atc-btn-' + SID);
+    if (sb && sb.textContent !== 'Add To Cart') sb.textContent = 'Add To Cart';
+  };
+
+  /* Every state change ends in render(), and render() ends here: one document event with what the shopper is
+     looking at. The pack page's gallery (snippets/clx-pack-gallery.liquid) follows it; nothing else needs to. */
+  var emit = function () {
+    var p = S.mode === 'single' ? null : presetById(S.preset), its = currentItems(), cols = [];
+    its.forEach(function (it) { if (it && it.colour && cols.indexOf(it.colour) === -1) cols.push(it.colour); });
+    var six = S.qty === 6;
+    var detail = {
+      sid: SID, tier: S.qty, mode: S.mode,
+      preset: p ? { id: p.id, colours: p.colours.slice(), badge: p.badge, img: p.img, hero: p.hero } : null,
+      colours: cols,
+      items: its.map(function (it) { return { colour: it && it.colour, len: it && it.len, size: it && it.size }; }),
+      mainColour: mainColour(),
+      customHero: six ? (DEF.custom_hero6 || DEF.custom_hero || '') : (DEF.custom_hero || ''),
+      customImg: six ? (CFG.customImage6 || CFG.customImage || DEF.custom_image6 || DEF.custom_image || '') : (CFG.customImage || DEF.custom_image || '')
+    };
+    try { document.dispatchEvent(new CustomEvent('clx-pack:change', { detail: detail })); } catch (e) {}
+  };
+
+  /* The price under the title follows the pack (plan 5.2). The theme writes those displays itself on every variant
+     update, so the pack numbers are re-applied after it; Singles gets the theme's own last render back. */
+  var TOP = null, topBusy = false;
+  var topPrice = function () {
+    if (!FEAT.packpage) return;
+    var sec = document.querySelector('.pp-section-' + SID.replace(/[^\w-]/g, ''));
+    if (!sec) return;
+    if (!TOP) {
+      TOP = { els: Array.prototype.slice.call(sec.querySelectorAll('.pdp-price-display')), mo: null };
+      TOP.els.forEach(function (el) { el.setAttribute('data-pk-theme', el.innerHTML); });
+      TOP.mo = new MutationObserver(function (recs) {
+        if (topBusy) return;
+        recs.forEach(function (r) { var el = r.target.closest ? r.target.closest('.pdp-price-display') : null; if (el && !el.hasAttribute('data-pk-mine')) el.setAttribute('data-pk-theme', el.innerHTML); });
+        topPrice();
+      });
+      TOP.els.forEach(function (el) { TOP.mo.observe(el, { childList: true, subtree: true, characterData: true }); });
+    }
+    var t = totals(), q = S.qty, pay = sec.querySelector('[data-celeste-installments]');
+    topBusy = true;
+    TOP.els.forEach(function (el) {
+      if (q === 1) {
+        if (el.hasAttribute('data-pk-mine')) { el.innerHTML = el.getAttribute('data-pk-theme') || el.innerHTML; el.removeAttribute('data-pk-mine'); }
+        return;
+      }
+      var promo = el.querySelector('.pdp-inline-promo-pill, .pdp-promo-pill');
+      var html = '<span class="pdp-sale-price">' + money(t.total) + '</span>' +
+        (el.getAttribute('data-show-compare-price') !== 'false' ? '<span class="pdp-compare-price">' + money(t.was) + '</span>' : '') +
+        (promo ? promo.outerHTML : '');
+      /* compare with what is ON SCREEN, not with what we wrote last time: the theme replaces these children on
+         every size / length change, and an attribute-only check made the second identical pack render a no-op,
+         leaving the theme's single-legging price up (owner, 2026-10-08). */
+      if (el.innerHTML !== html) { el.innerHTML = html; }
+      el.setAttribute('data-pk-mine', html);
+    });
+    if (pay) pay.style.display = q === 1 ? '' : 'none';
+    if (TOP.mo) TOP.mo.takeRecords();
+    topBusy = false;
+  };
+
+  var render = function (opts) {
+    opts = opts || {};
+    if (S.mode === 'preset' && mainSize() && presetById(S.preset) && currentItems().some(function (it) { return !buyable(it.colour, it.len, it.size); })) { customizePreset(S.preset, booting); return; }
+    ROOT.setAttribute('data-mode', S.mode);
+    $('[data-pk-qty-label]').textContent = S.qty === 1 ? 'Single' : String(S.qty);
+    $$('[data-pk-tier]').forEach(function (r) { r.checked = parseInt(r.value, 10) === S.qty; });
+    var single = S.mode === 'single';
+    $('[data-pk-swatches]').hidden = !single;
+    $('[data-pk-tiles]').hidden = single;
+    $('[data-pk-bundle]').hidden = mobileReview() ? single : S.mode !== 'bundle';
+    if (single) renderSwatchRow($('[data-pk-swatches]'), mainColour(), mainLength(), mainSize(), S.swAll);
+    else renderTiles();
+    if (S.mode === 'bundle' || (mobileReview() && !single)) renderSlots();
+    colourLine();
+    renderPrice();
+    renderAtc();
+    syncMainFromBundle();
+    rove($('[data-pk-swatches]')); rove($('[data-pk-tiles]'));
+    sync();
+    emit();
+    topPrice();
+  };
+
+  /* ------------------------------------------------------- form shaping */
+  window.matchMedia('(max-width: 767px)').addEventListener('change', function () { render(); });
+  var setNativeDisabled = function (off) { var el = nativeId(); if (el) el.disabled = !!off; };
+  var qtyInput = function () {
+    var el = IO.querySelector('[data-pk-qty-input]');
+    if (!el) { el = document.createElement('input'); el.type = 'hidden'; el.name = 'quantity'; el.setAttribute('form', FORM_ID); el.setAttribute('data-pk-qty-input', ''); }
+    return el;
+  };
+  var sync = function () {
+    IO.textContent = '';
+    if (S.mode === 'single') {
+      setNativeDisabled(false);
+      var q = qtyInput(); q.value = $('[data-pk-qtyselect]').value || '1'; IO.appendChild(q);
+      return;
+    }
+    var items = currentItems();
+    if (items.length < S.qty || items.some(function (it) { return !it.size; })) { setNativeDisabled(false); return; }
+    var ids = [];
+    for (var i = 0; i < items.length; i++) {
+      var v = find(items[i].colour, items[i].len, items[i].size);
+      if (!v || !v.available) { setNativeDisabled(false); return; }
+      ids.push(v.id);
+    }
+    ids.forEach(function (id, i) {
+      [['id', id], ['quantity', 1]].forEach(function (pair) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = 'items[' + i + '][' + pair[0] + ']'; inp.value = pair[1]; inp.setAttribute('form', FORM_ID);
+        IO.appendChild(inp);
+      });
+    });
+    setNativeDisabled(true);
+  };
+
+  /* ------------------------------------------------------- tier / modes */
+  var setQty = function (q) {
+    var prev = S.qty;
+    /* TC: every tier is its own page, so expanders start collapsed and the tier opens on its own first pack */
+    if (q !== prev) { S.tilesOpen = false; S.colorsOpen = false; S.swAll = false; }
+    S.qty = q;
+    if (q === 1) S.mode = 'single';
+    else {
+      if (S.mode === 'single' || (S.mode === 'preset' && q !== prev)) { S.mode = 'preset'; var L = presetsFor(q); S.preset = L[0] ? L[0].id : null; }
+      if (S.mode === 'bundle' && S.sel.length > q) S.sel = S.sel.slice(0, q);
+      if (S.mode === 'preset') { var p = presetById(S.preset); if (p) pushMain(CA + 1, p.colours[0]); }
+    }
+    /* TC's tiers are separate product URLs; here the tier rides in ?pack= (replaceState: no history entry) */
+    try { var u = new URL(location.href); if (q !== DEF_TIER) u.searchParams.set('pack', String(q)); else u.searchParams.delete('pack'); history.replaceState(history.state, '', u.toString()); } catch (e) {}
+    render();
+  };
+  var choosePreset = function (id) {
+    var tile = ROOT.querySelector('[data-pk-preset="' + id + '"]');
+    if (tile && tile.getAttribute('aria-disabled') === 'true') return;   /* sold out at this size (TC: disabled radio) */
+    if (S.mode === 'bundle') S.colorsOpen = false;   /* TC setupToggleColors keeps an existing "Hide" */
+    S.mode = 'preset'; S.preset = id;
+    var p = presetById(id); if (p) pushMain(CA + 1, p.colours[0]);
+    render();
+  };
+  /* TC revealTCustomPack / revealTCustomPackEmpty: wrapper.scrollIntoView({ behavior: 'smooth', block: 'center' }) */
+  var revealBundle = function () {
+    var b = $('[data-pk-bundle]');
+    if (b && !b.hidden && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  var customizePreset = function (id, quiet) {
+    var p = presetById(id); if (!p) return;
+    var keep = S.mode === 'bundle' ? S.sel.slice() : [];   /* TC keeps each slot's own size when re-customizing */
+    S.preset = id; S.mode = 'bundle';
+    var len = mainLength(), size = mainSize();
+    S.sel = cycle(p.colours, S.qty).map(function (c, i) {
+      var k = keep[i] && keep[i].size ? keep[i] : null;
+      return { colour: c, len: k ? k.len : len, size: k ? k.size : size };
+    });
+    render();
+    if (!quiet) revealBundle();
+  };
+  var buildOwn = function () { S.mode = 'bundle'; S.sel = []; render(); revealBundle(); };
+
+  /* the main size/length re-sizes every slot (TC's applyMainSizeToAllSlots) */
+  var applyMainToSlots = function () {
+    if (S.mode !== 'bundle' || !S.sel.length) return;
+    var len = mainLength(), size = mainSize();
+    S.sel = S.sel.map(function (it) { return { colour: it.colour, len: len || it.len, size: size || it.size }; });
+  };
+
+  /* TC ProductInfo.syncMainSizeFromBundle: over the FILLED slots, one shared size (all sized) -> that size in the main
+     picker; several sizes, or any slot without one -> "Mixed Sizes" with nothing highlighted. Cosmetic on Celeste: the
+     theme keeps its own selection, so its variant id and its size gate stay consistent. */
+  var syncMainFromBundle = function () {
+    var lbl = document.getElementById('pdp-size-label-' + SID), blk = lbl && lbl.closest('.pdp-size-option-block');
+    if (!blk) return;
+    var mixed = false;
+    if (S.mode === 'bundle' && S.sel.length) {
+      var sizes = S.sel.slice(0, S.qty).map(function (it) { return (it && it.size) || ''; });
+      var uniq = sizes.filter(function (z, i) { return z && sizes.indexOf(z) === i; });
+      if (uniq.length > 1 || (uniq.length === 1 && sizes.indexOf('') !== -1)) mixed = true;
+      else if (uniq.length === 1 && uniq[0] !== mainSize()) pushMain(ZA + 1, uniq[0]);
+    }
+    blk.classList.toggle('clx-pk-mixed', mixed);
+    if (mixed) lbl.textContent = 'Mixed Sizes';
+    else if (lbl.textContent === 'Mixed Sizes') lbl.textContent = mainSize() || '';
+  };
+
+  /* ---------------------------------------------------------- the popup */
+  var OV = ROOT.querySelector('[data-pk-overlay]');
+  document.body.appendChild(OV);                       /* no ancestor transform/overflow can clip it */
+  var $o = function (s) { return OV.querySelector(s); };
+  var opener = null, media = null, mediaLoading = null;
+
+  var loadMedia = function () {
+    if (media) return Promise.resolve(media);
+    if (mediaLoading) return mediaLoading;
+    mediaLoading = fetch(root + 'products/' + HANDLE + '.js', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (p) {
+        var w = window.innerWidth >= 768 ? 900 : 600;   /* desktop zooms 3x on hover, as TC's does */
+        var map = Object.create(null), sized = function (src) { return src + (src.indexOf('?') > -1 ? '&' : '?') + 'width=' + w; };
+        (p.media || []).forEach(function (m) {
+          var alt = String(m.alt || '').trim(), src = m.src || (m.preview_image && m.preview_image.src);
+          if (!alt || !src || m.media_type && m.media_type !== 'image') return;
+          if (m.width && m.width < 200) return;   /* the 80 x 80 colour chips that 24 colours carry as their last photo */
+          (map[alt] = map[alt] || []).push(sized(src));
+        });
+        /* lead the strip with the same clean photo the slot shows (custom.pack_colour_images),
+           as TC leads with the product shot; callouts stay further along, as TC's do */
+        Object.keys(map).forEach(function (c) {
+          var pick = (CBY[c] && CBY[c].pick) || 1;
+          if (pick > 1 && map[c][pick - 1]) map[c] = [map[c][pick - 1]].concat(map[c].filter(function (_, i) { return i !== pick - 1; }));
+        });
+        media = map; return map;
+      })
+      .catch(function () { media = Object.create(null); return media; });
+    return mediaLoading;
+  };
+
+  var renderGallery = function () {
+    var strip = $o('[data-pk-strip]'), name = S.sheet.colour;
+    var paint = function (list) {
+      if (!list || !list.length) list = [imgFor(name)].filter(Boolean);
+      strip.innerHTML = list.slice(0, 8).map(function (u, i) { return '<pk-t class="clx-pk-sheet__slide"><img src="' + esc(u) + '" alt="' + esc(name + ' ' + (i + 1)) + '" loading="' + (i < 3 ? 'eager' : 'lazy') + '"></pk-t>'; }).join('');
+      Array.prototype.forEach.call(strip.querySelectorAll('img'), function (im) {
+        var done = function () { im.parentNode && im.parentNode.classList.add('is-loaded'); };
+        if (im.complete && im.naturalWidth) done(); else { im.addEventListener('load', done, { once: true }); im.addEventListener('error', done, { once: true }); }
+      });
+      strip.scrollLeft = 0; progress();
+    };
+    paint(media ? media[name] : null);
+    if (!media) loadMedia().then(function (m) { if (S.sheet.colour === name) paint(m[name]); });
+  };
+  var progress = function () {
+    var strip = $o('[data-pk-strip]'), bar = $o('[data-pk-progress]'), sl = strip.children, n = sl.length;
+    if (!n) { bar.style.width = '0'; return; }
+    var step = n > 1 ? (sl[1].offsetLeft - sl[0].offsetLeft) : strip.clientWidth;
+    var i = Math.min(n - 1, Math.round(strip.scrollLeft / Math.max(step, 1)));
+    bar.style.width = ((i + 1) / n * 100) + '%';
+  };
+
+  var chipsHtml = function (axis, values, current, okFn) {
+    return values.map(function (val) {
+      var ok = okFn(val);
+      var label = axis === 'len' ? (/full/i.test(val) ? 'Full Length' : val) : val;
+      return '<button type="button" class="clx-pk-sheet__chip' + (ok ? '' : ' is-off') + '" role="radio" aria-checked="' + (val === current ? 'true' : 'false') + '" data-pk-' + axis + '="' + esc(val) + '">' + esc(label) + '</button>';
+    }).join('');
+  };
+
+  var renderSheet = function () {
+    var sh = S.sheet;
+    if (LA >= 0) {
+      $o('[data-pk-len-display]').textContent = sh.len || '';
+      $o('[data-pk-lens]').innerHTML = chipsHtml('len', VALUES[LA], sh.len, function (l) { return sh.colour ? colourHasAny(sh.colour, l) : true; });
+    } else $o('[data-pk-len-row]').hidden = true;
+    $o('[data-pk-size-display]').textContent = sh.size || 'Choose a size.';   /* TC; the live value once picked is ours */
+    $o('[data-pk-sizes]').innerHTML = chipsHtml('size', VALUES[ZA], sh.size, function (z) { return sh.colour ? buyable(sh.colour, sh.len, z) : true; });
+    $o('[data-pk-sheet-colour]').textContent = sh.colour || '';
+    renderSwatchRow($o('[data-pk-sheet-swatches]'), sh.colour, sh.len, sh.size, sh.swAll);
+    rove($o('[data-pk-lens]')); rove($o('[data-pk-sizes]')); rove($o('[data-pk-sheet-swatches]'));
+    var ready = !!(sh.colour && sh.size && buyable(sh.colour, sh.len, sh.size));
+    var c = $o('[data-pk-confirm]');
+    c.disabled = !ready; c.setAttribute('aria-disabled', ready ? 'false' : 'true');
+    $o('[data-pk-confirm-text]').textContent = ready ? (sh.mode === 'edit' ? 'Update' : 'Add to Bundle') : 'Select a size';
+  };
+
+  var openSheet = function (index, mode) {
+    var sh = S.sheet, it = S.sel[index];
+    sh.index = index; sh.mode = mode;
+    /* add keeps the last colour picked, like TC's modal; edit loads the slot */
+    sh.colour = (mode === 'edit' && it) ? it.colour : (sh.colour || mainColour());
+    sh.len = (it && it.len) || mainLength();
+    sh.size = (it && it.size) || mainSize();
+    sh.swAll = false;
+    opener = document.activeElement;
+    OV.setAttribute('data-open', 'true'); OV.setAttribute('aria-hidden', 'false'); OV.removeAttribute('inert');
+    document.body.style.overflow = 'hidden';
+    renderSheet(); renderGallery();
+    requestAnimationFrame(function () { var x = $o('[data-pk-close]'); if (x) x.focus({ preventScroll: true }); });
+  };
+  var closeSheet = function () {
+    var chart = document.getElementById('pdp-size-chart-modal-' + SID);
+    if (chart) chart.style.zIndex = '';
+    S.sheet.index = -1;
+    OV.setAttribute('data-open', 'false'); OV.setAttribute('aria-hidden', 'true'); OV.setAttribute('inert', '');
+    document.body.style.overflow = '';
+    if (opener && document.contains(opener)) { try { opener.focus({ preventScroll: true }); } catch (e) {} }
+    opener = null;
+  };
+  var confirmSheet = function () {
+    var sh = S.sheet;
+    if (!(sh.colour && sh.size && buyable(sh.colour, sh.len, sh.size))) return;
+    var item = { colour: sh.colour, len: sh.len, size: sh.size };
+    if (sh.mode === 'edit' && S.sel[sh.index]) S.sel[sh.index] = item;
+    else if (S.sel.length < S.qty) S.sel.push(item);
+    /* the first pick seeds the PDP's own size/length, so the shopper is never asked twice */
+    if (!mainSize()) pushMain(ZA + 1, sh.size);
+    closeSheet();
+    render();
+  };
+
+  OV.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t === OV || t.closest('[data-pk-close]')) { closeSheet(); return; }
+    if (t.closest('[data-pk-confirm]')) { confirmSheet(); return; }
+    var arw = t.closest('[data-pk-arrow]');
+    if (arw) {
+      var st = $o('[data-pk-strip]'), sl = st.children, max = st.scrollWidth - st.clientWidth;
+      var step = sl.length > 1 ? sl[1].offsetLeft - sl[0].offsetLeft : st.clientWidth;
+      var to = st.scrollLeft + step * parseInt(arw.getAttribute('data-pk-arrow'), 10);
+      st.scrollTo({ left: to > max + 1 ? 0 : (to < -1 ? max : to), behavior: 'smooth' });
+      return;
+    }
+    if (t.closest('[data-pk-guide]')) {
+      /* TC opens the size guide OVER the popup. The theme's chart is a fixed modal at
+         z-index 99999 and this popup sits above site teasers, so lift the chart for the
+         moment it is open rather than closing the shopper's half-made pick. */
+      var modal = document.getElementById('pdp-size-chart-modal-' + SID);
+      var g = document.querySelector('.pdp-size-chart-link[data-size-chart-open="' + SID + '"]') || document.querySelector('.pdp-size-chart-link');
+      if (modal) modal.style.zIndex = '2147483001';
+      if (g) g.click();
+      return;
+    }
+    var more = t.closest('[data-pk-more]');
+    if (more) { S.sheet.swAll = !S.sheet.swAll; renderSheet(); return; }
+    var sw = t.closest('[data-pk-sw]');
+    if (sw) {
+      S.sheet.colour = sw.getAttribute('data-pk-sw');
+      if (S.sheet.size && !buyable(S.sheet.colour, S.sheet.len, S.sheet.size) && !colourHasAny(S.sheet.colour, S.sheet.len)) S.sheet.size = null;
+      renderSheet(); renderGallery(); return;
+    }
+    var z = t.closest('[data-pk-size]');
+    if (z) { S.sheet.size = z.getAttribute('data-pk-size'); renderSheet(); return; }
+    var l = t.closest('[data-pk-len]');
+    if (l) { S.sheet.len = l.getAttribute('data-pk-len'); renderSheet(); return; }
+  });
+  $o('[data-pk-strip]').addEventListener('scroll', progress, { passive: true });
+  /* TC's .zoomable-container: hover zooms the photo 3x around the pointer, desktop only */
+  (function () {
+    var strip = $o('[data-pk-strip]'), canZoom = window.matchMedia && matchMedia('(min-width: 768px) and (hover: hover)');
+    var off = function (s) { if (s) s.classList.remove('is-zoomed'); };
+    strip.addEventListener('mousemove', function (e) {
+      if (!canZoom || !canZoom.matches) return;
+      var s = e.target.closest && e.target.closest('.clx-pk-sheet__slide');
+      Array.prototype.forEach.call(strip.querySelectorAll('.is-zoomed'), function (z) { if (z !== s) off(z); });
+      if (!s) return;
+      var r = s.getBoundingClientRect();
+      s.style.setProperty('--zx', ((e.clientX - r.left) / r.width * 100) + '%');
+      s.style.setProperty('--zy', ((e.clientY - r.top) / r.height * 100) + '%');
+      s.classList.add('is-zoomed');
+    });
+    strip.addEventListener('mouseleave', function () { Array.prototype.forEach.call(strip.querySelectorAll('.is-zoomed'), off); });
+  }());
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && OV.getAttribute('data-open') === 'true') closeSheet(); });
+
+  /* ---------------------------------------------------- promo code */
+  var DC = $('[data-pk-dc]');
+  var setPromo = function (on) {
+    S.promo = !!on;
+    if (DC) {
+      DC.setAttribute('data-applied', on ? 'true' : 'false');
+      var b = $('[data-pk-dc-btn]');
+      b.classList.toggle('clx-pk__dc-btn--applied', !!on);
+      b.disabled = !!on; b.classList.remove('is-loading'); b.removeAttribute('aria-busy');
+      $('[data-pk-dc-btn-text]').textContent = on ? ('Getting ' + PCT + '% OFF with ' + CODE) : 'Apply Code';
+      if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    }
+    renderPrice();
+  };
+  var readPromo = function () {
+    if (!CODE) return Promise.resolve(false);
+    return fetch(root + 'cart.js', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        var hit = (c.discount_codes || []).filter(function (d) { return String(d.code).toUpperCase() === CODE.toUpperCase(); })[0];
+        /* an EMPTY cart reports every armed code as applicable:false - there is
+           nothing for an order discount to attach to yet - so armed counts there */
+        return !!hit && (c.item_count === 0 ? true : !!hit.applicable);
+      })
+      .catch(function () { return false; });
+  };
+  if (DC) {
+    $('[data-pk-dc-btn]').addEventListener('click', function () {
+      if (S.promo) return;
+      var b = this, status = $('[data-pk-dc-status]');
+      b.disabled = true; b.classList.add('is-loading'); b.setAttribute('aria-busy', 'true'); status.hidden = true;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(CODE).catch(function () {});   /* TC copies the code */
+      /* Shopify's own route arms the code for this session; no navigation */
+      fetch(root + 'discount/' + encodeURIComponent(CODE) + '?redirect=' + encodeURIComponent(root + 'cart.js'), { credentials: 'same-origin' })
+        .then(function () { return readPromo(); })
+        .then(function (on) {
+          if (on) { setPromo(true); return; }
+          b.disabled = false; b.classList.remove('is-loading'); b.removeAttribute('aria-busy');
+          status.textContent = "We couldn't apply this discount code. Please try again."; status.hidden = false;
+        });
+    });
+    readPromo().then(setPromo);
+    document.addEventListener('cart:updated', function () { readPromo().then(setPromo); });
+  }
+
+  /* ---------------------------------------------------------- events */
+  ROOT.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.matches('[data-pk-tier]')) { setQty(parseInt(t.value, 10) || 1); return; }
+    if (t.matches('[data-pk-qtyselect]')) { renderPrice(); sync(); return; }
+  });
+
+  ROOT.addEventListener('click', function (e) {
+    var t = e.target;
+    var tog = t.closest('[data-pk-colors-toggle]');
+    if (tog) { e.preventDefault(); S.colorsOpen = !S.colorsOpen; colourLine(); return; }
+
+    var more = t.closest('[data-pk-more]');
+    if (more) { S.swAll = !S.swAll; render(); return; }
+    var sw = t.closest('[data-pk-sw]');
+    if (sw && S.mode === 'single') { pushMain(CA + 1, sw.getAttribute('data-pk-sw')); setTimeout(function () { render(); }, 60); return; }
+
+    var plus = t.closest('[data-pk-plus]');
+    if (plus) { S.tilesOpen = true; renderTiles(); return; }
+    var edit = t.closest('[data-pk-edit]');
+    if (edit) { e.stopPropagation(); customizePreset(edit.getAttribute('data-pk-edit')); return; }
+    var byo = t.closest('[data-pk-byo]');
+    if (byo) { buildOwn(); return; }
+    var pre = t.closest('[data-pk-preset]');
+    if (pre) { choosePreset(pre.getAttribute('data-pk-preset')); return; }
+
+    var cta = t.closest('[data-pk-cta]');
+    if (cta) {
+      var g = $('[data-pk-slots]');
+      g.classList.remove('is-shaking'); void g.offsetWidth; g.classList.add('is-shaking');
+      return;
+    }
+    var empty = t.closest('[data-pk-slot-empty]');
+    if (empty) { openSheet(S.sel.length, 'add'); return; }
+    var filled = t.closest('[data-pk-slot-filled]');
+    if (filled) { if (mobileReview() && S.mode === 'preset') customizePreset(S.preset, true); openSheet(parseInt(filled.getAttribute('data-pk-slot'), 10), 'edit'); return; }
+
+    var buyRow = $('.clx-pk__buy'), atcBtn = $('[data-pk-atc]');
+    if ((t === buyRow || t.closest('[data-pk-atc]')) && (atcBtn.disabled || atcBtn.getAttribute('aria-disabled') === 'true')) {
+      if (!mainSize()) shakeSize();
+      return;
+    }
+    var atc = t.closest('[data-pk-atc]');
+    if (atc) {
+      sync();
+      var n = nativeAtc();
+      if (n) n.click();
+      return;
+    }
+  });
+  ROOT.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="radio"][tabindex]')) { e.preventDefault(); e.target.click(); }
+  });
+  /* TC uses native radio groups: arrow keys move AND select; the row re-renders, so focus follows by key */
+  var arrowNav = function (e) {
+    if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+    var cur = e.target.closest && e.target.closest('[role="radio"]');
+    if (!cur || cur.tagName === 'INPUT' || cur.hasAttribute('data-pk-byo')) return;
+    var group = cur.closest('[role="radiogroup"]');
+    if (!group) return;
+    var items = Array.prototype.filter.call(group.querySelectorAll('[role="radio"]'), function (el) {
+      return el.offsetParent !== null && !el.hasAttribute('data-pk-byo') && el.getAttribute('aria-disabled') !== 'true';
+    });
+    var i = items.indexOf(cur); if (i < 0 || items.length < 2) return;
+    var next = items[(i + (/Left|Up/.test(e.key) ? -1 : 1) + items.length) % items.length];
+    var key = ['data-pk-preset', 'data-pk-sw', 'data-pk-size', 'data-pk-len'].filter(function (a) { return next.hasAttribute(a); })[0];
+    var sel = key ? '[' + key + '="' + String(next.getAttribute(key)).replace(/"/g, '\\"') + '"]' : null;
+    var scope = group.closest('.clx-pk-sheet') ? OV : ROOT;
+    e.preventDefault();
+    next.click();
+    setTimeout(function () { var again = sel && scope.querySelector(sel); (again || next).focus(); }, 80);
+  };
+  ROOT.addEventListener('keydown', arrowNav);
+  OV.addEventListener('keydown', arrowNav);
+
+  /* TC bounces the CTA twice (1.5s delay) every time it scrolls back into view - TCustomPack re-adds the class */
+  (function () {
+    var cta = $('[data-pk-cta]');
+    if (!cta || typeof IntersectionObserver === 'undefined') return;
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) { en.target.classList.remove('is-visible'); return; }
+        en.target.classList.remove('is-visible'); void en.target.offsetWidth; en.target.classList.add('is-visible');
+      });
+    }, { threshold: 0.5 }).observe(cta);
+  }());
+
+  /* the PDP's own pickers: re-read them after every click (no change event fires) */
+  document.addEventListener('click', function (e) {
+    if (pushing || !e.target.closest) return;
+    var hit = e.target.closest('.pdp-color-swatch[data-section-id="' + SID + '"], .pdp-option-selector[data-section-id="' + SID + '"]');
+    if (!hit) return;
+    setTimeout(function () { applyMainToSlots(); render(); }, 60);
+  }, true);
+
+  /* last word before the theme's bag router reads FormData */
+  var preflight = function (e) {
+    var t = e.target.closest && e.target.closest('#pdp-add-to-bag-' + CSS.escape(SID) + ', #pp-sticky-atc-btn-' + CSS.escape(SID) + ', [data-pk-atc]');
+    if (t) sync();
+  };
+  window.addEventListener('pointerdown', preflight, true);
+  /* The theme's sticky "+ ADD TO BAG" bar posts the same form. With a pack unfinished the form
+     is still in single mode, so that tap would add ONE legging. Stop it, bring the shopper
+     back to the pack and point at what is missing - as the disabled main button does. */
+  stickyGuard = function (e) {
+    var t = e.target.closest && e.target.closest('#pp-sticky-atc-btn-' + CSS.escape(SID));
+    if (!t || (mainSize() && packReady()) || (S.mode === 'bundle' && packReady())) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!mainSize() && S.mode !== 'bundle') {   /* no size: show the picker and shake it, as the main button does - no toast */
+      var lbl = document.getElementById('pdp-size-label-' + SID), blk = lbl && lbl.closest('.pdp-size-option-block');
+      if (blk) blk.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      shakeSize(); return;
+    }
+    ROOT.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    var g = $('[data-pk-slots]');
+    if (S.mode === 'bundle' && g) { g.classList.remove('is-shaking'); void g.offsetWidth; g.classList.add('is-shaking'); }
+  };
+  window.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') preflight(e); }, true);
+
+  /* hide the theme's own colour block and Add to Bag on THIS product only; both
+     stay in the DOM as the source of truth this widget drives */
+  (function () {
+    var css = document.createElement('style');
+    css.textContent =
+      '.pp-section-' + SID.replace(/[^\w-]/g, '') + ' .pdp-color-option-block{display:none!important}' +
+      /* zero-height + invisible, NOT clipped: the theme's sticky bar is an IntersectionObserver on
+         #pdp-add-to-bag, and a clipped target never intersects, so the bar would stop updating.
+         Left in flow right under this widget, it keeps the geometry the observer expects. */
+      'body.hl-pdp-page #MainContent .shopdev [data-hl-block="add_to_bag"]:has(#pdp-add-to-bag-' + CSS.escape(SID) + '),[data-hl-block="add_to_bag"]:has(#pdp-add-to-bag-' + CSS.escape(SID) + '){height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;visibility:hidden!important;pointer-events:none!important}' +
+      /* hl-pdp-parity.css adds 46px above the cross-sell tabs below 1024px; TC's next module sits 12px under the button */
+      '@media (max-width:1023px){body.hl-pdp-page #MainContent [data-hl-block="add_to_bag"]:has(#pdp-add-to-bag-' + CSS.escape(SID) + ') + .pdp-cross-sell-tabs-section.hl-moved{margin-top:0!important}}';
+    /* TC's sticky bar (.liquid-pdp__sticky-add-to-cart): a plain white bar, border-top 1px #dbdbdb, padding 8px 10px,
+       one full-width #0b0b0b "Add To Cart" (16px/700, radius 5, padding 12px 18px), no thumbnail and no price (the
+       theme's pill showed the SINGLE price while a pack was selected); hidden from 768px. Two ids out-rank the
+       theme's body.hl-pdp-page #MainContent .pp-sticky-atc ...!important rules. */
+    var SB = 'body.hl-pdp-page #MainContent #pp-sticky-atc-' + CSS.escape(SID);
+    css.textContent +=
+      SB + '.pp-sticky-atc{left:0!important;right:0!important;bottom:0!important;width:100%!important;height:auto!important;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))!important;border-radius:0!important;border:0!important;border-top:1px solid #dbdbdb!important;background:#fff!important;box-shadow:none!important}' +
+      SB + ' .pp-sticky-product-info{display:none!important}' +
+      SB + ' .pp-sticky-btn{flex:1 1 auto;height:48px!important;padding:12px 18px!important;border-radius:5px!important;background:#0b0b0b!important;color:#fff!important;font-family:var(--clx-pk-font,"DM Sans"),system-ui,sans-serif!important;font-size:16px!important;font-weight:700!important;line-height:24px!important;letter-spacing:normal!important;text-transform:capitalize!important}' +
+      /* TC fades its bar in and out over .5s */
+      SB + '.pp-sticky-atc{opacity:0;transition:opacity .5s,display .5s allow-discrete}' + SB + '.pp-sticky-atc.visible{opacity:1}' +
+      '@starting-style{' + SB + '.pp-sticky-atc.visible{opacity:0}}' +
+      '@media (min-width:768px){' + SB + '.pp-sticky-atc,' + SB + '.pp-sticky-atc.visible{display:none!important}}' +
+      /* the theme puts 14px (phone) / 16px (desktop) under the block that holds this widget; TC's next module sits 12px under the button */
+      'body.hl-pdp-page #MainContent .shopdev [data-hl-block="custom_liquid"]:has(> #clx-pk-' + CSS.escape(SID) + '){margin-bottom:0!important}';
+    /* the pack page sells packs: TC's Length/Hem switches on a pack page go to the same pack in the other cut, never to a
+       single, so the theme's link tiles to OTHER products (UltraSculpt's "Capri") are hidden here */
+    if (FEAT.packpage) css.textContent += '.pp-section-' + SID.replace(/[^\w-]/g, '') + ' .pdp-length-option-block a.bsc-tile--link,' +
+      'body.hl-pdp-page #MainContent .pp-section-' + SID.replace(/[^\w-]/g, '') + ' .pdp-length-option-block a.pdp-size-btn.bsc-tile--link{display:none!important}';
+    document.head.appendChild(css);
+    /* TC shows its sticky bar as soon as the buy button leaves the top of the screen. The theme's bar watches its own
+       (hidden) Add to Bag, which sits ~73px further down, so lift that hidden button onto ours. It stays invisible and
+       inert (visibility:hidden, pointer-events:none). */
+    var docBottom = function (el) { var y = el.offsetHeight; while (el) { y += el.offsetTop; el = el.offsetParent; } return y; };   /* ignores the entrance transform */
+    var lift = function () {
+      var n = nativeAtc(), a = $('[data-pk-atc]'); if (!n || !a) return;
+      n.style.setProperty('position', 'relative', 'important'); n.style.setProperty('top', '0px', 'important');
+      n.style.setProperty('top', -Math.round(docBottom(n) - docBottom(a)) + 'px', 'important');
+    };
+    lift(); window.addEventListener('resize', lift);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lift);
+    var blk = document.querySelector('.pdp-color-swatch[data-section-id="' + SID + '"]');
+    blk = blk && blk.closest('.pdp-color-option-block');
+    if (blk) blk.style.setProperty('display', 'none', 'important');
+  }());
+
+  /* "Arrives MM/DD - MM/DD", always current: the checkout's rule (ships today on a weekday before the store-time
+     cutoff, else the next weekday, then MIN-MAX transit business days, weekends skipped), computed in the browser
+     against the STORE's clock and refreshed every minute and whenever the tab comes back - it rolls over at the
+     noon cutoff and at midnight without a reload, and a cached page can never show yesterday's window. */
+  (function () {
+    var el = $('[data-pk-ship-date]'); if (!el) return;
+    var MIN = parseInt(el.getAttribute('data-min'), 10) || 3, MAX = parseInt(el.getAttribute('data-max'), 10) || 5;
+    var CUT = parseInt(el.getAttribute('data-cutoff'), 10) || 12, TZ = el.getAttribute('data-tz') || 'America/New_York';
+    var storeNow = function () {
+      try {
+        var p = {};
+        new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
+          .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+        return { d: new Date(Date.UTC(+p.year, +p.month - 1, +p.day, 12)), h: +p.hour % 24 };
+      } catch (e) {
+        var n = new Date(); return { d: new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate(), 12)), h: n.getHours() };
+      }
+    };
+    var weekday = function (d) { var w = d.getUTCDay(); return w >= 1 && w <= 5; };
+    var next = function (d) { return new Date(d.getTime() + 864e5); };
+    var addBiz = function (d, n) { while (n > 0) { d = next(d); if (weekday(d)) n--; } return d; };
+    var mmdd = function (d) { return ('0' + (d.getUTCMonth() + 1)).slice(-2) + '/' + ('0' + d.getUTCDate()).slice(-2); };
+    var paint = function () {
+      var now = storeNow(), ship = now.d;
+      if (!weekday(ship) || now.h >= CUT) { do { ship = next(ship); } while (!weekday(ship)); }
+      var txt = mmdd(addBiz(ship, MIN)) + ' - ' + mmdd(addBiz(ship, MAX));
+      if (el.textContent !== txt) el.textContent = txt;
+    };
+    paint();
+    setInterval(paint, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) paint(); });
+  }());
+
+  var pqs = new URLSearchParams(location.search).get('pack');
+  var pq = parseInt(pqs, 10);
+  if (pq !== 1 && pq !== 3 && pq !== 6) pq = DEF_TIER;
+  if (pq === 3 || pq === 6) setQty(pq);
+  render();
+  booting = false;
+  });
+}());
+</script>
+{%- endif -%}
+
