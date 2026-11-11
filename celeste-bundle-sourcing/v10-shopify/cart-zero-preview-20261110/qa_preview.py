@@ -5,7 +5,7 @@ import celeste_qa_ua  # noqa: F401
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / 'qa'
+OUT = ROOT / 'qa-responsive'
 URL = 'https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0?preview_theme_id=147176914995'
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 (compatible; CelesteQAbot/1.0; +https://celestelamour.com/robots.txt)'
 
@@ -31,7 +31,7 @@ def main():
         try:
             for tier, total in ((1, 6495), (2, 11495), (3, 15995)):
                 page.locator(f'label.v10-offer-option:has(input[data-v10-offer-choice="{tier}"])').click()
-                page.locator('[data-v10-preset]').first.click()
+                page.locator('[data-v10-preset]').last.click()
                 for position, value in [('2', '7/8 Length'), ('3', 'M')]:
                     page.locator(f'.clx-v10 .pdp-option-selector[data-option-position="{position}"][data-option-value="{value}"]:visible').first.click()
                 page.locator('[data-clx-atc]:visible').first.click()
@@ -49,14 +49,37 @@ def main():
                 assert cart['item_count'] == tier*2, cart['item_count']
                 assert len(cart['items']) == tier*2, len(cart['items'])
                 row = {'tier': tier, 'totalCents': cart['total_price'], 'itemCount': cart['item_count'], 'freePrices': free_prices, 'badges': badges, 'shipping': shipping, 'screenshots': []}
-                for width, height in ((393, 852), (1440, 1000)):
+                row['layoutChecks'] = []
+                for width, height in ((393, 852), (430, 932), (402, 874), (440, 956), (393, 700), (375, 620), (1440, 1000)):
                     page.set_viewport_size({'width': width, 'height': height})
                     page.wait_for_timeout(300)
                     page.locator('[data-sb-lines]').evaluate('(e)=>e.scrollTop=0')
-                    name = f'cart-{width}-tier-{tier}.png'
+                    layout = page.evaluate('''() => {
+                      const bounds = e => { const r=e.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}; };
+                      const intersects = (a,b) => a.left < b.right-1 && b.left < a.right-1 && a.top < b.bottom-1 && b.top < a.bottom-1;
+                      return [...document.querySelectorAll('[data-sb-lines] .sb-line')].map(line => {
+                        const price=line.querySelector('.sb-line__now'), right=line.querySelector('.sb-line__right'), meta=line.querySelector('.sb-line__meta--v10'), rm=line.querySelector('.sb-line__rm');
+                        const card=bounds(line), pr=bounds(right), mr=bounds(meta), rr=bounds(rm), pcs=getComputedStyle(price);
+                        const children=[...meta.children].map(bounds);
+                        return {free:line.classList.contains('sb-line--free'), fontSize:pcs.fontSize, fontWeight:pcs.fontWeight, priceText:price.textContent,
+                          priceOverlapsRemove:intersects(pr,rr), priceOverlapsMeta:intersects(pr,mr),
+                          priceInside:pr.right<=card.right-7 && pr.left>=card.left,
+                          metaInside:children.every(r=>r.right<=card.right-7 && r.left>=card.left),
+                          metaOneRow:children.every(r=>Math.abs((r.top+r.bottom)/2-(children[0].top+children[0].bottom)/2)<2),
+                          overflow:line.scrollWidth>line.clientWidth+1, card, price:pr, remove:rr};
+                      });
+                    }''')
+                    paid = [line for line in layout if not line['free']][0]
+                    for line in layout:
+                        assert line['fontSize'] == paid['fontSize'] and line['fontWeight'] == paid['fontWeight'], line
+                        assert not line['priceOverlapsRemove'] and not line['priceOverlapsMeta'], line
+                        assert line['priceInside'] and line['metaInside'] and not line['overflow'], line
+                        assert line['metaOneRow'], line
+                    row['layoutChecks'].append({'width': width, 'height': height, 'rows': len(layout), 'priceFontSize': paid['fontSize'], 'priceFontWeight': paid['fontWeight'], 'overlap': False, 'overflow': False, 'metadataSingleRow': True})
+                    name = f'cart-{width}x{height}-tier-{tier}.png'
                     page.screenshot(path=str(OUT / name))
-                    if tier == 2 and width == 393:
-                        page.locator('[data-sb-cart]').screenshot(path=str(OUT / 'cart-mobile-preview.png'))
+                    if tier == 2 and (width, height) in ((393, 852), (430, 932)):
+                        page.locator('[data-sb-cart]').screenshot(path=str(OUT / f'cart-preview-{width}.png'))
                     row['screenshots'].append(name)
                 result['tiers'].append(row)
                 print(json.dumps(row), flush=True)
@@ -70,9 +93,10 @@ def main():
             result['passed'] = True
         finally:
             context.request.post('https://celestelamour.com/cart/clear.js', headers={'User-Agent': UA})
-            (OUT / 'results.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+            (OUT / 'results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8', newline='\n')
+            (ROOT / 'responsive-validation.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8', newline='\n')
             browser.close()
-        print('PASS: all three draft offers, both screen sizes, removal, and totals', flush=True)
+        print('PASS: all three offers, Pro and Pro Max layouts, short viewports, removal, and totals', flush=True)
 
 
 if __name__ == '__main__':
