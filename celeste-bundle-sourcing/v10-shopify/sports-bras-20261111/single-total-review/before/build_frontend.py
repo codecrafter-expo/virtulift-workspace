@@ -1,0 +1,38 @@
+from pathlib import Path
+import re
+
+HERE = Path(__file__).resolve().parent
+BASE = HERE.parent / 'tank-trio-20261111/after/assets'
+OUT = HERE / 'after/assets'
+OUT.mkdir(parents=True, exist_ok=True)
+js = (BASE / 'sb-cart.js').read_text(encoding='utf-8')
+js = js.replace('var TRIO = UP.trio || {};', 'var TRIO = UP.trio || {};\n  var BRA = UP.braPack || {};\n  var braPackId = "", braSize = "", braSource = "", braPending = "", braCheckoutBlocked = false;\n  var braModal = null, braModalReturn = null, braModalOverflow = "", braPanelInert = false;')
+if 'var BRA =' not in js:
+    raise RuntimeError('Missing config insertion boundary')
+js = js.replace('  function pickUpsell(rows) {', '''  function pickUpsell(rows) {
+    if (BRA.enabled === true && rows.some(function (r) { return String(r.item.product_id) === '8057659490355'; })) return pickBraPack(rows);''')
+js = js.replace('  function upsellHtml(v) {', '  function upsellHtml(v) {\n    if (v.braPack) return braPackHtml(v);')
+js = js.replace('  function lineHtml(r) {', '  function lineHtml(r) {\n    if (braInfo(r.item)) return braRowsHtml(r);')
+js = js.replace('    var qty = item.quantity || 1;', '    var qty = item.quantity || 1;')
+js = js.replace('    if (tankTrioLine(item)) cmp =', '    if (braInfo(item)) cmp = Number(item.final_price) === Number(BRA.price) ? Number(BRA.compare) : item.original_price;\n    if (tankTrioLine(item)) cmp =')
+js = js.replace('    guardTankTrioCheckout(cart);', '    guardTankTrioCheckout(cart);\n    guardBraCheckout(cart);')
+js = js.replace('verifyPendingTankTrio(c);', 'verifyPendingTankTrio(c); verifyPendingBra(c);')
+js = js.replace("(cart.item_count || 0)", "((cart.item_count || 0) + (cart.items || []).reduce(function (n, i) { return n + (braInfo(i) ? 2 * i.quantity : 0); }, 0))")
+js = js.replace("if (e.key === 'Escape' && root.classList.contains('is-open')) shut();", "if (!braModal && e.key === 'Escape' && root.classList.contains('is-open')) shut();")
+js = js.replace("    if (e.key !== 'Tab') return;", "    if (braModal || e.key !== 'Tab') return;")
+js = js.replace("    var rmSet = e.target.closest('[data-sb-remove-set]');", "    var braChart = e.target.closest('[data-sb-bra-chart]');\n    if (braChart) { openBraChart(braChart); return; }\n    var braAdd = e.target.closest('[data-sb-add-bra]');\n    if (braAdd) { addBraPack(braAdd); return; }\n    var rmSet = e.target.closest('[data-sb-remove-set]');")
+js = js.replace("    if (!e.target.matches('[data-sb-trio-size]')) return;", "    if (e.target.matches('[data-sb-bra-pack]')) { braPackId = e.target.value; repaintBra('[data-sb-bra-pack]'); return; }\n    if (e.target.matches('[data-sb-bra-size]')) { braSize = e.target.value; repaintBra('[data-sb-bra-size]'); return; }\n    if (!e.target.matches('[data-sb-trio-size]')) return;")
+js = js.replace("  el.go.addEventListener('click', function () {", "  el.go.addEventListener('click', function () {\n    if (braCheckoutBlocked || braPending) { fail(new Error('Please remove the unverified sports bra pack before checkout.')); return; }")
+marker = '  /* ----------------------------------------------------------- open/shut */'
+assert marker in js
+js = js.replace(marker, (HERE / 'bra-functions.js').read_text(encoding='utf-8') + '\n' + marker)
+return_start = js.index('  /* "Keep shopping" should return')
+return_end = js.index('  if (el.close)', return_start)
+js = js[:return_start] + (HERE / 'cart-return.js').read_text(encoding='utf-8') + '\n\n' + js[return_end:]
+(OUT / 'sb-cart.js').write_text(js, encoding='utf-8')
+css = (BASE / 'sb-cart.css').read_text(encoding='utf-8')
+(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8'), encoding='utf-8')
+theme_js = (HERE / 'sticky-footer/before/assets__theme.js').read_bytes()
+assert b'CELESTE:LAST-PRODUCT:START' not in theme_js
+(OUT / 'theme.js').write_bytes(theme_js + b'\n' + (HERE / 'last-product-tracker.js').read_bytes())
+print('Built sports bra cart assets:', OUT)

@@ -39,6 +39,8 @@ The catalog retains 13 genuine fixed supplier packs; the compact selector presen
 
 ## Testing distinction
 
+The newest **draft-only** revision changes the footer to one final total at **20px / weight 600** and the exact CTA **Checkout Securely**, with no price in the button. It supersedes the older repeated-total presentation. Current draft readback and **three local cases / nine scroll states at 393px, 430px and 1440px passed**, with unchanged amounts and pinned layout. See `../single-total-review/README.md` for that evidence; the older checks below remain historical. No live files were updated.
+
 - Earlier local simulated cart UI passed at 393px, 430px and 1440px with zero storefront requests. Those results are for the prior revision.
 - New compact-selector simulated UI checks: **passed at 393px, 430px and 1440px**, with zero store requests. Screenshot artifacts are under `qa-local/`.
 - All **23 local frontend checks** passed (`../tests/frontend-behavior-results.json`).

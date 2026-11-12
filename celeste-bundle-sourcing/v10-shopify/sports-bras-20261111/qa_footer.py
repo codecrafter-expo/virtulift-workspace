@@ -67,6 +67,7 @@ def run(browser,bra,mode,width,height,output,assets):
     page.on('pageerror',lambda error:errors.append(str(error)))
     tag=f'{mode}-{width}'
     result={'mode':mode,'width':width,'height':height,'simulated':True,'storeRequests':0}
+    checkout_label='Checkout Securely' if assets == ROOT/'after/assets' else 'CHECKOUT · $199.90'
     try:
         page.goto(ORIGIN+('/cart?view=halara' if mode=='page' else '/'),wait_until='domcontentloaded')
         page.wait_for_function('!!window.SBCart')
@@ -104,7 +105,7 @@ def run(browser,bra,mode,width,height,output,assets):
           'headerAndSavingsDoNotMoveOnScroll':all(abs(result['initial'][part]['top']-result['scrolled'][part]['top'])<1 for part in ['header','savingsStrip']),
           'lastRowAndUpsellReachable':result['lastRowReachable'] and result['upsellReachable'],
           'itemsDoNotOverlapFooter':all(result[state]['footerSeparated'] for state in ['initial','scrolled','resized']),
-          'unchangedAmounts':all(result[state]['total']=='$199.90' and result[state]['checkout']=='CHECKOUT · $199.90' for state in ['initial','scrolled','resized']),
+          'unchangedAmounts':all(result[state]['total']=='$199.90' and result[state]['checkout']==checkout_label for state in ['initial','scrolled','resized']),
           'noRuntimeErrors':not errors,'noStoreTraffic':not blocked}
         result['passed']=all(result['checks'].values())
         result['pageErrors']=errors;result['blockedRequests']=blocked

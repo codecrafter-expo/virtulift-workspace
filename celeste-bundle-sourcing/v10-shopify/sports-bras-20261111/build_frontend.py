@@ -6,6 +6,10 @@ BASE = HERE.parent / 'tank-trio-20261111/after/assets'
 OUT = HERE / 'after/assets'
 OUT.mkdir(parents=True, exist_ok=True)
 js = (BASE / 'sb-cart.js').read_text(encoding='utf-8')
+# Draft-approved footer: one visible total, action-only checkout label.
+checkout_line = "    el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);"
+assert checkout_line in js
+js = js.replace(checkout_line, "    el.go.textContent = 'Checkout Securely';")
 js = js.replace('var TRIO = UP.trio || {};', 'var TRIO = UP.trio || {};\n  var BRA = UP.braPack || {};\n  var braPackId = "", braSize = "", braSource = "", braPending = "", braCheckoutBlocked = false;\n  var braModal = null, braModalReturn = null, braModalOverflow = "", braPanelInert = false;')
 if 'var BRA =' not in js:
     raise RuntimeError('Missing config insertion boundary')
@@ -31,7 +35,7 @@ return_end = js.index('  if (el.close)', return_start)
 js = js[:return_start] + (HERE / 'cart-return.js').read_text(encoding='utf-8') + '\n\n' + js[return_end:]
 (OUT / 'sb-cart.js').write_text(js, encoding='utf-8')
 css = (BASE / 'sb-cart.css').read_text(encoding='utf-8')
-(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8'), encoding='utf-8')
+(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8') + '\n' + (HERE / 'footer-presentation.css').read_text(encoding='utf-8'), encoding='utf-8')
 theme_js = (HERE / 'sticky-footer/before/assets__theme.js').read_bytes()
 assert b'CELESTE:LAST-PRODUCT:START' not in theme_js
 (OUT / 'theme.js').write_bytes(theme_js + b'\n' + (HERE / 'last-product-tracker.js').read_bytes())

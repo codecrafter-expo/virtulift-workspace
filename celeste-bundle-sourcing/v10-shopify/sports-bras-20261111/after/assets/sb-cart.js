@@ -504,7 +504,7 @@
 
     el.saved.textContent = money(t.saved);
     el.total.textContent = money(t.total);
-    el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);
+    el.go.textContent = 'Checkout Securely';
   }
 
   function lineHtml(r) {

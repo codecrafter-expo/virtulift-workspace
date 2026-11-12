@@ -128,7 +128,7 @@ def run_view(browser,width,height,bra):
         page.evaluate('window.SBCart.open()')
         page.wait_for_selector('.sb-up--bras')
         assert page.locator('[data-sb-total]').inner_text()=='$114.95'
-        assert page.locator('[data-sb-go]').inner_text()=='CHECKOUT · $114.95'
+        assert page.locator('[data-sb-go]').inner_text()=='Checkout Securely'
         initial_total_size=page.locator('[data-sb-total]').evaluate('(element)=>getComputedStyle(element).fontSize')
         assert page.locator('[data-sb-bra-pack] option').count()==3
         chosen=next(pack for pack in bra['packs'] if pack['colors']==['Black','Blue','Green'])
@@ -173,7 +173,7 @@ def run_view(browser,width,height,bra):
         assert page.locator('.sb-line--bra .sb-line__v').all_text_contents()==['Black · Size M','Blue · Size M','Green · Size M']
         assert page.locator('[data-sb-cart-title]').inner_text()=='Your bag (7)'
         assert page.locator('[data-sb-total]').inner_text()=='$154.90'
-        assert page.locator('[data-sb-go]').inner_text()=='CHECKOUT · $154.90'
+        assert page.locator('[data-sb-go]').inner_text()=='Checkout Securely'
         assert page.locator('[data-sb-total]').evaluate('(element)=>getComputedStyle(element).fontSize')==initial_total_size
         page.wait_for_function('[...document.querySelectorAll(".sb-line--bra img")].every(i=>i.complete&&i.naturalWidth>0)')
         page.locator('[data-sb-lines]').evaluate('(element)=>element.scrollTop=element.scrollHeight')
@@ -188,7 +188,7 @@ def run_view(browser,width,height,bra):
         page.wait_for_function('document.querySelectorAll(".sb-line--bra").length===0')
         assert not any(item['product_id']==BRA_ID for item in items)
         assert page.locator('[data-sb-total]').inner_text()=='$114.95'
-        assert page.locator('[data-sb-go]').inner_text()=='CHECKOUT · $114.95'
+        assert page.locator('[data-sb-go]').inner_text()=='Checkout Securely'
         assert page.locator('[data-sb-cart-title]').inner_text()=='Your bag (4)'
         if width==393:
             for item,colour in zip(items,['Evening Red','Grass Grey Green','Black','Carbon']):

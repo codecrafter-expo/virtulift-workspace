@@ -23,6 +23,9 @@ required = [
     'catalog/individual-image-urls.json',
     'last-product-tracker.js',
     'cart-return.js',
+    'footer-presentation.css',
+    'qa_local.py',
+    'qa_footer.py',
     'tests/cart-navigation.cjs',
     'tests/cart-navigation-results.json',
     'sticky-footer/before/assets__theme.js',
@@ -46,6 +49,7 @@ required = [
     'images/individual/white-manual-audit.json',
     'compact-update/STATUS.md',
     'compact-update/qa-local/qa-results.json',
+    'single-total-review/README.md',
 ]
 missing_required = [name for name in required if not (base / name).is_file()]
 if missing_required:
@@ -62,7 +66,7 @@ for folder, pattern in [
 
 # Include compact/sticky revisions, QA, image-upload evidence and rollback sources.
 allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
-for revision in ('compact-update', 'sticky-footer'):
+for revision in ('compact-update', 'sticky-footer', 'single-total-review'):
     extras.extend(
         p.relative_to(base).as_posix()
         for p in (base / revision).rglob('*')

@@ -1,0 +1,103 @@
+"""SIMULATED local footer review; no Celeste storefront requests or checkout."""
+import json
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from qa_footer import ORIGIN, UA, bounds, catalog, fixture, seed, sync_playwright
+
+OUTPUT=Path(__file__).resolve().parent/'qa'
+
+
+def measure(page):
+    result=bounds(page)
+    result.update(page.evaluate('''() => {
+      const total=document.querySelector('[data-sb-total]'),button=document.querySelector('[data-sb-go]'),footer=document.querySelector('[data-sb-foot]');
+      return {totalWeight:getComputedStyle(total).fontWeight,totalFont:getComputedStyle(total).fontSize,
+        buttonCase:getComputedStyle(button).textTransform,footerText:footer.innerText,
+        totalOccurrences:(footer.innerText.match(/\\$114\\.95/g)||[]).length,
+        shipping:document.querySelector('[data-sb-ship]').textContent,
+        savings:document.querySelector('[data-sb-saved]').textContent,
+        itemOverflowAuto:getComputedStyle(document.querySelector('[data-sb-lines]')).overflowY==='auto',
+        noHorizontalOverflow:document.querySelector('[data-sb-panel]').scrollWidth<=document.querySelector('[data-sb-panel]').clientWidth};
+    }'''))
+    return result
+
+
+def run(browser,width,height,mode):
+    context=browser.new_context(viewport={'width':width,'height':height},user_agent=UA,is_mobile=width<768,has_touch=width<768,service_workers='block',reduced_motion='reduce')
+    page=context.new_page();page.set_default_timeout(15000)
+    rejected=[];errors=[]
+    cart={'items':seed(),'item_count':4,'total_price':11495}
+    def route(request):
+        parsed=urlparse(request.request.url)
+        if parsed.hostname in ('cdn.shopify.com','m.media-amazon.com'):request.continue_();return
+        if parsed.hostname not in ('127.0.0.1','localhost'):rejected.append(request.request.url);request.abort();return
+        if parsed.path in ('/','/cart'):request.fulfill(content_type='text/html',body=fixture(catalog(),mode));return
+        if parsed.path.startswith('/assets/'):
+            file=ROOT/'after/assets'/Path(parsed.path).name
+            request.fulfill(content_type='text/css' if file.suffix=='.css' else 'text/javascript',body=file.read_text(encoding='utf-8'));return
+        if parsed.path=='/cart.js':request.fulfill(json=cart);return
+        rejected.append(request.request.url);request.abort()
+    context.route('**/*',route)
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    result={'simulated':True,'mode':mode,'width':width,'height':height,'storeRequests':0,'orderPlaced':False}
+    tag=f'{mode}-{width}'
+    try:
+        page.goto(ORIGIN+('/cart?view=halara' if mode=='page' else '/'),wait_until='domcontentloaded')
+        page.wait_for_function('!!window.SBCart')
+        if mode=='drawer':page.evaluate('window.SBCart.open()')
+        page.wait_for_function('document.querySelector("[data-sb-cart]").classList.contains("is-in")')
+        page.wait_for_function('document.querySelector("[data-sb-panel]").getBoundingClientRect().right<=innerWidth+1')
+        page.wait_for_function('document.querySelector("[data-sb-total]").textContent==="$114.95"')
+        page.wait_for_function('[...document.querySelectorAll(".sb-line img")].every(i=>i.complete&&i.naturalWidth>0)')
+        result['initial']=measure(page)
+        page.screenshot(path=str(OUTPUT/f'{tag}-initial.png'))
+        page.locator('[data-sb-lines]').evaluate('(el)=>el.scrollTop=el.scrollHeight')
+        page.evaluate('window.scrollTo(0,1000)')
+        page.wait_for_function('[...document.querySelectorAll(".sb-up img")].every(i=>i.complete&&i.naturalWidth>0)')
+        result['scrolled']=measure(page)
+        page.screenshot(path=str(OUTPUT/f'{tag}-scrolled.png'))
+        page.locator('[data-sb-foot]').screenshot(path=str(OUTPUT/f'{tag}-footer.png'))
+        page.set_viewport_size({'width':width,'height':max(480,height-200)})
+        page.wait_for_function('height=>innerHeight===height',arg=max(480,height-200))
+        result['shorter']=measure(page)
+        page.screenshot(path=str(OUTPUT/f'{tag}-shorter.png'))
+        states=[result[s] for s in ('initial','scrolled','shorter')]
+        result['checks']={
+          'totalAppearsOnceInFooter':all(s['totalOccurrences']==1 for s in states),
+          'total20px600':all(s['totalFont']=='20px' and s['totalWeight']=='600' for s in states),
+          'checkoutExactTitleCase':all(s['checkout']=='Checkout Securely' and s['buttonCase']=='none' for s in states),
+          'totalsAndSavingsUnchanged':all(s['total']=='$114.95' and s['savings']=='$144.85' and s['shipping']=='FREE' for s in states),
+          'headerAndFooterAlwaysVisible':all(s['visible'] and s['headerVisible'] for s in states),
+          'headerSavingsFooterStableOnScroll':all(abs(result['initial'][part]['top']-result['scrolled'][part]['top'])<1 for part in ('header','savingsStrip','footer')),
+          'itemsScrollIndependently':all(s['itemOverflowAuto'] and s['footerSeparated'] for s in states),
+          'noHorizontalOverflow':all(s['noHorizontalOverflow'] for s in states),
+          'noRuntimeErrors':not errors,'noUnexpectedTraffic':not rejected}
+        result['passed']=all(result['checks'].values())
+        assert result['passed'],result['checks']
+    except Exception as error:
+        result['passed']=False;result['error']=str(error)
+        page.screenshot(path=str(OUTPUT/f'{tag}-failure.png'))
+        raise
+    finally:
+        result['pageErrors']=errors;result['blockedRequests']=rejected
+        (OUTPUT/f'{tag}.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
+        context.close()
+    return result
+
+
+if __name__=='__main__':
+    OUTPUT.mkdir(parents=True,exist_ok=True)
+    results=[]
+    with sync_playwright() as p:
+        browser=p.chromium.launch(channel='msedge',headless=True)
+        try:
+            for width,height,mode in [(393,852,'page'),(430,932,'page'),(1440,1000,'drawer')]:
+                result=run(browser,width,height,mode);results.append(result)
+                print(f'SIMULATED {mode} {width}: {result["passed"]}',flush=True)
+        finally:browser.close()
+    summary={'simulated':True,'storeRequests':0,'orderPlaced':False,'passed':all(r['passed'] for r in results),'cases':[{'width':r['width'],'mode':r['mode'],'checks':r['checks']} for r in results]}
+    (OUTPUT/'results.json').write_text(json.dumps(summary,indent=2)+'\n',encoding='utf-8')
