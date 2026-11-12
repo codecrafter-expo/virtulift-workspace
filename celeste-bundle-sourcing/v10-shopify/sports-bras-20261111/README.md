@@ -1,6 +1,6 @@
 # UltraSculpt™ Sports Bras cart draft
 
-This package replaces the V10 tank upsell with a fixed supplier **3-bra pack at $39.95**. It uses **+ Add**, an explicit size choice and a supplier size-chart popup. The added pack displays **1 paid + 2 $0.00 rows**, backed by **one Shopify line, quantity 1**. The existing checkout footer and total presentation are preserved.
+This package replaces the V10 tank upsell with a fixed supplier **3-bra pack at $39.95**. It uses **+ Add**, an explicit size choice and a supplier size-chart popup. The added pack displays **1 paid + 2 $0.00 rows**, backed by **one Shopify line, quantity 1**. The paid row reads **Buy 1, Get 2 FREE**. The header, savings strip and footer stay visible while cart items scroll between them; the existing total above Checkout and amount inside its button are preserved. **Keep shopping** returns to the last visited same-origin product and selected variant.
 
 ## Catalog
 
@@ -13,18 +13,19 @@ This package replaces the V10 tank upsell with a fixed supplier **3-bra pack at 
 
 UNLISTED is store-level visibility, not a private draft product. Shopify automatically enabled both AI channels. A connector attempt to remove only those two was blocked: “Unpublishing is blocked to prevent accidental storefront catalog removal.” No bypass was attempted; remove them manually in Shopify Admin if desired. Do not describe this as Online Store only.
 
-The four upsell files are installed in draft theme **147176914995**, which remains **UNPUBLISHED**. The compact revision and all 12 individual-image URLs were verified in the final draft configuration. The existing cart section remains unchanged in this revision. [Open the V10 draft preview](https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0?preview_theme_id=147176914995). The three checked live-theme files in **146022301747** retain their previous hashes; see `compact-update/theme-before.json` and `compact-update/theme-after.json`.
+The five scoped files are installed in draft theme **147176914995**, which remains **UNPUBLISHED**. The latest header/footer, navigation and paid-row copy revision was reread and verified. All 12 individual-image URLs remain in its configuration. [Open the V10 draft preview](https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0?preview_theme_id=147176914995). The four checked existing live-theme files in **146022301747**, including global `assets/theme.js`, retain their previous hashes; see `sticky-footer/theme-after.json` and `sticky-footer/deploy-result.json`. The cart section and bra configuration are unchanged by this latest revision.
 
 ## Review and handoff
 
-Only four files under `after/` are theme targets:
+Only five files under `after/` are theme targets:
 
 1. `assets/sb-cart.js`
 2. `assets/sb-cart.css`
 3. `sections/sb-cart.liquid`
 4. `snippets/sb-bra-pack-config.liquid`
+5. `assets/theme.js` — append/update only the marked last-product tracker in a fresh live copy
 
-Read `ARCHITECTURE.md` for cart/recovery behavior and `CLAUDE-LIVE-DEPLOY-PROMPT.md` for future scoped installation. Preparing this handoff does not authorize publication.
+Read `ARCHITECTURE.md` for cart/recovery behavior and `CLAUDE-LIVE-DEPLOY-PROMPT.md` for future scoped installation. `DEPLOY-FILES.json` records the five reviewed files and hashes. The global tracker preserves the 104,757-byte original asset and appends only a 2,061-byte marked block; do not overwrite newer live work with the packaged global file. Preparing this handoff does not publish anything.
 
 Fulfillment files: `catalog/shopify-autods-pack-map.csv` and `catalog/shopify-pack-metadata.json`. Supplier buy quantity is **1 pack containing 3 bras**. **AutoDS mapping, monitoring and auto-order setup have not been performed.**
 
@@ -34,7 +35,9 @@ All 52 actual variants were verified with exact ASIN/pack/size, correct native m
 
 **Local simulated UI checks for the newer compact selector passed at 393px, 430px and 1440px.** See `compact-update/qa-local/qa-results.json` and its before-add, after-add and size-chart screenshots. The 393px report records a 148.25px upsell card, inline controls, the compare-at above the offer price, no overflow, one simulated native pack line and three visual rows. This made zero store requests; it validates local behavior and presentation, not actual Shopify acceptance. Earlier review results remain under `qa-local/` for provenance.
 
-**Actual Shopify bra-add acceptance, removal and checkout remain unverified because of HTTP 429.** The latest 393px attempt confirmed the correct draft theme and successfully cleared the isolated QA cart (HTTP 200), but the initial leggings `POST /cart/add.js` returned 429 before the bra Add action could be tested. There was no add retry or order. Final cleanup also returned 429 on all three bounded attempts; an empty cart could not be confirmed and the isolated browser context was closed (`compact-update/qa-draft/qa-393.json`). A successful local simulation is not Shopify transaction proof.
+**Pinned header/footer checks passed in 10 local cases and 30 scroll states:** drawer and cart page at 320, 375, 393, 430 and 1440px (`sticky-footer/qa-after/results.json`). Header, savings strip and footer stayed visible; first/last items and upsell remained reachable, with no overlap or changed amounts. **16 local navigation fixtures passed** (`tests/cart-navigation-results.json`), including selected variants, intermediate collection/cart pages, history/BFCache, blocked storage and rejection of external/cart/checkout destinations. These checks made zero storefront requests.
+
+**Actual Shopify bra-add acceptance, removal and checkout remain unverified.** The last completed 393px attempt confirmed the correct draft and cleared the isolated cart (HTTP 200), but the initial leggings add returned 429 before the bra Add action. No add retry or order occurred; final cleanup returned 429, so an empty cart was not confirmed (`compact-update/qa-draft/qa-393.json`). A later bounded rerun after the sticky update produced no viewport checkpoint or QA result and was stopped with exit code 1; no successful storefront cart operation was observed (`sticky-footer/qa-draft/attempt-status.json`). A successful local simulation or theme upload is not Shopify transaction proof.
 
 Automatic smart collections: Best Sellers **295580172339**, Products **295896711219**, Free Item Code Eligible **305504780339**. Legacy B2G1 collection **300378325043** is absent. Other promotion interactions still require actual checkout validation.
 

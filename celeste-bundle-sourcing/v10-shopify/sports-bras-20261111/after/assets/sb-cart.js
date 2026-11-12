@@ -934,7 +934,7 @@
       return '<article class="sb-line sb-line--bra' + (paid ? '' : ' sb-line--free') + '">' +
         '<img class="sb-line__img" src="' + esc(img(photo, 160)) + '" alt="' + esc(p.label + ' sports bra pack, ' + color + ' included') + '" width="76" height="76">' +
         '<div class="sb-line__mid"><div class="sb-line__t">' + titleHtml(BRA.title || r.name) + '</div><div class="sb-line__v">' + esc(color + ' · Size ' + info.variant.size) + '</div>' +
-        '<div class="sb-line__meta sb-line__meta--v10">' + (paid ? '<span class="sb-line__pair">3-bra pack</span>' : '<span class="sb-line__tag">BUY 1, GET 2 FREE</span>') +
+        '<div class="sb-line__meta sb-line__meta--v10">' + (paid ? '<span class="sb-line__pair">Buy 1, Get 2 FREE</span>' : '<span class="sb-line__tag">BUY 1, GET 2 FREE</span>') +
         '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(r.item.key) + '" aria-label="Remove the entire three-bra pack">Remove bundle</button></div></div>' +
         '<div class="sb-line__right">' + (paid && r.compare > r.effective ? '<s class="sb-line__was">' + money(r.compare) + '</s>' : '') +
         '<strong class="sb-line__now' + (paid ? '' : ' sb-line__now--free') + '">' + money(paid ? r.effective : 0) + '</strong></div></article>';
@@ -1124,15 +1124,38 @@
      boot with it - including the first refresh(), so the page rendered an
      empty bag. */
   if (el.veil) el.veil.addEventListener('click', shut);
-  /* "Keep shopping" should return to the product just left, not to a link chosen in the
-     theme editor. The product page writes its own path as it loads. */
+  /* Return to the last product, retaining its selected variant and preview URL.
+     The global theme tracker covers product pages without this cart section. */
   (function () {
-    var back = document.querySelector('.sb-cart__back');
+    var back = root.querySelector('.sb-cart__back');
     if (!back) return;
-    var last = null;
-    try { last = sessionStorage.getItem('clxLastProduct'); } catch (e) {}
-    if (last && last.indexOf('/products/') === 0) back.setAttribute('href', last);
+    function safeProductPath(value) {
+      if (!value) return '';
+      try {
+        var url = new URL(value, window.location.origin);
+        if (url.origin !== window.location.origin) return '';
+        if (!/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?(?:\/collections\/[^/]+)?\/products\/[^/]+\/?$/i.test(url.pathname)) return '';
+        return url.pathname + url.search + url.hash;
+      } catch (e) { return ''; }
+    }
+    function updateReturnLink() {
+      var destination = '';
+      if (window.CelesteLastProduct) {
+        destination = window.CelesteLastProduct.resolve();
+      } else {
+        destination = safeProductPath(document.referrer);
+        if (!destination) {
+          try { destination = safeProductPath(window.sessionStorage.getItem('clxLastProduct')); } catch (e) {}
+        }
+      }
+      // Direct cart visits without product history have a neutral browse fallback.
+      back.setAttribute('href', destination || '/collections/all');
+    }
+    updateReturnLink();
+    window.addEventListener('pageshow', updateReturnLink);
+    back.addEventListener('click', updateReturnLink);
   })();
+
 
   if (el.close) el.close.addEventListener('click', shut);
   document.addEventListener('keydown', function (e) {

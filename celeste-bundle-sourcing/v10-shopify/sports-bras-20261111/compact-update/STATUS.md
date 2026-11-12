@@ -33,6 +33,8 @@ All 12 uploaded individual-image URLs are now verified in the final draft config
 
 Draft theme **147176914995** remains **UNPUBLISHED**. The final compact CSS/JS and image configuration were uploaded and reread; `sections/sb-cart.liquid` is unchanged in this revision. The three checked live-theme files in **146022301747** retain their prior hashes. Evidence: `theme-before.json`, `theme-after.json` and `image-uploads.json`.
 
+**The later pinned-cart/navigation revision is now installed in the same draft.** Current handoff scope is five keys: the original four plus `assets/theme.js`, limited to a marked last-product tracker. Its original 104,757 bytes are preserved with a 2,061-byte append. The header and savings strip stay at the top, the footer stays at the bottom, and only items scroll between them. Keep shopping returns to the last valid product/variant. The paid bra row reads **Buy 1, Get 2 FREE**. The four checked existing live files remain unchanged (`../sticky-footer/theme-after.json` / `deploy-result.json`). `../DEPLOY-FILES.json` records the current reviewed file hashes.
+
 The catalog retains 13 genuine fixed supplier packs; the compact selector presents **three ranked recommendations** using first-legging color, color overlap and selected-size availability. Preserve the 36px inline controls and approximately 150px card.
 
 ## Testing distinction
@@ -40,5 +42,7 @@ The catalog retains 13 genuine fixed supplier packs; the compact selector presen
 - Earlier local simulated cart UI passed at 393px, 430px and 1440px with zero storefront requests. Those results are for the prior revision.
 - New compact-selector simulated UI checks: **passed at 393px, 430px and 1440px**, with zero store requests. Screenshot artifacts are under `qa-local/`.
 - All **23 local frontend checks** passed (`../tests/frontend-behavior-results.json`).
-- Actual Shopify bra-add acceptance, removal and checkout: **unverified**. The latest real-browser attempt reached the correct draft and cleared its isolated cart successfully (HTTP 200), but the initial leggings `POST /cart/add.js` returned 429 before the bra Add action. No add retry or order occurred. All three bounded final cleanup attempts returned 429 (`qa-draft/qa-393.json`); an empty cart could not be confirmed and the isolated context was closed.
+- Latest pinned layout: **10 local cases / 30 scroll states passed**, drawer and page at 320, 375, 393, 430 and 1440px (`../sticky-footer/qa-after/results.json`). Header/savings/footer stayed visible, no item overlap, all content reachable, prices preserved. Zero storefront requests.
+- **16 local navigation fixtures passed**, including variants, intermediate routes, history/BFCache and storage failure (`../tests/cart-navigation-results.json`). Zero storefront requests.
+- Actual Shopify bra-add acceptance, removal and checkout: **unverified**. The last completed real test reached the correct draft and cleared its isolated cart (HTTP 200), but adding leggings returned 429 before the bra action; final cleanup was unconfirmed (`qa-draft/qa-393.json`). A later bounded rerun after the sticky update emitted no QA result and was stopped with exit code 1; no successful storefront cart operation was observed (`../sticky-footer/qa-draft/attempt-status.json`). No order was placed.
 - No live-theme publication or AutoDS connection is part of this update.

@@ -7,6 +7,25 @@ import zipfile
 base = Path(__file__).resolve().parent
 files = json.loads((base / 'backup-files.json').read_text(encoding='utf-8'))
 required = [
+    'README.md',
+    'ARCHITECTURE.md',
+    'CLAUDE-LIVE-DEPLOY-PROMPT.md',
+    'REVIEW.html',
+    'DEPLOY-FILES.json',
+    'after/assets/sb-cart.js',
+    'after/assets/sb-cart.css',
+    'after/assets/theme.js',
+    'after/sections/sb-cart.liquid',
+    'after/snippets/sb-bra-pack-config.liquid',
+    'catalog/shopify-autods-pack-map.csv',
+    'catalog/shopify-pack-metadata.json',
+    'catalog/image-coverage.json',
+    'catalog/individual-image-urls.json',
+    'last-product-tracker.js',
+    'cart-return.js',
+    'tests/cart-navigation.cjs',
+    'tests/cart-navigation-results.json',
+    'sticky-footer/before/assets__theme.js',
     'manual-recolour.cjs',
     'images/individual/black.png',
     'images/individual/white-manual.png',
@@ -41,13 +60,14 @@ for folder, pattern in [
 ]:
     extras.extend(p.relative_to(base).as_posix() for p in (base / folder).glob(pattern))
 
-# Include compact revision QA, image-upload evidence and rollback sources.
+# Include compact/sticky revisions, QA, image-upload evidence and rollback sources.
 allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
-extras.extend(
-    p.relative_to(base).as_posix()
-    for p in (base / 'compact-update').rglob('*')
-    if p.is_file() and p.suffix.lower() in allowed_extensions and '__pycache__' not in p.parts
-)
+for revision in ('compact-update', 'sticky-footer'):
+    extras.extend(
+        p.relative_to(base).as_posix()
+        for p in (base / revision).rglob('*')
+        if p.is_file() and p.suffix.lower() in allowed_extensions and '__pycache__' not in p.parts
+    )
 
 excluded = {'images/individual/grey.png', 'images/individual/manual-grid-reference.png'}
 deny_names = ('.env', '.env.*', '*.pem', '*.key', '*token*.json', 'credentials*.json')

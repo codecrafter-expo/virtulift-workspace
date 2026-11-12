@@ -16,9 +16,11 @@ Reference product `7983587131443` remains unchanged and DRAFT. The old Twist Tan
 
 The upsell shows **UltraSculpt™ Sports Bras**, the selected supplier pack hero, fixed **Colours** choice, explicit bra size, **Size chart**, **BUY 1, GET 2 FREE**, $39.95/$69.99 and **+ Add**. Its compact selector ranks exactly three genuine supplier packs against the leggings colors, prioritizes the first leggings color and filters by the selected available size. It never invents a combination or promises all leggings colors match. Bra size is selected explicitly, not copied from leggings size.
 
-After adding, customers see **three component rows**: the first carries the native $39.95 pack amount; the next two show **$0.00**. Colors and shared size come from the exact supplier pack. All three are display rows backed by **one Shopify line, quantity 1**. Every Remove bundle control targets that same native line. The $69.99 comparison is counted once for the complete pack.
+After adding, customers see **three component rows**: the first carries the native $39.95 pack amount and **Buy 1, Get 2 FREE** offer text; the next two show **$0.00**. Colors and shared size come from the exact supplier pack. All three are display rows backed by **one Shopify line, quantity 1**. Every Remove bundle control targets that same native line. The $69.99 comparison is counted once for the complete pack, adding $30.04 savings once.
 
-The original cart footer, total row, savings presentation and **CHECKOUT · $amount** button retain their existing layout. The rejected checkout-total redesign is not included.
+The original footer content, total row, savings presentation and **CHECKOUT · $amount** button are preserved, including the total in both positions. The latest layout keeps header/savings strip and footer visible while only the items scroll between them. The rejected checkout-total redesign is not included.
+
+**Keep shopping** resolves the last same-origin product URL and selected variant. A small global tracker covers all product pages, not only V10. A direct product referrer takes priority during ordinary navigation; stored history handles intermediate collection/cart routes and reloads, with newer history preferred on back/forward and BFCache restoration. External URLs and non-product storage cannot become destinations. Storage failure degrades safely; `/collections/all` is the neutral fallback when no product history exists. `assets/theme.js` preserves its original 104,757 bytes and appends only the 2,061-byte marked tracker. Fresh live installation must merge only that block.
 
 1. Resolve a real fixed-pack/size variant. Configuration rejects a wrong product ID, missing/unavailable variant or native price other than $39.95.
 2. + Add requires a valid explicit bra size and prevents duplicate taps during the request.
@@ -27,7 +29,7 @@ The original cart footer, total row, savings presentation and **CHECKOUT · $amo
 5. On failure, roll back only the line created by that attempt. Preserve leggings and unrelated items. If removal cannot be confirmed, block checkout until a fresh cart proves a valid state.
 6. Render the three components from authoritative catalog data. A forged property cannot impersonate an unknown variant.
 
-## Four theme files
+## Five theme files
 
 | File under `after/` | Responsibility |
 |---|---|
@@ -35,8 +37,9 @@ The original cart footer, total row, savings presentation and **CHECKOUT · $amo
 | `assets/sb-cart.css` | Scoped compact upsell and responsive chart styles |
 | `sections/sb-cart.liquid` | Loads configuration into the existing cart |
 | `snippets/sb-bra-pack-config.liquid` | Exact product/pack/variant/images/chart data and availability/price checks |
+| `assets/theme.js` | Marked last-product tracker only; preserve unrelated global code |
 
-Helper scripts are authoring sources, not extra theme upload targets.
+Helper scripts are authoring sources, not extra theme upload targets. `DEPLOY-FILES.json` records reviewed file hashes; `sticky-footer/before/assets__theme.js` preserves the global asset baseline.
 
 ## Checkout isolation
 
@@ -61,10 +64,12 @@ All 52 ASIN/pack/size mappings and 13 pack heroes match fresh Amazon parent data
 - `catalog/mapping-validation.json`: all 52 native variants match source SKU/color/size and $39.95; all 13 hero mappings verified. Subsequent catalog verification also confirmed all 52 compare-at values at $69.99 and correct native media assignments.
 - `tests/frontend-behavior-results.json`: **23 local Node VM checks passed**, including three-pack recommendations, add, virtual rows, rollback and size validation. These are simulations, not Shopify transaction proof.
 - `pricing-isolation-results.json`: local Function fixtures passed; no remote Function deployment.
-- Four scoped files are installed in draft theme **147176914995**, still **UNPUBLISHED**. The compact CSS/JS and all 12 individual URLs in the configuration were verified; the cart section is unchanged in this revision. Preview: [V10 sports bra cart draft](https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0?preview_theme_id=147176914995).
-- The three checked live-theme files in **146022301747** retain their previous hashes (`compact-update/theme-before.json` / `theme-after.json`). All 13 supplier packs have complete individual-color URL mappings.
+- Five scoped files are installed in draft theme **147176914995**, still **UNPUBLISHED**. The latest header/footer, navigation and copy revision was reread and verified (`sticky-footer/theme-after.json` / `deploy-result.json`); the cart section and bra configuration are unchanged in this revision. Preview: [V10 sports bra cart draft](https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0?preview_theme_id=147176914995).
+- The four checked existing live-theme files in **146022301747**, including `assets/theme.js`, retain their previous hashes. All 12 individual URLs and all 13 supplier packs have complete image mappings.
 - `compact-update/qa-local/qa-results.json`: **the newer compact selector passed simulated UI checks at 393px, 430px and 1440px**, with zero storefront requests. The 393px report records a 148.25px card, inline controls, compare-at above price, no overflow, one simulated native pack line, three visual rows and group removal. This does not verify Shopify transaction acceptance. Earlier local review evidence remains under `qa-local/`.
-- **Actual draft browser/cart/checkout QA is incomplete:** the latest 393px attempt confirmed draft theme 147176914995 and cleared its isolated cart with HTTP 200, but the initial leggings `POST /cart/add.js` returned HTTP 429 before the bra Add action. No add retry or order occurred. All three bounded final cleanup attempts returned 429 (`compact-update/qa-draft/qa-393.json`); an empty cart was not confirmed and the isolated context was closed. Recheck actual Shopify bra-add acceptance, removal and checkout after the rate limit clears; do not mark them passed based on local tests or successful theme upload.
+- `sticky-footer/qa-after/results.json`: **10 local cases / 30 scroll states passed**, covering drawer and cart page at 320, 375, 393, 430 and 1440px. Header/savings strip and footer stayed visible; content remained independently scrollable and reachable with no overlap or changed amounts. Zero storefront requests.
+- `tests/cart-navigation-results.json`: **16 local navigation fixtures passed**, including selected variants, intermediate routes, history/BFCache, unavailable storage and unsafe destination rejection. Zero storefront requests.
+- **Actual draft browser/cart/checkout QA is incomplete:** the last completed 393px attempt confirmed draft theme 147176914995 and cleared its isolated cart with HTTP 200, but the initial leggings add returned HTTP 429 before the bra Add action. No add retry or order occurred. All three final cleanup attempts returned 429, so an empty cart was not confirmed (`compact-update/qa-draft/qa-393.json`). A later bounded rerun after the sticky update emitted no viewport checkpoint or QA result and was stopped with exit code 1; no successful storefront cart operation was observed (`sticky-footer/qa-draft/attempt-status.json`). Recheck actual Shopify bra-add acceptance, removal and checkout; do not mark them passed based on local tests or theme upload.
 - No AutoDS connection or live-theme publication is included. Product publications are the three channels listed above.
 
 Shopify references: [Unlisted products](https://shopify.dev/docs/apps/build/product-merchandising/unlisted-products), [status announcement](https://shopify.dev/changelog/posts/new-unlisted-product-status), [Ajax API](https://shopify.dev/docs/api/ajax).

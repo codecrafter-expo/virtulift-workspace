@@ -95,7 +95,7 @@
       return '<article class="sb-line sb-line--bra' + (paid ? '' : ' sb-line--free') + '">' +
         '<img class="sb-line__img" src="' + esc(img(photo, 160)) + '" alt="' + esc(p.label + ' sports bra pack, ' + color + ' included') + '" width="76" height="76">' +
         '<div class="sb-line__mid"><div class="sb-line__t">' + titleHtml(BRA.title || r.name) + '</div><div class="sb-line__v">' + esc(color + ' · Size ' + info.variant.size) + '</div>' +
-        '<div class="sb-line__meta sb-line__meta--v10">' + (paid ? '<span class="sb-line__pair">3-bra pack</span>' : '<span class="sb-line__tag">BUY 1, GET 2 FREE</span>') +
+        '<div class="sb-line__meta sb-line__meta--v10">' + (paid ? '<span class="sb-line__pair">Buy 1, Get 2 FREE</span>' : '<span class="sb-line__tag">BUY 1, GET 2 FREE</span>') +
         '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(r.item.key) + '" aria-label="Remove the entire three-bra pack">Remove bundle</button></div></div>' +
         '<div class="sb-line__right">' + (paid && r.compare > r.effective ? '<s class="sb-line__was">' + money(r.compare) + '</s>' : '') +
         '<strong class="sb-line__now' + (paid ? '' : ' sb-line__now--free') + '">' + money(paid ? r.effective : 0) + '</strong></div></article>';

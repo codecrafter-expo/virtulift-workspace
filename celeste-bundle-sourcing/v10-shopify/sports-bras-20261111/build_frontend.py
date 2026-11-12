@@ -26,7 +26,13 @@ js = js.replace("  el.go.addEventListener('click', function () {", "  el.go.addE
 marker = '  /* ----------------------------------------------------------- open/shut */'
 assert marker in js
 js = js.replace(marker, (HERE / 'bra-functions.js').read_text(encoding='utf-8') + '\n' + marker)
+return_start = js.index('  /* "Keep shopping" should return')
+return_end = js.index('  if (el.close)', return_start)
+js = js[:return_start] + (HERE / 'cart-return.js').read_text(encoding='utf-8') + '\n\n' + js[return_end:]
 (OUT / 'sb-cart.js').write_text(js, encoding='utf-8')
 css = (BASE / 'sb-cart.css').read_text(encoding='utf-8')
-(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8'), encoding='utf-8')
+(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8'), encoding='utf-8')
+theme_js = (HERE / 'sticky-footer/before/assets__theme.js').read_bytes()
+assert b'CELESTE:LAST-PRODUCT:START' not in theme_js
+(OUT / 'theme.js').write_bytes(theme_js + b'\n' + (HERE / 'last-product-tracker.js').read_bytes())
 print('Built sports bra cart assets:', OUT)
