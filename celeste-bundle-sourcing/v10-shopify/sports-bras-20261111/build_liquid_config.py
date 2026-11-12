@@ -5,10 +5,13 @@ import re
 
 ROOT = Path(__file__).resolve().parent
 metadata = json.loads((ROOT / 'catalog/shopify-pack-metadata.json').read_text(encoding='utf-8'))
-image_map_file = ROOT / 'catalog/individual-image-urls.json'
+image_map_file = ROOT / 'catalog/individual-image-square-grey-urls.json'
+if not image_map_file.exists():
+    image_map_file = ROOT / 'catalog/individual-image-urls.json'
 image_map = json.loads(image_map_file.read_text(encoding='utf-8')) if image_map_file.exists() else {}
 if 'images' in image_map:
     image_map = image_map['images']
+image_map = {colour: value.get('url', '') if isinstance(value, dict) else value for colour, value in image_map.items()}
 PRODUCT_ID = 8065744306227
 HANDLE = 'ultrasculpt-sports-bras-3-pack'
 size_labels = {'Small': 'S', 'Medium': 'M', 'Large': 'L', 'X-Large': 'XL'}

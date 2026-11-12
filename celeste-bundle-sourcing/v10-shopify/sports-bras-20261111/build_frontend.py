@@ -61,6 +61,10 @@ js = js.replace(marker, (HERE / 'bra-functions.js').read_text(encoding='utf-8') 
 return_start = js.index('  /* "Keep shopping" should return')
 return_end = js.index('  if (el.close)', return_start)
 js = js[:return_start] + (HERE / 'cart-return.js').read_text(encoding='utf-8') + '\n\n' + js[return_end:]
+# V10 paid/free cart rows share one concise name; other products keep theirs.
+v10_name = "      name: (prop(item, '_sb_name') || item.product_title || '')"
+assert v10_name in js
+js = js.replace(v10_name, "      name: String(item.product_id) === '8057659490355' ? 'UltraSculpt™ Leggings' : (prop(item, '_sb_name') || item.product_title || '')")
 # Optional package protection is a real Shopify line, isolated from merchandise.
 js = js.replace('  var BRA = UP.braPack || {};', '''  var BRA = UP.braPack || {};
   var PROTECTION = CFG.protection || {};

@@ -23,6 +23,10 @@ required = [
     'catalog/shopify-pack-metadata.json',
     'catalog/image-coverage.json',
     'catalog/individual-image-urls.json',
+    'catalog/individual-image-square-grey-urls.json',
+    'polish-review-20261111/image-audit/square-grey-manifest.json',
+    'polish-review-20261111/theme-inventory-before.json',
+    'polish-review-20261111/theme-inventory-after.json',
     'last-product-tracker.js',
     'cart-return.js',
     'footer-presentation.css',
@@ -59,6 +63,9 @@ required = [
     'total-compare-review/README.md',
     'shipping-unlocked-review/README.md',
     'protection-review/README.md',
+    'polish-review-20261111/README.md',
+    'polish-review-20261111/build_pdp_benefits.py',
+    'polish-review-20261111/qa_pdp_benefits.py',
 ]
 missing_required = [name for name in required if not (base / name).is_file()]
 if missing_required:
@@ -68,6 +75,7 @@ extras = list(required)
 for folder, pattern in [
     ('images/individual', 'retry-*.json'),
     ('images/references', '*.jpg'),
+    ('images/cart-square-grey', '*.png'),
     ('qa-local', '*.png'),
     ('qa-final', '*.png'),
 ]:
@@ -75,7 +83,7 @@ for folder, pattern in [
 
 # Include compact/sticky revisions, QA, image-upload evidence and rollback sources.
 allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
-for revision in ('compact-update', 'sticky-footer', 'single-total-review', 'total-compare-review', 'shipping-unlocked-review', 'protection-review'):
+for revision in ('compact-update', 'sticky-footer', 'single-total-review', 'total-compare-review', 'shipping-unlocked-review', 'protection-review', 'polish-review-20261111'):
     extras.extend(
         p.relative_to(base).as_posix()
         for p in (base / revision).rglob('*')

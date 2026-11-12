@@ -230,7 +230,7 @@
          "UltraSculpt Leggings - Buy 2, Get 2 FREE" above a badge saying the same
          thing again. New adds carry the clean name; this takes the suffix off the
          bags that already hold the old one, so nobody has to empty their bag. */
-      name: (prop(item, '_sb_name') || item.product_title || '')
+      name: String(item.product_id) === '8057659490355' ? 'UltraSculpt™ Leggings' : (prop(item, '_sb_name') || item.product_title || '')
         .replace(/\s*[-–—]\s*Buy\s*\d+\s*,\s*Get\s*\d+\s*FREE\s*$/i, ''),
       addon: prop(item, '_sb_addon') === '1',
       compare: cmp * qty,
@@ -1245,7 +1245,7 @@
       '<span class="sb-protection__price">' + money(Number(PROTECTION.price)) + '</span>' +
       '<button type="button" class="sb-protection__toggle" data-sb-protection-toggle role="switch" aria-label="Package protection, ' + esc(money(Number(PROTECTION.price))) + ' one time" aria-checked="' + checked + '"' +
       (disabled ? ' disabled' : '') + (protectionBusy ? ' aria-busy="true"' : '') + '><span></span></button></div>' +
-      '<div class="sb-protection__details" data-sb-protection-details hidden><strong>Optional, one-time protection</strong><p>' + money(Number(PROTECTION.price)) + ' per order. Celeste L’Amour handles claims for damage, loss or theft in transit. Contact <a href="mailto:celestelamourvirtue@gmail.com">celestelamourvirtue@gmail.com</a>. This does not replace your existing rights or standard order support.</p></div>' +
+      '<div class="sb-protection__details" data-sb-protection-details hidden><strong>We&#39;ve Got You Covered</strong><p>For loss, damage, theft, missing or wrong items, return to sender, and other carrier mistakes.</p><strong>No-Hassle Replacements</strong><p>Get fast replacements on easily approved claims.</p></div>' +
       (PROTECTION.available !== true ? '<p class="sb-protection__unavailable">Package protection is currently unavailable.</p>' : '');
   }
   function toggleProtection() {
