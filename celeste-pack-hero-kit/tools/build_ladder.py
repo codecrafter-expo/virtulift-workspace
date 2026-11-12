@@ -30,6 +30,11 @@ import csv
 import json
 import os
 import re
+import sys
+
+import numpy as np
+
+sys.path.insert(0, "C:/Users/keita/OneDrive/Desktop/celeste-qty-break/audit/heroqc")
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEASURED = os.path.join(KIT, "refs", "celeste", "ultrasculpt", "MEASURED.json")
@@ -104,42 +109,53 @@ BUNDLES = {
         ("Staple", ["Black", "Carbon", "Mood Indigo", "Volcanic Ash", "Almond Milk"], "five different, dark to light"),
         ("Earth", ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Almond Milk"], "Celeste-only earth tones, dark to light"),
     ],
-    # The 6-Pack set mirrors the Amazon 6-pack listing (B0DHG8KP5L), which carries 16 colour
-    # combinations - a black-led + accents pattern, far wider than True Classic's neutrals-only
-    # slots. The first five are the line-ups ALREADY LIVE and are kept byte-identical. The rest are
-    # mapped from the Amazon variant thumbnails by COLOUR FAMILY: only the selected variant's names
-    # were legible ("Black, black, navy, brown, army Green, cassis" -> Amazon Named below), so the
-    # other ten are Celeste's nearest family match and are owner-confirmable, not transcribed.
-    6: [
-        ("Staple", ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Almond Milk"], "LIVE line-up, unchanged"),
-        ("Black + Almond", ["Black", "Black", "Black", "Almond Milk", "Almond Milk", "Almond Milk"], "LIVE line-up, unchanged"),
-        ("All Black", ["Black"] * 6, "LIVE line-up, unchanged / Amazon all-black tile"),
-        ("Classic", ["Black", "Black", "Carbon", "Carbon", "Almond Milk", "Almond Milk"], "LIVE line-up, unchanged"),
-        ("Earth", ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Buckskin", "Almond Milk"], "LIVE line-up, unchanged"),
-        ("Amazon Named", ["Black", "Black", "Carbon", "Thick Earthy Brown", "Deep Woodland Green", "Red Plum"],
-         "Amazon's selected variant: black, black, navy, brown, army green, cassis (cassis -> Red Plum)"),
-        ("Greyscale", ["Black", "Black", "Black", "Volcanic Ash", "Falling Gray Purple", "Almond Milk"],
-         "Amazon tile: three blacks stepping into greys and a light"),
-        ("Red Room", ["Black", "Black", "Volcanic Ash", "Tibetan Red", "Evening Red", "Red Plum"],
-         "Amazon tile: black-led with the red/maroon family"),
-        ("Blue Hour", ["Black", "Black", "Volcanic Ash", "Carbon", "Majolica Blue", "Whale Blue"],
-         "Amazon tile: black-led with the blue family, dark to light"),
-        ("Sage", ["Black", "Black", "Volcanic Ash", "Grass Grey Green", "Kashmir", "Iceberg Green"],
-         "Amazon tile: black-led with the green family, dark to light"),
-        ("Bright", ["Black", "Whale Blue", "Vallarta Blue", "Pink Power", "Iceberg Green", "Almond Milk"],
-         "Amazon tile: light blue / pink / mint brights"),
-        ("Pink + Teal", ["Black", "Black", "June Bug", "Pink Power", "Fusion Coral", "Almond Milk"],
-         "Amazon tile: black with pink and teal"),
-        ("Mauve", ["Black", "Volcanic Ash", "Night's Purple", "Falling Gray Purple", "Whale Blue", "Almond Milk"],
-         "Amazon tile: grey, mauve and periwinkle"),
-        ("Navy + Brown", ["Black", "Black", "Carbon", "Majolica Blue", "Thick Earthy Brown", "Dawn Brown"],
-         "Amazon tile: black, blue and brown together"),
-        ("Pop", ["Black", "Volcanic Ash", "Vallarta Blue", "Pink Power", "Aura Orange", "Almond Milk"],
-         "Amazon tile: grey/blue with a magenta and a hot accent"),
-        ("Camo Neutral", ["Black", "Black", "Black", "Deep Woodland Green", "Grass Grey Green", "Almond Milk"],
-         "Amazon tile: blacks into army green and a cream"),
-    ],
 }
+
+# ---------------------------------------------------------------- the Amazon 6-Pack set
+# The 6-Pack is NOT built from the store's palette. It reproduces the sixteen colourways on the
+# Amazon 6-pack listing (B0DHG8KP5L), sampled out of the variant-grid screenshots - see
+# AMAZON-6PACK-COLOURS.md for the method and its limits.
+#
+# Each colour is (name, hex, confidence):
+#   "sampled"   measured off the tile with the heroqc trimmed-mean sampler
+#   "repeat"    the sampler could not separate adjacent identical darks; the tile does show a
+#               repeated garment there, so the neighbour's value is reused
+#   "estimated" read by eye from the 3x upscale because the sampled run was a shadow artifact.
+#               THESE ARE THE ONES TO CORRECT FIRST if the owner supplies the real names.
+#
+# There is no reference PHOTOGRAPH for any of these, so the prompts invert the usual rule: the hex
+# becomes the truth and nothing is attached per colour. The colour gate loosens accordingly.
+S, R, E = "sampled", "repeat", "estimated"
+AMZ_6PACK = [
+    ("Amazon 01", [("Black", "#171717", S), ("Black", "#171717", R), ("Navy", "#414967", S),
+                   ("Brown", "#4F3D3F", E), ("Cassis", "#433135", S), ("Army Green", "#585B4D", S)],
+     "the one named variant: black, black, navy, brown, army Green, cassis"),
+    ("Amazon 02", [("Black", "#171717", S), ("Grey", "#535465", S), ("Periwinkle", "#8691B9", S),
+                   ("Crimson", "#73273D", S), ("Brown", "#503D40", S), ("Olive", "#575B4D", S)], ""),
+    ("Amazon 03", [("Black", "#1C1C1C", S), ("Black", "#1C1C1C", R), ("Black", "#1C1C1C", R),
+                   ("Grey", "#504F54", S), ("Dark Olive", "#444736", S), ("Camo Olive", "#1A1B12", S)], ""),
+    ("Amazon 04", [("Black", "#181818", S), ("Black", "#181818", R), ("Black", "#181818", R),
+                   ("Grey", "#4D4245", S), ("Dark Maroon", "#4C4244", S), ("Burgundy", "#3A1A22", E)], ""),
+    ("Amazon 06", [("Black", "#232323", S), ("Black", "#232323", R), ("Charcoal", "#2F2D38", S),
+                   ("Dark Grey", "#2F2D38", R), ("Grey", "#747179", S), ("Light Grey", "#A2A0AB", S)], ""),
+    ("Amazon 07", [("Black", "#171717", S), ("Grey", "#535566", S), ("Wine", "#823950", S),
+                   ("Red", "#BF545A", S), ("Olive", "#58594A", S), ("Dark Olive", "#383A2E", S)], ""),
+    ("Amazon 08", [("Black", "#191919", S), ("Black", "#191919", R), ("Grey", "#6A686E", S),
+                   ("Grey", "#6A686E", R), ("Blue", "#444E6D", S), ("Navy", "#1F2B4F", S)], ""),
+    ("Amazon 09", [("Black", "#1D1C1E", S), ("Grey", "#6D6C71", S), ("Light Blue", "#AFCAE9", S),
+                   ("Pink", "#FDA6D3", S), ("Mint", "#A1D8C8", S), ("Teal", "#2E6051", S)], ""),
+    ("Amazon 11", [("Black", "#171717", E), ("Grey", "#535464", S), ("Periwinkle", "#8893BC", S),
+                   ("Red", "#BF525A", S), ("Sage", "#9FB595", S), ("Olive Sage", "#909E81", S)], ""),
+    ("Amazon 12", [("Black", "#181818", S), ("Black", "#181818", R), ("Black", "#181818", R),
+                   ("Pink", "#F57187", S), ("Teal", "#347187", S), ("Teal Grey", "#516A74", S)], ""),
+    ("Amazon 13", [("Black", "#181818", S)] * 6, "the all-black tile"),
+    ("Amazon 14", [("Black", "#151515", S), ("Grey", "#605D68", S), ("Mauve", "#92808D", S),
+                   ("Periwinkle", "#8794B7", S), ("Blue Grey", "#6A7998", S), ("Blue", "#687695", S)], ""),
+    ("Amazon 15", [("Black", "#181818", S), ("Black", "#181818", R), ("Black", "#181818", R),
+                   ("Grey", "#5C5D69", S), ("Navy", "#4A3F40", S), ("Dark Brown", "#4C4041", S)], ""),
+    ("Amazon 16", [("Black", "#1E1E20", S), ("Grey", "#585968", S), ("Blue", "#347DEA", S),
+                   ("Bright Blue", "#327BE7", S), ("Magenta", "#DB558C", S), ("Deep Pink", "#B83871", S)], ""),
+]
 
 # A chat longer than this saturates colour (the runbook's "two drifts in a row = new chat" rule),
 # so a pack size with more bundles than this is split across lettered chats.
@@ -251,6 +267,27 @@ def custom_prompt(job_id, n, stack, hexes):
             % (job_id, n, n, names))
 
 
+def amz_pack_prompt(job_id, n, label, colours):
+    """6-Pack prompt for an Amazon colourway: no reference photo exists, so the hex is the truth."""
+    g = GEOM[n]
+    lead = ("[%s] 6-Pack %s - make ONE single image (not a collage, not a grid, not several options).\n"
+            % (job_id, label))
+    geo = ("Exactly SIX leggings in a staggered diagonal row, like the True Classic pants reference: "
+           "legging 1 at the back, furthest left and highest; each next legging sits in front of the "
+           "previous one, about %.1f%% of the image width further right and about %.0f%% of the image "
+           "height lower. Each legging is about %.0f%% of the image width wide, so each %s; the 6th "
+           "legging (front) is fully visible. The whole group spans about %.0f%% of the image width.\n"
+           % (g["step"], g["down"], g["w"], overlap_phrase(n), g["span"]))
+    lines = ["Colours from back (left) to front (right). There is NO photo for these colours - "
+             "render each hex exactly as given, as a solid even garment colour:"]
+    for i, (cname, chex, _conf) in enumerate(colours, 1):
+        lines.append("%d. %s - exactly %s" % (i, cname, chex))
+    tail = ("Background %s, flat. Follow every rule from the start of this chat. Exactly six leggings, "
+            "nothing else, no text. Do not let any colour drift toward the colours of earlier images "
+            "in this chat." % BG)
+    return lead + geo + "\n".join(lines) + "\n" + tail + "\n"
+
+
 def refs_for(colour, measured):
     """The reference files to attach for a colour, in preference order."""
     rec = measured["colours"].get(colour) or {}
@@ -319,7 +356,7 @@ def main():
                              "Remove every letter, word, label, badge and logo. The image must contain no text at all."]})
 
     # ---------------- 2 / 3 / 4 / 5 / 6-pack ----------------
-    for n in (2, 3, 4, 5, 6):
+    for n in (2, 3, 4, 5):
         allb = BUNDLES[n]
         parts = [allb[i:i + BUNDLES_PER_CHAT] for i in range(0, len(allb), BUNDLES_PER_CHAT)]
         for pi, part in enumerate(parts, 1):
@@ -370,6 +407,59 @@ def main():
                                  "The background must be one flat warm light grey %s from edge to edge: no gradient, vignette or floor line." % BG,
                                  "Remove every letter, word, label and logo. The image must contain no text at all."]})
 
+    # ---------------- 6-Pack: the Amazon colourways ----------------
+    n = 6
+    parts = [AMZ_6PACK[i:i + BUNDLES_PER_CHAT] for i in range(0, len(AMZ_6PACK), BUNDLES_PER_CHAT)]
+    for pi, part in enumerate(parts, 1):
+        chat = "LD-6PACK-%s" % chr(64 + pi)
+        chats.append({"chat": chat, "product": PRODUCT, "pack_size": n,
+                      "title": "Celeste UltraSculpt 6-Pack heroes (Amazon colourways) %d of %d"
+                               % (pi, len(parts)),
+                      "setup_prompt_file": "prompts/%s__00-setup.txt" % chat,
+                      "setup_attach": anchors + tc_six,
+                      "setup_prompt": setup_text(chat,
+                          "This chat is for 6-Pack hero images. In this chat the HEX IS THE TRUTH: "
+                          "I will give each colour as a hex and there is no photo for it. The Celeste "
+                          "style anchors are for the GARMENT only - its shape, waistband, pockets and "
+                          "taper - never for its colour."),
+                      "phase": 1})
+        for bi, (label, cols, note) in enumerate(part, 1):
+            jid = "%s-%02d" % (chat, bi)
+            jobs.append({"job": jid, "chat": chat, "phase": 1, "product": PRODUCT, "pack_size": n,
+                         "pack": "6-Pack %s" % label,
+                         "colours_back_to_front": [c[0] for c in cols],
+                         "hexes": [{"name": c[0], "hex": c[1], "confidence": c[2]} for c in cols],
+                         "attach": [],
+                         "prompt_file": "prompts/%s.txt" % jid,
+                         "prompt": amz_pack_prompt(jid, n, label, cols),
+                         "output": "outputs/ladder/raw/celeste-%s-6pack-%s.png" % (PRODUCT, slug(label)),
+                         "final": "outputs/ladder/final/celeste-%s-6pack-%s.png" % (PRODUCT, slug(label)),
+                         "expect_leggings": n,
+                         "kind": "pack hero (Amazon colourway)",
+                         "fills": "the 6-Pack tile and its gallery hero",
+                         "mirrors": note or "Amazon 6-pack listing B0DHG8KP5L, sampled from the variant grid",
+                         "colour_source": "AMAZON thumbnail sample - NOT a Celeste colour and NOT a photograph",
+                         "geometry": GEOM[n],
+                         "qc": {"count": n,
+                                "order": "back-left to front-right must read %s"
+                                         % ", ".join(c[0] for c in cols),
+                                "colour": "LOOSENED GATE: no reference photo exists. Check each legging "
+                                          "reads as the right colour FAMILY in the right order. The usual "
+                                          "6 dE00 per-legging check does not apply - see "
+                                          "AMAZON-6PACK-COLOURS.md.",
+                                "visual": ["exactly 6 leggings, nothing else",
+                                           "the Celeste legging shape, NOT a True Classic shirt or chino",
+                                           "flat %s background edge to edge" % BG,
+                                           "bottom 15%% clear (the tile's Customize bar covers it)",
+                                           "no text, no logo, no badge"]},
+                         "retry": [
+                             "You returned several pictures in one. I need ONE single image: exactly 6 leggings in one cascade.",
+                             "That has the wrong number of leggings. Make it again with exactly 6 leggings, nothing else.",
+                             "You drew a shirt/chino from the True Classic reference. The garment must be the Celeste legging from the style anchors; the True Classic photos are only for layout, background and light.",
+                             "Legging [k] must be exactly [hex]. Keep everything else the same and fix only that colour.",
+                             "The background must be one flat warm light grey %s from edge to edge: no gradient, vignette or floor line." % BG,
+                             "Remove every letter, word, label and logo. The image must contain no text at all."]})
+
     # ---------------- Custom Pack tiles ----------------
     chat = "LD-CUSTOM"
     stack_colours = list(dict.fromkeys(sum((CUSTOM_STACK[n] for n in CUSTOM_TIERS), [])))
@@ -417,6 +507,31 @@ def main():
         print("  %-10s %2d images" % (label, len(by[k])))
     print("messages with attachments: %d  (ChatGPT Plus allows about 18 a day -> %d days)"
           % (att_msgs, (att_msgs + 17) // 18))
+    # Guard: two adjacent Amazon colours sampling within 3 dE00 would render as one garment.
+    # That is the sampler failing to separate overlapping garments, not a real repeat - it is
+    # exactly where the owner's real colour names are needed.
+    try:
+        import heroqc_lib as _L
+        dupes = []
+        for j in jobs:
+            hx = j.get("hexes")
+            if not isinstance(hx, list):
+                continue
+            for p1, p2 in zip(hx, hx[1:]):
+                if p1["name"] == p2["name"]:
+                    continue
+                de = _L.de2000(_L.srgb_to_lab(np.array(_L.hex_rgb(p1["hex"]), dtype=float)),
+                               _L.srgb_to_lab(np.array(_L.hex_rgb(p2["hex"]), dtype=float)))
+                if de < 3.0:
+                    dupes.append((j["job"], p1["name"], p2["name"], round(float(de), 1)))
+        if dupes:
+            print("")
+            print("NEAR-DUPLICATE adjacent colours (%d) - these need the real Amazon names:" % len(dupes))
+            for d_ in dupes:
+                print("  %-16s %s / %s  (%.1f dE00)" % d_)
+    except Exception as _e:
+        print("(adjacent-colour check skipped: %s)" % _e)
+
     missing = [j["job"] for j in jobs
                if j["pack_size"] not in (0,) and not j["attach"] and "Black" not in j["colours_back_to_front"]]
     if missing:

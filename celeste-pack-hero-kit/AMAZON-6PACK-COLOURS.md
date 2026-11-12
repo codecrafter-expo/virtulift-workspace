@@ -67,6 +67,28 @@ in the table - send a screenshot with those in view and they go straight in.
 
 ---
 
+## Built, 2026-11-11
+
+These hexes are now live in the kit. `tools/build_ladder.py` holds them as `AMZ_6PACK` and the
+6-Pack chats (`LD-6PACK-A`, `LD-6PACK-B`) render from them: **14 jobs, no per-colour attachments.**
+Confidence across the 84 colour entries: **68 sampled, 13 repeat, 3 estimated.**
+
+### The five pairs that need your names
+
+The builder flags any two adjacent colours sampling within 3 dE00. These would render as one
+garment, which means the sampler could not separate two overlapping garments in that tile:
+
+| job | pair | dE00 |
+|---|---|---|
+| LD-6PACK-A-04 | Grey / Dark Maroon | 0.8 |
+| LD-6PACK-A-05 | Charcoal / Dark Grey | 0.0 |
+| LD-6PACK-B-04 | Blue Grey / Blue | 1.2 |
+| LD-6PACK-B-05 | Navy / Dark Brown | 0.6 |
+| LD-6PACK-B-06 | Blue / Bright Blue | 0.8 |
+
+Fixing one is a single line in `AMZ_6PACK` and a rebuild. The check reruns on every build, so a bad
+pair cannot slip through silently.
+
 ## What changes in the prompts
 
 The pack prompts currently say *"the hex code is a guide; the photo is the truth"* and attach a
