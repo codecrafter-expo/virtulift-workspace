@@ -29,6 +29,8 @@ def measure(page):
         shippingBarTop:document.querySelector('.sb-cart__shipping-unlocked').getBoundingClientRect().top,
         shippingBarBottom:document.querySelector('.sb-cart__shipping-unlocked').getBoundingClientRect().bottom,
         savings:document.querySelector('[data-sb-saved]').textContent,
+        savingsLabelColor:getComputedStyle(document.querySelector('.sb-cart__row--save span')).color,
+        shippingLabelColor:getComputedStyle(document.querySelector('[data-sb-ship-row] span')).color,
         compare:document.querySelector('[data-sb-compare]').textContent,
         compareVisible:!document.querySelector('[data-sb-compare]').hidden,
         compareFont:getComputedStyle(document.querySelector('[data-sb-compare]')).fontSize,
@@ -39,6 +41,10 @@ def measure(page):
         noOldStickyStrip:!document.querySelector('[data-sb-won]'),
         totalSavingsShippingOrder:(()=>{const t=document.querySelector('.sb-cart__tot').getBoundingClientRect(),s=document.querySelector('.sb-cart__row--save').getBoundingClientRect(),h=document.querySelector('[data-sb-ship-row]').getBoundingClientRect();return t.bottom<=s.top&&s.bottom<=h.top})(),
         itemOverflowAuto:getComputedStyle(document.querySelector('[data-sb-lines]')).overflowY==='auto',
+        scrollbarWidth:getComputedStyle(document.querySelector('[data-sb-lines]')).scrollbarWidth,
+        webkitScrollbarDisplay:getComputedStyle(document.querySelector('[data-sb-lines]'),'::-webkit-scrollbar').display,
+        webkitScrollbarWidth:getComputedStyle(document.querySelector('[data-sb-lines]'),'::-webkit-scrollbar').width,
+        webkitScrollbarHeight:getComputedStyle(document.querySelector('[data-sb-lines]'),'::-webkit-scrollbar').height,
         noHorizontalOverflow:document.querySelector('[data-sb-panel]').scrollWidth<=document.querySelector('[data-sb-panel]').clientWidth};
     }'''))
     return result
@@ -85,15 +91,41 @@ def run(browser,width,height,mode):
         page.locator('[data-sb-lines]').evaluate('(el)=>el.scrollTop=el.scrollHeight')
         result['shorter']=measure(page)
         page.screenshot(path=str(OUTPUT/f'{tag}-shorter.png'))
+        # Exercise real input, not just scrollTop assignment: touch on mobile,
+        # wheel on desktop. The shorter viewport guarantees scrollable content.
+        page.locator('[data-sb-lines]').evaluate('(el)=>el.scrollTop=0')
+        gesture_before=measure(page)
+        scroll_box=page.locator('[data-sb-lines]').bounding_box()
+        gesture_x=scroll_box['x']+scroll_box['width']/2
+        gesture_y=scroll_box['y']+scroll_box['height']*.65
+        if width<768:
+            cdp=context.new_cdp_session(page)
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':gesture_x,'y':gesture_y}]})
+            for step in range(1,9):
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':gesture_x,'y':gesture_y-step*15}]})
+                page.wait_for_timeout(16)
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            cdp.detach()
+            gesture_type='touch'
+        else:
+            page.mouse.move(gesture_x,gesture_y)
+            page.mouse.wheel(0,200)
+            gesture_type='wheel'
+        page.wait_for_function('document.querySelector("[data-sb-lines]").scrollTop>0')
+        gesture_after=measure(page)
+        result['gesture']={'type':gesture_type,'beforeScrollTop':gesture_before['scrollTop'],'afterScrollTop':gesture_after['scrollTop'],
+          'headerStayedPinned':abs(gesture_before['header']['top']-gesture_after['header']['top'])<1,
+          'footerStayedPinned':abs(gesture_before['footer']['top']-gesture_after['footer']['top'])<1}
         states=[result[s] for s in ('initial','scrolled','shorter')]
         result['checks']={
           'totalAppearsOnceInFooter':all(s['totalOccurrences']==1 for s in states),
-          'total20px600':all(s['totalFont']=='20px' and s['totalWeight']=='600' for s in states),
+          'total18px600':all(s['totalFont']=='18px' and s['totalWeight']=='600' for s in states),
           'checkoutExactTitleCase':all(s['checkout']=='Checkout Securely' and s['buttonCase']=='none' for s in states),
           'checkoutLock16by18SvgBeforeLabel':all(s['checkoutLockWidth']=='16px' and s['checkoutLockHeight']=='18px' and s['checkoutLockSvg'] and s['checkoutIconBefore'] for s in states),
           'checkoutIconAndLabelCentered':all(s['checkoutGroupCentered'] for s in states),
           'totalsAndSavingsUnchanged':all(s['total']=='$114.95' and s['savings']=='−$144.85' and s['shipping']=='FREE' for s in states),
-          'comparison25980At20px':all(s['compare']=='$259.80' and s['compareVisible'] and s['compareFont']=='20px' and s['compareWeight']=='400' and s['comparisonStruck'] for s in states),
+          'comparison25980At18px':all(s['compare']=='$259.80' and s['compareVisible'] and s['compareFont']=='18px' and s['compareWeight']=='400' and s['comparisonStruck'] for s in states),
+          'savingsAndShippingLabelsCartGreen':all(s['savingsLabelColor']=='rgb(7, 89, 75)' and s['shippingLabelColor']=='rgb(7, 89, 75)' for s in states),
           'comparisonImmediatelyLeftOfPayable':all(s['compareImmediatelyLeft'] for s in states),
           'totalSavingsThenShipping':all(s['totalSavingsShippingOrder'] for s in states),
           'exactShippingMessageInsideScroller':all(s['shippingMessage']=="You've unlocked FREE SHIPPING!" and s['shippingMessageInScroller'] and s['noOldStickyStrip'] for s in states),
@@ -102,6 +134,8 @@ def run(browser,width,height,mode):
           'headerAndFooterAlwaysVisible':all(s['visible'] and s['headerVisible'] for s in states),
           'headerSavingsFooterStableOnScroll':all(abs(result['initial'][part]['top']-result['scrolled'][part]['top'])<1 for part in ('header','footer')),
           'itemsScrollIndependently':all(s['itemOverflowAuto'] and s['footerSeparated'] for s in states),
+          'scrollbarsVisuallyHidden':all(s['scrollbarWidth']=='none' and s['webkitScrollbarDisplay']=='none' and s['webkitScrollbarWidth']=='0px' and s['webkitScrollbarHeight']=='0px' for s in states),
+          'realGestureScrollWorks':result['gesture']['afterScrollTop']>result['gesture']['beforeScrollTop'] and result['gesture']['headerStayedPinned'] and result['gesture']['footerStayedPinned'],
           'noHorizontalOverflow':all(s['noHorizontalOverflow'] for s in states),
           'noRuntimeErrors':not errors,'noUnexpectedTraffic':not rejected}
         result['passed']=all(result['checks'].values())
