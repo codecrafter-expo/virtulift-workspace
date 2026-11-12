@@ -73,21 +73,33 @@ These hexes are now live in the kit. `tools/build_ladder.py` holds them as `AMZ_
 6-Pack chats (`LD-6PACK-A`, `LD-6PACK-B`) render from them: **14 jobs, no per-colour attachments.**
 Confidence across the 84 colour entries: **68 sampled, 13 repeat, 3 estimated.**
 
-### The five pairs that need your names
+### The five near-duplicate pairs - FIXED 2026-11-11
 
-The builder flags any two adjacent colours sampling within 3 dE00. These would render as one
-garment, which means the sampler could not separate two overlapping garments in that tile:
+The builder flags any two adjacent colours sampling within 3 dE00: they would render as one garment,
+which means the sampler failed to separate two overlapping garments. Five were flagged, and all five
+are resolved - not by estimating, but by re-reading each tile's **per-column** colour sequence
+across the thigh band at 7x and picking the plateau for each garment by hand.
 
-| job | pair | dE00 |
-|---|---|---|
-| LD-6PACK-A-04 | Grey / Dark Maroon | 0.8 |
-| LD-6PACK-A-05 | Charcoal / Dark Grey | 0.0 |
-| LD-6PACK-B-04 | Blue Grey / Blue | 1.2 |
-| LD-6PACK-B-05 | Navy / Dark Brown | 0.6 |
-| LD-6PACK-B-06 | Blue / Bright Blue | 0.8 |
+| job | was | now | what the first pass got wrong |
+|---|---|---|---|
+| A-04 | Grey / Dark Maroon 0.8 | `#757277` / `#4C3D40` - **20 dE00** apart | the grey had been pulled into the maroon |
+| A-05 | Charcoal / Dark Grey **0.0** | FOUR blacks, then `#7C7980` / `#AFACB6` | there is no charcoal/dark-grey pair at all |
+| B-04 | Blue Grey / Blue 1.2 | `#C699A8` rose pink + `#5D7880` teal green | **two colours were missed entirely** |
+| B-05 | Navy / Dark Brown 0.6 | `#424E70` navy / `#4A3D3D` brown | the "navy" was reading the brown beside it |
+| B-06 | Blue / Bright Blue 0.8 | `#484F70` navy + `#3A81F0` blue + ONE pink | it had split one pink into two and lost the navy |
 
-Fixing one is a single line in `AMZ_6PACK` and a rebuild. The check reruns on every build, so a bad
-pair cannot slip through silently.
+Two `estimated` entries were re-sampled the same way while the method was out:
+
+- **Amazon 01**, the one tile with real names, is now sampled end to end:
+  black `#1B1B1B`, black `#1F1E21`, navy `#3C4562`, brown `#4B3B3B`, cassis `#3E1324`,
+  army green `#555A4B`.
+- **Amazon 11** turned out to have a navy between the grey and the periwinkle.
+
+**Result: 78 sampled, 6 repeat, 0 estimated.** The closest adjacent pair in the whole set is now
+**7.0 dE00**, up from 0.0, and nothing is under 3. The six remaining `repeat` entries are genuine -
+tiles 03 and 12 really do show three identical blacks.
+
+The check reruns on every build, so a bad pair cannot slip through silently.
 
 ## What changes in the prompts
 
