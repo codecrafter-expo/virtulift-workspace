@@ -47,8 +47,6 @@
     veil: root.querySelector('[data-sb-veil]'),
     close: root.querySelector('[data-sb-close]'),
     title: root.querySelector('[data-sb-cart-title]'),
-    won: root.querySelector('[data-sb-won]'),
-    wonText: root.querySelector('[data-sb-won-text]'),
     scroll: root.querySelector('[data-sb-lines]'),
     foot: root.querySelector('[data-sb-foot]'),
     saved: root.querySelector('[data-sb-saved]'),
@@ -484,18 +482,6 @@
       : (S.shipping_else || 'Calculated at checkout');
     if (el.shipRow) el.shipRow.classList.toggle('sb-cart__row--free', freeShip);
 
-    if (t.saved > 0) {
-      el.won.hidden = false;
-      // The whole claim is bold in the mock; only the trailing clause is not -
-      // and the trailing clause is the one about shipping, so it is dropped
-      // rather than reworded when the bag has not earned it.
-      el.wonText.innerHTML = '<b>' + esc(S.saved_prefix || 'Nice! You saved') + ' ' +
-        money(t.saved) + '</b>' +
-        (freeShip ? ' ' + esc(S.saved_suffix || 'and shipping is free.') : '');
-    } else {
-      el.won.hidden = true;
-    }
-
     if (!rows.length) {
       el.scroll.innerHTML = '<p class="sb-cart__empty">' + esc(S.empty || 'Your bag is empty.') + '</p>';
       el.foot.hidden = true;
@@ -503,12 +489,16 @@
     }
     el.foot.hidden = false;
 
-    var html = rows.map(lineHtml).join('');
+    var html = freeShip ? '<div class="sb-cart__shipping-unlocked" role="status">' +
+      '<div class="sb-cart__shipping-unlocked-title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5h11v12H3V5Zm11 5h4l3 4v3h-7V10Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2" fill="#edf7f4" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="18" r="2" fill="#edf7f4" stroke="currentColor" stroke-width="1.6"/></svg>' +
+      '<span>You&#39;ve unlocked <strong>FREE SHIPPING!</strong></span></div>' +
+      '<div class="sb-cart__shipping-track" aria-hidden="true"><span></span></div></div>' : '';
+    html += rows.map(lineHtml).join('');
     var up = pickUpsell(rows);
     if (up) html += upsellHtml(up);
     el.scroll.innerHTML = html;
 
-    if (el.saved) el.saved.textContent = money(t.saved);
+    if (el.saved) el.saved.textContent = Number.isFinite(t.saved) && t.saved > 0 ? '−' + money(t.saved) : money(0);
     el.total.textContent = money(t.total);
     el.go.textContent = 'Checkout Securely';
   }

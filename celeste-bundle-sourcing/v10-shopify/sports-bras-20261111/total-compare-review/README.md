@@ -1,5 +1,7 @@
 # Total and compare value — draft-only review
 
+Historical revision: the current shipping-bar and Savings-row design is documented in `../shipping-unlocked-review/README.md`. The evidence below describes this earlier layout.
+
 The approved presentation puts **Total first**, with the existing aggregate compare value crossed out immediately to the left of the final payable amount. **Shipping — FREE** follows on the next row. Remove the duplicate footer **You saved** row and retain the green savings strip above the items.
 
 The final payable amount appears **once at 20px / font-weight 600**. The button remains exactly **Checkout Securely**, with no amount. The header, savings strip and footer remain pinned while items scroll between them. This changes presentation only; preserve item prices, total arithmetic, checkout destination and the one-native-pack fulfillment structure.

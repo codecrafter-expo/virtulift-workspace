@@ -16,7 +16,20 @@ assert total_selector in js
 js = js.replace(total_selector, total_selector + "\n    compare: root.querySelector('[data-sb-compare]'),")
 saved_line = "    el.saved.textContent = money(t.saved);"
 assert saved_line in js
-js = js.replace(saved_line, "    if (el.saved) el.saved.textContent = money(t.saved);")
+js = js.replace(saved_line, "    if (el.saved) el.saved.textContent = Number.isFinite(t.saved) && t.saved > 0 ? '\u2212' + money(t.saved) : money(0);")
+# Shipping reassurance belongs to the scrolling items, not the pinned header.
+won_start = js.index('    if (t.saved > 0) {', js.index('  function paint()'))
+won_end = js.index('    if (!rows.length)', won_start)
+js = js[:won_start] + js[won_end:]
+js = js.replace("    won: root.querySelector('[data-sb-won]'),\n", '')
+js = js.replace("    wonText: root.querySelector('[data-sb-won-text]'),\n", '')
+items_line = '    var html = rows.map(lineHtml).join(\'\');'
+assert items_line in js
+js = js.replace(items_line, '''    var html = freeShip ? '<div class="sb-cart__shipping-unlocked" role="status">' +
+      '<div class="sb-cart__shipping-unlocked-title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5h11v12H3V5Zm11 5h4l3 4v3h-7V10Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2" fill="#edf7f4" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="18" r="2" fill="#edf7f4" stroke="currentColor" stroke-width="1.6"/></svg>' +
+      '<span>You&#39;ve unlocked <strong>FREE SHIPPING!</strong></span></div>' +
+      '<div class="sb-cart__shipping-track" aria-hidden="true"><span></span></div></div>' : '';
+    html += rows.map(lineHtml).join('');''')
 totals_line = "    var t = totals(rows);"
 assert totals_line in js
 js = js.replace(totals_line, totals_line + '''

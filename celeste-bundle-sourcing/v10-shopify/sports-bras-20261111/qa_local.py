@@ -59,10 +59,10 @@ def html(bra):
       <button class="sb-cart__veil" data-sb-veil tabindex="-1" aria-label="Close your bag"></button>
       <div class="sb-cart__panel" data-sb-panel role="dialog" aria-modal="true" aria-label="Your bag">
         <div class="sb-cart__head"><h2 class="sb-cart__title" data-sb-cart-title>Your bag</h2><button class="sb-cart__x" data-sb-close aria-label="Close your bag">×</button></div>
-        <p class="sb-cart__won" data-sb-won hidden><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8.6 6 12.5 14 3.9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-sb-won-text></span></p>
         <div class="sb-cart__scroll" data-sb-lines></div>
         <div class="sb-cart__foot" data-sb-foot hidden>
           <div class="sb-cart__tot"><span>Total</span><div class="sb-cart__prices"><s class="sb-cart__compare" data-sb-compare aria-label="Bundle value" hidden></s><b data-sb-total>—</b></div></div>
+          <div class="sb-cart__row sb-cart__row--save"><span>Savings</span><b data-sb-saved></b></div>
           <div class="sb-cart__row sb-cart__row--free" data-sb-ship-row><span>Shipping</span><b data-sb-ship>FREE</b></div>
           <button type="button" class="sb-cart__go" data-sb-go>Checkout Securely</button>
           <p class="sb-cart__err" data-sb-cart-err role="alert"></p><p class="sb-cart__fine">Free returns for 30 days.</p>
