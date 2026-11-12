@@ -81,7 +81,9 @@ def check_view(browser, url, theme_id, width, height, output):
     page.set_default_timeout(25000)
     result = {'width':width,'height':height,'mobile':mobile,'orderPlaced':False}
     errors = []
+    cart_responses = []
     page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('response',lambda response:cart_responses.append({'method':response.request.method,'status':response.status,'path':urlparse(response.url).path}) if '/cart' in urlparse(response.url).path else None)
     try:
         page.goto(url,wait_until='domcontentloaded',timeout=60000)
         page.wait_for_selector('[data-clx-atc]',timeout=30000)
@@ -110,9 +112,13 @@ def check_view(browser, url, theme_id, width, height, output):
         assert page.locator('[data-sb-add-bra]').inner_text() == '+ Add'
         assert page.locator('.sb-bras__event').inner_text() == 'Black Friday'
         assert '🔥' not in page.locator('.sb-up--bras').inner_text()
-        # Choose a real supplier pack with three different colours for visual review.
-        chosen = next((pack for pack in config['packs'] if set(pack['colors']) == {'Black','Blue','Green'} and any(v['size']=='M' and v['available'] for v in pack['variants'])), None)
-        chosen = chosen or next(pack for pack in config['packs'] if any(v['size']=='M' and v['available'] for v in pack['variants']))
+        # Choose only from the three currently rendered, colour-ranked suppliers.
+        rendered_ids = page.locator('[data-sb-bra-pack] option').evaluate_all('(options)=>options.map(option=>option.value)')
+        assert len(rendered_ids)==3 and len(set(rendered_ids))==3
+        candidates = [pack for pack in config['packs'] if pack['id'] in rendered_ids and any(v['size']=='M' and v['available'] for v in pack['variants'])]
+        assert candidates, 'No rendered supplier pack has size M available'
+        chosen = next((pack for pack in candidates if set(pack['colors']) == {'Black','Blue','Green'}), candidates[0])
+        result['renderedPackChoices'] = rendered_ids
         page.locator('[data-sb-bra-pack]').select_option(chosen['id'])
         expected_variant = next(variant for variant in chosen['variants'] if variant['size']=='M')
         page.locator('[data-sb-lines]').evaluate('(element)=>element.scrollTop=element.scrollHeight')
@@ -121,11 +127,14 @@ def check_view(browser, url, theme_id, width, height, output):
           const price=element.querySelector('.sb-bras__price'),was=price.querySelector('s'),now=price.querySelector('strong');
           return {cardWidth:element.clientWidth,cardScrollWidth:element.scrollWidth,
             oldPriceAbove:was.getBoundingClientRect().bottom<=now.getBoundingClientRect().top+1,
+            cardHeight:element.getBoundingClientRect().height,
+            controlHeights:[...element.querySelectorAll('select')].map(select=>select.getBoundingClientRect().height),
             title:element.querySelector('.sb-bras__name').textContent,
             hero:element.querySelector('img').src};
         }''')
         assert result['layout']['cardScrollWidth'] <= result['layout']['cardWidth'] + 1
         assert result['layout']['oldPriceAbove']
+        assert all(height==36 for height in result['layout']['controlHeights'])
         page.locator('.sb-up--bras').screenshot(path=str(output/f'upsell-{width}.png'))
         page.locator('[data-sb-bra-chart]').click()
         page.wait_for_selector('.sb-bra-modal')
@@ -195,6 +204,7 @@ def check_view(browser, url, theme_id, width, height, output):
             result['cleanupAttempts']=cleanup['attempts']
             result['cleanupEmpty']=bool(cleanup['ok'] and cleanup['data'] and cleanup['data'].get('item_count')==0)
         except Exception as error: result['cleanupError']=str(error)
+        result['cartResponses']=cart_responses
         (output/f'qa-{width}.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
         context.close()
     return result

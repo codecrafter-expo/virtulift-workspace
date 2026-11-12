@@ -13,7 +13,7 @@ import celeste_qa_ua  # noqa: F401
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parent
-OUTPUT=ROOT/'qa-local'
+OUTPUT=ROOT/'compact-update/qa-local'
 ORIGIN='http://127.0.0.1:8779'
 BRA_ID=8065744306227
 LEG_ID=8057659490355
@@ -48,7 +48,11 @@ def html(bra):
       'strings':{'title':'Your bag','checkout':'CHECKOUT','remove_set':'Remove bundle','saved_prefix':'Nice! You saved','saved_suffix':'and shipping is free.','shipping_free':'FREE'}}
     return '''<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8">
     <title>SIMULATED sports bra cart preview</title><link rel="stylesheet" href="/assets/sb-cart.css">
-    <style>body{margin:0;background:#eee;font-family:Arial,sans-serif}.qa-label{position:fixed;top:12px;left:12px;font-size:14px;color:#555;max-width:50%}</style></head><body>
+    <style>body{margin:0;background:#eee;font-family:Arial,sans-serif}.qa-label{position:fixed;top:12px;left:12px;font-size:14px;color:#555;max-width:50%}
+    /* Deliberately hostile theme defaults loaded after cart CSS: scoped compact
+       controls must withstand the live theme's generic select sizing. */
+    select,input{min-height:56px!important;height:56px!important;max-width:none;padding:16px 35px!important;line-height:24px!important;box-sizing:content-box;font-size:16px!important}
+    </style></head><body>
     <p class="qa-label">SIMULATED LOCAL PREVIEW · No Shopify order or payment</p>
     <div class="sb-cart" data-sb-cart aria-hidden="true">
       <script type="application/json" data-sb-cart-config>'''+json.dumps(config,ensure_ascii=False)+'''</script>
@@ -126,6 +130,7 @@ def run_view(browser,width,height,bra):
         assert page.locator('[data-sb-total]').inner_text()=='$114.95'
         assert page.locator('[data-sb-go]').inner_text()=='CHECKOUT · $114.95'
         initial_total_size=page.locator('[data-sb-total]').evaluate('(element)=>getComputedStyle(element).fontSize')
+        assert page.locator('[data-sb-bra-pack] option').count()==3
         chosen=next(pack for pack in bra['packs'] if pack['colors']==['Black','Blue','Green'])
         page.locator('[data-sb-bra-pack]').select_option(chosen['id'])
         assert page.locator('[data-sb-bra-size]').input_value()==''
@@ -135,9 +140,15 @@ def run_view(browser,width,height,bra):
         page.wait_for_function('[...document.querySelectorAll(".sb-up--bras img")].every(i=>i.complete&&i.naturalWidth>0)')
         result['layout']=page.locator('.sb-up--bras').evaluate('''element=>{
           let was=element.querySelector('.sb-bras__price s'),now=element.querySelector('.sb-bras__price strong');
-          return {noOverflow:element.scrollWidth<=element.clientWidth,oldPriceAbove:was.getBoundingClientRect().bottom<=now.getBoundingClientRect().top+1};
+          let selects=[...element.querySelectorAll('select')];
+          return {noOverflow:element.scrollWidth<=element.clientWidth,oldPriceAbove:was.getBoundingClientRect().bottom<=now.getBoundingClientRect().top+1,
+            fixedControlHeight:selects.every(s=>s.getBoundingClientRect().height===36),
+            inlineControls:Math.abs(selects[0].getBoundingClientRect().top-selects[1].getBoundingClientRect().top)<1,
+            compactHeight:element.getBoundingClientRect().height<=155};
         }''')
         assert all(result['layout'].values())
+        result['cardHeight']=page.locator('.sb-up--bras').evaluate('(element)=>element.getBoundingClientRect().height')
+        result['recommendedPacks']=page.locator('[data-sb-bra-pack] option').all_text_contents()
         page.locator('.sb-up--bras').screenshot(path=str(OUTPUT/f'upsell-{width}.png'))
         page.screenshot(path=str(OUTPUT/f'cart-before-{width}.png'))
         page.locator('[data-sb-bra-chart]').click()
@@ -179,6 +190,17 @@ def run_view(browser,width,height,bra):
         assert page.locator('[data-sb-total]').inner_text()=='$114.95'
         assert page.locator('[data-sb-go]').inner_text()=='CHECKOUT · $114.95'
         assert page.locator('[data-sb-cart-title]').inner_text()=='Your bag (4)'
+        if width==393:
+            for item,colour in zip(items,['Evening Red','Grass Grey Green','Black','Carbon']):
+                item['options_with_values'][0]['value']=colour
+            page.evaluate('window.SBCart.refresh()')
+            page.wait_for_function('document.querySelector("[data-sb-bra-pack]").value==="red-grey-quetzal-green"')
+            assert page.locator('[data-sb-bra-pack] option').count()==3
+            assert page.locator('[data-sb-bra-size]').input_value()=='M'
+            result['redGreenRecommendations']=page.locator('[data-sb-bra-pack] option').all_text_contents()
+            page.wait_for_function('[...document.querySelectorAll(".sb-up--bras img")].every(i=>i.complete&&i.naturalWidth>0)')
+            page.locator('[data-sb-lines]').evaluate('(element)=>element.scrollTop=element.scrollHeight')
+            page.locator('.sb-up--bras').screenshot(path=str(OUTPUT/f'upsell-red-green-{width}.png'))
         assert not rejected, rejected
         assert not errors, errors
         result.update({'passed':True,'groupRemovePassed':True,'requests':calls,'pageErrors':errors,'blockedRequests':rejected})

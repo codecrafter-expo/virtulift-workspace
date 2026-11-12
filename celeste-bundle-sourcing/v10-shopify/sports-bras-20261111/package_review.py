@@ -1,12 +1,74 @@
+"""Package the current review, exact image outputs and reproducible White recolor."""
 from pathlib import Path
-import json, zipfile
-base=Path(__file__).resolve().parent
-files=json.loads((base/'backup-files.json').read_text())
-extras=['images/individual/black.png','images/individual/blue.jpg','images/individual/green.png','images/individual/colony-blue.png']
-extras += [str(p.relative_to(base)).replace('\\','/') for p in (base/'qa-local').glob('*.png')]
-target=base.parent/'sports-bras-draft-review-20261111.zip'
-with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
- for f in files+extras:
-  p=base/f
-  if p.is_file(): z.write(p,'sports-bras-20261111/'+f)
-print(json.dumps({'zip':str(target),'files':len(files+extras),'bytes':target.stat().st_size}))
+import fnmatch
+import json
+import zipfile
+
+base = Path(__file__).resolve().parent
+files = json.loads((base / 'backup-files.json').read_text(encoding='utf-8'))
+required = [
+    'manual-recolour.cjs',
+    'images/individual/black.png',
+    'images/individual/white-manual.png',
+    'images/individual/blue.jpg',
+    'images/individual/green.png',
+    'images/individual/colony-blue.png',
+    'images/individual/brown.png',
+    'images/individual/grey-matching-pose.png',
+    'images/individual/light-grey.png',
+    'images/individual/dark-blue.png',
+    'images/individual/quetzal-green.png',
+    'images/individual/red.png',
+    'images/individual/plum-red.png',
+    'images/individual/manual-source.png',
+    'images/individual/white-garment-mask.svg',
+    'images/individual/white-manual-mask.png',
+    'images/individual/white-manual-overlay.png',
+    'images/individual/white-manual-audit.json',
+    'compact-update/STATUS.md',
+    'compact-update/qa-local/qa-results.json',
+]
+missing_required = [name for name in required if not (base / name).is_file()]
+if missing_required:
+    raise FileNotFoundError('Required review files missing: ' + ', '.join(missing_required))
+
+extras = list(required)
+for folder, pattern in [
+    ('images/individual', 'retry-*.json'),
+    ('images/references', '*.jpg'),
+    ('qa-local', '*.png'),
+    ('qa-final', '*.png'),
+]:
+    extras.extend(p.relative_to(base).as_posix() for p in (base / folder).glob(pattern))
+
+# Include compact revision QA, image-upload evidence and rollback sources.
+allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
+extras.extend(
+    p.relative_to(base).as_posix()
+    for p in (base / 'compact-update').rglob('*')
+    if p.is_file() and p.suffix.lower() in allowed_extensions and '__pycache__' not in p.parts
+)
+
+excluded = {'images/individual/grey.png', 'images/individual/manual-grid-reference.png'}
+deny_names = ('.env', '.env.*', '*.pem', '*.key', '*token*.json', 'credentials*.json')
+paths, skipped = [], []
+for name in sorted(set(files + extras) - excluded):
+    path = (base / name).resolve()
+    if not path.is_relative_to(base):
+        raise ValueError('Review path outside package root: ' + name)
+    if any(fnmatch.fnmatch(path.name.lower(), pattern) for pattern in deny_names):
+        raise ValueError('Refusing possible credential file: ' + name)
+    if path.is_file():
+        paths.append((path, path.relative_to(base).as_posix()))
+    else:
+        skipped.append(name)
+
+target = base.parent / 'sports-bras-draft-review-20261111.zip'
+with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
+    for path, relative in paths:
+        archive.write(path, 'sports-bras-20261111/' + relative)
+with zipfile.ZipFile(target) as archive:
+    if archive.testzip() is not None:
+        raise ValueError('ZIP integrity verification failed')
+print(json.dumps({'zip': str(target), 'files': len(paths), 'bytes': target.stat().st_size,
+                  'individual_colors': 12, 'skipped_historical_files': skipped}))

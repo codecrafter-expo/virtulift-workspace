@@ -21,19 +21,51 @@
       return String(v.size).toUpperCase() === size && v.available === true;
     })[0] || null;
   }
+  // Colour families rank existing packs only; they never create or relabel one.
+  function braColourFamily(color) {
+    var key = String(color || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    var aliases = { hotfudge: 'brown', volcanicash: 'grey', carbon: 'blue', eveningred: 'red', plumred: 'red',
+      grassgreygreen: 'green', armygreen: 'green', quetzalgreen: 'green', heathergray: 'grey',
+      heathergrey: 'grey', lightgrey: 'grey', lightgray: 'grey', gray: 'grey', navy: 'blue', darkblue: 'blue', colonyblue: 'blue' };
+    return aliases[key] || key;
+  }
+  function rankedBraPacks(legs, size) {
+    var colours = [];
+    legs.forEach(function (r) {
+      var colour = optionValue(r.item, 'color');
+      for (var n = 0; n < Math.min(6, r.item.quantity || 1); n++) colours.push(colour);
+    });
+    var lead = String(colours[0] || '').toLowerCase().trim(), leadFamily = braColourFamily(lead);
+    return braPacks().map(function (pack, order) {
+      var available = size ? !!braVariant(pack, size) : pack.variants.some(function (v) { return v.available === true; });
+      if (!available) return null;
+      var exact = pack.colors.map(function (c) { return String(c).toLowerCase().trim(); });
+      var families = pack.colors.map(braColourFamily);
+      var score = lead && exact.indexOf(lead) !== -1 ? 1000 : leadFamily && families.indexOf(leadFamily) !== -1 ? 600 : 0;
+      var remaining = families.slice();
+      colours.forEach(function (colour, position) {
+        var index = remaining.indexOf(braColourFamily(colour));
+        if (index !== -1) { score += Math.max(10, 40 - position * 3); remaining.splice(index, 1); }
+      });
+      // Repeated colours are useful for an all-one-colour leggings order.
+      score += families.filter(function (family) { return family === leadFamily; }).length * 3;
+      return { pack: pack, score: score, order: order };
+    }).filter(Boolean).sort(function (a, b) { return b.score - a.score || a.order - b.order; })
+      .slice(0, 3).map(function (entry) { return entry.pack; });
+  }
   function pickBraPack(rows) {
     if (BRA.enabled !== true || rows.some(function (r) { return braInfo(r.item); })) return null;
     var legs = rows.filter(function (r) { return String(r.item.product_id) === '8057659490355' && !r.addon; });
     if (!legs.length) return null;
-    var packs = braPacks().filter(function (p) { return p.variants.some(function (v) { return v.available === true; }); });
-    if (!packs.length) return null;
     var lead = legs[0], source = lead.set || lead.item.key;
-    if (source !== braSource || !packs.some(function (p) { return p.id === braPackId; })) {
-      braSource = source;
-      var color = String(optionValue(lead.item, 'color') || '').toLowerCase();
-      var matched = packs.filter(function (p) { return p.colors.some(function (c) { return String(c).toLowerCase() === color; }); })[0];
-      braPackId = (matched || packs[0]).id;
-      braSize = '';
+    var signature = legs.map(function (r) { return [r.item.key, r.item.quantity, optionValue(r.item, 'color')].join(':'); }).join('|');
+    var changed = source + '|' + signature !== braSource;
+    var packs = rankedBraPacks(legs, braSize);
+    if (!packs.length && braSize) { braSize = ''; packs = rankedBraPacks(legs, ''); }
+    if (!packs.length) return null;
+    if (changed || !packs.some(function (p) { return p.id === braPackId; })) {
+      braSource = source + '|' + signature;
+      braPackId = packs[0].id;
     }
     var pack = packs.filter(function (p) { return p.id === braPackId; })[0];
     if (braSize && !braVariant(pack, braSize)) braSize = '';
@@ -49,12 +81,12 @@
     }).join('');
     return '<aside class="sb-up sb-up--bras" aria-label="Sports bra pack offer">' +
       '<div class="sb-bras__kicker"><span>MATCH YOUR LEGGINGS</span><span class="sb-bras__event">Black Friday</span></div>' +
-      '<div class="sb-bras__grid"><img class="sb-bras__image" src="' + esc(img(p.image, 180)) + '" alt="' + esc(p.colors.join(', ') + ' sports bra three-pack') + '" width="76" height="86">' +
+      '<div class="sb-bras__grid"><img class="sb-bras__image" src="' + esc(img(p.image, 180)) + '" alt="' + esc(p.colors.join(', ') + ' sports bra three-pack') + '" width="48" height="76">' +
       '<div class="sb-bras__name">' + titleHtml(BRA.title || 'UltraSculpt™ Sports Bras') + '</div>' +
       '<div class="sb-bras__price"><s>' + money(Number(BRA.compare)) + '</s><strong>' + money(Number(BRA.price)) + '</strong></div>' +
-      '<div class="sb-bras__pack"><label for="sb-bra-pack">Colours</label><select id="sb-bra-pack" data-sb-bra-pack aria-label="Choose a sports bra three-pack">' + packs + '</select></div>' +
-      '<span class="sb-bras__promo">BUY 1, GET 2 FREE</span><button type="button" class="sb-up__add sb-bras__add" data-sb-add-bra' + (!selection.variant ? ' disabled' : '') + ' aria-label="Add selected three-pack of sports bras">+ Add</button>' +
-      '<div class="sb-bras__fit"><label for="sb-bra-size">Size</label><select id="sb-bra-size" data-sb-bra-size aria-label="Choose sports bra size"><option value="">Choose</option>' + sizes + '</select><button type="button" class="sb-bras__chart" data-sb-bra-chart>Size chart</button><span class="sb-bras__count">3 bras included</span></div></div></aside>';
+      '<div class="sb-bras__controls"><select id="sb-bra-pack" data-sb-bra-pack aria-label="Choose a sports bra three-pack">' + packs + '</select><select id="sb-bra-size" data-sb-bra-size aria-label="Choose sports bra size"><option value="">Size</option>' + sizes + '</select></div>' +
+      '<div class="sb-bras__extras"><span class="sb-bras__promo">BUY 1, GET 2 FREE</span><button type="button" class="sb-bras__chart" data-sb-bra-chart>Size chart</button><span class="sb-bras__count">3 bras included</span></div>' +
+      '<button type="button" class="sb-up__add sb-bras__add" data-sb-add-bra' + (!selection.variant ? ' disabled' : '') + ' aria-label="Add selected three-pack of sports bras">+ Add</button></div></aside>';
   }
   function braRowsHtml(r) {
     var info = braInfo(r.item), p = info.pack;
