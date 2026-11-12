@@ -104,14 +104,46 @@ BUNDLES = {
         ("Staple", ["Black", "Carbon", "Mood Indigo", "Volcanic Ash", "Almond Milk"], "five different, dark to light"),
         ("Earth", ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Almond Milk"], "Celeste-only earth tones, dark to light"),
     ],
+    # The 6-Pack set mirrors the Amazon 6-pack listing (B0DHG8KP5L), which carries 16 colour
+    # combinations - a black-led + accents pattern, far wider than True Classic's neutrals-only
+    # slots. The first five are the line-ups ALREADY LIVE and are kept byte-identical. The rest are
+    # mapped from the Amazon variant thumbnails by COLOUR FAMILY: only the selected variant's names
+    # were legible ("Black, black, navy, brown, army Green, cassis" -> Amazon Named below), so the
+    # other ten are Celeste's nearest family match and are owner-confirmable, not transcribed.
     6: [
         ("Staple", ["Black", "Carbon", "Mood Indigo", "Hot Fudge", "Volcanic Ash", "Almond Milk"], "LIVE line-up, unchanged"),
         ("Black + Almond", ["Black", "Black", "Black", "Almond Milk", "Almond Milk", "Almond Milk"], "LIVE line-up, unchanged"),
-        ("All Black", ["Black"] * 6, "LIVE line-up, unchanged"),
+        ("All Black", ["Black"] * 6, "LIVE line-up, unchanged / Amazon all-black tile"),
         ("Classic", ["Black", "Black", "Carbon", "Carbon", "Almond Milk", "Almond Milk"], "LIVE line-up, unchanged"),
         ("Earth", ["Chocolate Torte", "Hot Fudge", "Thick Earthy Brown", "Dawn Brown", "Buckskin", "Almond Milk"], "LIVE line-up, unchanged"),
+        ("Amazon Named", ["Black", "Black", "Carbon", "Thick Earthy Brown", "Deep Woodland Green", "Red Plum"],
+         "Amazon's selected variant: black, black, navy, brown, army green, cassis (cassis -> Red Plum)"),
+        ("Greyscale", ["Black", "Black", "Black", "Volcanic Ash", "Falling Gray Purple", "Almond Milk"],
+         "Amazon tile: three blacks stepping into greys and a light"),
+        ("Red Room", ["Black", "Black", "Volcanic Ash", "Tibetan Red", "Evening Red", "Red Plum"],
+         "Amazon tile: black-led with the red/maroon family"),
+        ("Blue Hour", ["Black", "Black", "Volcanic Ash", "Carbon", "Majolica Blue", "Whale Blue"],
+         "Amazon tile: black-led with the blue family, dark to light"),
+        ("Sage", ["Black", "Black", "Volcanic Ash", "Grass Grey Green", "Kashmir", "Iceberg Green"],
+         "Amazon tile: black-led with the green family, dark to light"),
+        ("Bright", ["Black", "Whale Blue", "Vallarta Blue", "Pink Power", "Iceberg Green", "Almond Milk"],
+         "Amazon tile: light blue / pink / mint brights"),
+        ("Pink + Teal", ["Black", "Black", "June Bug", "Pink Power", "Fusion Coral", "Almond Milk"],
+         "Amazon tile: black with pink and teal"),
+        ("Mauve", ["Black", "Volcanic Ash", "Night's Purple", "Falling Gray Purple", "Whale Blue", "Almond Milk"],
+         "Amazon tile: grey, mauve and periwinkle"),
+        ("Navy + Brown", ["Black", "Black", "Carbon", "Majolica Blue", "Thick Earthy Brown", "Dawn Brown"],
+         "Amazon tile: black, blue and brown together"),
+        ("Pop", ["Black", "Volcanic Ash", "Vallarta Blue", "Pink Power", "Aura Orange", "Almond Milk"],
+         "Amazon tile: grey/blue with a magenta and a hot accent"),
+        ("Camo Neutral", ["Black", "Black", "Black", "Deep Woodland Green", "Grass Grey Green", "Almond Milk"],
+         "Amazon tile: blacks into army green and a cream"),
     ],
 }
+
+# A chat longer than this saturates colour (the runbook's "two drifts in a row = new chat" rule),
+# so a pack size with more bundles than this is split across lettered chats.
+BUNDLES_PER_CHAT = 8
 
 # The Custom Pack tile: one generic folded-stack-in-a-bag image per tier. True Classic makes NO
 # image per custom colour combination - the builder's slots show single-colour photos instead.
@@ -288,51 +320,55 @@ def main():
 
     # ---------------- 2 / 3 / 4 / 5 / 6-pack ----------------
     for n in (2, 3, 4, 5, 6):
-        chat = "LD-%dPACK" % n
-        chats.append({"chat": chat, "product": PRODUCT, "pack_size": n,
-                      "title": "Celeste UltraSculpt %d-Pack heroes" % n,
-                      "setup_prompt_file": "prompts/%s__00-setup.txt" % chat,
-                      "setup_attach": anchors + (tc_six if n >= 5 else tc_pack),
-                      "setup_prompt": setup_text(chat, "This chat is for %d-Pack hero images." % n),
-                      "phase": 1})
-        seen = set()
-        for bi, (name, colours, mirrors) in enumerate(BUNDLES[n], 1):
-            jid = "%s-%02d" % (chat, bi)
-            new = [c for c in dict.fromkeys(colours) if c not in seen and c != "Black"]
-            att = []
-            for c in new:
-                att += refs_for(c, m)
-            seen.update(new)
-            seen.add("Black")
-            jobs.append({"job": jid, "chat": chat, "phase": 1, "product": PRODUCT, "pack_size": n,
-                         "pack": "%d-Pack %s" % (n, name),
-                         "colours_back_to_front": colours,
-                         "attach": att,
-                         "prompt_file": "prompts/%s.txt" % jid,
-                         "prompt": pack_prompt(jid, n, name, colours, hexes, set(new), True),
-                         "output": "outputs/ladder/raw/celeste-%s-%dpack-%s.png" % (PRODUCT, n, slug(name)),
-                         "final": "outputs/ladder/final/celeste-%s-%dpack-%s.png" % (PRODUCT, n, slug(name)),
-                         "expect_leggings": n,
-                         "kind": "pack hero",
-                         "fills": "the %d-Pack tile and its gallery hero" % n,
-                         "mirrors": mirrors,
-                         "hexes": {c: hexes[c] for c in dict.fromkeys(colours)},
-                         "geometry": GEOM[n],
-                         "qc": {"count": n,
-                                "order": "back-left to front-right must read %s" % ", ".join(colours),
-                                "colour": "sampler per legging vs its ref; REGENERATE at >= 6 dE00",
-                                "visual": ["exactly %d leggings, nothing else" % n,
-                                           "the Celeste legging, NOT a True Classic shirt or chino",
-                                           "flat %s background edge to edge" % BG,
-                                           "bottom 15%% clear (the tile's Customize bar covers it)",
-                                           "no text, no logo, no badge"]},
-                         "retry": [
-                             "You returned several pictures in one. I need ONE single image: exactly %d leggings in one cascade." % n,
-                             "That has the wrong number of leggings. Make it again with exactly %d leggings, nothing else." % n,
-                             "You drew a shirt/chino from the True Classic reference. The garment must be the Celeste legging from the style anchors; the True Classic photos are only for layout, background and light.",
-                             "Legging [k] must be [Colour] ([hex]) like its attached Celeste photo; yours is too [blue/purple/light/warm]. Keep everything else exactly the same and fix that colour.",
-                             "The background must be one flat warm light grey %s from edge to edge: no gradient, vignette or floor line." % BG,
-                             "Remove every letter, word, label and logo. The image must contain no text at all."]})
+        allb = BUNDLES[n]
+        parts = [allb[i:i + BUNDLES_PER_CHAT] for i in range(0, len(allb), BUNDLES_PER_CHAT)]
+        for pi, part in enumerate(parts, 1):
+            chat = "LD-%dPACK" % n if len(parts) == 1 else "LD-%dPACK-%s" % (n, chr(64 + pi))
+            chats.append({"chat": chat, "product": PRODUCT, "pack_size": n,
+                          "title": "Celeste UltraSculpt %d-Pack heroes%s"
+                                   % (n, "" if len(parts) == 1 else " %d of %d" % (pi, len(parts))),
+                          "setup_prompt_file": "prompts/%s__00-setup.txt" % chat,
+                          "setup_attach": anchors + (tc_six if n >= 5 else tc_pack),
+                          "setup_prompt": setup_text(chat, "This chat is for %d-Pack hero images." % n),
+                          "phase": 1})
+            seen = set()
+            for bi, (name, colours, mirrors) in enumerate(part, 1):
+                jid = "%s-%02d" % (chat, bi)
+                new = [c for c in dict.fromkeys(colours) if c not in seen and c != "Black"]
+                att = []
+                for c in new:
+                    att += refs_for(c, m)
+                seen.update(new)
+                seen.add("Black")
+                jobs.append({"job": jid, "chat": chat, "phase": 1, "product": PRODUCT, "pack_size": n,
+                             "pack": "%d-Pack %s" % (n, name),
+                             "colours_back_to_front": colours,
+                             "attach": att,
+                             "prompt_file": "prompts/%s.txt" % jid,
+                             "prompt": pack_prompt(jid, n, name, colours, hexes, set(new), True),
+                             "output": "outputs/ladder/raw/celeste-%s-%dpack-%s.png" % (PRODUCT, n, slug(name)),
+                             "final": "outputs/ladder/final/celeste-%s-%dpack-%s.png" % (PRODUCT, n, slug(name)),
+                             "expect_leggings": n,
+                             "kind": "pack hero",
+                             "fills": "the %d-Pack tile and its gallery hero" % n,
+                             "mirrors": mirrors,
+                             "hexes": {c: hexes[c] for c in dict.fromkeys(colours)},
+                             "geometry": GEOM[n],
+                             "qc": {"count": n,
+                                    "order": "back-left to front-right must read %s" % ", ".join(colours),
+                                    "colour": "sampler per legging vs its ref; REGENERATE at >= 6 dE00",
+                                    "visual": ["exactly %d leggings, nothing else" % n,
+                                               "the Celeste legging, NOT a True Classic shirt or chino",
+                                               "flat %s background edge to edge" % BG,
+                                               "bottom 15%% clear (the tile's Customize bar covers it)",
+                                               "no text, no logo, no badge"]},
+                             "retry": [
+                                 "You returned several pictures in one. I need ONE single image: exactly %d leggings in one cascade." % n,
+                                 "That has the wrong number of leggings. Make it again with exactly %d leggings, nothing else." % n,
+                                 "You drew a shirt/chino from the True Classic reference. The garment must be the Celeste legging from the style anchors; the True Classic photos are only for layout, background and light.",
+                                 "Legging [k] must be [Colour] ([hex]) like its attached Celeste photo; yours is too [blue/purple/light/warm]. Keep everything else exactly the same and fix that colour.",
+                                 "The background must be one flat warm light grey %s from edge to edge: no gradient, vignette or floor line." % BG,
+                                 "Remove every letter, word, label and logo. The image must contain no text at all."]})
 
     # ---------------- Custom Pack tiles ----------------
     chat = "LD-CUSTOM"
