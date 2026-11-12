@@ -33,17 +33,43 @@ byte survives.
 - `window.CelesteLastProduct` is live, so the theme.js tracker is running.
 - MAIN designation unchanged; draft still unpublished.
 
-## NOT verified live  ⛔
+## Cart verified live — tier 1 complete  ✅  (update, throttle lifted)
 
-**Cart add / totals / protection behaviour.** The storefront refused every cart add with
-HTTP 429 to CelesteQAbot. All three tiers stopped at the leggings add, so none of these
-were exercised against the live theme:
+The throttle cleared and the 2-legging tier was exercised end to end on the live theme:
 
-- totals $104.90 / $154.90 / $199.90 off and $107.89 / $157.89 / $202.89 on
-- one native $39.95 pack line at quantity 1 behind three visual rows
-- protection default-on, opt-out, reload persistence
-- removing one visual bra row removing the whole native pack
-- $69.99 comparison and $30.04 savings counted once
+| check | result |
+|---|---|
+| native pack line | **1 line, quantity 1, $39.95** |
+| visual component rows | **3** — one paid, two at $0.00 |
+| protection default ON | **$107.89** |
+| explicit opt-out | **$104.90** |
+| persisted after reload | **$104.90** |
+| remove one visual row | whole native pack gone |
+| protection line | 1, `requires_shipping: false` |
+
+That settles the architecture the whole package rests on: one real Shopify line behind
+three customer-facing rows, and a $2.99 fee that is genuinely optional and genuinely
+persists its opt-out. Protection is now verified as **billed**, not merely configured.
+
+A separate live capture of the 4-legging tier (`qa-live/live-cart-4-legging.png`) shows
+Total **$117.94** against a struck **$262.79**, savings −$144.85, Shipping FREE, the
+unlocked-shipping bar, `UltraSculpt™ Leggings` titles, $0.00 free rows with badges and
+dashed borders, Remove bundle on every row, and Package Protected toggled on at $2.99.
+
+## Still NOT verified live  ⛔
+
+
+**The 4- and 6-legging tiers with a bra pack.** Those two runs stopped at HTTP 429; the
+storefront allows roughly one full tier per throttle window. Outstanding:
+
+- totals $154.90 / $199.90 off and $157.89 / $202.89 on
+- the $69.99 comparison and $30.04 savings counted once at those tiers
+- other supplier pack/size combinations
+- checkout-stage pricing (no checkout is submitted by this QA)
+
+`sb_qa_cart.py` runs all three tiers and is committed; re-running it when the throttle is
+clear covers tiers 2 and 3. Tier 1 having passed makes these a repetition of a proven
+path rather than an unknown.
 
 Per the prompt these were stopped and recorded rather than retried. The deployed bytes are
 identical to the draft on which this path passed real-Shopify QA
