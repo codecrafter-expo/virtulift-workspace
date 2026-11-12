@@ -61,9 +61,50 @@ js = js.replace(marker, (HERE / 'bra-functions.js').read_text(encoding='utf-8') 
 return_start = js.index('  /* "Keep shopping" should return')
 return_end = js.index('  if (el.close)', return_start)
 js = js[:return_start] + (HERE / 'cart-return.js').read_text(encoding='utf-8') + '\n\n' + js[return_end:]
+# Optional package protection is a real Shopify line, isolated from merchandise.
+js = js.replace('  var BRA = UP.braPack || {};', '''  var BRA = UP.braPack || {};
+  var PROTECTION = CFG.protection || {};
+  var protectionFlight = null, protectionBusy = false, protectionUnverified = false, protectionChoice = null;''')
+js = js.replace("    total: root.querySelector('[data-sb-total]'),", "    protection: root.querySelector('[data-sb-protection]'),\n    total: root.querySelector('[data-sb-total]'),")
+js = js.replace('    var effective = item.final_price * qty;', '    if (protectionLine(item)) cmp = Number(item.final_price);\n    var effective = item.final_price * qty;')
+assert 'if (protectionLine(item)) cmp' in js
+js = js.replace("    if (MODE === 'cart') sum = cart.total_price;", "    if (MODE === 'cart' || protectionEnabled()) sum = cart.total_price;")
+js = js.replace('    var rows = ordered((cart.items || []).map(read));\n    rowsNow = rows;\n    var t = totals(rows);', '''    var allRows = ordered((cart.items || []).map(read));
+    var rows = allRows.filter(function (r) { return !protectionLine(r.item); });
+    rowsNow = rows;
+    var t = totals(allRows);
+    guardProtectionCheckout(cart);
+    renderProtection(cart);''')
+js = js.replace('(cart.item_count || 0) + (cart.items || []).reduce', '(cart.item_count || 0) - protectionItems(cart).reduce(function (n, i) { return n + i.quantity; }, 0) + (cart.items || []).reduce')
+js = js.replace('qualifiesForFreeShipping(rows, t.total)', 'qualifiesForFreeShipping(rows, t.total - protectionCharge(cart))')
+js = js.replace('      .then(stripRiders)', '      .then(stripRiders)\n      .then(reconcileProtection)')
+mutation_paint = '      .then(function (c) { verifyPendingTankTrio(c); verifyPendingBra(c); cart = c; CART_NOW = c; paint(); })'
+assert js.count(mutation_paint) == 2
+js = js.replace(mutation_paint, '      .then(reconcileProtection)\n' + mutation_paint)
+js = js.replace('if (busy) return;', 'if (busy || protectionBusy) return;')
+js = js.replace('if (busy || !cart) return;', 'if (busy || protectionBusy || !cart) return;')
+js = js.replace('if (busy || braCheckoutBlocked) return Promise.resolve();', 'if (busy || protectionBusy || braCheckoutBlocked) return Promise.resolve();')
+js = js.replace('busy = false;', 'busy = false; guardProtectionCheckout(cart); renderProtection(cart);')
+# The declaration must not invoke render before cart/el initialization.
+js = js.replace('var busy = false; guardProtectionCheckout(cart); renderProtection(cart);', 'var busy = false;')
+js = js.replace("  el.go.addEventListener('click', function () {", '''  root.addEventListener('click', function (e) {
+    var toggle = e.target.closest('[data-sb-protection-toggle]');
+    if (toggle) { toggleProtection(); return; }
+    var info = e.target.closest('[data-sb-protection-info]');
+    if (info) {
+      var details = root.querySelector('[data-sb-protection-details]');
+      if (details) { details.hidden = !details.hidden; info.setAttribute('aria-expanded', String(!details.hidden)); }
+    }
+  });
+
+  el.go.addEventListener('click', function () {
+    if (protectionEnabled() && (!cart || busy || protectionBusy || protectionUnverified || (protectionItems(cart).length && !protectionValid(cart)))) {
+      fail(new Error('Please wait while your bag is updated.')); return;
+    }''')
+js = js.replace(marker, (HERE / 'protection.js').read_text(encoding='utf-8') + '\n' + marker)
 (OUT / 'sb-cart.js').write_text(js, encoding='utf-8')
 css = (BASE / 'sb-cart.css').read_text(encoding='utf-8')
-(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8') + '\n' + (HERE / 'footer-presentation.css').read_text(encoding='utf-8'), encoding='utf-8')
+(OUT / 'sb-cart.css').write_text(css + '\n' + (HERE / 'bra-styles.css').read_text(encoding='utf-8') + '\n' + (HERE / 'sticky-footer.css').read_text(encoding='utf-8') + '\n' + (HERE / 'footer-presentation.css').read_text(encoding='utf-8') + '\n' + (HERE / 'protection.css').read_text(encoding='utf-8'), encoding='utf-8')
 theme_js = (HERE / 'sticky-footer/before/assets__theme.js').read_bytes()
 assert b'CELESTE:LAST-PRODUCT:START' not in theme_js
 (OUT / 'theme.js').write_bytes(theme_js + b'\n' + (HERE / 'last-product-tracker.js').read_bytes())

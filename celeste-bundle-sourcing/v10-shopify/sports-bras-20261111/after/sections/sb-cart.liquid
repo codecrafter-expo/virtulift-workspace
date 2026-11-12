@@ -36,6 +36,8 @@
     assign up = all_products[section.settings.upsell_handle]
   endif
   assign ui = 0
+  assign sb_protection_product = all_products['celeste-package-protection-299']
+  assign sb_protection_variant = sb_protection_product.variants.first
   assign usi = 0
   for o in up.options_with_values
     assign n = o.name | downcase
@@ -75,6 +77,13 @@
       "sourceHex": {{ product.metafields.custom.pdp_swatch_hex_map.value | json }},
       "pricingMode": {{ section.settings.pricing_mode | default: 'offer' | json }},
       "blockedHandles": {{ section.settings.blocked_handles | default: '' | json }},
+      "protection": {
+        "enabled": true,
+        "productId": 8066080047155,
+        "variantId": 45331661324339,
+        "price": 299,
+        "available": {% if sb_protection_product.id == 8066080047155 and sb_protection_variant.id == 45331661324339 and sb_protection_variant.price == 299 and sb_protection_variant.available %}true{% else %}false{% endif %}
+      },
       "upsell": {
         "enabled": {% if up != blank and section.settings.upsell_on %}true{% else %}false{% endif %},
         "title": {{ up.title | default: '' | json }},
@@ -139,6 +148,7 @@
     <div class="sb-cart__scroll" data-sb-lines></div>
 
     <div class="sb-cart__foot" data-sb-foot hidden>
+      <div class="sb-protection" data-sb-protection hidden></div>
       <div class="sb-cart__tot">
         <span>{{ section.settings.total_label | escape }}</span>
         <div class="sb-cart__prices">
@@ -160,7 +170,7 @@
       </div>
       <button type="button" class="sb-cart__go" data-sb-go>Checkout Securely</button>
       <p class="sb-cart__err" data-sb-cart-err role="alert"></p>
-      <p class="sb-cart__fine">{{ section.settings.fine_print | escape }}</p>
+      <p class="sb-cart__fine sb-cart__fine--guarantee"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M15 8.5c-.6-.7-1.5-1-3-1-1.7 0-3 1-3 2.3 0 3 6 1.4 6 4.4 0 1.3-1.3 2.3-3 2.3-1.5 0-2.5-.4-3.1-1.1M12 5.8v12.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>30-day money-back guarantee</span></p>
     </div>
   </div>
 </div>
@@ -216,7 +226,7 @@
     { "type": "text", "id": "saved_label", "label": "Saving row", "default": "You saved" },
     { "type": "text", "id": "total_label", "label": "Total row", "default": "Total" },
     { "type": "text", "id": "checkout", "label": "Checkout button", "default": "CHECKOUT" },
-    { "type": "text", "id": "fine_print", "label": "Line under the button", "default": "Free returns for 30 days." },
+    { "type": "text", "id": "fine_print", "label": "Line under the button", "default": "30-day money-back guarantee" },
 
     { "type": "header", "content": "The matching tank" },
     { "type": "checkbox", "id": "upsell_on", "label": "Offer the matching tank", "default": true },

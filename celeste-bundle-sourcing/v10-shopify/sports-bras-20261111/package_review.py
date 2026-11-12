@@ -1,6 +1,7 @@
 """Package the current review, exact image outputs and reproducible White recolor."""
 from pathlib import Path
 import fnmatch
+import hashlib
 import json
 import zipfile
 
@@ -16,6 +17,7 @@ required = [
     'after/assets/sb-cart.css',
     'after/assets/theme.js',
     'after/sections/sb-cart.liquid',
+    'after/sections/clx-square-pdp-v10.liquid',
     'after/snippets/sb-bra-pack-config.liquid',
     'catalog/shopify-autods-pack-map.csv',
     'catalog/shopify-pack-metadata.json',
@@ -24,10 +26,14 @@ required = [
     'last-product-tracker.js',
     'cart-return.js',
     'footer-presentation.css',
+    'protection.js',
+    'protection.css',
     'qa_local.py',
     'qa_footer.py',
     'tests/cart-navigation.cjs',
     'tests/cart-navigation-results.json',
+    'tests/protection-behavior.cjs',
+    'tests/protection-behavior-results.json',
     'sticky-footer/before/assets__theme.js',
     'manual-recolour.cjs',
     'images/individual/black.png',
@@ -52,6 +58,7 @@ required = [
     'single-total-review/README.md',
     'total-compare-review/README.md',
     'shipping-unlocked-review/README.md',
+    'protection-review/README.md',
 ]
 missing_required = [name for name in required if not (base / name).is_file()]
 if missing_required:
@@ -68,7 +75,7 @@ for folder, pattern in [
 
 # Include compact/sticky revisions, QA, image-upload evidence and rollback sources.
 allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
-for revision in ('compact-update', 'sticky-footer', 'single-total-review', 'total-compare-review', 'shipping-unlocked-review'):
+for revision in ('compact-update', 'sticky-footer', 'single-total-review', 'total-compare-review', 'shipping-unlocked-review', 'protection-review'):
     extras.extend(
         p.relative_to(base).as_posix()
         for p in (base / revision).rglob('*')
@@ -89,6 +96,16 @@ for name in sorted(set(files + extras) - excluded):
     else:
         skipped.append(name)
 
+manifest = json.loads((base / 'DEPLOY-FILES.json').read_text(encoding='utf-8'))
+if len(manifest['scopeKeys']) != 6 or set(manifest['scopeKeys']) != {item['key'] for item in manifest['files']}:
+    raise ValueError('Expected exact six-file deployment manifest')
+for item in manifest['files']:
+    content = (base / item['source']).read_bytes()
+    if hashlib.md5(content).hexdigest() != item['md5'] or hashlib.sha256(content).hexdigest() != item['sha256']:
+        raise ValueError('Deployment source hash mismatch: ' + item['key'])
+    if item['md5'] != item['draftVerifiedMd5']:
+        raise ValueError('Deployment source differs from verified draft: ' + item['key'])
+
 target = base.parent / 'sports-bras-draft-review-20261111.zip'
 with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
     for path, relative in paths:
@@ -96,5 +113,14 @@ with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
 with zipfile.ZipFile(target) as archive:
     if archive.testzip() is not None:
         raise ValueError('ZIP integrity verification failed')
+    after_keys = {name.removeprefix('sports-bras-20261111/after/') for name in archive.namelist() if name.startswith('sports-bras-20261111/after/')}
+    if after_keys != set(manifest['scopeKeys']):
+        raise ValueError('ZIP must contain exactly the six reviewed theme assets')
+    for item in manifest['files']:
+        content = archive.read('sports-bras-20261111/' + item['source'])
+        if hashlib.sha256(content).hexdigest() != item['sha256']:
+            raise ValueError('Archived deployment source hash mismatch: ' + item['key'])
 print(json.dumps({'zip': str(target), 'files': len(paths), 'bytes': target.stat().st_size,
-                  'individual_colors': 12, 'skipped_historical_files': skipped}))
+                  'individual_colors': 12, 'deployment_keys': len(manifest['scopeKeys']),
+                  'sha256': hashlib.sha256(target.read_bytes()).hexdigest(),
+                  'integrity_verified': True, 'skipped_historical_files': skipped}))

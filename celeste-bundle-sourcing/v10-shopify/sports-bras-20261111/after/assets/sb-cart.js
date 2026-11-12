@@ -27,6 +27,8 @@
   // Isolated tank-trio configuration is absent/disabled in legacy carts.
   var TRIO = UP.trio || {};
   var BRA = UP.braPack || {};
+  var PROTECTION = CFG.protection || {};
+  var protectionFlight = null, protectionBusy = false, protectionUnverified = false, protectionChoice = null;
   var braPackId = "", braSize = "", braSource = "", braPending = "", braCheckoutBlocked = false;
   var braModal = null, braModalReturn = null, braModalOverflow = "", braPanelInert = false;
   var trioSize = '';
@@ -50,6 +52,7 @@
     scroll: root.querySelector('[data-sb-lines]'),
     foot: root.querySelector('[data-sb-foot]'),
     saved: root.querySelector('[data-sb-saved]'),
+    protection: root.querySelector('[data-sb-protection]'),
     total: root.querySelector('[data-sb-total]'),
     compare: root.querySelector('[data-sb-compare]'),
     go: root.querySelector('[data-sb-go]'),
@@ -213,6 +216,7 @@
 
        FREE is read off the PRICE, not off the flag - so the bag always says FREE about
        the line that is actually free, whichever one Shopify chose. */
+    if (protectionLine(item)) cmp = Number(item.final_price);
     var effective = item.final_price * qty;
     var free = effective === 0;
 
@@ -294,7 +298,7 @@
     rows.forEach(function (r) { compare += r.compare; sum += r.effective; });
     // In 'cart' mode the cart's own total is authoritative: it already carries
     // every automatic discount and Function result, which per-line prices do not.
-    if (MODE === 'cart') sum = cart.total_price;
+    if (MODE === 'cart' || protectionEnabled()) sum = cart.total_price;
     return { compare: compare, total: sum, saved: Math.max(0, compare - sum) };
   }
 
@@ -464,18 +468,21 @@
     if (!cart) return;
     guardTankTrioCheckout(cart);
     guardBraCheckout(cart);
-    var rows = ordered((cart.items || []).map(read));
+    var allRows = ordered((cart.items || []).map(read));
+    var rows = allRows.filter(function (r) { return !protectionLine(r.item); });
     rowsNow = rows;
-    var t = totals(rows);
+    var t = totals(allRows);
+    guardProtectionCheckout(cart);
+    renderProtection(cart);
     if (el.compare) {
       var showCompare = rows.length > 0 && Number.isFinite(t.compare) && Number.isFinite(t.total) && t.compare > t.total && t.saved > 0;
       el.compare.hidden = !showCompare;
       el.compare.textContent = showCompare ? money(t.compare) : '';
     }
 
-    el.title.textContent = (S.title || 'Your bag') + ' (' + ((cart.item_count || 0) + (cart.items || []).reduce(function (n, i) { return n + (braInfo(i) ? 2 * i.quantity : 0); }, 0)) + ')';
+    el.title.textContent = (S.title || 'Your bag') + ' (' + ((cart.item_count || 0) - protectionItems(cart).reduce(function (n, i) { return n + i.quantity; }, 0) + (cart.items || []).reduce(function (n, i) { return n + (braInfo(i) ? 2 * i.quantity : 0); }, 0)) + ')';
 
-    var freeShip = qualifiesForFreeShipping(rows, t.total);
+    var freeShip = qualifiesForFreeShipping(rows, t.total - protectionCharge(cart));
 
     if (el.ship) el.ship.textContent = freeShip
       ? (S.shipping_free || 'FREE')
@@ -678,12 +685,13 @@
         ? Shopify.routes.root + 'cart.js' : '/cart.js', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(stripRiders)
+      .then(reconcileProtection)
       .then(function (c) { verifyPendingTankTrio(c); verifyPendingBra(c); cart = c; CART_NOW = c; paint(); document.dispatchEvent(new CustomEvent('sb:cart:painted', { detail: { cart: c } })); return c; })
       .catch(fail);
   }
 
   function change(key, qty) {
-    if (busy) return;
+    if (busy || protectionBusy) return;
     busy = true;
     el.err.textContent = '';
     fetch('/cart/change.js', {
@@ -692,9 +700,10 @@
       body: JSON.stringify({ id: key, quantity: qty })
     })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
+      .then(reconcileProtection)
       .then(function (c) { verifyPendingTankTrio(c); verifyPendingBra(c); cart = c; CART_NOW = c; paint(); })
       .catch(fail)
-      .then(function () { busy = false; });
+      .then(function () { busy = false; guardProtectionCheckout(cart); renderProtection(cart); });
   }
 
   /* Take a whole set out in ONE request.
@@ -704,7 +713,7 @@
      second call failed that is where the shopper would be left. /cart/update.js
      takes a map of line keys and applies them together. */
   function removeSet(set) {
-    if (busy || !cart) return;
+    if (busy || protectionBusy || !cart) return;
     var updates = {};
     var n = 0;
     (cart.items || []).forEach(function (i) {
@@ -719,13 +728,14 @@
       body: JSON.stringify({ updates: updates })
     })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
+      .then(reconcileProtection)
       .then(function (c) { verifyPendingTankTrio(c); verifyPendingBra(c); cart = c; CART_NOW = c; paint(); })
       .catch(fail)
-      .then(function () { busy = false; });
+      .then(function () { busy = false; guardProtectionCheckout(cart); renderProtection(cart); });
   }
 
   function addUpsell(btn) {
-    if (busy) return;
+    if (busy || protectionBusy) return;
     busy = true;
     btn.setAttribute('aria-busy', 'true');
     el.err.textContent = '';
@@ -743,11 +753,11 @@
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.description || d.message); return d; }); })
       .then(refresh)
       .catch(fail)
-      .then(function () { busy = false; btn.removeAttribute('aria-busy'); });
+      .then(function () { busy = false; guardProtectionCheckout(cart); renderProtection(cart); btn.removeAttribute('aria-busy'); });
   }
 
   function addTankTrio(btn) {
-    if (busy) return;
+    if (busy || protectionBusy) return;
     if (trioCheckoutBlocked) {
       fail(new Error('Please reopen your bag and remove the incomplete tank offer before trying again.'));
       return;
@@ -799,7 +809,7 @@
         fail(new Error('We could not verify or remove the tank offer. Reopen your bag and remove the tank bundle before checkout.'));
       });
     }).then(function () {
-      busy = false;
+      busy = false; guardProtectionCheckout(cart); renderProtection(cart);
       btn.disabled = false;
       btn.removeAttribute('aria-busy');
     });
@@ -1060,7 +1070,7 @@
     });
   }
   function addBraPack(btn) {
-    if (busy || braCheckoutBlocked) return Promise.resolve();
+    if (busy || protectionBusy || braCheckoutBlocked) return Promise.resolve();
     var selection = pickBraPack(rowsNow);
     if (!selection || !selection.variant) { repaintBra('[data-sb-bra-size]'); return Promise.resolve(); }
     busy = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); el.err.textContent = '';
@@ -1081,7 +1091,173 @@
         braPending = attempt; braCheckoutBlocked = true; el.go.disabled = true; el.go.setAttribute('aria-disabled', 'true');
         fail(new Error('We could not verify or remove the sports bra pack. Reopen your bag and remove this pack before checkout.'));
       });
-    }).then(function () { busy = false; btn.removeAttribute('aria-busy'); if (btn.isConnected) btn.disabled = false; });
+    }).then(function () { busy = false; guardProtectionCheckout(cart); renderProtection(cart); btn.removeAttribute('aria-busy'); if (btn.isConnected) btn.disabled = false; });
+  }
+
+  /* One optional, native protection line. The server is the only price source. */
+  function protectionEnabled() {
+    return PROTECTION.enabled === true && Number(PROTECTION.productId) > 0 &&
+      Number(PROTECTION.variantId) > 0 && Number(PROTECTION.price) === 299;
+  }
+  function protectionLine(item) {
+    return protectionEnabled() && String(item.product_id) === String(PROTECTION.productId);
+  }
+  function protectionItems(c) {
+    return (c && c.items || []).filter(protectionLine);
+  }
+  function otherProtectionPresent(c) {
+    return (c && c.items || []).some(function (item) {
+      return String(item.product_id) === '7920198287411' || String(item.handle || '').toLowerCase() === 'kaching-cart-toggle';
+    });
+  }
+  function protectionMerchandise(c) {
+    return (c && c.items || []).filter(function (i) { return !protectionLine(i); });
+  }
+  function protectionCharge(c) {
+    return protectionItems(c).reduce(function (sum, i) { return sum + Number(i.final_price) * Number(i.quantity); }, 0);
+  }
+  function protectionValid(c) {
+    var lines = protectionItems(c);
+    return lines.length === 1 && Number(lines[0].variant_id || lines[0].id) === Number(PROTECTION.variantId) &&
+      Number(lines[0].quantity) === 1 && Number(lines[0].original_price) === 299 && Number(lines[0].final_price) === 299 &&
+      (lines[0].final_line_price == null || Number(lines[0].final_line_price) === 299);
+  }
+  function protectionPreference(c) {
+    if (protectionChoice !== null) return protectionChoice;
+    var attribute = c && c.attributes && c.attributes.clx_package_protection;
+    if (attribute === 'off' || attribute === 'on') return attribute === 'on';
+    try {
+      var stored = window.localStorage.getItem('clxProtection:' + PROTECTION.variantId);
+      if (stored === 'off' || stored === 'on') return stored === 'on';
+    } catch (e) {}
+    return true;
+  }
+  function rememberProtection(choice) {
+    protectionChoice = choice;
+    try { window.localStorage.setItem('clxProtection:' + PROTECTION.variantId, choice ? 'on' : 'off'); } catch (e) {}
+  }
+  function protectionRequest(path, data) {
+    var prefix = window.Shopify && window.Shopify.routes && window.Shopify.routes.root || '/';
+    return fetch(prefix + path, data ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data)
+    } : { headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (body) {
+        if (!r.ok) throw new Error(body.description || body.message || 'Unable to update package protection.');
+        return body;
+      });
+    });
+  }
+  function protectionCart(c) {
+    if (!c || !Array.isArray(c.items) || !Number.isFinite(Number(c.total_price))) throw new Error('Unable to verify your bag.');
+    return c;
+  }
+  function removeProtection(c, preference) {
+    var updates = {};
+    protectionItems(c).forEach(function (i) { if (!i.key) throw new Error('Unable to verify protection.'); updates[i.key] = 0; });
+    var value = preference ? 'on' : 'off';
+    if (!Object.keys(updates).length && ((c.attributes || {}).clx_package_protection === value || protectionChoice === null)) return Promise.resolve(c);
+    return protectionRequest('cart/update.js', { updates: updates, attributes: { clx_package_protection: value } })
+      .then(protectionCart).then(function (next) {
+        if (protectionItems(next).length) throw new Error('Unable to remove package protection.');
+        return next;
+      });
+  }
+  function reconcileProtection(c) {
+    if (!protectionEnabled()) return Promise.resolve(c);
+    if (protectionFlight) return protectionFlight;
+    protectionCart(c);
+    protectionBusy = true;
+    guardProtectionCheckout(c);
+    renderProtection(c);
+    var desired = protectionPreference(c) && PROTECTION.available === true && protectionMerchandise(c).length > 0 && !otherProtectionPresent(c);
+    var wasAdding = false;
+    protectionFlight = Promise.resolve(c).then(function (current) {
+      if (!desired) return removeProtection(current, protectionPreference(current));
+      var lines = protectionItems(current);
+      if (lines.length) {
+        if (lines.some(function (i) { return Number(i.variant_id || i.id) !== Number(PROTECTION.variantId) || Number(i.original_price) !== 299 || Number(i.final_price) !== 299; })) {
+          throw new Error('Package protection is not available at the displayed price.');
+        }
+        var updates = {};
+        lines.forEach(function (i, index) { if (index || i.quantity !== 1) updates[i.key] = index ? 0 : 1; });
+        var explicitOn = protectionChoice === true && (current.attributes || {}).clx_package_protection !== 'on';
+        if (!Object.keys(updates).length && !explicitOn) return current;
+        return protectionRequest('cart/update.js', { updates: updates, attributes: { clx_package_protection: 'on' } });
+      }
+      wasAdding = true;
+      return protectionRequest('cart/add.js', { items: [{ id: Number(PROTECTION.variantId), quantity: 1,
+        properties: { _clx_package_protection: '1' } }] })
+        .then(function () { return protectionRequest('cart.js'); })
+        .then(protectionCart).then(function (added) {
+          if (!protectionValid(added)) throw new Error('Unable to verify the protection price.');
+          if (protectionChoice === true && (added.attributes || {}).clx_package_protection !== 'on') {
+            return protectionRequest('cart/update.js', { attributes: { clx_package_protection: 'on' } });
+          }
+          return added;
+        });
+    }).then(protectionCart).then(function (next) {
+      if (desired && !protectionValid(next)) throw new Error('Unable to verify package protection.');
+      protectionUnverified = false;
+      return next;
+    }).catch(function () {
+      // Optional-service failures never silently leave a fee or retry an add.
+      rememberProtection(false);
+      return protectionRequest('cart.js').then(protectionCart).then(function (fresh) {
+        return removeProtection(fresh, false);
+      }).then(function (safe) {
+        protectionUnverified = false;
+        fail(new Error(wasAdding ? 'Package protection was not added. Continue without it, or try again.' : 'Package protection is off. Please try again if you want to add it.'));
+        return safe;
+      }).catch(function () {
+        protectionUnverified = true;
+        throw new Error('We could not confirm removal of package protection. Refresh your bag before checkout.');
+      });
+    }).then(function (next) {
+      protectionBusy = false; protectionFlight = null;
+      guardProtectionCheckout(next);
+      return next;
+    }, function (error) {
+      protectionBusy = false; protectionFlight = null;
+      guardProtectionCheckout(c);
+      renderProtection(c);
+      throw error;
+    });
+    return protectionFlight;
+  }
+  function guardProtectionCheckout(c) {
+    if (!protectionEnabled()) return;
+    var invalid = protectionItems(c).length > 0 && !protectionValid(c);
+    el.go.disabled = !!(protectionMerchandise(c).length === 0 || busy || protectionBusy || protectionUnverified || invalid || braCheckoutBlocked || braPending || trioCheckoutBlocked);
+    if (el.go.disabled) el.go.setAttribute('aria-disabled', 'true');
+    else el.go.removeAttribute('aria-disabled');
+  }
+  function renderProtection(c) {
+    if (!el.protection) return;
+    var visible = protectionEnabled() && protectionMerchandise(c).length > 0 && !otherProtectionPresent(c);
+    el.protection.hidden = !visible;
+    if (!visible) { el.protection.innerHTML = ''; return; }
+    var checked = protectionValid(c);
+    var disabled = protectionBusy || busy || PROTECTION.available !== true;
+    el.protection.innerHTML = '<div class="sb-protection__main"><div class="sb-protection__copy">' +
+      '<div class="sb-protection__heading"><strong>' + (checked ? 'Package Protected' : 'Add package protection') + '</strong>' +
+      '<button type="button" class="sb-protection__info" data-sb-protection-info aria-label="Package protection details" aria-expanded="false">i</button></div>' +
+      '<p>Covers damage, loss &amp; theft in transit.</p></div>' +
+      '<span class="sb-protection__price">' + money(Number(PROTECTION.price)) + '</span>' +
+      '<button type="button" class="sb-protection__toggle" data-sb-protection-toggle role="switch" aria-label="Package protection, ' + esc(money(Number(PROTECTION.price))) + ' one time" aria-checked="' + checked + '"' +
+      (disabled ? ' disabled' : '') + (protectionBusy ? ' aria-busy="true"' : '') + '><span></span></button></div>' +
+      '<div class="sb-protection__details" data-sb-protection-details hidden><strong>Optional, one-time protection</strong><p>' + money(Number(PROTECTION.price)) + ' per order. Celeste L’Amour handles claims for damage, loss or theft in transit. Contact <a href="mailto:celestelamourvirtue@gmail.com">celestelamourvirtue@gmail.com</a>. This does not replace your existing rights or standard order support.</p></div>' +
+      (PROTECTION.available !== true ? '<p class="sb-protection__unavailable">Package protection is currently unavailable.</p>' : '');
+  }
+  function toggleProtection() {
+    if (!protectionEnabled() || protectionBusy || busy || !cart || PROTECTION.available !== true) return Promise.resolve();
+    rememberProtection(!protectionValid(cart));
+    el.err.textContent = '';
+    return reconcileProtection(cart).then(function (c) {
+      cart = c; CART_NOW = c; paint();
+      var toggle = root.querySelector('[data-sb-protection-toggle]');
+      if (toggle && toggle.focus) toggle.focus({ preventScroll: true });
+      document.dispatchEvent(new CustomEvent('sb:cart:painted', { detail: { cart: c } }));
+    }).catch(fail);
   }
 
   /* ----------------------------------------------------------- open/shut */
@@ -1196,7 +1372,20 @@
     if (select) select.focus({ preventScroll: true });
   });
 
+  root.addEventListener('click', function (e) {
+    var toggle = e.target.closest('[data-sb-protection-toggle]');
+    if (toggle) { toggleProtection(); return; }
+    var info = e.target.closest('[data-sb-protection-info]');
+    if (info) {
+      var details = root.querySelector('[data-sb-protection-details]');
+      if (details) { details.hidden = !details.hidden; info.setAttribute('aria-expanded', String(!details.hidden)); }
+    }
+  });
+
   el.go.addEventListener('click', function () {
+    if (protectionEnabled() && (!cart || busy || protectionBusy || protectionUnverified || (protectionItems(cart).length && !protectionValid(cart)))) {
+      fail(new Error('Please wait while your bag is updated.')); return;
+    }
     if (braCheckoutBlocked || braPending) { fail(new Error('Please remove the unverified sports bra pack before checkout.')); return; }
     if (trioCheckoutBlocked) {
       fail(new Error('Please remove the incomplete tank offer before checkout.'));
