@@ -1,5 +1,7 @@
 # Cart total presentation review — November 10, 2026
 
+> CANCELLED — November 11, 2026: The user rejected this checkout-footer change. Keep the existing Total row, repeated checkout-button amount, savings row, and footer styling. This folder is historical research only; do not deploy its preview CSS or text changes. The concept was browser-only and never uploaded to a theme.
+
 ## Verified live observations
 
 Inspected the current main theme (146022301747) and V10 four-pair offer in an isolated CelesteQAbot browser context. Add to cart returned HTTP 200. No checkout or order was submitted. The isolated QA cart was cleared successfully. No theme or product changes were made.
