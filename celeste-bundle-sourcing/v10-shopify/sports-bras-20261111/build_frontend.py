@@ -10,6 +10,21 @@ js = (BASE / 'sb-cart.js').read_text(encoding='utf-8')
 checkout_line = "    el.go.textContent = (S.checkout || 'Checkout') + ' · ' + money(t.total);"
 assert checkout_line in js
 js = js.replace(checkout_line, "    el.go.textContent = 'Checkout Securely';")
+# Reuse native cart-line comparison values; virtual free bra rows add no value.
+total_selector = "    total: root.querySelector('[data-sb-total]'),"
+assert total_selector in js
+js = js.replace(total_selector, total_selector + "\n    compare: root.querySelector('[data-sb-compare]'),")
+saved_line = "    el.saved.textContent = money(t.saved);"
+assert saved_line in js
+js = js.replace(saved_line, "    if (el.saved) el.saved.textContent = money(t.saved);")
+totals_line = "    var t = totals(rows);"
+assert totals_line in js
+js = js.replace(totals_line, totals_line + '''
+    if (el.compare) {
+      var showCompare = rows.length > 0 && Number.isFinite(t.compare) && Number.isFinite(t.total) && t.compare > t.total && t.saved > 0;
+      el.compare.hidden = !showCompare;
+      el.compare.textContent = showCompare ? money(t.compare) : '';
+    }''')
 js = js.replace('var TRIO = UP.trio || {};', 'var TRIO = UP.trio || {};\n  var BRA = UP.braPack || {};\n  var braPackId = "", braSize = "", braSource = "", braPending = "", braCheckoutBlocked = false;\n  var braModal = null, braModalReturn = null, braModalOverflow = "", braPanelInert = false;')
 if 'var BRA =' not in js:
     raise RuntimeError('Missing config insertion boundary')

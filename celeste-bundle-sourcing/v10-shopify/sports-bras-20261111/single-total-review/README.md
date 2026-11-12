@@ -1,5 +1,7 @@
 # Single-total cart footer — draft-only review
 
+Historical review: this revision is superseded by the Total/compare layout in `../total-compare-review/README.md`. The evidence below describes this earlier revision and must not be presented as validation of subsequent changes.
+
 The latest user-approved draft design shows the final total **once**, above the checkout button, at **20px / font-weight 600**. The checkout button reads exactly **Checkout Securely** and contains no price. This replaces the earlier repeated-total presentation. Pricing, shipping, savings, item amounts and checkout destination remain unchanged.
 
 ## Scope

@@ -50,6 +50,7 @@ required = [
     'compact-update/STATUS.md',
     'compact-update/qa-local/qa-results.json',
     'single-total-review/README.md',
+    'total-compare-review/README.md',
 ]
 missing_required = [name for name in required if not (base / name).is_file()]
 if missing_required:
@@ -66,7 +67,7 @@ for folder, pattern in [
 
 # Include compact/sticky revisions, QA, image-upload evidence and rollback sources.
 allowed_extensions = {'.png', '.jpg', '.json', '.html', '.md', '.js', '.cjs', '.css', '.py', '.liquid', '.svg'}
-for revision in ('compact-update', 'sticky-footer', 'single-total-review'):
+for revision in ('compact-update', 'sticky-footer', 'single-total-review', 'total-compare-review'):
     extras.extend(
         p.relative_to(base).as_posix()
         for p in (base / revision).rglob('*')

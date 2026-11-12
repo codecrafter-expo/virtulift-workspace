@@ -62,10 +62,9 @@ def html(bra):
         <p class="sb-cart__won" data-sb-won hidden><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8.6 6 12.5 14 3.9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-sb-won-text></span></p>
         <div class="sb-cart__scroll" data-sb-lines></div>
         <div class="sb-cart__foot" data-sb-foot hidden>
+          <div class="sb-cart__tot"><span>Total</span><div class="sb-cart__prices"><s class="sb-cart__compare" data-sb-compare aria-label="Bundle value" hidden></s><b data-sb-total>—</b></div></div>
           <div class="sb-cart__row sb-cart__row--free" data-sb-ship-row><span>Shipping</span><b data-sb-ship>FREE</b></div>
-          <div class="sb-cart__row sb-cart__row--save"><span>You saved</span><b data-sb-saved></b></div>
-          <div class="sb-cart__tot"><span>Total</span><b data-sb-total></b></div>
-          <button type="button" class="sb-cart__go" data-sb-go>CHECKOUT</button>
+          <button type="button" class="sb-cart__go" data-sb-go>Checkout Securely</button>
           <p class="sb-cart__err" data-sb-cart-err role="alert"></p><p class="sb-cart__fine">Free returns for 30 days.</p>
         </div>
       </div>

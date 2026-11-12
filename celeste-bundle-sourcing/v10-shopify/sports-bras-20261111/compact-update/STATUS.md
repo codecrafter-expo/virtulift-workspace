@@ -39,7 +39,7 @@ The catalog retains 13 genuine fixed supplier packs; the compact selector presen
 
 ## Testing distinction
 
-The newest **draft-only** revision changes the footer to one final total at **20px / weight 600** and the exact CTA **Checkout Securely**, with no price in the button. It supersedes the older repeated-total presentation. Current draft readback and **three local cases / nine scroll states at 393px, 430px and 1440px passed**, with unchanged amounts and pinned layout. See `../single-total-review/README.md` for that evidence; the older checks below remain historical. No live files were updated.
+The newest **draft-only** revision puts Total first, its existing aggregate compare value struck through immediately before payable, then Shipping — FREE. Final payable stays once at **20px / weight 600**; the button is exactly **Checkout Securely** with no amount. Remove the duplicate footer You saved row and retain the green savings strip. New readback and refreshed QA passed: all five scoped files match draft; 28 behavior checks and three local cases / nine scroll states passed at 393px, 430px and 1440px. Current evidence is under `../total-compare-review/README.md`. The preceding single-total revision passed three cases / nine scroll states (`../single-total-review/README.md`), but that is historical evidence. No live update is authorized here.
 
 - Earlier local simulated cart UI passed at 393px, 430px and 1440px with zero storefront requests. Those results are for the prior revision.
 - New compact-selector simulated UI checks: **passed at 393px, 430px and 1440px**, with zero store requests. Screenshot artifacts are under `qa-local/`.

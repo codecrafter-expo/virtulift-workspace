@@ -53,6 +53,7 @@
     foot: root.querySelector('[data-sb-foot]'),
     saved: root.querySelector('[data-sb-saved]'),
     total: root.querySelector('[data-sb-total]'),
+    compare: root.querySelector('[data-sb-compare]'),
     go: root.querySelector('[data-sb-go]'),
     ship: root.querySelector('[data-sb-ship]'),
     shipRow: root.querySelector('[data-sb-ship-row]'),
@@ -468,6 +469,11 @@
     var rows = ordered((cart.items || []).map(read));
     rowsNow = rows;
     var t = totals(rows);
+    if (el.compare) {
+      var showCompare = rows.length > 0 && Number.isFinite(t.compare) && Number.isFinite(t.total) && t.compare > t.total && t.saved > 0;
+      el.compare.hidden = !showCompare;
+      el.compare.textContent = showCompare ? money(t.compare) : '';
+    }
 
     el.title.textContent = (S.title || 'Your bag') + ' (' + ((cart.item_count || 0) + (cart.items || []).reduce(function (n, i) { return n + (braInfo(i) ? 2 * i.quantity : 0); }, 0)) + ')';
 
@@ -502,7 +508,7 @@
     if (up) html += upsellHtml(up);
     el.scroll.innerHTML = html;
 
-    el.saved.textContent = money(t.saved);
+    if (el.saved) el.saved.textContent = money(t.saved);
     el.total.textContent = money(t.total);
     el.go.textContent = 'Checkout Securely';
   }

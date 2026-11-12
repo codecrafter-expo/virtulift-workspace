@@ -36,7 +36,7 @@ def bounds(page):
     return page.evaluate('''() => {
       const panel=document.querySelector('[data-sb-panel]'),body=document.querySelector('[data-sb-lines]'),foot=document.querySelector('[data-sb-foot]'),head=document.querySelector('.sb-cart__head'),strip=document.querySelector('.sb-cart__won');
       const box=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
-      const elements=['.sb-cart__row--free','.sb-cart__row--save','.sb-cart__tot','[data-sb-go]','.sb-cart__fine'].map(s=>({selector:s,...box(document.querySelector(s))}));
+      const elements=['.sb-cart__row--free','.sb-cart__row--save','.sb-cart__tot','[data-sb-go]','.sb-cart__fine'].filter(s=>document.querySelector(s)).map(s=>({selector:s,...box(document.querySelector(s))}));
       return {viewport:{width:innerWidth,height:innerHeight},pageScroll:scrollY,panel:box(panel),body:box(body),footer:box(foot),header:box(head),savingsStrip:box(strip),elements,
         headerVisible:box(head).top>=-1&&box(head).bottom<=innerHeight+1&&box(strip).top>=-1&&box(strip).bottom<=innerHeight+1,
         scrollTop:body.scrollTop,scrollHeight:body.scrollHeight,clientHeight:body.clientHeight,
