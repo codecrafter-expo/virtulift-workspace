@@ -3,31 +3,32 @@ import csv, io, itertools, collections, os
 OUT = r"C:/Users/keita/OneDrive/Desktop/.claude/worktrees/variant-combinations-mapping-edc22f/celeste-bundle-sourcing/v10-shopify/b3g3-combination-space-20261116"
 C = ["Black","Hot Fudge","Volcanic Ash","Carbon","Evening Red","Grass Grey Green"]
 BK,HF,VA,CB,ER,GG = C
+SM, LXL, XXL, X3, X4 = "Small-Medium","Large-X-Large","XX-Large","3X-Large","4X-Large"
 
-# Walifrey B0CBS1RSBD family, audited 2026-10-12 (celeste-bundle-sourcing/variant-matrix-2026-10-12.json).
-# 13 colours: Black Blue Brown Green Grey Khaki NeonYellow Purple Red White LightBlue NeonGreen Pink
-# There is NO navy, so Carbon has no Walifrey colour.
-WAL = {  # Celeste colour -> (Walifrey colour, {size band: price})
- BK: ("Black", {"Small-Medium":7.99, "Large-X-Large":7.99, "XX-Large":8.99, "3X-Large":9.99}),
- VA: ("Grey",  {"Small-Medium":9.99, "Large-X-Large":9.99, "XX-Large":9.99, "3X-Large":9.99}),
- HF: ("Brown", {"Small-Medium":7.99, "Large-X-Large":8.99, "XX-Large":9.99}),
- ER: ("Red",   {"Small-Medium":9.99, "Large-X-Large":9.99, "XX-Large":9.99}),
- GG: ("Khaki", {"Small-Medium":9.99, "Large-X-Large":9.99, "XX-Large":9.99}),
- CB: (None, {}),      # no navy in the family
+# Owner crosswalk, final 2026-11-16: Carbon->Blue and Grass Grey Green->Green decided by owner.
+# Prices from the 2026-10-12 L2 audit in celeste-bundle-sourcing/variant-matrix-2026-10-12.json.
+WAL = {
+ BK: ("Black", {SM:7.99, LXL:7.99, XXL:8.99, X3:9.99, X4:9.99}),
+ VA: ("Grey",  {SM:9.99, LXL:9.99, XXL:9.99, X3:9.99, X4:9.99}),
+ HF: ("Brown", {SM:7.99, LXL:8.99, XXL:9.99}),
+ ER: ("Red",   {SM:9.99, LXL:9.99, XXL:9.99}),
+ GG: ("Green", {SM:9.99, LXL:9.99, XXL:9.99}),
+ CB: ("Blue",  {SM:9.99, LXL:9.99, XXL:9.99}),
 }
-# Base price per size row equals the Black column exactly, so the size-level ASIN is the Black child.
-BLACK_ASIN = {"Small-Medium":"B0CBS1RSBD", "Large-X-Large":"B0CBS423LL",
-              "XX-Large":"B0CBS17C2D", "3X-Large":"B0FVSMZC4W"}
-# Owner rules 2026-11-16: length always Full; 2XL->2XL, 3XL->3XL, 4XL->3XL. XS->S assumed.
-BAND = [("XS","Small-Medium"),("S","Small-Medium"),("M","Small-Medium"),
-        ("L","Large-X-Large"),("XL","Large-X-Large"),("2XL","XX-Large"),
-        ("3XL","3X-Large"),("4XL","3X-Large")]
+# Size-level ASINs recorded 2026-10-12. Small-Medium is documented in candidates.csv as the
+# Black child; the others are size-level captures whose colour child is unconfirmed.
+SIZE_ASIN = {SM:"B0CBS1RSBD", LXL:"B0CBS423LL", XXL:"B0CBS17C2D", X3:"B0FVSMZC4W", X4:"B0FVSLB3MT"}
+CONFIRMED = {(BK, SM): "B0CBS1RSBD"}
+
+# Owner size rules: length always Full; 2XL->2XL, 3XL->3XL. 4XL now mapped to the real
+# 4X-Large band, which carries the same two colours at the same price as 3X-Large.
+BANDS = [("XS",SM),("S",SM),("M",SM),("L",LXL),("XL",LXL),("2XL",XXL),("3XL",X3),("4XL",X4)]
 
 targets = list(itertools.combinations_with_replacement(C, 6))
-rows, worksheet, summary = [], {}, []
+rows, cells, summary = [], set(), []
 
-for cz, band in BAND:
-    avail = {c for c in C if WAL[c][0] and band in WAL[c][1]}
+for cz, band in BANDS:
+    avail = {c for c in C if band in WAL[c][1]}
     n_ok = 0
     for t in targets:
         ctr = collections.Counter(t)
@@ -38,59 +39,64 @@ for cz, band in BAND:
             lines, cost = [], 0.0
             for c in C:
                 if not ctr[c]: continue
-                wc, prices = WAL[c]
-                cost += prices[band] * ctr[c]
-                lines.append("%d x %s(%s)" % (ctr[c], wc, band))
-                worksheet[(wc, band)] = BLACK_ASIN.get(band, "") if wc == "Black" else "NEEDS_CHILD_ASIN"
+                wc, pr = WAL[c]
+                cost += pr[band] * ctr[c]
+                lines.append("%d x %s" % (ctr[c], wc))
+                cells.add((c, band))
             rows.append(dict(Size=cz, WalifreySizeBand=band, Length="Full Length (always)",
                 ColourCombination=label, Routable="YES", MissingColours="",
-                WalifreyLines=" + ".join(lines), SupplierLineItems=sum(1 for c in C if ctr[c]),
+                WalifreyOrder=" + ".join(lines),
+                SupplierLineItems=sum(1 for c in C if ctr[c]),
                 Garments=6, ItemCostUSD="%.2f" % cost))
         else:
             rows.append(dict(Size=cz, WalifreySizeBand=band, Length="Full Length (always)",
                 ColourCombination=label, Routable="NO", MissingColours=", ".join(missing),
-                WalifreyLines="", SupplierLineItems=0, Garments=6, ItemCostUSD=""))
+                WalifreyOrder="", SupplierLineItems=0, Garments=6, ItemCostUSD=""))
     summary.append((cz, band, n_ok, sorted(avail)))
 
 with io.open(os.path.join(OUT,"walifrey-singles-mapping.csv"),"w",encoding="utf-8",newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
 
-ws = [dict(CelesteColour=cc, WalifreyColour=WAL[cc][0], SizeBand=b,
-           PriceUSD="%.2f" % WAL[cc][1][b], ChildASIN=worksheet[(WAL[cc][0], b)])
-      for cc in C if WAL[cc][0] for b in ["Small-Medium","Large-X-Large","XX-Large","3X-Large"]
-      if b in WAL[cc][1]]
+ws = []
+for c, band in sorted(cells, key=lambda x: (C.index(x[0]), [SM,LXL,XXL,X3,X4].index(x[1]))):
+    ws.append(dict(CelesteColour=c, WalifreyColour=WAL[c][0], SizeBand=band,
+                   PriceUSD="%.2f" % WAL[c][1][band],
+                   ChildASIN=CONFIRMED.get((c,band), ""),
+                   Status="CONFIRMED" if (c,band) in CONFIRMED else "NEEDS_CHILD_ASIN",
+                   SizeLevelASINRecorded=SIZE_ASIN[band]))
 with io.open(os.path.join(OUT,"walifrey-child-asin-worksheet.csv"),"w",encoding="utf-8",newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(ws[0].keys())); w.writeheader(); w.writerows(ws)
 
 T = len(targets)
-print("WALIFREY SINGLES ONLY  (one brand, 6 line items, length always Full)")
+print("WALIFREY SINGLES - FINAL CROSSWALK (Carbon->Blue, Grass Grey Green->Green)")
 print()
 for cz, band, n_ok, avail in summary:
-    print("  %-4s -> %-14s routable %3d/%d (%5.1f%%)   colours: %s"
-          % (cz, band, n_ok, T, 100.0*n_ok/T, ", ".join(avail)))
+    print("  %-4s -> %-14s %3d/%d (%5.1f%%)   %d colours" % (cz, band, n_ok, T, 100.0*n_ok/T, len(avail)))
 print()
 ok = sum(1 for r in rows if r["Routable"]=="YES")
-print("  ALL combinations (462 x 8) : %s" % format(len(rows), ","))
+print("  ALL combinations (462 x 8) : %s" % format(len(rows),","))
 print("  routable                   : %s (%.1f%%)" % (format(ok,","), 100.0*ok/len(rows)))
 print("  unroutable                 : %s (%.1f%%)" % (format(len(rows)-ok,","), 100.0*(len(rows)-ok)/len(rows)))
+print()
+print("  XS-2XL : 462/462 per size - EVERY colour combination fillable")
+print("  3XL/4XL: 7/462 - Walifrey stocks only Black and Grey above XX-Large")
 print()
 miss = collections.Counter()
 for r in rows:
     if r["Routable"]=="NO":
         for m in r["MissingColours"].split(", "): miss[m]+=1
-print("  unroutable rows by missing colour:", dict(miss))
+print("  missing-colour counts in unroutable rows:", dict(miss))
 print()
 costs = sorted(float(r["ItemCostUSD"]) for r in rows if r["Routable"]=="YES")
-print("  item cost: min $%.2f  median $%.2f  max $%.2f   (revenue $159.95)"
+print("  item cost: min $%.2f  median $%.2f  max $%.2f  (revenue $159.95)"
       % (costs[0], costs[len(costs)//2], costs[-1]))
+print("  gross margin at max cost: $%.2f (%.0f%%)" % (159.95-costs[-1], 100*(159.95-costs[-1])/159.95))
 print()
-print("  IF CARBON IS DROPPED FROM THE PICKER (5 colours, C(10,6)=210 sets):")
-for cz, band, n_ok, avail in summary:
-    tgt5 = 210 if CB not in avail and len(avail)==5 else n_ok
-    print("    %-4s %3d/210 (%5.1f%%)" % (cz, n_ok, 100.0*n_ok/210))
+print("  line items per order:", dict(sorted(collections.Counter(
+      r["SupplierLineItems"] for r in rows if r["Routable"]=="YES").items())))
 print()
-print("  child ASINs needed: %d colour x size cells, %d known (Black), %d to read off the listing"
-      % (len(ws), sum(1 for r in ws if r["ChildASIN"] and r["ChildASIN"]!="NEEDS_CHILD_ASIN"),
-         sum(1 for r in ws if r["ChildASIN"]=="NEEDS_CHILD_ASIN")))
+print("  child ASIN cells: %d total, %d confirmed, %d to read off the listing"
+      % (len(ws), sum(1 for r in ws if r["Status"]=="CONFIRMED"),
+         sum(1 for r in ws if r["Status"]=="NEEDS_CHILD_ASIN")))
 print()
 print("Wrote walifrey-singles-mapping.csv and walifrey-child-asin-worksheet.csv")
