@@ -1,4 +1,4 @@
-# AutoDS untracked V10 — all 96 variants mapped to Walifrey singles
+# AutoDS untracked V10 — all 96 variants mapped to Walifrey singles, ASINs resolved
 
 Prepared November 16, 2026 for the AutoDS untracked-variations page
 `platform.autods.com/untracked/6af3c8bddd5cc41e556af1e3&4`, store `5k20rb 1r`.
@@ -6,11 +6,9 @@ Prepared November 16, 2026 for the AutoDS untracked-variations page
 That page is the **individual** product — **UltraSculpt High-Waisted Tummy Control Leggings V10.0**,
 Shopify `8057659490355`, 96 variations, every one currently showing **Out Of Stock** at $64.95. It is
 not one of the three draft pack products from `../pack-routing-20261110/`, so each row here is a
-single pair and maps to exactly one supplier item. That makes this a far simpler problem than the
-462-colour-set bundle question in `../b3g3-combination-space-20261116/`.
+single pair mapping to exactly one supplier item.
 
-**Nothing was connected, imported, synced or deleted in AutoDS.** The page was read only. See
-*Why the write is not done here* below.
+**Nothing was connected, imported, synced or deleted in AutoDS.** The page was read only.
 
 ## Mapping rules
 
@@ -22,24 +20,54 @@ Owner decisions, November 16:
 | Colour | Black→Black, Volcanic Ash→Grey, Hot Fudge→Brown, Evening Red→Red, Grass Grey Green→**Green**, Carbon→**Blue** |
 | Size | XS/S/M→Small-Medium, L/XL→Large-X-Large, 2XL→XX-Large; 3XL→3X-Large if that colour has it else XX-Large; 4XL→4X-Large, else 3X-Large, else XX-Large |
 
-Supplier is the Walifrey `B0CBS1RSBD` family, priced from the October 12 `L2` audit in
+Supplier is the Walifrey `B0CBS1RSBD` family. Prices from the October 12 `L2` audit in
 `../../variant-matrix-2026-10-12.json`.
 
-## Result
+## Result — complete
 
-**All 96 variants have a supplier target.** 22 distinct Walifrey colour × size cells are needed.
+**All 96 variants carry a real child ASIN.** 22 distinct Walifrey colour × size cells.
 
 | | Count |
 |---|---:|
 | Variants mapped | 96 / 96 |
-| `BuyId` confirmed | **6** |
-| `BuyId` pending a child ASIN | **90** |
+| `BuyId` resolved | **96 / 96** |
+| Distinct `BuyId` values | 22 |
 | Ship a different length than ordered (7/8 → Full) | 48 / 96 |
 | Ship a different size than ordered | 16 / 96 |
 
 Supplier cost per pair: $7.99 (16 variants), $8.99 (6), $9.99 (74) — against a $64.95 store price.
 
-The 16 size substitutions are the four colours Walifrey does not stock above XX-Large:
+### The 22 child ASINs
+
+| Celeste colour | Walifrey | Small-Medium | Large-X-Large | XX-Large | 3X-Large | 4X-Large |
+|---|---|---|---|---|---|---|
+| Black | Black | `B0CBS1RSBD` | `B0CBS423LL` | `B0CBS17C2D` | `B0FVSMZC4W` | `B0FVSLB3MT` |
+| Volcanic Ash | Grey | `B0CBS6N1SF` | `B0CBS1WKKB` | `B0CBS4LKXJ` | `B0FVSL1XNQ` | `B0FVSK4JJW` |
+| Hot Fudge | Brown | `B0D97R33WW` | `B0D97Q17WR` | `B0D97RL3FM` | — | — |
+| Evening Red | Red | `B0D97Z5ZT4` | `B0D97Z21S9` | `B0D97ZP6T9` | — | — |
+| Grass Grey Green | Green | `B0D97RX9YZ` | `B0D97PM81C` | `B0D97Q34M6` | — | — |
+| Carbon | Blue | `B0CBT8GD3M` | `B0CBT8V717` | `B0CBT9R4FM` | — | — |
+
+All are **Fit Type: Full Length** children, per the length rule. Capri children exist in the family
+and are deliberately excluded — Capri must never be substituted for 7/8.
+
+### Provenance
+
+Resolved from `../b3g3-combination-space-20261116/walifrey-capture/scrunch-walifrey-live-options-oct09.json`,
+an existing capture of the Walifrey variation family found at
+`Desktop/celeste-fulfillment-queue/supplier-review-2026-10-08/`. It holds 59 children, 41 of them
+Full Length, each labelled with fit, size and colour. No Amazon request was made.
+
+It independently confirms the inference drawn earlier from the price matrix: because each size row's
+base price equalled its Black column, the five size-level ASINs recorded in October had to be the
+Black children — and the capture labels all five exactly that way.
+
+The capture is dated **October 9, 2026** and the prices **October 12**. ASINs are stable identifiers,
+but price, availability and delivery may have moved since; re-check before relying on cost.
+
+## The 16 size substitutions
+
+Walifrey does not stock these four colours above XX-Large:
 
 | Colour | 3XL ships as | 4XL ships as |
 |---|---|---|
@@ -48,44 +76,38 @@ The 16 size substitutions are the four colours Walifrey does not stock above XX-
 
 A 4XL order in one of those four colours receives an XX-Large garment — roughly two size steps
 small on Walifrey's grouped bands. Worth deciding whether to keep selling those four colours at 3XL
-and 4XL at all, rather than substituting silently.
+and 4XL rather than substituting silently.
 
-## Why the write is not done here
+## Why the write is still left to the owner
 
-Three independent reasons, each sufficient on its own:
+The ASIN blocker is gone, so `AUTODS-CONNECT.csv` is now a usable import. Two reasons remain:
 
-1. **A standing instruction says not to.** The project memory on Amazon sourcing records: *"Live
-   monitoring of chosen SKUs belongs in AutoDS — but never let an agent import or sync products
-   there."*
-2. **90 of 96 `BuyId` values are unknown.** The October audit captured one ASIN per *size band*, not
-   per colour, so only Black at Small-Medium is documented (`B0CBS1RSBD`, from `candidates.csv`).
-   Connecting now would wire placeholders or a representative parent into live fulfilment, which
-   `../pack-routing-20261110/README.md` forbids outright: never use a representative parent as the
-   Buy ID. Resolve them first with
-   `../b3g3-combination-space-20261116/extract_amazon_children.py`.
-3. **It is a live fulfilment write.** The existing install handoff requires Auto Order and
+1. **A standing instruction.** The project memory on Amazon sourcing records: *"Live monitoring of
+   chosen SKUs belongs in AutoDS — but never let an agent import or sync products there."*
+2. **It is a live fulfilment write.** The existing install handoff requires Auto Order and
    monitoring OFF during connection, then a per-SKU readback of every SKU, literal size, colour and
    Buy ID, and a check that one purchased unit means buy quantity 1.
 
 The Walifrey family is also still `NOT_APPROVED` in `candidates.csv`, with
-`HOLD_EXACT_OFFER_AND_DELIVERY` and delivery unquoted.
+`HOLD_EXACT_OFFER_AND_DELIVERY` and delivery unquoted. That is a commercial decision, not a data gap.
 
 ## Files
 
 - `V10-SINGLES-MAPPING.csv` — the readable 96-row mapping: Shopify variant ID and SKU, colour,
   length, size, store price, Walifrey colour and size band, whether length or size was substituted,
-  supplier cost, `BuyId` and its status.
-- `AUTODS-CONNECT-PENDING-DO-NOT-UPLOAD.csv` — the same 96 rows in AutoDS Untracked Products
-  columns (`ProductId,BuyId,Supplier,SupplierRegion,VariantSKU`). **Prepared, not imported.** The 90
-  `NEEDS_CHILD_ASIN` rows must be filled before this file is usable.
+  supplier cost, `BuyId`, status and the Amazon URL.
+- `AUTODS-CONNECT.csv` — the same 96 rows in AutoDS Untracked Products columns
+  (`ProductId,BuyId,Supplier,SupplierRegion,VariantSKU`), every row carrying a real ASIN. Replaces
+  the earlier `AUTODS-CONNECT-PENDING-DO-NOT-UPLOAD.csv`.
 - `build_autods_mapping.py` — generator. It derives the 96 variants in Shopify's own ordering and
-  asserts them against eight spot checks taken from a live Admin read before writing anything.
+  asserts them against eight spot checks from a live Admin read before writing anything.
 
 ## Open items
 
-1. Resolve the 21 remaining Walifrey colour × size child ASINs (22 cells, 1 documented).
-2. Confirm Carbon→Blue and Evening Red→Red against the live PDP swatches; both are approximations.
-3. Decide the 3XL/4XL policy for Hot Fudge, Carbon, Evening Red and Grass Grey Green.
-4. XS maps to Small-Medium by assumption — the Keepa sourcing note records that **no supplier in
-   this band sells XS**, so XS orders have no true-size route at all. Confirm the substitution or
-   stop selling XS.
+1. Confirm **Carbon→Blue** and **Evening Red→Red** against the live PDP swatches. Carbon is
+   `#243640`, a dark slate-navy, and Walifrey Blue is brighter — the largest visible stretch here.
+2. Decide the 3XL/4XL policy for Hot Fudge, Carbon, Evening Red and Grass Grey Green.
+3. XS maps to Small-Medium by assumption. The Keepa sourcing note records that **no supplier in this
+   band sells XS**, so XS orders have no true-size route at all. Confirm or stop selling XS.
+4. Re-check prices and delivery before import; the figures here are a month old and the family is
+   `NOT_APPROVED`.

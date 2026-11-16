@@ -94,31 +94,39 @@ colours as unavailable at those sizes rather than silently substituting.
 
 ## Before this can be wired up
 
-**21 of the 22 colour × size child ASINs.** The October audit recorded one ASIN per size band, not
-per colour. `candidates.csv` documents Small-Medium `B0CBS1RSBD` as the Black child; the other four
-size-level captures have an unconfirmed colour child, and at 3X/4X-Large the Black and Grey prices
-are identical so price cannot disambiguate them. The November 10 rule stands: never use a
-representative parent as the Buy ID. Worksheet: `walifrey-child-asin-worksheet.csv`.
+**~~21 of the 22 colour × size child ASINs~~ — RESOLVED November 16.** All 22 cells now carry a real
+child ASIN, so every routable row in `walifrey-singles-mapping.csv` has a complete `BuyIds` list.
 
-These cannot be pulled from here. Amazon refuses automated access to its product pages — the
-built-in browser is served "Access restricted / Continued access by an unauthorized AI agent" and
-WebFetch gets a 503 — and the only way past that interstitial is its bot gate, which is not
-something to click through. There is no raw capture of this family on disk; the October audit saved
-only size-level ASINs. The licensed route would be Keepa, but that pipeline is no longer on disk and
-never had a `KEEPA_API_KEY`.
+| Celeste colour | Walifrey | Small-Medium | Large-X-Large | XX-Large | 3X-Large | 4X-Large |
+|---|---|---|---|---|---|---|
+| Black | Black | `B0CBS1RSBD` | `B0CBS423LL` | `B0CBS17C2D` | `B0FVSMZC4W` | `B0FVSLB3MT` |
+| Volcanic Ash | Grey | `B0CBS6N1SF` | `B0CBS1WKKB` | `B0CBS4LKXJ` | `B0FVSL1XNQ` | `B0FVSK4JJW` |
+| Hot Fudge | Brown | `B0D97R33WW` | `B0D97Q17WR` | `B0D97RL3FM` | — | — |
+| Evening Red | Red | `B0D97Z5ZT4` | `B0D97Z21S9` | `B0D97ZP6T9` | — | — |
+| Grass Grey Green | Green | `B0D97RX9YZ` | `B0D97PM81C` | `B0D97Q34M6` | — | — |
+| Carbon | Blue | `B0CBT8GD3M` | `B0CBT8V717` | `B0CBT9R4FM` | — | — |
 
-The one-step path, which is how `pack-routing-20261110/research/leafigure-two-family.html` was done:
-save the listing from a browser as **"Webpage, HTML only"**, then run
+All are **Fit Type: Full Length** children. Capri children exist in the family and are deliberately
+excluded; Capri must never be substituted for 7/8.
 
-```
-python -I extract_amazon_children.py <saved-page.html> walifrey-children.csv
-```
+Source: `walifrey-capture/scrunch-walifrey-live-options-oct09.json`, an existing capture of the
+Walifrey variation family found at `Desktop/celeste-fulfillment-queue/supplier-review-2026-10-08/`.
+It holds 59 children, 41 Full Length, each labelled with fit, size and colour. **No Amazon request
+was made** — Amazon refuses automated access to its product pages (the built-in browser is served
+"Access restricted / Continued access by an unauthorized AI agent" and WebFetch returns 503), and
+the only way past that interstitial is its bot gate.
 
-`extract_amazon_children.py` reads the twister payload Amazon embeds in the page
-(`dimensionValuesDisplayData` / `asinVariationValues`), which maps every child ASIN to its
-colour and size. It fetches nothing. Verified against the saved Leafigure page in this repo: 63
-child ASINs extracted with colour, size and fit. For Walifrey it will return the whole family, and
-the 22 cells in the worksheet can then be filled from it in one pass.
+The capture also confirms the inference drawn earlier from the price matrix: because each size row's
+base price equalled its Black column, the five size-level ASINs recorded in October had to be the
+Black children — and the capture labels all five exactly that way.
+
+Dated **October 9, 2026** for the ASINs and **October 12** for prices. ASINs are stable identifiers,
+but price, availability and delivery may have moved; re-check before relying on cost.
+
+`extract_amazon_children.py` remains here for the next family. It reads the twister payload
+(`dimensionValuesDisplayData` / `asinVariationValues`) out of a page saved from a browser as
+"Webpage, HTML only" and fetches nothing. Verified against the saved Leafigure page in this repo:
+63 child ASINs with colour, size and fit.
 
 **Two shade confirmations.** Carbon→Blue and Evening Red→Red are approximations the customer will
 see. Worth a visual check against the live PDP swatches before launch.
