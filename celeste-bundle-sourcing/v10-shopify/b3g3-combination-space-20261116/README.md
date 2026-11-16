@@ -105,8 +105,66 @@ preserves fit and accepts a preset-only offer for those two sizes. Worth noting 
 **4X-Large exists in Black** in the SINOPHANT singles catalogue, so an all-Black 4XL could be
 filled at true size if that were wanted.
 
+## Walifrey single-variant route (owner request, November 16)
+
+Owner asked to map everything from Walifrey singles, `B0CBS1RSBD`. That family was already audited
+on October 12 and is recorded in `../../variant-matrix-2026-10-12.json` as `L2`, so no fresh Amazon
+read was needed. **13 colours: Black, Blue, Brown, Green, Grey, Khaki, Neon Yellow, Purple, Red,
+White, Light Blue, Neon Green, Pink — and five grouped size bands.**
+
+Crosswalk onto Celeste, with the October 12 prices:
+
+| Celeste | Walifrey | Small-Medium | Large-X-Large | XX-Large | 3X-Large |
+|---|---|---:|---:|---:|---:|
+| Black | Black | $7.99 | $7.99 | $8.99 | $9.99 |
+| Volcanic Ash | Grey | $9.99 | $9.99 | $9.99 | $9.99 |
+| Hot Fudge | Brown | $7.99 | $8.99 | $9.99 | — |
+| Evening Red | Red | $9.99 | $9.99 | $9.99 | — |
+| Grass Grey Green | Khaki *or* Green | $9.99 | $9.99 | $9.99 | — |
+| **Carbon** | **nothing — no navy in the family** | — | — | — | — |
+
+**Walifrey does not solve Carbon.** It has Blue and Light Blue, neither of which is navy, and Carbon
+is `#243640`. So the Carbon blocker survives the switch to singles.
+
+| Celeste size | Walifrey band | Colour sets fillable |
+|---|---|---:|
+| XS→S, S, M | Small-Medium | 210 / 462 (45.5%) |
+| L, XL | Large-X-Large | 210 / 462 (45.5%) |
+| 2XL | XX-Large | 210 / 462 (45.5%) |
+| **3XL** | 3X-Large | **7 / 462** |
+| **4XL→3XL** | 3X-Large | **7 / 462** |
+
+**Walifrey singles alone: 1,274 of 3,696 (34.5%)** — lower than the 1,784 (48.3%) the mixed
+pack route reaches, because the packs at least contain navy. Missing-colour counts across the 2,422
+unroutable rows: Carbon 2,016, and Hot Fudge / Evening Red / Grass Grey Green 504 each, all from the
+3X-Large band where only Black and Grey exist.
+
+Item cost $47.94–$59.94 against $159.95 revenue, versus $33.98–$47.94 on the pack route. So singles
+cost roughly $10 more per order and need six line items, but come from **one brand with uniform
+fabric**, which the multi-pack composition cannot offer.
+
+**Drop Carbon and this route becomes clean: 210 of 210 colour sets at XS–2XL, 100%.** 3XL and 4XL
+stay restricted to Black and Grey whatever else is decided.
+
+Two things still have to be resolved before this can be wired up:
+
+1. **13 of the 17 colour × size child ASINs are unknown.** The October 12 audit recorded one ASIN
+   per size row, and each row's base price equals its Black column exactly, so those four are the
+   Black children. Every other colour × size child must be read off the listing — the November 10
+   handoff rule applies: never use a representative parent as the Buy ID. Worksheet:
+   `walifrey-child-asin-worksheet.csv`.
+2. **Two shade calls.** Grass Grey Green maps to Khaki or Green, unresolved; and Evening Red maps to
+   plain "Red", not burgundy, the same mismatch `bogo-15/REPORT.md` already flagged.
+
+The October 12 audit carried status `HOLD_EXACT_OFFER_AND_DELIVERY` with delivery unquoted, and
+`candidates.csv` records it `NOT_APPROVED`. Prices above are displayed swatch prices, not verified
+purchase quotes.
+
 ## Files
 
+- `walifrey-singles-mapping.csv` — 3,696 rows: every colour set × size on the Walifrey route, with
+  the per-colour line list, line-item count, item cost, and which colours are missing when not fillable.
+- `walifrey-child-asin-worksheet.csv` — the 17 colour × size cells, 4 filled, 13 to confirm.
 - `colour-routing-by-size.csv` — **the mapping table.** 3,696 rows: colour set × size, with route,
   block list, supplier line items, brands mixed, item cost and `Routable` yes/no.
 - `colour-routing-462.csv` — colour-only view at S–2XL block availability.
