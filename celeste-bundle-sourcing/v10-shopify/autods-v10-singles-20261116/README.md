@@ -78,6 +78,45 @@ A 4XL order in one of those four colours receives an XX-Large garment — roughl
 small on Walifrey's grouped bands. Worth deciding whether to keep selling those four colours at 3XL
 and 4XL rather than substituting silently.
 
+## Import attempted November 16 — FAILED, nothing connected
+
+The owner asked for the import to be performed. It was attempted and **it did not succeed**. The
+V10 product is unchanged: still untracked, 96 variations, all OUT OF STOCK, no supplier attached.
+No order was placed, no monitoring or Auto Order enabled, nothing deleted.
+
+**What the AutoDS UI actually offers.** The `Connect` button on the untracked product opens a
+dialog titled *Connecting Your Product* with a single `URL or Product ID` field, a `Supplier
+Source` dropdown and a `Ship From Warehouse` dropdown. **There is no per-variation Buy ID entry.**
+Connect is product-level: one supplier product for the whole Shopify product, with AutoDS matching
+variations by its own logic. Selecting variations first does not change the dialog. So the
+96-times-by-hand route the owner described does not exist in this UI.
+
+**The route that does support per-variant Buy IDs** is `Import with CSV` on the Untracked Products
+list, which documents its columns as `BuyId` (required), `ProductId` (required), `Supplier`
+(required), `SupplierRegion` (required), `VariantSKU` (optional) — exactly the shape of
+`AUTODS-CONNECT.csv`. The file was accepted ("File is uploaded") and submitted.
+
+**Result: import `#165272200` — `All Products (1)`, `Failed (1)`, `Successful (0)`, status
+`Internal Error`,** Source Item ID blank. Two things went wrong, and the second matters more:
+
+1. **Amazon refused the load.** The row's error reads *"Unexpected Error from Supplier … We
+   encountered an unexpected issue while trying to load this product. This may be due to temporary
+   restrictions on the supplier's site."* AutoDS scrapes Amazon to resolve a Buy ID, and Amazon is
+   currently restricting that, the same block that stopped the browser here. Outside our control;
+   retryable later.
+2. **AutoDS collapsed 96 rows into one product and resolved to the wrong family member.** The
+   error names `B0FVXS9SZW` — an ASIN **not in our CSV at all**. It is the Walifrey family's
+   **Capri / XX-Large / Black** child. AutoDS took a Full Length Buy ID, walked up to the family,
+   and tried to load a **Capri** item. `../pack-routing-20261110/README.md` is explicit that Capri
+   must never be substituted for 7/8.
+
+Point 2 means a retry is not just a matter of waiting for Amazon. Even on a successful load, this
+import path would have attached one product-level supplier item of the wrong garment type rather
+than the 22 per-variant Full Length ASINs in the mapping. The per-variant mapping in this folder is
+correct and verified; the AutoDS import path is what cannot carry it. Before retrying, confirm with
+AutoDS support whether `VariantSKU` rows are honoured as distinct per-variation Buy IDs, or whether
+product-level connection plus manual variation matching inside AutoDS is the only supported route.
+
 ## Why the write is still left to the owner
 
 The ASIN blocker is gone, so `AUTODS-CONNECT.csv` is now a usable import. Two reasons remain:
