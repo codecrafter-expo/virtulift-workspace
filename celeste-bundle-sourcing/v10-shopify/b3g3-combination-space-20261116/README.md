@@ -1,106 +1,125 @@
-# Buy 3 Get 3 Free — the complete customer selection space, and what the supplier can actually fill
+# Buy 3 Get 3 Free — every colour combination, and which ones a supplier can actually fill
 
-Prepared November 16, 2026, for the live V10 page
+Prepared November 16, 2026 for the live V10 page
 <https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0>
 (Shopify product `8057659490355`, ACTIVE, template `square-hero-v10`, MAIN theme `146022301747`).
 
-This folder answers one question only: **how many colour combinations can a customer select at
-the Buy 3 Get 3 Free tier, and how many of those can be bought as a single supplier pack?**
-It changes no theme file, product, discount or AutoDS route.
+Analysis only. No theme file, product, discount, AutoDS route or supplier order was changed.
 
-## What the customer can select
+## Owner rules applied
 
-Read from the live product's own option set and from `v10-shopify/src/clx-v10-presets.js`:
+Set by the owner on November 16:
 
-| Control | Values | Count |
-|---|---|---:|
-| Colour, per pair slot | Black, Hot Fudge, Volcanic Ash, Carbon, Evening Red, Grass Grey Green | 6 |
-| Pair slots at B3G3F | 3 paid + 3 free, each slot chosen independently, repeats allowed | 6 |
-| Length | 7/8 Length, Full Length — **shared across all six pairs** | 2 |
-| Size | XS, S, M, L, XL, 2XL, 3XL, 4XL — **shared across all six pairs** | 8 |
+- **Length:** 7/8 and Full Length both ship **Full Length**, whatever the customer selects. The
+  sourcing record agrees independently — `bogo-15/EXPANDED-COSTS.md` notes no qualifying 7/8 pocket
+  route was ever verified, and all 105 requested 7/8 cases remain unquoted.
+- **Size:** 2XL→2XL, **3XL→3XL, 4XL→3XL**. XS is not covered by that rule; this analysis assumes
+  **XS→S**, which still needs confirming.
+- **Colour crosswalk:** navy→Carbon, gray→Volcanic Ash, burgundy/wine→Evening Red,
+  army green→Grass Grey Green, brown→Hot Fudge. This is the crosswalk used throughout.
 
-| Measure | Value |
+## The colour space
+
+Six colours over six pair slots, each slot chosen independently, repeats allowed.
+
+| Measure | Count |
 |---|---:|
-| Ordered slot selections (what the UI distinguishes) | 6<sup>6</sup> = **46,656** |
-| Distinct colour **sets** (slot order is irrelevant to fulfilment) | C(11,6) = **462** |
-| Length × Size | **16** |
-| **Fulfilment-distinct combinations** | 462 × 16 = **7,392** |
-| Ordered selections including length and size | **746,496** |
+| Ordered slot selections (6⁶) | 46,656 |
+| **Distinct colour sets — what actually has to be fulfilled** | **462** |
 
-The four `Select Bundle` presets (All Black, Dark Mix, Core Mix, All Colours) are shortcuts into
-this same space, not a restriction on it. `clx-v10-presets.js` keeps custom choices and reports
-`Custom colours selected`, so all 462 colour sets are reachable today.
+462 = C(11,6). Slot order changes nothing about what ships, so 462 is the real list. With the eight
+Celeste sizes and length collapsed to Full, the mapping problem is **462 × 8 = 3,696 combinations**.
 
-## What the supplier can fill
+## Supplier building blocks
 
-Your link `B0DHG8KP5L` is a child of the **LZYVOO 6-pack** family — the same family the
-November 10 mapping already uses. Recorded in
-`../pack-routing-20261110/research/four-six-current-evidence.json`:
+Verified across `pack-routing-20261110/`, `offer-leggings-only/` and `bogo-15/`, in Celeste labels:
 
-- **16** colour mixes offered, × **6** sizes (Small, Medium, Large, X-Large, XX-Large, 3X-Large)
-- **no length option at all**
+| Block | Brand | Contents | Observed cost | Sizes available |
+|---|---|---|---:|---|
+| `six-1` | LZYVOO | 6 × Black | $41.39 | S, M, L, XL, 2XL, **3XL** |
+| `six-2` | LZYVOO | 3 × Black + Volcanic Ash + Carbon + Hot Fudge | $41.39 | S, M, L, XL, 2XL, **3XL** |
+| `six-3` | LZYVOO | 2 × Black + 2 × Volcanic Ash + 2 × Carbon | $41.39 | S, M, L, XL, 2XL, **3XL** |
+| `six-4` | LZYVOO | Black + Volcanic Ash + Carbon + Evening Red + Grass Grey Green + Hot Fudge | $35.99 | S, M, L, XL, 2XL, **3XL** |
+| `four-1..4` | CHRLEISURE | 4 × Black / BK+VA+CB+ER / BK+VA+CB+GG / BK+CB+HF+ER | $19.99–24.99 | S, M, L, XL, 2XL |
+| `two-1..4` | Leafigure | BK+CB / 2 × BK / BK+VA / BK+GG | ~$13.99–14.99 | S-M, L-XL, 2XL |
+| singles | SINOPHANT | Black, Volcanic Ash, Hot Fudge, Evening Red, Grass Grey Green | ~$7.99 ea | S-M, L-XL, 2XL; **3XL/4XL in Black only** |
 
-Only **4 of the 16** mixes contain nothing outside Celeste's palette, and they are exactly the
-four presets already mapped in `../pack-routing-20261110/SIZE-SPECIFIC-MAPPING.csv`:
+Costs are the November 10–11 snapshot observations on file, not current quotes.
 
-| Preset | Celeste colours | Literal supplier mix |
-|---|---|---|
-| `six-1` All Black | 6 × Black | Black,black,black,black,black,black |
-| `six-2` Dark Mix | 3 × Black + Volcanic Ash + Carbon + Hot Fudge | Black,black,black,gray,navy,brown |
-| `six-3` Core Mix | 2 × Black + 2 × Volcanic Ash + 2 × Carbon | Black,black,gray,gray,navy,navy |
-| `six-4` All Colours | Black + Volcanic Ash + Carbon + Evening Red + Grass Grey Green + Hot Fudge | Black,gray,navy,burgundy,army Green,brown |
+The LZYVOO six-pack family lists 16 colour mixes, but only **4** contain nothing outside Celeste's
+palette — and those are exactly the presets already mapped. The other 12 carry cassis, camo, neon
+pink, turquoise, teal, royal blue, rose, sky blue, mint, coral red or lilac, or split grey into
+dark/light that one Volcanic Ash cannot express. **No single-pair Carbon/Navy source has ever been
+verified** (`bogo-15/EXPANDED-COSTS.md`: "no matching single route has been verified").
 
-The other 12 mixes each contain a colour Celeste does not sell — cassis, camo green/gray, neon
-pink, turquoise, teal, royal blue, rose, sky blue, mint, coral red, grass green, lilac pink, red —
-or split grey into dark/light, which Celeste's single Volcanic Ash cannot express.
+## Routing result
 
-**`B0DHG8KP5L` is mix `Black,black,navy,brown,army Green,cassis`, size X-Large.** Cassis is not a
-Celeste colour, so this specific child is not usable as a pack for any store combination. The
-All Colours six-pack at X-Large is **`B0DHGBBJSZ`**. The same trap is recorded in the
-November 10 README for `B0F1D3NGD9`.
+Fewest supplier line items first, then fewest brands, then cost (`colour-routing-by-size.csv`):
 
-**Purchasable combinations: 4 mixes × 6 sizes = 24.**
+| Size | Supplier size | Routable colour sets | One-pack |
+|---|---|---:|---:|
+| XS→S | Small / Small-Medium | 296 / 462 (64.1%) | 4 |
+| S | Small / Small-Medium | 296 / 462 (64.1%) | 4 |
+| M | Medium / Small-Medium | 296 / 462 (64.1%) | 4 |
+| L | Large / Large-X-Large | 296 / 462 (64.1%) | 4 |
+| XL | X-Large / Large-X-Large | 296 / 462 (64.1%) | 4 |
+| 2XL | XX-Large | 296 / 462 (64.1%) | 4 |
+| **3XL** | 3X-Large | **4 / 462 (0.9%)** | 4 |
+| **4XL→3XL** | 3X-Large | **4 / 462 (0.9%)** | 4 |
 
-## The gap
+**Overall: 1,784 of 3,696 combinations routable (48.3%). 1,912 have no supplier route (51.7%).**
 
-| | Count | Share |
+Across S–2XL, item cost runs $33.98–$47.94 against $159.95 revenue, so cost is not the binding
+constraint. Operational shape is: 187 of the 296 routable sets need **two brands in one customer
+order**, and 90 need **six separate supplier line items**. Different brands mean different fabric,
+shade and fit in one parcel — `pack-routing-20261110/research/four-six.md` warns about exactly this.
+
+## Two separate blockers
+
+**1. Carbon, at every size.** All 166 unroutable sets at S–2XL contain Carbon.
+
+| | Colour sets | Routable at S–2XL |
 |---|---:|---:|
-| Fulfilment-distinct combinations a customer can select | 7,392 | 100% |
-| Exactly buyable as one supplier pack | **48** | **0.65%** |
-| Colour set has no exact supplier pack | 5,496 | 74.4% |
-| Size has no supplier six-pack at all (XS, 4XL) | 1,848 | 25.0% |
+| No Carbon | 210 | **210 (100%)** |
+| Contains Carbon | 252 | 86 (34%) |
 
-Of the 462 colour sets, **4 are exactly buyable**. The 48 figure is 4 sets × 6 supplier sizes × 2
-Celeste lengths, because both lengths resolve to the same length-less supplier item — so the
-storefront's Length control cannot be honoured on this path and is cosmetic for pack fulfilment.
+Carbon only enters an order inside a fixed pack mix or paired 1:1 with Black via `two-1`, so most
+Carbon quantities cannot be hit. Dropping Carbon from the picker leaves C(9,5) = **210 sets, 100%
+routable** with no new sourcing. Alternatively, **sourcing one navy single takes S–2XL coverage to
+462/462**; modelled at the ENERBLOOM $14.99 lead, median item cost becomes $47.94 and the worst
+case $89.94 for six Carbon against $159.95 revenue.
 
-Substituting an off-preset order to its nearest pack is not a quiet fix. Across the 462 colour
-sets, the number of garments that would arrive the **wrong colour**:
+**2. The 3XL/4XL cliff — new, and caused by the updated size rule.** At 3X-Large only the LZYVOO
+six-packs exist. No CHRLEISURE 4-pack, no Leafigure 2-pack, and singles only in Black. Nothing can
+be composed, so **only the 4 preset mixes are fillable at 3XL and 4XL**.
 
-| Wrong garments | Colour sets |
-|---:|---:|
-| 0 | 4 |
-| 1 | 64 |
-| 2 | 190 |
-| 3 | 149 |
-| 4 | 52 |
-| 5 | 3 |
+This is a direct trade against the earlier rule:
 
-454 of 462 colour sets would ship at least one wrong-colour garment; 204 would ship three or more.
+| 3XL/4XL rule | Colour sets fillable per size | Fit |
+|---|---:|---|
+| →3XL (current) | 4 | true size |
+| →2XL (original) | 296 | one size small |
+
+Mapping 4XL down to 2XL buys 292 more colour sets per size at the cost of fit. Mapping to 3XL
+preserves fit and accepts a preset-only offer for those two sizes. Worth noting that a genuine
+**4X-Large exists in Black** in the SINOPHANT singles catalogue, so an all-Black 4XL could be
+filled at true size if that were wanted.
 
 ## Files
 
-- `colour-combinations-462.csv` — every colour set, its literal supplier colours, exact pack if
-  one exists, nearest pack, and wrong-garment count if substituted.
-- `full-selection-space-7392.csv` — the same sets × Length × Size, with the exact child ASIN in
-  `BuyID` for the 48 buyable rows and a `Status` of `EXACT`, `NO_EXACT_SUPPLIER_PACK` or
-  `NO_SUPPLIER_SIZE`.
-
-Regenerate with the script recorded in this commit message's analysis; inputs are the live product
-option set and `../pack-routing-20261110/`.
+- `colour-routing-by-size.csv` — **the mapping table.** 3,696 rows: colour set × size, with route,
+  block list, supplier line items, brands mixed, item cost and `Routable` yes/no.
+- `colour-routing-462.csv` — colour-only view at S–2XL block availability.
+- `colour-combinations-462.csv` — the 462 sets against exact packs only, with nearest pack and
+  wrong-garment count if substituted. 454 of 462 would ship at least one wrong colour and 204 three
+  or more, so nearest-pack substitution is not a quiet fallback.
+- `full-selection-space-7392.csv` — the original colour × length × size enumeration, kept as the
+  record of the raw space before the owner's size/length rules.
+- `build_colour_routing_by_size.py`, `build_colour_routing.py`, `build_combination_space.py` — generators.
 
 ## Status
 
-Analysis only. The staged fixed-pack route in `../pack-routing-20261110/` is still **not
-installed** and AutoDS is still **not connected**, so the live page continues to create separate
-garment lines. Nothing here authorises a publish, a supplier order or an AutoDS change.
+The staged fixed-pack route in `../pack-routing-20261110/` is still **not installed** and AutoDS is
+still **not connected**, so the live page continues to create separate garment lines and accepts all
+462 colour sets at all eight sizes, including the 1,912 combinations with no supplier route. Nothing
+here authorises a publish, a supplier order or an AutoDS change.
