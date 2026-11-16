@@ -100,6 +100,26 @@ size-level captures have an unconfirmed colour child, and at 3X/4X-Large the Bla
 are identical so price cannot disambiguate them. The November 10 rule stands: never use a
 representative parent as the Buy ID. Worksheet: `walifrey-child-asin-worksheet.csv`.
 
+These cannot be pulled from here. Amazon refuses automated access to its product pages — the
+built-in browser is served "Access restricted / Continued access by an unauthorized AI agent" and
+WebFetch gets a 503 — and the only way past that interstitial is its bot gate, which is not
+something to click through. There is no raw capture of this family on disk; the October audit saved
+only size-level ASINs. The licensed route would be Keepa, but that pipeline is no longer on disk and
+never had a `KEEPA_API_KEY`.
+
+The one-step path, which is how `pack-routing-20261110/research/leafigure-two-family.html` was done:
+save the listing from a browser as **"Webpage, HTML only"**, then run
+
+```
+python -I extract_amazon_children.py <saved-page.html> walifrey-children.csv
+```
+
+`extract_amazon_children.py` reads the twister payload Amazon embeds in the page
+(`dimensionValuesDisplayData` / `asinVariationValues`), which maps every child ASIN to its
+colour and size. It fetches nothing. Verified against the saved Leafigure page in this repo: 63
+child ASINs extracted with colour, size and fit. For Walifrey it will return the whole family, and
+the 22 cells in the worksheet can then be filled from it in one pass.
+
 **Two shade confirmations.** Carbon→Blue and Evening Red→Red are approximations the customer will
 see. Worth a visual check against the live PDP swatches before launch.
 
