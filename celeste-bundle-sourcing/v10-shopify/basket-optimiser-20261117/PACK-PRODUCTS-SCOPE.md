@@ -22,6 +22,32 @@ Measured by re-running all 4,872 orders with only some pack families available:
 composing from 2-packs almost always beats a fixed 6-pack mix. Across the whole book the six-packs
 are chosen 22 times; the two-packs are chosen about 7,540 times.
 
+## Status: the 2-pack product is now complete (2026-11-17)
+
+The 18 missing variants were created on `8063828328499`, taking it from 12 to **30**. The `Color`
+option now carries all ten usable Leafigure mixes.
+
+| Added | SKU prefix | Celeste contents | Sizes |
+|---|---|---|---|
+| Grey | `CLX-V10-P2-TWO5-*` | 2x Volcanic Ash | SM / LXL / 2XL |
+| Brown | `CLX-V10-P2-TWO6-*` | 2x Hot Fudge | SM / LXL / 2XL |
+| Navy Blue | `CLX-V10-P2-TWO7-*` | 2x Carbon | SM / LXL / 2XL |
+| Army Green | `CLX-V10-P2-TWO8-*` | 2x Grass Grey Green | SM / LXL / 2XL |
+| Black/Red | `CLX-V10-P2-TWO9-*` | Black + Evening Red | SM / LXL / 2XL |
+| Black/Brown | `CLX-V10-P2-TWO10-*` | Black + Hot Fudge | SM / LXL / 2XL |
+
+Each carries `inventoryPolicy: CONTINUE` and a unit cost of $14.99. Verified by read-back:
+**30 variants, 30 distinct ASINs, and every one of the 7,540 two-pack garment-uses in the basket
+book is now covered — zero gaps.** `TWO-PACK-VARIANT-TO-ASIN.csv` is the mapping sheet.
+
+Two things left on this product:
+
+- **The original 12 variants are still `DENY` with no unit cost**, while the new 18 are `CONTINUE`
+  at $14.99. Harmless while the product is DRAFT and unpublished, but it must be made consistent
+  before anything can be bought through it.
+- **The product is still DRAFT.** It needs publishing, or at least to be reachable, before AutoDS
+  or an internal order can use it.
+
 ## What the existing draft products cover
 
 | Product | Status | Variants | Verdict |
