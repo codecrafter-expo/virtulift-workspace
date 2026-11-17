@@ -40,13 +40,24 @@ Each carries `inventoryPolicy: CONTINUE` and a unit cost of $14.99. Verified by 
 **30 variants, 30 distinct ASINs, and every one of the 7,540 two-pack garment-uses in the basket
 book is now covered — zero gaps.** `TWO-PACK-VARIANT-TO-ASIN.csv` is the mapping sheet.
 
-Two things left on this product:
+### All 30 variants are now consistent (2026-11-17)
 
-- **The original 12 variants are still `DENY` with no unit cost**, while the new 18 are `CONTINUE`
-  at $14.99. Harmless while the product is DRAFT and unpublished, but it must be made consistent
-  before anything can be bought through it.
-- **The product is still DRAFT.** It needs publishing, or at least to be reachable, before AutoDS
-  or an internal order can use it.
+The original 12 were still `inventoryPolicy: DENY` with no unit cost. They are now `CONTINUE` and
+carry their true supplier cost. **Not a flat $14.99** — the 2x Black pack is cheaper in the two
+smaller bands, and copying the $14.99 across would have overstated margin on the single most-used
+mix in the book:
+
+| SKU | Pack | Unit cost |
+|---|---|---:|
+| `CLX-V10-P2-TWO2-SM` | 2x Black, Small-Medium | **$12.99** |
+| `CLX-V10-P2-TWO2-LXL` | 2x Black, Large-X-Large | **$13.99** |
+| all 28 others | — | $14.99 |
+
+Verified two ways: a live read-back of all 30 variants, and a script cross-checking every SKU, ASIN
+and cost in `TWO-PACK-VARIANT-TO-ASIN.csv` against `catalog.TWO_PACKS`. All three sources agree.
+
+One thing left on this product: **it is still DRAFT.** It needs publishing, or at least to be
+reachable, before AutoDS or an internal order can use it.
 
 ## What the existing draft products cover
 
