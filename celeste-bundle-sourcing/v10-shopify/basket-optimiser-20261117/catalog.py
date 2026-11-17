@@ -42,17 +42,50 @@ SINGLES = {
 # AutoDS currently holds these three; they still resolve, but may not fulfil.
 ON_HOLD = {"B0FVSL6RXW", "B0FVSNPY34", "B0FVSL7S5H"}
 
+# Stated fabric composition per supplier. Walifrey and Leafigure are the same blend,
+# so a basket drawn from both is one fabric; CHRLEISURE and LZYVOO are a different one.
+# Routing policy (owner, 2026-11-17) is CHEAPEST - mixing is allowed across families.
+# This map only labels the result so cross-fabric parcels can be spotted.
+FABRIC = {"Walifrey": "92/8 poly-elastane", "Leafigure": "92/8 poly-elastane",
+          "CHRLEISURE": "78/22 poly-spandex", "LZYVOO": "78/22 poly-spandex"}
+
+# Size tiers, so "a band lower than ordered" is comparable across suppliers.
+TIER = {"Small": 0, "Medium": 0, "Small-Medium": 0,
+        "Large": 1, "X-Large": 1, "Large-X-Large": 1,
+        "XX-Large": 2, "3X-Large": 3, "4X-Large": 4}
+NOMINAL_TIER = {"XS": 0, "S": 0, "M": 0, "L": 1, "XL": 1, "2XL": 2, "3XL": 3, "4XL": 4}
+
+
+def cascade(available, size):
+    """Owner's size cascade, 2026-11-17, applied to ANY supplier.
+
+    Use the ordered size when the supplier has it. Otherwise step down:
+    4XL -> 3X-Large -> XX-Large, and 3XL -> XX-Large. Returns None only if the
+    supplier has nothing at or below the ordered size.
+    """
+    want = NOMINAL_TIER[size]
+    exact = {0: ["Small-Medium", "Small", "Medium"], 1: ["Large-X-Large", "Large", "X-Large"],
+             2: ["XX-Large"], 3: ["3X-Large"], 4: ["4X-Large"]}
+    # the ordered tier first, then each lower tier down to XX-Large
+    for tier in [want] + [t for t in (3, 2) if t < want]:
+        for name in exact[tier]:
+            if name in available:
+                # discrete suppliers split tier 0 and 1 into two sizes; pick the right one
+                if tier == 0 and size in ("XS", "S") and "Small" in available:
+                    return "Small" if "Small-Medium" not in available else "Small-Medium"
+                if tier == 0 and size == "M" and "Medium" in available:
+                    return "Medium" if "Small-Medium" not in available else "Small-Medium"
+                if tier == 1 and size == "L" and "Large" in available:
+                    return "Large" if "Large-X-Large" not in available else "Large-X-Large"
+                if tier == 1 and size == "XL" and "X-Large" in available:
+                    return "X-Large" if "Large-X-Large" not in available else "Large-X-Large"
+                return name
+    return None
+
+
 def single_band(colour, size):
-    """Owner's per-colour size cascade: 3XL->3X else XX; 4XL->4X else 3X else XX."""
-    have = SINGLES[colour]
-    b = BAND[size]
-    if b in have:
-        return b
-    if size == "4XL":
-        return "3X-Large" if "3X-Large" in have else "XX-Large"
-    if size == "3XL":
-        return "XX-Large"
-    return b
+    """The cascade applied to Walifrey singles - the guaranteed floor."""
+    return cascade(set(SINGLES[colour]), size)
 
 # ---- Leafigure 2-packs (Regular/ankle), bands only --------------------------
 TWO_PACKS = [

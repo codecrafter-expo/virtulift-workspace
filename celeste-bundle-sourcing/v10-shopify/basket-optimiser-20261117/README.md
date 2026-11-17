@@ -24,24 +24,46 @@ a dependency. That is what makes free colour choice safe: there is no selection 
 that leaves fulfilment stuck.
 
 Colour is **never** substituted. The basket always contains exactly the colours ordered. The only
-substitutions are the two you already set: 7/8 always ships Full Length, and the per-colour size
-cascade at 3XL/4XL.
+substitutions are the two you set: 7/8 always ships Full Length, and the size cascade below.
+
+## Size cascade (owner rule, applied to every supplier)
+
+Use the size ordered when the supplier has it. Otherwise step down:
+
+- **3XL** → 3X-Large if available, else **XX-Large**
+- **4XL** → 4X-Large if available, else **3X-Large**, else **XX-Large**
+
+This now applies to **packs as well as singles**. Previously the packs simply vanished above 2XL,
+which is why those sizes saved nothing; cascading them down unlocks the 2-packs and 4-packs at
+3XL/4XL.
+
+**Substitution is a fallback, never a saving.** The optimiser ranks baskets by *fewest garments
+shipped below the size ordered* first, and only then by price. So a 4XL all-Black order takes six
+true 4X-Large singles at $59.94 rather than a 3X-Large 6-pack at $41.39 — the cheaper basket would
+have put six garments a band small. Where fit is equal the cheaper basket wins: a 3XL order of
+2 × Volcanic Ash takes the XX-Large 2-pack at $14.99 over two XX-Large singles at $19.98, because
+Volcanic Ash has no 3X-Large single either way.
+
+**Verified invariant: zero substituted garments at XS, S, M, L, XL and 2XL** — the cascade can only
+fire at 3XL and 4XL, where the supplier genuinely lacks the size.
 
 ## What it saves
 
 | Tier | XS/S/M | L/XL | 2XL | 3XL | 4XL |
 |---|---:|---:|---:|---:|---:|
-| B1G1F | $1.52 | $1.61 | $2.04 | — | — |
-| B2G2F | $4.65 | $5.00 | $6.03 | — | — |
-| B3G3F | $8.51 | $9.16 | $10.82 | $0.17 | — |
+| B1G1F | $1.52 | $1.61 | $2.04 | $0.71 | $0.24 |
+| B2G2F | $4.65 | $5.00 | $6.03 | $2.61 | $0.87 |
+| B3G3F | $8.51 | $9.16 | $10.82 | $4.95 | $1.60 |
 
-Average saving per order vs buying all singles. **3,400 of 4,872 orders (70%) use at least one
-pack.** Aggregate saving if every combination were ordered once: $29,318.
+Average saving per order vs buying all singles. **3,926 of 4,872 orders (81%) use at least one
+pack.** Aggregate saving if every combination were ordered once: **$32,722**.
 
-**3XL and 4XL get almost nothing**, because Leafigure and CHRLEISURE stop at XX-Large. At 3XL only
-the four LZYVOO 6-packs exist, so just 4 of 462 six-pair orders find one (worth $18.55 each when
-they hit). At 4XL no pack exists at all and every order is singles. That is a supplier limit, not a
-tooling one.
+Cascading packs down a band lifted 3XL and 4XL from nearly nothing: at the six-pair tier, 3XL went
+from 4 orders using a pack to **319**, and 4XL from 0 to **126**, worth $4.95 and $1.60 per order.
+They still trail XS–2XL because Leafigure and CHRLEISURE stop at XX-Large, so every pack used there
+ships a band small — which the optimiser only accepts when no true-size option exists.
+
+**1,071 orders ship at least one substituted garment**, all of them at 3XL or 4XL.
 
 ## Operational shape
 
@@ -53,9 +75,30 @@ tooling one.
 | Line items per basket | 1 to 6 |
 
 The optimiser breaks cost ties toward **fewer line items, then fewer brands**, so it already prefers
-a single-brand basket where one costs the same. If you want single-brand *enforced*, that is a
-one-line change in `cheapest()` — and it is nearly free, since single-brand routes averaged a higher
-saving than mixed ones in the earlier economics run.
+a single-brand basket where one costs the same.
+
+### Mixing policy: CHEAPEST (owner decision, 2026-11-17)
+
+Mixing is **allowed**, across brands and across fabric families. The alternatives were priced
+like-for-like on the same orders:
+
+| Rule | Avg extra cost | Worst case | Orders unaffected |
+|---|---:|---:|---:|
+| **Cheapest — chosen** | **$0.00** | — | 100% |
+| Same fabric family only | $0.55 | $14.98 | 93% |
+| One brand only | $3.08 | $23.96 | 58% |
+
+The four suppliers are two fabric families by stated composition: **Walifrey singles and Leafigure
+2-packs are both 92% polyester / 8% elastane**, while **CHRLEISURE 4-packs and LZYVOO 6-packs are
+both 78% polyester / 22% spandex**. Most mixing (1,716 of 2,057 mixed baskets) is Leafigure with
+Walifrey — two brands, one stated blend.
+
+Because cheapest is in force, the book does not block anything. It **labels** instead: `Fabrics`
+lists the blends in a basket and `FabricMix` is `YES` when a parcel would contain both. **341 of
+4,872 orders (7%) are flagged.** Those are the parcels where a customer could receive two different
+fabrics, so they are the ones to watch if returns or "these don't match" complaints start appearing.
+
+Switching policy later is a filter on `available_blocks()`, not a redesign.
 
 ## Use
 
@@ -77,9 +120,10 @@ python -I resolve_basket.py --tier 3 --size 2XL --colours "Black,Black,Hot Fudge
 Or look the order up in `BASKET-BOOK.csv`, which has all 4,872 precomputed. Rebuild it with
 `python -I resolve_basket.py --build`.
 
-The output flags two things that need a human eye: `SIZE SUBSTITUTED` when a colour drops a band at
-3XL/4XL, and `ON HOLD` when a basket contains one of the three ASINs AutoDS is currently holding
-(`B0FVSL6RXW`, `B0FVSNPY34`, `B0FVSL7S5H`).
+The output flags three things that need a human eye: `SIZE SUBSTITUTED` with the supplier size each
+item actually ships at, `FABRIC MIX` when a parcel would contain both blends, and `ON HOLD` when a
+basket contains one of the three ASINs AutoDS is currently holding (`B0FVSL6RXW`, `B0FVSNPY34`,
+`B0FVSL7S5H`).
 
 ## How this sits against AutoDS
 
@@ -98,7 +142,7 @@ while both paths exist**, or AutoDS will buy singles underneath you.
   (30), CHRLEISURE 4-packs (20) and LZYVOO 6-packs (24), with per-size children and prices.
 - `resolve_basket.py` — the optimiser. `--tier/--colours/--size` for one order, `--build` for the book.
 - `BASKET-BOOK.csv` — all 4,872 orders precomputed, with basket, ASINs, cost, singles cost, saving,
-  brands, line items, size-substitution and on-hold flags.
+  brands, fabrics, line items, and the `FabricMix`, `SizeSubstituted` and `OnHoldASINs` flags.
 
 ## Caveats
 

@@ -20,48 +20,66 @@ REVENUE = {1: 64.95, 2: 114.95, 3: 159.95}
 
 
 def available_blocks(size, pairs):
-    """Every purchasable item usable for this size."""
-    out, band, disc = [], C.BAND[size], C.DISCRETE[size]
+    """Every purchasable item usable for this size, after the owner's size cascade.
+
+    Each block carries how many of its garments ship a band BELOW the size ordered,
+    so the optimiser can rank fit ahead of price.
+    """
+    out = []
+    want = C.NOMINAL_TIER[size]
+
+    def add(name, mix, price, asin, brand, supplier_size):
+        subs = len(mix) if C.TIER[supplier_size] < want else 0
+        out.append((name, collections.Counter(mix), price, asin, brand,
+                    len(mix), supplier_size, subs))
+
     for name, mix, bysize in C.TWO_PACKS:
-        if pairs >= 2 and band in bysize:
-            asin, price = bysize[band]
-            out.append((name, collections.Counter(mix), price, asin, "Leafigure", 2))
-    if pairs >= 4 and disc:
+        if pairs < 2:
+            break
+        s = C.cascade(set(bysize), size)
+        if s:
+            asin, price = bysize[s]
+            add(name, mix, price, asin, "Leafigure", s)
+    if pairs >= 4:
         for name, mix, price, bysize in C.FOUR_PACKS:
-            if disc in bysize:
-                out.append((name, collections.Counter(mix), price, bysize[disc], "CHRLEISURE", 4))
-    if pairs >= 6 and disc:
+            s = C.cascade(set(bysize), size)
+            if s:
+                add(name, mix, price, bysize[s], "CHRLEISURE", s)
+    if pairs >= 6:
         for name, mix, price, bysize in C.SIX_PACKS:
-            if disc in bysize:
-                out.append((name, collections.Counter(mix), price, bysize[disc], "LZYVOO", 6))
+            s = C.cascade(set(bysize), size)
+            if s:
+                add(name, mix, price, bysize[s], "LZYVOO", s)
     for colour in C.COLOURS:                      # the floor - always present
-        b = C.single_band(colour, size)
-        asin, price = C.SINGLES[colour][b]
-        out.append(("1x " + colour, collections.Counter([colour]), price, asin, "Walifrey", 1))
+        s = C.single_band(colour, size)
+        asin, price = C.SINGLES[colour][s]
+        add("1x " + colour, [colour], price, asin, "Walifrey", s)
     return out
 
 
-def _better(a, b, blocks):
-    if a[0] != b[0]:
-        return a[0] < b[0]
-    if len(a[1]) != len(b[1]):
-        return len(a[1]) < len(b[1])
-    return len(set(blocks[i][4] for i in a[1])) < len(set(blocks[i][4] for i in b[1]))
+def _rank(subs, cost, route, blocks):
+    """Fit first, then price, then fewer line items, then fewer brands."""
+    return (subs, cost, len(route), len(set(blocks[i][4] for i in route)))
 
 
 def cheapest(colours, size):
-    """Min-cost exact cover. Ties break toward fewer line items, then fewer brands."""
+    """Exact cover, ranked fit-first then cheapest.
+
+    Substituting a garment down a size band is a fallback for unavailability, never
+    a saving, so any basket that ships fewer garments at the wrong size wins outright.
+    """
     target = collections.Counter(colours)
     n = sum(target.values())
     blocks = available_blocks(size, n)
-    states = {(0, ()): (0.0, ())}
+    states = {(0, ()): (0, 0.0, ())}
     for _ in range(n):
         nxt = dict(states)
-        for (used, ctup), (cost, route) in states.items():
+        for (used, ctup), (subs, cost, route) in states.items():
             if used >= n:
                 continue
             cur = collections.Counter(dict(ctup))
-            for idx, (name, mix, price, asin, brand, sz) in enumerate(blocks):
+            for idx, blk in enumerate(blocks):
+                mix, price, sz, bsubs = blk[1], blk[2], blk[5], blk[7]
                 if used + sz > n:
                     continue
                 merged = cur + mix
@@ -70,16 +88,17 @@ def cheapest(colours, size):
                 if route and idx < route[-1]:      # canonical order kills permutations
                     continue
                 key = (used + sz, tuple(sorted(merged.items())))
-                cand = (round(cost + price, 2), route + (idx,))
-                if key not in nxt or _better(cand, nxt[key], blocks):
+                cand = (subs + bsubs, round(cost + price, 2), route + (idx,))
+                if key not in nxt or _rank(cand[0], cand[1], cand[2], blocks) < \
+                        _rank(nxt[key][0], nxt[key][1], nxt[key][2], blocks):
                     nxt[key] = cand
         states = nxt
     hit = states.get((n, tuple(sorted(target.items()))))
     if not hit:
         return None
-    cost, route = hit
+    subs, cost, route = hit
     items = [blocks[i] for i in route]
-    return {"cost": round(cost, 2), "items": items,
+    return {"cost": round(cost, 2), "items": items, "substituted": subs,
             "brands": sorted(set(b[4] for b in items)), "lines": len(items)}
 
 
@@ -92,15 +111,18 @@ def describe(colours, size):
     if not r:
         return None
     so = singles_only(colours, size)
-    counts = collections.Counter((n, a, p, b) for n, _, p, a, b, _ in r["items"])
-    r["basket"] = [{"qty": q, "item": n, "asin": a, "unit": p, "brand": b}
-                   for (n, a, p, b), q in sorted(counts.items())]
+    counts = collections.Counter((b[0], b[3], b[2], b[4], b[6], b[7] > 0) for b in r["items"])
+    r["basket"] = [{"qty": q, "item": n, "asin": a, "unit": p, "brand": br,
+                    "supplierSize": ssz, "substituted": sub}
+                   for (n, a, p, br, ssz, sub), q in sorted(counts.items())]
     r["singlesOnly"] = so
     r["saving"] = round(so - r["cost"], 2)
-    r["onHold"] = sorted(set(a for _, _, _, a, _, _ in r["items"] if a in C.ON_HOLD))
+    r["onHold"] = sorted(set(b[3] for b in r["items"] if b[3] in C.ON_HOLD))
+    r["fabrics"] = sorted(set(C.FABRIC[b] for b in r["brands"]))
+    r["fabricMix"] = len(r["fabrics"]) > 1
     r["sizeSubstituted"] = sorted(set(
-        "%s %s to %s" % (c, C.BAND[size], C.single_band(c, size))
-        for c in set(colours) if C.single_band(c, size) != C.BAND[size]))
+        "%s shipped %s" % (b["item"], b["supplierSize"])
+        for b in r["basket"] if b["substituted"]))
     return r
 
 
@@ -118,10 +140,13 @@ def build_book(path):
                                       for b in r["basket"]) if r else "UNFILLABLE",
                     LineItems=r["lines"] if r else 0,
                     Brands=",".join(r["brands"]) if r else "",
+                    Fabrics=",".join(r["fabrics"]) if r else "",
+                    FabricMix=("YES" if r["fabricMix"] else "no") if r else "",
                     UsesPack=("YES" if any(b["item"][:3] != "1x " for b in r["basket"]) else "no") if r else "",
                     CostUSD="%.2f" % r["cost"] if r else "",
                     SinglesOnlyUSD="%.2f" % r["singlesOnly"] if r else "",
                     SavingUSD="%.2f" % r["saving"] if r else "",
+                    GarmentsSubstituted=r["substituted"] if r else "",
                     SizeSubstituted="; ".join(r["sizeSubstituted"]) if r else "",
                     OnHoldASINs=",".join(r["onHold"]) if r else "",
                     Revenue="%.2f" % REVENUE[tier]))
@@ -156,10 +181,15 @@ def main():
     print("%s / size %s / %s" % (TIER_NAME[a.tier], a.size, ", ".join(cols)))
     print("")
     for b in r["basket"]:
-        print("  %dx  %-26s %-12s $%5.2f  %s" % (b["qty"], b["item"], b["asin"], b["unit"], b["brand"]))
+        print("  %dx  %-26s %-12s $%5.2f  %-11s %-14s%s"
+              % (b["qty"], b["item"], b["asin"], b["unit"], b["brand"],
+                 b["supplierSize"], "  <- size substituted" if b["substituted"] else ""))
     print("")
     print("  total $%.2f   (all singles $%.2f, saving $%.2f)" % (r["cost"], r["singlesOnly"], r["saving"]))
+    print("  garments shipped a band below the size ordered: %d of %d" % (r["substituted"], len(cols)))
     print("  %d line item(s), brand(s): %s" % (r["lines"], ", ".join(r["brands"])))
+    if r["fabricMix"]:
+        print("  FABRIC MIX in one parcel: " + " + ".join(r["fabrics"]))
     if r["sizeSubstituted"]:
         print("  SIZE SUBSTITUTED: " + "; ".join(r["sizeSubstituted"]))
     if r["onHold"]:
