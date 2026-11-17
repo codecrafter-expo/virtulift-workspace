@@ -90,6 +90,50 @@ returned `429 local_rate_limited` to the `CelesteQAbot` UA at the time of publis
 was never fetched. The Admin API and the pricing engine are the evidence above; the rendered page
 is not.
 
+### Mapped in AutoDS 2026-11-17 — all 30, zero on hold
+
+The product is now **tracked** in AutoDS (`platform.autods.com/products/6af3c8c2dd5cc41e556af1e6&2`),
+connected to the Leafigure Amazon US listing, with a Buy ID on every one of the 30 variants.
+`AUTODS-TWOPACK-READBACK-20261117.csv` is the readback.
+
+| | |
+|---|---|
+| Variants mapped | **30 / 30**, 30 distinct ASINs |
+| AutoDS stock | **30 available, 0 on hold, 0 out of stock** |
+| BUY range | $12.99 – $14.99 |
+| SELL range | $64.95 – $64.95 |
+| Stock Monitoring | **off** (verified) |
+| Price Monitoring | **off** (verified) |
+
+Monitoring being off matters: with Price Monitoring on, AutoDS would rewrite the $64.95 from supplier
+cost. Both were read from Settings, not assumed.
+
+This is better than the singles, where three ASINs are still held by AutoDS. Here nothing is held,
+so every two-pack basket is buyable today.
+
+The Shopify tag was moved from `autods-mapping-pending` to `autods-mapped-2026-11-17`, since that
+tag exists to record exactly this state and a stale one gets trusted forever.
+
+#### Two traps this hit, worth knowing before mapping the 4-pack
+
+**1. The listing contains Capri decoys.** Of its 63 supplier variants, **19 are `Fit Type: Capri`** —
+the same family that swallowed the earlier CSV import (everything resolved to Capri `B0FVXS9SZW`).
+Colour and size alone do not identify a variant; fit type is a third axis. Every one of the 30
+mapped here was confirmed `Fit Type: Regular`.
+
+**2. The dropdown silently writes to the previous row.** Selecting into row *i* while row *i−1*'s
+dropdown was still open committed the value to **row *i−1***. On the first pass this put the wrong
+ASIN on 6 rows and left 10 empty, while the UI reported success on every one. Nothing on screen
+showed it.
+
+The fix: force-close any open dropdown and wait for it to go, confirm the intended select carries
+`ant-select-open` **before** picking, then re-read the committed value and retry on mismatch.
+
+The lesson is the general one: a per-row UI that reports success per row can still write to the
+wrong row. Verify by reading the committed value back, keyed to the row, never by trusting the
+click. The final check here parsed all 30 rows out of the saved product page and compared ASIN,
+price and stock against the catalogue — three sources agreeing.
+
 ### What publishing exposes, and why it could not be avoided
 
 The product sits in three collections. None is a merchandising decision — **all three are
