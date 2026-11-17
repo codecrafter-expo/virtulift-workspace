@@ -1,0 +1,83 @@
+"""Supplier catalogue for the Celeste V10 basket optimiser.
+
+Every ASIN here was read from a supplier capture or from AutoDS's own live variant
+list; none is guessed. Prices are the recorded observations, not fresh checkout quotes.
+
+Celeste colours -> supplier colours (owner crosswalk, 2026-11-16):
+    Black -> Black, Volcanic Ash -> Grey, Hot Fudge -> Brown,
+    Evening Red -> Red/Wine/Burgundy, Grass Grey Green -> Green/Army Green, Carbon -> Blue/Navy
+All items are the FULL LENGTH / Regular (ankle) style. Capri is never substituted.
+"""
+BK, HF, VA, CB, ER, GG = ("Black", "Hot Fudge", "Volcanic Ash",
+                          "Carbon", "Evening Red", "Grass Grey Green")
+COLOURS = [BK, HF, VA, CB, ER, GG]
+SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"]
+
+# Banded suppliers (Walifrey singles, Leafigure 2-packs) use grouped sizes.
+BAND = {"XS": "Small-Medium", "S": "Small-Medium", "M": "Small-Medium",
+        "L": "Large-X-Large", "XL": "Large-X-Large", "2XL": "XX-Large",
+        "3XL": "3X-Large", "4XL": "4X-Large"}
+# Discrete suppliers (CHRLEISURE 4-packs, LZYVOO 6-packs) have per-size children.
+DISCRETE = {"XS": "Small", "S": "Small", "M": "Medium", "L": "Large",
+            "XL": "X-Large", "2XL": "XX-Large", "3XL": "3X-Large", "4XL": None}
+
+# ---- Walifrey singles (B0CBS1RSBD family) -----------------------------------
+# Read from AutoDS's live variant list, 2026-11-17. This is the guaranteed floor.
+SINGLES = {
+ BK: {"Small-Medium": ("B0CBS1RSBD", 7.99), "Large-X-Large": ("B0CBS423LL", 7.99),
+      "XX-Large": ("B0CBS17C2D", 8.99), "3X-Large": ("B0FVSMZC4W", 9.99),
+      "4X-Large": ("B0FVSLB3MT", 9.99)},
+ VA: {"Small-Medium": ("B0CBS6N1SF", 9.99), "Large-X-Large": ("B0CBS1WKKB", 9.99),
+      "XX-Large": ("B0CBS4LKXJ", 9.99), "4X-Large": ("B0FVSK4JJW", 9.99)},
+ HF: {"Small-Medium": ("B0D97R33WW", 7.99), "Large-X-Large": ("B0D97Q17WR", 8.99),
+      "XX-Large": ("B0D97RL3FM", 9.99), "3X-Large": ("B0FVSL6RXW", 9.99),
+      "4X-Large": ("B0FVSNPY34", 9.99)},
+ ER: {"Small-Medium": ("B0D97Z5ZT4", 9.99), "Large-X-Large": ("B0D97Z21S9", 9.99),
+      "XX-Large": ("B0D97ZP6T9", 9.99)},
+ GG: {"Small-Medium": ("B0D97RX9YZ", 9.99), "Large-X-Large": ("B0D97PM81C", 9.99),
+      "XX-Large": ("B0D97Q34M6", 9.99)},
+ CB: {"Small-Medium": ("B0CBT8GD3M", 9.99), "Large-X-Large": ("B0CBT8V717", 9.99),
+      "XX-Large": ("B0CBT9R4FM", 9.99), "4X-Large": ("B0FVSL7S5H", 9.99)},
+}
+# AutoDS currently holds these three; they still resolve, but may not fulfil.
+ON_HOLD = {"B0FVSL6RXW", "B0FVSNPY34", "B0FVSL7S5H"}
+
+def single_band(colour, size):
+    """Owner's per-colour size cascade: 3XL->3X else XX; 4XL->4X else 3X else XX."""
+    have = SINGLES[colour]
+    b = BAND[size]
+    if b in have:
+        return b
+    if size == "4XL":
+        return "3X-Large" if "3X-Large" in have else "XX-Large"
+    if size == "3XL":
+        return "XX-Large"
+    return b
+
+# ---- Leafigure 2-packs (Regular/ankle), bands only --------------------------
+TWO_PACKS = [
+ ("2x Black",              [BK, BK], {"Small-Medium": ("B0D6B1RTF4", 12.99), "Large-X-Large": ("B0D6B1PGNH", 13.99), "XX-Large": ("B0D69X35QQ", 14.99)}),
+ ("2x Volcanic Ash",       [VA, VA], {"Small-Medium": ("B0GYX6BKYC", 14.99), "Large-X-Large": ("B0GYWV17Y1", 14.99), "XX-Large": ("B0GYYJQ5KC", 14.99)}),
+ ("2x Carbon",             [CB, CB], {"Small-Medium": ("B0GYX2NGRC", 14.99), "Large-X-Large": ("B0GYX3BZXT", 14.99), "XX-Large": ("B0GYX635G9", 14.99)}),
+ ("2x Hot Fudge",          [HF, HF], {"Small-Medium": ("B0GYX2KG16", 14.99), "Large-X-Large": ("B0GYYLJ8C6", 14.99), "XX-Large": ("B0GYX8RC76", 14.99)}),
+ ("2x Grass Grey Green",   [GG, GG], {"Small-Medium": ("B0GYYRTSTB", 14.99), "Large-X-Large": ("B0GYYFBN1L", 14.99), "XX-Large": ("B0GYX2KSLB", 14.99)}),
+ ("Black + Volcanic Ash",  [BK, VA], {"Small-Medium": ("B0DG28932G", 14.99), "Large-X-Large": ("B0DG24M3VB", 14.99), "XX-Large": ("B0DG2DSY4Z", 14.99)}),
+ ("Black + Carbon",        [BK, CB], {"Small-Medium": ("B0DG27B6M6", 14.99), "Large-X-Large": ("B0DG28C7C2", 14.99), "XX-Large": ("B0DG2NGFBJ", 14.99)}),
+ ("Black + Hot Fudge",     [BK, HF], {"Small-Medium": ("B0DG22GYB6", 14.99), "Large-X-Large": ("B0DG29X95G", 14.99), "XX-Large": ("B0DG22WRXG", 14.99)}),
+ ("Black + Grass Grey Green",[BK, GG],{"Small-Medium": ("B0F1CN2GWF", 14.99), "Large-X-Large": ("B0F1CQM3Z4", 14.99), "XX-Large": ("B0F1CNYQW6", 14.99)}),
+ ("Black + Evening Red",   [BK, ER], {"Small-Medium": ("B0GYWPTSC7", 14.99), "Large-X-Large": ("B0GYWXSGB4", 14.99), "XX-Large": ("B0GYWZT7N6", 14.99)}),
+]
+# ---- CHRLEISURE 4-packs, discrete sizes -------------------------------------
+FOUR_PACKS = [
+ ("4x Black",      [BK, BK, BK, BK], 24.99, {"Small":"B0H98GLJXT","Medium":"B0H98L6DFS","Large":"B0H98NXG6R","X-Large":"B0H98D4XTV","XX-Large":"B0H98LQG7S"}),
+ ("BK+VA+CB+ER",   [BK, VA, CB, ER], 19.99, {"Small":"B0H98D5V24","Medium":"B0H98L3S1Y","Large":"B0H98PL5LQ","X-Large":"B0H98MK7XL","XX-Large":"B0H989RV3T"}),
+ ("BK+VA+CB+GG",   [BK, VA, CB, GG], 24.99, {"Small":"B0H98GF9P9","Medium":"B0H991JPW6","Large":"B0H98NVNVP","X-Large":"B0H991W461","XX-Large":"B0H98NYC46"}),
+ ("BK+CB+HF+ER",   [BK, CB, HF, ER], 24.99, {"Small":"B0HKMSCNDW","Medium":"B0HKMV5WMV","Large":"B0HKMVL47L","X-Large":"B0HKMQPJZF","XX-Large":"B0HKN417G8"}),
+]
+# ---- LZYVOO 6-packs, discrete sizes -----------------------------------------
+SIX_PACKS = [
+ ("6x Black",      [BK]*6,              41.39, {"Small":"B0DHG8LHF3","Medium":"B0DHG8RQ78","Large":"B0DHGCB4H6","X-Large":"B0DHG8X7K4","XX-Large":"B0DHG8HX91","3X-Large":"B0DHG9M1X3"}),
+ ("3BK+VA+CB+HF",  [BK,BK,BK,VA,CB,HF], 41.39, {"Small":"B0F1CXRZ6T","Medium":"B0F1D3Q73B","Large":"B0F1D3QGTF","X-Large":"B0F1D3MWZM","XX-Large":"B0F1D44P1T","3X-Large":"B0F1D3XHPL"}),
+ ("2BK+2VA+2CB",   [BK,BK,VA,VA,CB,CB], 41.39, {"Small":"B0F1CZB297","Medium":"B0F1D3K8GD","Large":"B0F1D1BK6X","X-Large":"B0F1CXR8RN","XX-Large":"B0F1D5L8YM","3X-Large":"B0F1D4C4VY"}),
+ ("All Colours",   [BK,VA,CB,ER,GG,HF], 35.99, {"Small":"B0DHG8SR94","Medium":"B0DHG6WYJY","Large":"B0DHG8THCB","X-Large":"B0DHGBBJSZ","XX-Large":"B0DHGCKBWN","3X-Large":"B0DHG6XY6C"}),
+]
