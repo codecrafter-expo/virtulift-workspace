@@ -48,7 +48,11 @@ with Color / Length / Size options and a SKU on every one.
 
 ## Blockers
 
-### 1. Seven of 96 variants are unbuyable — HARD BLOCKER
+> **Update, 2026-11-17:** blockers 1 and 2 are fixed. All 96 variants were switched to
+> `inventoryPolicy: CONTINUE` and every one now reads `availableForSale: true`. See
+> `../inventory-policy-20261117/`, which holds the rollback payload. Blockers 3 and 4 stand.
+
+### 1. ~~Seven of 96 variants are unbuyable~~ — RESOLVED 2026-11-17
 
 All 96 variants are `inventoryPolicy: DENY` with tracked inventory, and these have hit zero or below:
 
@@ -66,7 +70,7 @@ A customer who picks any of these in a bundle is stopped at Add to Bag. Because 
 all-or-nothing, **one dead variant kills the whole order**, not just that pair. Black / Full Length / L
 is the worst of these — a mainstream size in the best-selling colour.
 
-### 2. DENY + tracked is the wrong policy for dropshipping
+### 2. ~~DENY + tracked is the wrong policy for dropshipping~~ — RESOLVED 2026-11-17
 
 Every variant carries 1–10 units against a supplier with effectively unlimited stock. Inventory only
 ever decrements, so variants will keep falling off the picker and killing bundles. Three of the seven
