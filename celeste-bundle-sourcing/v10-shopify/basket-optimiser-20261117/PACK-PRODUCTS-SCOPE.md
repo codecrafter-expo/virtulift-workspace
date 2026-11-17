@@ -56,8 +56,58 @@ mix in the book:
 Verified two ways: a live read-back of all 30 variants, and a script cross-checking every SKU, ASIN
 and cost in `TWO-PACK-VARIANT-TO-ASIN.csv` against `catalog.TWO_PACKS`. All three sources agree.
 
-One thing left on this product: **it is still DRAFT.** It needs publishing, or at least to be
-reachable, before AutoDS or an internal order can use it.
+### Published 2026-11-17 — ACTIVE, Online Store only
+
+On the owner's instruction the 2-pack product is now `ACTIVE` with
+`publishedAt 2026-11-17T23:29:53Z`, published to **one** channel:
+
+| Channel | Published |
+|---|---|
+| Online Store (`Publication/142076444723`) | **yes** |
+| Shop, POS, Google, Facebook, TikTok, Amazon, Shopify Collective, FERMAT, CELESTELAMOUR, AfterShip | no |
+
+That matches how the live V10 PDP itself is published — Online Store and nothing else — so the pack
+stays out of every feed, marketplace and the Shop app. The 4-pack (`8063827378227`) and 6-pack
+(`8063827443763`) are untouched and remain DRAFT.
+
+**Verified purchasable, not just published.** `draftOrderCalculate` with one old variant
+(`CLX-V10-P2-TWO2-2XL`) and one new one (`CLX-V10-P2-TWO5-SM`) returned both lines at $64.95,
+2 of 2 quantity, no warnings and no alerts. This is the check that clears the
+*ACTIVE-but-unpublished → "Cannot find variant"* trap, where an add either 422s or silently drops
+the line.
+
+**No discount touches the pack.** The same calculation returned `platformDiscounts: []` and
+`totalDiscounts: $0.00`, with `appliedDiscount: null` on both lines — so none of the automatic
+discounts or discount Functions in the store (B2G1F, B1G1F, Kaching Upsell, Fermat, UpPromote)
+reaches it. That was the live risk worth testing: a Function's scope is not readable from the API,
+so running the real pricing engine is the only way to know.
+
+Store-wide `AllDiscountItems` codes (`WELCOME15` −$5, the UpPromote `DISC…` 10%) do apply, as they
+already do to every product including the live PDP. Not new exposure, but true.
+
+**Not verified:** the storefront HTML render. Both `celestelamour.com` and the myshopify origin
+returned `429 local_rate_limited` to the `CelesteQAbot` UA at the time of publishing, so the PDP
+was never fetched. The Admin API and the pricing engine are the evidence above; the rendered page
+is not.
+
+### What publishing exposes, and why it could not be avoided
+
+The product sits in three collections. None is a merchandising decision — **all three are
+catch-alls that match essentially the whole catalogue**, so there was no membership to remove:
+
+| Collection | Rule | Members |
+|---|---|---:|
+| `avada-best-sellers` "Best Sellers" | price > $0 AND type ≠ `mws_apo_generated` | 498 |
+| `all` "Products" | type ≠ `mws_apo_generated` | 498 |
+| `free-item-code-eligible` | vendor ≠ Gymshark AND type ≠ `mws_apo_generated` | 330 |
+
+`avada-best-sellers` is **not** the hand-ordered best-seller list — that is the separate manual
+`bestsellers` collection. Removing the pack from these would mean either rewriting a store-wide
+collection rule or changing the product's vendor/type, both worse than the exposure.
+
+So the pack is reachable at `/products/ultrasculpt-v10-packs-2`, in `/collections/all`, and in
+storefront search. It is in no curated collection and no navigation menu. If that is too much
+visibility, the lever is the Online Store publication itself, not the collections.
 
 ## What the existing draft products cover
 
