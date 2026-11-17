@@ -1,0 +1,115 @@
+# Pack products as AutoDS-mappable SKUs — what to build, and the missing link
+
+Assessment of routing baskets through AutoDS by giving each supplier pack its own Shopify product,
+rather than having middleware buy from Amazon directly.
+
+**The idea is sound and better than buying direct**, because AutoDS keeps doing the purchasing —
+buyer accounts, "Fulfilled by AutoDS", tracking sync — instead of you rebuilding that. But it needs
+one piece that does not exist yet, covered under *The missing link*.
+
+## How much of the saving each product is worth
+
+Measured by re-running all 4,872 orders with only some pack families available:
+
+| Build | Total saving | Share | Avg/order |
+|---|---:|---:|---:|
+| Singles only (today) | $0 | 0% | $0 |
+| **2-pack only** | **$32,150** | **91.1%** | **$6.60** |
+| 2-pack + 4-pack | $35,161 | 99.7% | $7.22 |
+| All three | $35,282 | 100% | $7.24 |
+
+**The 6-pack product is not worth building.** It adds 0.3% — about 2.5 cents per order — because
+composing from 2-packs almost always beats a fixed 6-pack mix. Across the whole book the six-packs
+are chosen 22 times; the two-packs are chosen about 7,540 times.
+
+## What the existing draft products cover
+
+| Product | Status | Variants | Verdict |
+|---|---|---:|---|
+| V10 - 2 Pair Fixed Pack `8063828328499` | DRAFT | 12 | **incomplete — missing the 6 most-used mixes** |
+| V10 - 4 Pair Fixed Pack `8063827378227` | DRAFT | 20 | complete, matches what baskets use |
+| V10 - 6 Pair Fixed Pack `8063827443763` | DRAFT | 24 | complete, but not worth using |
+
+The 2-pack draft holds four mixes — Black solid, Black/Grey, Black/Navy Blue, Black/Army Green. The
+basket book uses **ten**, and the six it is missing are the most valuable ones:
+
+| Mix needed | Times chosen | In the draft? |
+|---|---:|---|
+| 2x Grass Grey Green | 1,356 | **missing** |
+| 2x Hot Fudge | 1,345 | **missing** |
+| 2x Carbon | 1,296 | **missing** |
+| 2x Volcanic Ash | 1,148 | **missing** |
+| Black + Evening Red | 551 | **missing** |
+| Black + Volcanic Ash | 456 | yes |
+| Black + Grass Grey Green | 372 | yes |
+| Black + Carbon | 366 | yes |
+| Black + Hot Fudge | 326 | **missing** |
+| 2x Black | 324 | yes |
+
+The four **solid-colour** 2-packs are the top four items in the entire book and none of them is in
+the draft. As it stands the draft covers about 20% of 2-pack usage.
+
+**The build is therefore small: add 6 mixes × 3 size bands = 18 variants to the 2-pack product**,
+taking it from 12 to 30. The 4-pack needs nothing. The 6-pack can stay in draft, unused.
+
+Supplier ASINs for the six missing mixes are already in `catalog.py` under `TWO_PACKS`.
+
+## The missing link
+
+AutoDS buys what is in a connected store's **orders**. The customer's order contains six V10 lines
+from product `8057659490355`, which map to Walifrey singles. For AutoDS to buy a 4-pack and a
+2-pack, **an order has to contain those pack lines**. Creating the products and mapping them does
+not by itself put them in front of AutoDS.
+
+There are only two ways to get them there:
+
+**1. Edit the customer's order** — remove the six V10 lines, add the pack lines. Not recommended: it
+rewrites the record of what the customer bought, can fire notification emails, and makes returns and
+refunds incoherent. The customer chose six colours; their order should say so.
+
+**2. Create an internal order holding the basket** — middleware creates a second, non-customer-facing
+Shopify order containing only the pack lines, carrying the customer's shipping address. AutoDS sees
+it, buys the packs, and ships to the customer. The middleware then copies the tracking onto the real
+order and fulfils it. The customer's order is never touched.
+
+Option 2 is what makes this architecture work.
+
+### What option 2 costs
+
+- **Two Shopify orders per bundle purchase.** The internal one must be tagged and excluded from
+  revenue, AOV and conversion reporting — the same discipline already used to exclude Trybe and test
+  orders.
+- **Customer notifications must be suppressed** on the internal order.
+- **The singles mapping has to stop firing**, or AutoDS buys singles for the real order *and* packs
+  for the internal one. That means unmapping the 96 V10 variants, or scoping Auto Order away from
+  them if AutoDS allows it per product.
+- **That removes the fallback.** Today, if middleware is down, Auto Order still fulfils at singles
+  cost. Under option 2 there is one purchase path, and if the middleware fails nothing is bought.
+
+## Comparison
+
+| | Pack products + internal orders | Middleware buys Amazon direct |
+|---|---|---|
+| PDP / cart / checkout | untouched | untouched |
+| Customer's order | untouched | untouched |
+| Who buys | **AutoDS** | your code |
+| Amazon credentials / buyer accounts | AutoDS handles | you build and maintain |
+| Tracking sync | AutoDS handles | you build |
+| Shopify order count | doubled | unchanged |
+| Analytics | needs tag exclusion | clean |
+| Fallback if middleware dies | none | Auto Order still works |
+
+Routing through AutoDS is the stronger option **if** the internal-order bookkeeping is acceptable,
+because the hard part — actually purchasing on Amazon reliably, with tracking — is the part AutoDS
+already does and you are already paying for.
+
+## Recommended scope if this is taken forward
+
+1. Add the **6 missing 2-pack mixes** (18 variants) to `8063828328499`. That alone is 91% of the
+   saving.
+2. Leave the 4-pack as-is; include it for the last 8.6%.
+3. **Skip the 6-pack.** It is 0.3%.
+4. Map the new pack variants in AutoDS through the **Connect screen**, not the CSV — the same
+   per-variant route used for the 96 singles. Pack SKUs (`CLX-V10-P2-*`) are unique, so the SKU
+   collision problem does not apply here, but the UI route is still the proven one.
+5. Decide the fallback question before unmapping the singles.
