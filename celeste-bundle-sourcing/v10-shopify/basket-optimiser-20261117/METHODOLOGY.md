@@ -101,9 +101,23 @@ still a normal order and the AutoDS fallback below still works.
 
 ## Step 2 — AutoDS configuration
 
+> **Checked 2026-11-17 — Auto Order is currently ON.** On Settings → Supplier Settings → Amazon US →
+> Orders, both *Automatic orders* and *Process orders using the "Fulfilled by AutoDS" service* are
+> enabled. An earlier draft of this document asserted it was off; that was an assumption, not a
+> reading.
+>
+> **Nothing has been double-bought.** The AutoDS order list holds zero V10.0 orders — the most
+> recent order of any kind is November 14, and the V10 mapping was connected on November 17. The
+> exposure is forward-looking only.
+>
+> **Leave it on for now.** With Auto Order on and no consumer built yet, a V10 order fulfils
+> automatically at singles cost, which is correct, just not cheapest. Turning it off today would
+> leave V10 orders needing manual fulfilment. Switch it off **in the same change** that starts the
+> optimiser buying, never before.
+
 - **Keep the 96 mappings.** They are correct and verified.
-- **Auto Order must stay OFF for V10.** If it is on, AutoDS buys six singles underneath you while
-  the optimiser also buys the basket — you pay twice.
+- **Auto Order must be OFF before the optimiser buys.** If both are running, AutoDS buys six singles
+  underneath you while the optimiser also buys the basket — you pay twice.
 - Stock and Price Monitoring: leave off for now. They would sync singles pricing, which is not what
   you are paying once baskets are in use.
 
@@ -174,7 +188,7 @@ and tagged `basket-ok`.
 |---|---|---|
 | Webhook misses an order | No metafield, no tags | Backfill: re-run `decide()` over recent orders |
 | Basket ASIN out of stock at Amazon | Not detected here | Add it to `catalog.UNAVAILABLE` and rebuild; the cascade routes around it |
-| Optimiser unavailable | Orders arrive untagged | Turn AutoDS Auto Order on; you get singles at full cost |
+| Optimiser unavailable | Orders arrive untagged | Leave AutoDS Auto Order on (it already is); you get singles at full cost |
 | Supplier price moved | Saving figures stale | Re-run `resolve_basket.py --build` and re-check |
 
 ## What not to do
@@ -198,7 +212,8 @@ and tagged `basket-ok`.
    XS–2XL carry the largest savings and no substitutions at all.
 4. Add the supplier-order-ID writeback and Shopify fulfilment last.
 
-Keep Auto Order off throughout.
+Auto Order stays **on** through phases 1 and 2, so orders keep fulfilling while the consumer only
+logs. It must be switched **off** in the same change that first lets the optimiser buy.
 
 ## Files
 
