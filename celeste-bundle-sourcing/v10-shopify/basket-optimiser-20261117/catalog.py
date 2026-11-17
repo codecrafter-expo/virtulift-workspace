@@ -39,8 +39,16 @@ SINGLES = {
  CB: {"Small-Medium": ("B0CBT8GD3M", 9.99), "Large-X-Large": ("B0CBT8V717", 9.99),
       "XX-Large": ("B0CBT9R4FM", 9.99), "4X-Large": ("B0FVSL7S5H", 9.99)},
 }
-# AutoDS currently holds these three; they still resolve, but may not fulfil.
-ON_HOLD = {"B0FVSL6RXW", "B0FVSNPY34", "B0FVSL7S5H"}
+# Treated as not purchasable. AutoDS is holding these three, which reflects the
+# supplier not having that size, so by owner decision (2026-11-17) the size cascade
+# substitutes around them NOW rather than flagging an order for review.
+#   B0FVSL6RXW  Brown 3X-Large
+#   B0FVSNPY34  Brown 4X-Large
+#   B0FVSL7S5H  Blue  4X-Large
+# Clear an entry here the moment AutoDS releases it and rebuild the book; the
+# cascade will go straight back to using the true size.
+UNAVAILABLE = {"B0FVSL6RXW", "B0FVSNPY34", "B0FVSL7S5H"}
+ON_HOLD = set(UNAVAILABLE)   # kept for reporting; routing uses UNAVAILABLE
 
 # Stated fabric composition per supplier. Walifrey and Leafigure are the same blend,
 # so a basket drawn from both is one fabric; CHRLEISURE and LZYVOO are a different one.
@@ -84,8 +92,13 @@ def cascade(available, size):
 
 
 def single_band(colour, size):
-    """The cascade applied to Walifrey singles - the guaranteed floor."""
-    return cascade(set(SINGLES[colour]), size)
+    """The cascade applied to Walifrey singles - the guaranteed floor.
+
+    Bands whose ASIN is UNAVAILABLE are skipped, so the cascade steps past a size
+    the supplier cannot actually deliver instead of routing an order into it.
+    """
+    usable = {band for band, (asin, _) in SINGLES[colour].items() if asin not in UNAVAILABLE}
+    return cascade(usable, size)
 
 # ---- Leafigure 2-packs (Regular/ankle), bands only --------------------------
 TWO_PACKS = [

@@ -36,18 +36,21 @@ def available_blocks(size, pairs):
     for name, mix, bysize in C.TWO_PACKS:
         if pairs < 2:
             break
-        s = C.cascade(set(bysize), size)
+        usable = {b for b, (asin, _) in bysize.items() if asin not in C.UNAVAILABLE}
+        s = C.cascade(usable, size)
         if s:
             asin, price = bysize[s]
             add(name, mix, price, asin, "Leafigure", s)
     if pairs >= 4:
         for name, mix, price, bysize in C.FOUR_PACKS:
-            s = C.cascade(set(bysize), size)
+            usable = {b for b, asin in bysize.items() if asin not in C.UNAVAILABLE}
+            s = C.cascade(usable, size)
             if s:
                 add(name, mix, price, bysize[s], "CHRLEISURE", s)
     if pairs >= 6:
         for name, mix, price, bysize in C.SIX_PACKS:
-            s = C.cascade(set(bysize), size)
+            usable = {b for b, asin in bysize.items() if asin not in C.UNAVAILABLE}
+            s = C.cascade(usable, size)
             if s:
                 add(name, mix, price, bysize[s], "LZYVOO", s)
     for colour in C.COLOURS:                      # the floor - always present

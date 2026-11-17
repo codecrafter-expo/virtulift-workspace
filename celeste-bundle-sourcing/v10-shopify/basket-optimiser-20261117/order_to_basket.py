@@ -1,19 +1,36 @@
 """Turn a Shopify V10 order into its cheapest supplier basket.
 
 Input is an order as Shopify sends it to an `orders/create` webhook (REST shape).
-Output is a decision per bundle: the exact supplier items to buy, the saving, and
-whether a human should look at it first.
-
-Nothing here touches Shopify. It reads an order and returns a decision; writing the
-metafield and tags is the caller's job (see METHODOLOGY.md).
+Output is a purchase decision that is always actionable - there is no review gate
+and no error state. Every V10 garment in the order gets a basket.
 
     python -I order_to_basket.py sample-order.json
+
+How it cannot fail (owner decision, 2026-11-17):
+
+  * **Any garment count.** Baskets are built from the garments actually present, not
+    from the tier the customer clicked. Five pairs, or seven, resolve the same way as
+    six. Pack sizes are offered only up to the count available, so a 2-pair group is
+    never sent a 6-pack.
+  * **Mixed sizes split.** If one bundle somehow holds two sizes, it becomes one
+    group per size, each independently optimal. No bundle is ever rejected.
+  * **Unbundled V10 lines still ship.** A V10 line with no bundle property is grouped
+    by its own size and bought like any other.
+  * **Walifrey singles are the floor** for all six colours at every band, so a basket
+    always exists.
+  * **Unavailable sizes are substituted, not flagged.** Sizes the supplier cannot
+    deliver - including the three ASINs AutoDS is holding - are skipped by the size
+    cascade in `catalog.UNAVAILABLE`, so 3XL and 4XL orders resolve automatically.
+
+Facts worth knowing about an order (a substituted size, two fabric blends in one
+parcel) are recorded on the decision as `notes`. They do not gate fulfilment.
 
 Design notes that matter:
   * A bundle is identified by the `_clx_v10_bundle` line property, NOT by the order.
     One order can hold several bundles, or a bundle plus unrelated products.
   * Lines priced at $0.00 are the FREE pairs. They are real garments and must be
-    bought. All 2/4/6 are counted.
+    bought. All of them are counted.
+  * `quantity` is honoured, so a merged line of 2 counts as two garments.
   * Variants are identified by `variant_id`, never by SKU - V10 SKUs collide across
     16 products in this store.
 """
@@ -54,81 +71,72 @@ def _props(line):
     return {str(e.get("name")): str(e.get("value")) for e in p if isinstance(e, dict)}
 
 
-def bundles_in(order):
-    """Group a order's line items into V10 bundles by _clx_v10_bundle."""
+def groups_in(order):
+    """Every V10 garment in the order, grouped by (bundle, size). Never rejects."""
     groups = collections.OrderedDict()
-    skipped = []
+    other = []
     for line in order.get("line_items", []):
-        pr = _props(line)
-        bid = pr.get("_clx_v10_bundle")
         vid = int(line.get("variant_id") or 0)
-        if not bid:
-            skipped.append({"variant_id": vid, "title": line.get("title"),
-                            "reason": "no _clx_v10_bundle property"})
-            continue
         if vid not in VARIANTS:
-            skipped.append({"variant_id": vid, "title": line.get("title"),
-                            "reason": "variant is not part of V10 product 8057659490355"})
+            other.append({"variant_id": vid, "title": line.get("title"),
+                          "quantity": int(line.get("quantity") or 1),
+                          "reason": "not a V10 variant - fulfil normally"})
             continue
-        groups.setdefault(bid, []).append((line, pr, VARIANTS[vid]))
-    return groups, skipped
+        colour, _length, size = VARIANTS[vid]
+        pr = _props(line)
+        bid = pr.get("_clx_v10_bundle") or "unbundled"
+        tier = pr.get("_clx_v10_tier") or ""
+        key = (bid, size)
+        g = groups.setdefault(key, {"bundleId": bid, "size": size, "tiers": set(), "colours": []})
+        if tier:
+            g["tiers"].add(tier)
+        g["colours"].extend([colour] * max(1, int(line.get("quantity") or 1)))
+    return groups, other
 
 
 def decide(order):
-    groups, skipped = bundles_in(order)
+    groups, other = groups_in(order)
     out = []
-    for bid, rows in groups.items():
-        colours = [v[0] for _, _, v in rows]
-        sizes = sorted(set(v[2] for _, _, v in rows))
-        tiers = sorted(set(p.get("_clx_v10_tier") for _, p, _ in rows))
-        problems = []
-        if len(sizes) != 1:
-            problems.append("pairs do not share one size: %s" % ", ".join(sizes))
-        if len(tiers) != 1:
-            problems.append("pairs do not share one tier: %s" % ", ".join(map(str, tiers)))
-        size = sizes[0]
-        expected = {"1": 2, "2": 4, "3": 6}.get(tiers[0] if len(tiers) == 1 else "", None)
-        if expected and len(rows) != expected:
-            problems.append("tier %s expects %d pairs, order has %d" % (tiers[0], expected, len(rows)))
-        if problems:
-            out.append({"bundleId": bid, "ok": False, "problems": problems,
-                        "colours": colours, "size": size})
-            continue
-
+    for (_bid, _size), g in groups.items():
+        colours, size = g["colours"], g["size"]
         r = R.describe(colours, size)
         ctr = collections.Counter(colours)
-        review = []
-        if r["fabricMix"]:
-            review.append("two fabric blends in one parcel: " + " + ".join(r["fabrics"]))
-        if r["onHold"]:
-            review.append("AutoDS is holding " + ", ".join(r["onHold"]))
+        notes = []
         if r["substituted"]:
-            review.append("%d garment(s) ship a band small: %s"
-                          % (r["substituted"], "; ".join(r["sizeSubstituted"])))
+            notes.append("%d garment(s) ship a band small: %s"
+                         % (r["substituted"], "; ".join(r["sizeSubstituted"])))
+        if r["fabricMix"]:
+            notes.append("two fabric blends in one parcel: " + " + ".join(r["fabrics"]))
+        tier = sorted(g["tiers"])
         out.append({
-            "bundleId": bid, "ok": True,
-            "tier": "B%sG%sF" % (tiers[0], tiers[0]), "pairs": len(rows), "size": size,
+            "bundleId": g["bundleId"],
+            "tier": ("B%sG%sF" % (tier[0], tier[0])) if len(tier) == 1 else "n/a",
+            "garments": len(colours), "size": size,
             "colourSet": " + ".join("%dx %s" % (ctr[c], c) for c in COLOURS if ctr[c]),
             "buy": [{"qty": b["qty"], "asin": b["asin"], "item": b["item"],
                      "brand": b["brand"], "supplierSize": b["supplierSize"],
                      "unitUSD": b["unit"], "substituted": b["substituted"]} for b in r["basket"]],
             "costUSD": r["cost"], "singlesOnlyUSD": r["singlesOnly"], "savingUSD": r["saving"],
             "lineItems": r["lines"], "brands": r["brands"], "fabrics": r["fabrics"],
-            "needsReview": bool(review), "review": review,
+            "substitutedGarments": r["substituted"], "fabricMix": r["fabricMix"],
+            "notes": notes,
         })
     return {"orderId": order.get("id"), "orderName": order.get("name"),
-            "bundles": out, "unmatchedLines": skipped}
+            "groups": out, "nonV10Lines": other,
+            "totalCostUSD": round(sum(g["costUSD"] for g in out), 2),
+            "totalSavingUSD": round(sum(g["savingUSD"] for g in out), 2)}
 
 
 def tags_for(decision):
-    t = ["v10-bundle"]
-    if any(not b["ok"] for b in decision["bundles"]):
-        t.append("basket-error")
-    elif any(b.get("needsReview") for b in decision["bundles"]):
-        t.append("basket-review")
-    else:
-        t.append("basket-ok")
-    if decision["unmatchedLines"]:
+    """Always actionable. The extra tags are descriptive, not gates."""
+    if not decision["groups"]:
+        return []
+    t = ["v10-bundle", "basket-ok"]
+    if any(g["substitutedGarments"] for g in decision["groups"]):
+        t.append("basket-substituted")
+    if any(g["fabricMix"] for g in decision["groups"]):
+        t.append("basket-fabric-mix")
+    if decision["nonV10Lines"]:
         t.append("basket-partial")
     return t
 
@@ -141,28 +149,27 @@ def main():
     d = decide(order)
     print("order %s (%s)" % (d.get("orderName"), d.get("orderId")))
     print("tags: " + ", ".join(tags_for(d)))
-    for b in d["bundles"]:
+    for g in d["groups"]:
         print("")
-        if not b["ok"]:
-            print("  bundle %s  COULD NOT RESOLVE" % b["bundleId"])
-            for p in b["problems"]:
-                print("     - " + p)
-            continue
-        print("  bundle %s  %s  size %s" % (b["bundleId"], b["tier"], b["size"]))
-        print("  %s" % b["colourSet"])
-        for i in b["buy"]:
+        print("  %s  %s  size %s  (%d garments)"
+              % (g["bundleId"], g["tier"], g["size"], g["garments"]))
+        print("  %s" % g["colourSet"])
+        for i in g["buy"]:
             print("     %dx  %-24s %-12s %-11s %-14s $%5.2f%s"
                   % (i["qty"], i["item"], i["asin"], i["brand"], i["supplierSize"],
                      i["unitUSD"], "  (size substituted)" if i["substituted"] else ""))
         print("     cost $%.2f   singles would be $%.2f   saving $%.2f"
-              % (b["costUSD"], b["singlesOnlyUSD"], b["savingUSD"]))
-        for w in b["review"]:
-            print("     REVIEW: " + w)
-    if d["unmatchedLines"]:
+              % (g["costUSD"], g["singlesOnlyUSD"], g["savingUSD"]))
+        for n in g["notes"]:
+            print("     note: " + n)
+    if d["nonV10Lines"]:
         print("")
-        print("  lines not part of a V10 bundle (fulfil normally):")
-        for s in d["unmatchedLines"]:
-            print("     %s - %s" % (s.get("title"), s["reason"]))
+        print("  non-V10 lines (fulfil normally):")
+        for s in d["nonV10Lines"]:
+            print("     %dx %s" % (s["quantity"], s.get("title")))
+    print("")
+    print("  order total to buy: $%.2f   saving vs singles: $%.2f"
+          % (d["totalCostUSD"], d["totalSavingUSD"]))
     print("")
     print("metafield celeste.fulfilment_basket:")
     print(json.dumps(d, indent=1))

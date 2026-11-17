@@ -51,28 +51,30 @@ fire at 3XL and 4XL, where the supplier genuinely lacks the size.
 
 | Tier | XS/S/M | L/XL | 2XL | 3XL | 4XL |
 |---|---:|---:|---:|---:|---:|
-| B1G1F | $1.52 | $1.61 | $2.04 | $0.71 | $0.24 |
-| B2G2F | $4.65 | $5.00 | $6.03 | $2.61 | $0.87 |
-| B3G3F | $8.51 | $9.16 | $10.82 | $4.95 | $1.60 |
+| B1G1F | $1.52 | $1.61 | $2.04 | $0.95 | $0.71 |
+| B2G2F | $4.65 | $5.00 | $6.03 | $3.49 | $2.61 |
+| B3G3F | $8.51 | $9.16 | $10.82 | $6.54 | $4.80 |
 
-Average saving per order vs buying all singles. **3,926 of 4,872 orders (81%) use at least one
-pack.** Aggregate saving if every combination were ordered once: **$32,722**.
+Average saving per order vs buying all singles. **4,242 of 4,872 orders (87%) use at least one
+pack.** Aggregate saving if every combination were ordered once: **$35,282**.
 
-Cascading packs down a band lifted 3XL and 4XL from nearly nothing: at the six-pair tier, 3XL went
-from 4 orders using a pack to **319**, and 4XL from 0 to **126**, worth $4.95 and $1.60 per order.
+Cascading packs down a band, and routing around sizes the supplier cannot deliver, lifted 3XL and
+4XL from nearly nothing: at the six-pair tier, 3XL went from 4 orders using a pack to **385**, and
+4XL from 0 to **316**, worth $6.54 and $4.80 per order.
 They still trail XS–2XL because Leafigure and CHRLEISURE stop at XX-Large, so every pack used there
 ships a band small — which the optimiser only accepts when no true-size option exists.
 
-**1,071 orders ship at least one substituted garment**, all of them at 3XL or 4XL.
+**1,197 orders ship at least one substituted garment**, all of them at 3XL or 4XL, and all bought
+automatically — substitution is a committed policy, not a review queue.
 
 ## Operational shape
 
 | | |
 |---|---|
-| Single-brand baskets | 2,815 of 4,872 (58%) |
-| Orders touching an AutoDS ON HOLD ASIN | 792 |
-| Orders with a size substitution | 1,074 |
-| Line items per basket | 1 to 6 |
+| Single-brand baskets | 2,026 of 4,872 (42%) |
+| Orders touching an AutoDS ON HOLD ASIN | **0** — those sizes are now routed around |
+| Orders with a size substitution | 1,197 (all auto-bought) |
+| Line items per basket | 1 (113) · 2 (639) · 3 (1,544) · 4 (1,423) · 5 (834) · 6 (319) |
 
 The optimiser breaks cost ties toward **fewer line items, then fewer brands**, so it already prefers
 a single-brand basket where one costs the same.

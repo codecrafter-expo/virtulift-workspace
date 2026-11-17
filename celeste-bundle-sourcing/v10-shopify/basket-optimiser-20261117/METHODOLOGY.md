@@ -71,14 +71,15 @@ customer, visible in admin, queryable by API.
 It holds the full decision for the order: every bundle, the exact ASINs and quantities to buy, the
 cost, the saving, and any review flags. The shape is whatever `order_to_basket.decide()` returns.
 
-**b. Agree the order tags.** These are what the purchasing step filters on:
+**b. Agree the order tags.** Every order that resolves is buyable — **there is no review gate and
+no error state**. The extra tags describe the order; they do not hold it up.
 
 | Tag | Meaning |
 |---|---|
-| `v10-bundle` | order contains at least one V10 bundle |
-| `basket-ok` | every bundle resolved cleanly — safe to buy |
-| `basket-review` | resolved, but a human should look: fabric mix, held ASIN, or a size substitution |
-| `basket-error` | could not resolve — pairs disagree on size/tier, or the count is wrong |
+| `v10-bundle` | order contains at least one V10 garment |
+| `basket-ok` | always set alongside `v10-bundle` — safe to buy |
+| `basket-substituted` | at least one garment ships a band small (3XL/4XL only) |
+| `basket-fabric-mix` | parcel contains both fabric blends |
 | `basket-partial` | order also contains non-V10 lines to fulfil normally |
 
 **c. Subscribe to the `orders/create` webhook** and run `order_to_basket.decide(order)` on the
@@ -101,13 +102,45 @@ degradation, and it is why the mapping work was not wasted.
 
 ## Step 3 — The purchasing step
 
-Read orders tagged `v10-bundle` + `basket-ok`, buy exactly what the metafield lists, then write the
-supplier order IDs back into the metafield and fulfil the Shopify order with tracking.
-
-Orders tagged `basket-review` go to a person first. Orders tagged `basket-error` always do.
+Read orders tagged `v10-bundle`, buy exactly what the metafield lists, then write the supplier order
+IDs back into the metafield and fulfil the Shopify order with tracking. **No order needs a human
+first.**
 
 **No purchasing is automated by this repo.** `order_to_basket.py` decides and records; it buys
 nothing.
+
+## Why no order can need review, and none can error
+
+**Substitution is a committed policy, not an exception.** Where the supplier cannot deliver the size
+ordered, the cascade steps down — 3XL to XX-Large, 4XL to 3X-Large then XX-Large — and the order is
+bought. The substitution is recorded on the order and tagged, never queued.
+
+**Sizes the supplier cannot deliver are removed from routing, not flagged.** `catalog.UNAVAILABLE`
+holds ASINs that must not be bought — currently the three AutoDS is holding (`B0FVSL6RXW` Brown
+3X-Large, `B0FVSNPY34` Brown 4X-Large, `B0FVSL7S5H` Blue 4X-Large). The cascade skips them, so a
+Hot Fudge 4XL order routes to an XX-Large 2-pack instead of stalling. Clear an entry the moment
+AutoDS releases it and rebuild; routing returns to the true size by itself.
+
+This also turned out **cheaper**: substituting around the held sizes opens up packs that singles
+could not use. Pack usage went from 81% to 87% of orders and the aggregate saving from $32,722 to
+$35,282.
+
+**`basket-error` has been removed, because the resolver no longer has a way to fail:**
+
+| Former error | Now |
+|---|---|
+| Pairs disagree on size | Bundle splits into one group per size, each independently optimal |
+| Pairs disagree on tier | Tier is ignored for routing; only the garments present matter |
+| Wrong pair count for the tier | Any count resolves — 5 pairs, or 7, build the same way |
+| Line has no bundle property | Grouped as `unbundled` by its own size and bought normally |
+| Merged line with quantity 2 | Quantity is expanded into garments |
+
+The floor underneath all of it: Walifrey singles exist for all six colours at every size band, so a
+basket always exists. Packs are an optimisation layered on top, never a dependency.
+
+Verified against five degenerate orders — five pairs left after a cart edit, one bundle holding two
+sizes, an unbundled line, a merged quantity-2 line, and two bundles in one order. All five resolved
+and tagged `basket-ok`.
 
 ## Correctness rules that are easy to get wrong
 
@@ -129,9 +162,8 @@ nothing.
 | Failure | Behaviour | Action |
 |---|---|---|
 | Webhook misses an order | No metafield, no tags | Backfill: re-run `decide()` over recent orders |
-| Basket ASIN out of stock at Amazon | Not detected here | Fall back to singles for that bundle — the floor always exists |
+| Basket ASIN out of stock at Amazon | Not detected here | Add it to `catalog.UNAVAILABLE` and rebuild; the cascade routes around it |
 | Optimiser unavailable | Orders arrive untagged | Turn AutoDS Auto Order on; you get singles at full cost |
-| Pairs disagree on size/tier | `basket-error` | Human resolves; do not auto-buy |
 | Supplier price moved | Saving figures stale | Re-run `resolve_basket.py --build` and re-check |
 
 ## What not to do
@@ -151,8 +183,8 @@ nothing.
 2. Stand up the `orders/create` consumer calling `order_to_basket.decide()`, writing metafield +
    tags. Run it in **log-only mode** against live orders for a week and compare what it says to what
    you would have bought.
-3. Only then start buying from it, starting with `basket-ok` orders at XS–2XL, which are the
-   highest-saving and lowest-risk.
+3. Only then start buying from it. Every order is buyable, so there is no queue to work through;
+   XS–2XL carry the largest savings and no substitutions at all.
 4. Add the supplier-order-ID writeback and Shopify fulfilment last.
 
 Keep Auto Order off throughout.
