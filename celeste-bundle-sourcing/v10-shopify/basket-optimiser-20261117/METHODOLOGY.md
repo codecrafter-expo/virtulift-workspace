@@ -58,21 +58,32 @@ customer, visible in admin, queryable by API.
 
 ## Step 1 — Shopify backend setup
 
-**a. Create the order metafield definition.**
+**a. The order metafield definition — CREATED 2026-11-17.**
 
 | | |
 |---|---|
-| Owner type | Order |
-| Namespace | `celeste` |
-| Key | `fulfilment_basket` |
+| ID | `gid://shopify/MetafieldDefinition/428609372211` |
+| Owner type | `ORDER` |
+| Namespace / key | `celeste` / `fulfilment_basket` |
 | Type | `json` |
-| Access | Admin only (no Storefront read) |
+| Admin access | `PUBLIC_READ_WRITE` — so the webhook consumer, which is a different app, can write it |
+| Storefront access | `NONE` |
+| Customer account access | `NONE` |
+| Pinned | yes, position 1 — shows on the order page in admin |
 
-It holds the full decision for the order: every bundle, the exact ASINs and quantities to buy, the
-cost, the saving, and any review flags. The shape is whatever `order_to_basket.decide()` returns.
+Verified by a read-back: it exists, is pinned, and is not exposed to the storefront or to customer
+accounts. `metafieldsCount` was 0 at creation, as expected.
 
-**b. Agree the order tags.** Every order that resolves is buyable — **there is no review gate and
-no error state**. The extra tags describe the order; they do not hold it up.
+It holds the full decision for the order: every group, the exact ASINs and quantities to buy, the
+cost, the saving, and any substitution. The shape is whatever `order_to_basket.decide()` returns —
+about 1 KB for a six-pair order, far inside the 10 MB request limit.
+
+**b. The order tags — nothing to create.** Shopify order tags are free-form strings that come into
+existence the moment they are applied; there is no tag object to set up in advance. The only thing
+that matters is keeping to one vocabulary, which `order_to_basket.tags_for()` enforces.
+
+Every order that resolves is buyable — **there is no review gate and no error state**. The extra
+tags describe the order; they do not hold it up.
 
 | Tag | Meaning |
 |---|---|
@@ -178,8 +189,8 @@ and tagged `basket-ok`.
 
 ## Build order
 
-1. Create the metafield definition and agree the tags — no code, do it first so there is somewhere
-   to write.
+1. ~~Create the metafield definition~~ **done** — `gid://shopify/MetafieldDefinition/428609372211`.
+   Tags need no creation.
 2. Stand up the `orders/create` consumer calling `order_to_basket.decide()`, writing metafield +
    tags. Run it in **log-only mode** against live orders for a week and compare what it says to what
    you would have bought.
@@ -193,6 +204,8 @@ Keep Auto Order off throughout.
 
 - `order_to_basket.py` — takes an `orders/create` payload, returns the decision and the tags.
   `python -I order_to_basket.py sample-order.json` runs the worked example.
+- `write_to_shopify.py` — builds the two mutations that record a decision on an order
+  (`metafieldsSet` then `tagsAdd`). It prints them; it does not send them.
 - `sample-order.json` — a six-line B3G3F order at 2XL plus an unrelated line, for testing.
 - `resolve_basket.py` / `catalog.py` — the optimiser and supplier catalogue. **This is the source of
   truth**; call it rather than matching strings against the CSV.
