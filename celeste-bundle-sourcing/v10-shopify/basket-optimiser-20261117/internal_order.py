@@ -50,10 +50,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "PACK-ASIN-TO-VARIANT.json"), encoding="utf-8") as _fh:
     PACK_VARIANT = json.load(_fh)
 
-# ASIN -> Shopify variant on the singles MIRROR product. Empty until that product
-# is built. Never point this at 8057659490355: those are the customer's own
+# ASIN -> Shopify variant on the singles MIRROR product 8082323996723, built
+# 2026-11-18. Never point this at 8057659490355: those are the customer's own
 # variants, and using them is what causes the double-buy described above.
-SINGLES_MIRROR = {}
+with open(os.path.join(HERE, "SINGLES-ASIN-TO-VARIANT.json"), encoding="utf-8") as _fh:
+    SINGLES_MIRROR = {k: v["variantId"] for k, v in json.load(_fh).items()}
 
 SINGLE_ASINS = {asin for colour in C.SINGLES for asin, _p in C.SINGLES[colour].values()}
 
