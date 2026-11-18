@@ -106,6 +106,34 @@ Black singles at true 3XL and 4XL. So the 3-pack replaces correctly-sized single
 correctly-sized pack: cheaper, same fit. It does **not** help the three ASINs AutoDS is holding
 (Hot Fudge 3XL/4XL, Carbon 4XL), because no usable GYMGUN mix offers those colours at those sizes.
 
+## Price sensitivity
+
+Because only 2 of 23 prices are confirmed, the same study was re-run at a flat price per pack.
+The $19.99 row reproduces the headline figure exactly, which also confirms the overlay is not
+being double-applied.
+
+| Price per 3-pack | Added saving | Per order | Orders cheaper |
+|---:|---:|---:|---:|
+| $15.99 | $8,742.79 | $1.79 | 1,255 |
+| $16.99 | $7,340.56 | $1.51 | 1,232 |
+| $17.99 | $6,012.52 | $1.23 | 1,106 |
+| $18.99 | $4,749.68 | $0.97 | 1,067 |
+| **$19.99** | **$3,532.65** | **$0.73** | **734** |
+| $20.99 | $2,670.67 | $0.55 | 666 |
+| $21.99 | $1,911.07 | $0.39 | 466 |
+| $23.99 | $1,015.71 | $0.21 | 398 |
+
+**The decision is robust; the magnitude is not.** Every dollar on the price costs roughly $1,000 to
+$1,400 of saving in the $16–$20 band, so a $2 error in the modelled price moves the answer by about
+40%. But the saving never turns negative — a pack that is not worth buying simply is not chosen —
+and even at a pessimistic $23.99 it still contributes $1,015.71, about **8x the 6-pack's $120.46**.
+
+It out-earns the **4-pack's $3,010.84** as long as a pack costs under roughly **$20.60**.
+
+So: worth building across the whole plausible price range. Worth building *ahead of* the 6-pack at
+any price. Whether it is the second or third most valuable pack size depends on the 21 prices that
+were not read.
+
 ## What would change the answer
 
 **Price is confirmed for 2 of 23 ASINs.** Amazon's bot gate closed after the first two requests and
