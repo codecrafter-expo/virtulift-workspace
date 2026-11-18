@@ -175,7 +175,33 @@ anything merchandised.
 the 3X-Large: both resolved at $89.95, `platformDiscounts: []`, `totalDiscounts: $0.00`, no
 warnings. So no automatic discount or Function reaches it.
 
-### AutoDS mapping — blocked on sync, not on anything we control
+### AutoDS mapping — DONE 2026-11-18, all 23
+
+The sync landed on a later attempt (untracked 463 → 464) and the product mapped cleanly.
+
+| | |
+|---|---|
+| AutoDS product | `6afe1027816b93d25b526687` |
+| Variants mapped | **23 / 23**, 23 distinct ASINs |
+| AutoDS stock | **23 available, 0 on hold, 0 out of stock** |
+| BUY range | **$17.99 – $21.59** |
+| SELL | $89.95 |
+| Capri rows | **0** |
+
+The BUY range is exactly the two outlier prices bracketing the line, which independently confirms
+the per-variant costs resolved rather than collapsing to one figure.
+
+**AutoDS pre-filled nothing** — all 23 rows came up blank, because the Shopify colour names
+(`3 Packs - Black/Grey/Navy`) look nothing like GYMGUN's (`02 Black/Dark Gray/Navy`). That is the
+2-pack's situation, not the 4-pack's, so every row was set explicitly.
+
+Verified three ways before submitting and again after saving: the committed ASIN per row, that every
+one is `Full Length with Pockets` (30 of the listing's 103 children are Capri), and that each ASIN's
+own size and colour code match the row it landed in. Tag moved to `autods-mapped-2026-11-18`.
+
+Readback: `AUTODS-THREEPACK-READBACK-20261118.csv`.
+
+### The earlier attempt — blocked on sync
 
 **The product is not yet visible in AutoDS**, so the 23 variants could not be mapped. AutoDS only
 maps what it has pulled from the store, and it had not detected a product created minutes earlier.
