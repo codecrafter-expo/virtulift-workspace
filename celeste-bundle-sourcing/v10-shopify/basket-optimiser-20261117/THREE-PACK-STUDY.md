@@ -168,9 +168,38 @@ at $64.95 and the 4-pack at $114.95 because each matches a real customer offer (
 two. It only matters if a shopper ever reaches the product, which is why it should stay out of
 anything merchandised.
 
-Still to do: publish to Online Store only, then map the 23 variants in AutoDS. Both are the same
-shape as the 2-pack and 4-pack, including the two traps — filter fit type, and verify every
-committed Buy ID by reading it back.
+### Published 2026-11-18 — ACTIVE, Online Store only
+
+`publishedAt 2026-11-18T20:46:08Z`, published to the Online Store publication alone, matching the
+2-pack and 4-pack. Verified purchasable with `draftOrderCalculate` across two variants including
+the 3X-Large: both resolved at $89.95, `platformDiscounts: []`, `totalDiscounts: $0.00`, no
+warnings. So no automatic discount or Function reaches it.
+
+### AutoDS mapping — blocked on sync, not on anything we control
+
+**The product is not yet visible in AutoDS**, so the 23 variants could not be mapped. AutoDS only
+maps what it has pulled from the store, and it had not detected a product created minutes earlier.
+
+`Settings → Store Settings → Resync Store` is the documented mechanism — *"mark all your listed
+products that are not on AutoDS as 'Untracked'"* — and it was triggered twice. The untracked count
+stayed at 463 and the 3-pack did not appear, so the sync is either still queued or runs on AutoDS's
+own schedule.
+
+**Nothing was damaged by the resync**, which is the thing worth checking, since resync also removes
+products no longer listed. Verified afterwards:
+
+| Product | Variants | On hold | BUY range |
+|---|---:|---:|---|
+| 2-pack `8063828328499` | 30 | 0 | $12.99 – $14.99 |
+| 4-pack `8063827378227` | 20 | 0 | $19.99 – $24.99 |
+
+Both unchanged. Tracked count still 35.
+
+When the 3-pack surfaces in Untracked, the mapping is the same short job as the other two:
+Connect → Amazon / United States → `B0DL9W32B5` → map 23 rows from
+`THREE-PACK-VARIANT-TO-ASIN.csv`. The two traps still apply — **filter `team_name` to
+`Full Length with Pockets`**, since 30 of the listing's 103 children are Capri, and verify every
+committed Buy ID by reading it back rather than trusting the UI's success report.
 
 ## What would change the answer
 
