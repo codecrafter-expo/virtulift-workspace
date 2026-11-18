@@ -134,6 +134,44 @@ So: worth building across the whole plausible price range. Worth building *ahead
 any price. Whether it is the second or third most valuable pack size depends on the 21 prices that
 were not read.
 
+## Prices confirmed, and the Shopify product built (2026-11-18)
+
+**All 23 prices are now read, not modelled.** Amazon blocks automated agents outright — the page
+returns *"Continued access by an unauthorized AI agent violates Amazon's Conditions of Use"* — so
+they came through **AutoDS**, the licensed Amazon supplier-data integration, which returns `price`,
+`shipping_price` and `inventory_status` per child ASIN.
+
+The flat $19.99 assumption was very nearly right. Two exceptions:
+
+| ASIN | Variant | Modelled | Actual |
+|---|---|---:|---:|
+| `B0F1XLKBXN` | 01 Black/Black/Black, 3X-Large | $19.99 | **$21.59** |
+| `B0F9P1PGLD` | 18 Black/Burgundy/a Green, XX-Large | $19.99 | **$17.99** |
+
+All 23 are in stock with free shipping. Re-running on the real numbers moves the saving from
+$3,532.65 to **$3,537.24** — $0.7260 an order, 764 orders picking a 3-pack. The conclusion is
+unchanged, and the sensitivity table above now reads as margin of safety rather than open risk.
+
+### The Shopify product
+
+`gid://shopify/Product/8082244010035` — *UltraSculpt V10 - 3 Pair Fixed Pack*,
+handle `ultrasculpt-v10-packs-3`, **DRAFT**.
+
+- 7 colourways x 3 size bands, plus 3X-Large and 4X-Large on the all-black mix = **23 variants**
+- every variant `CONTINUE`, tracked, with its **true** per-variant cost
+- `THREE-PACK-VARIANT-TO-ASIN.csv` is the AutoDS mapping sheet; `GYMGUN-PRICES-CONFIRMED.csv` is
+  the price readback
+
+**Price is set to $89.95 and that figure is a judgement call, not a derived one.** The 2-pack sells
+at $64.95 and the 4-pack at $114.95 because each matches a real customer offer (B1G1F, B2G2F).
+**There is no three-pair offer**, so nothing determines this number; $89.95 simply sits between the
+two. It only matters if a shopper ever reaches the product, which is why it should stay out of
+anything merchandised.
+
+Still to do: publish to Online Store only, then map the 23 variants in AutoDS. Both are the same
+shape as the 2-pack and 4-pack, including the two traps — filter fit type, and verify every
+committed Buy ID by reading it back.
+
 ## What would change the answer
 
 **Price is confirmed for 2 of 23 ASINs.** Amazon's bot gate closed after the first two requests and
