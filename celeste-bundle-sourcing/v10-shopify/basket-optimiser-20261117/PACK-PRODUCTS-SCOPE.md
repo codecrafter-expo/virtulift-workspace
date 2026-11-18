@@ -134,6 +134,46 @@ wrong row. Verify by reading the committed value back, keyed to the row, never b
 click. The final check here parsed all 30 rows out of the saved product page and compared ASIN,
 price and stock against the catalogue — three sources agreeing.
 
+## The 4-pack is live and mapped too (2026-11-17)
+
+`8063827378227` went through the same route in one pass: 20 variants set to `CONTINUE` with their
+true cost, published ACTIVE to **Online Store only**, then connected in AutoDS.
+
+| | 2-pack | 4-pack |
+|---|---|---|
+| Shopify product | `8063828328499` | `8063827378227` |
+| AutoDS product | `6af3c8c2dd5cc41e556af1e6` | `6af3c8c2dd5cc41e556af1e4` |
+| Variants mapped | 30 / 30 | **20 / 20** |
+| AutoDS stock | 30 avail, 0 held | **20 avail, 0 held** |
+| BUY range | $12.99 – $14.99 | **$19.99 – $24.99** |
+| SELL | $64.95 | **$114.95** |
+| Published to | Online Store only | Online Store only |
+
+Together they carry **99.7%** of the available saving. The 6-pack stays DRAFT and unmapped — it is
+worth 0.3%, about 2.5 cents an order, and is chosen 22 times in the whole book against roughly 7,540
+for the two-packs.
+
+**Unit cost is not flat here either.** The `Black/Grey/Navy/Wine` mix is **$19.99** while the other
+three are $24.99 — and it is the *most-used* four-pack in the book (126 of the 365 uses). A flat
+$24.99 would have overstated cost on exactly the wrong one. Same shape of trap as `2x Black` on the
+2-pack; worth assuming it recurs rather than checking only when something looks odd.
+
+**All 20 four-pack ASINs are used by the book**, 365 times in total, so every variant earns its
+place and none is missing.
+
+### The 4-pack auto-matched; the 2-pack could not
+
+AutoDS pre-filled all 20 rows itself, and **every one agreed with the catalogue**. The reason is
+worth keeping: the CHRLEISURE listing's Color labels are *identical strings* to the Shopify option
+values (`4 Packs - Black/Grey/Navy/Wine`), so an exact label match was available. The Leafigure
+2-pack had short Shopify colours (`Grey`, `Navy Blue`) plus a Fit Type axis, so nothing matched and
+every row came up blank.
+
+This is a convenience, not a guarantee: the four-pack listing has 85 variants including near-misses
+like `Black/Cassis/Army Green/Brown` and `Black/Light Grey/Navy/Pink`. The auto-match was verified
+row by row against the catalogue before submitting, not accepted because it looked filled in. A
+pre-filled form is a claim, not a result.
+
 ### What publishing exposes, and why it could not be avoided
 
 The product sits in three collections. None is a merchandising decision — **all three are
