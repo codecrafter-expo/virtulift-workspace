@@ -54,7 +54,11 @@ ON_HOLD = set(UNAVAILABLE)   # kept for reporting; routing uses UNAVAILABLE
 # so a basket drawn from both is one fabric; CHRLEISURE and LZYVOO are a different one.
 # Routing policy (owner, 2026-11-17) is CHEAPEST - mixing is allowed across families.
 # This map only labels the result so cross-fabric parcels can be spotted.
+# GYMGUN states 92% polyester / 8% spandex on its listing. Spandex and elastane are
+# the same fibre under different names, so it joins the Walifrey/Leafigure family and
+# adds no new blend - a GYMGUN + Walifrey parcel is one fabric, not two.
 FABRIC = {"Walifrey": "92/8 poly-elastane", "Leafigure": "92/8 poly-elastane",
+          "GYMGUN": "92/8 poly-elastane",
           "CHRLEISURE": "78/22 poly-spandex", "LZYVOO": "78/22 poly-spandex"}
 
 # Size tiers, so "a band lower than ordered" is comparable across suppliers.
@@ -120,10 +124,30 @@ FOUR_PACKS = [
  ("BK+VA+CB+GG",   [BK, VA, CB, GG], 24.99, {"Small":"B0H98GF9P9","Medium":"B0H991JPW6","Large":"B0H98NVNVP","X-Large":"B0H991W461","XX-Large":"B0H98NYC46"}),
  ("BK+CB+HF+ER",   [BK, CB, HF, ER], 24.99, {"Small":"B0HKMSCNDW","Medium":"B0HKMV5WMV","Large":"B0HKMVL47L","X-Large":"B0HKMQPJZF","XX-Large":"B0HKN417G8"}),
 ]
+# ---- GYMGUN 3-packs (Full Length only), bands ------------------------------
+# Prices read from AutoDS 2026-11-18, not modelled. The listing also carries a
+# "Capri with Pockets" fit type - 30 of its 103 children - which is NEVER usable.
+# Only these seven colour triples map onto the Celeste six; the other 18 contain a
+# colour Celeste does not sell, and a fixed pack is useless unless every colour maps.
+# Mix 18's "a Green" was ambiguous on the listing and the owner confirmed it as
+# Grass Grey Green (2026-11-18).
+THREE_PACKS = [
+ ("3x Black",                 [BK,BK,BK], {"Small-Medium": ("B0DL9W32B5", 19.99), "Large-X-Large": ("B0DHPSN5M7", 19.99), "XX-Large": ("B0F1MQWY9K", 19.99), "3X-Large": ("B0F1XLKBXN", 21.59), "4X-Large": ("B0F1XLG8YR", 19.99)}),
+ ("2x Black + Volcanic Ash",  [BK,BK,VA], {"Small-Medium": ("B0DKY6MFWX", 19.99), "Large-X-Large": ("B0D5CWNQTF", 19.99), "XX-Large": ("B0F1XJ78SY", 19.99)}),
+ ("BK+VA+CB",                 [BK,VA,CB], {"Small-Medium": ("B0DK2LS46L", 19.99), "Large-X-Large": ("B0D5D1PL4R", 19.99), "XX-Large": ("B0DJXSLH22", 19.99)}),
+ ("BK+VA+ER",                 [BK,VA,ER], {"Small-Medium": ("B0F1XLQT5X", 19.99), "Large-X-Large": ("B0D5CXBVKR", 19.99), "XX-Large": ("B0F23N42HY", 19.99)}),
+ ("BK+VA+GG",                 [BK,VA,GG], {"Small-Medium": ("B0DKY7G61D", 19.99), "Large-X-Large": ("B0D93X97DC", 19.99), "XX-Large": ("B0F1XL8LST", 19.99)}),
+ ("BK+VA+HF",                 [BK,VA,HF], {"Small-Medium": ("B0F59649H1", 19.99), "Large-X-Large": ("B0F59HVZB4", 19.99), "XX-Large": ("B0F59FH8N1", 19.99)}),
+ ("BK+ER+GG",                 [BK,ER,GG], {"Small-Medium": ("B0F9P28GV1", 19.99), "Large-X-Large": ("B0F9NYZ5S3", 19.99), "XX-Large": ("B0F9P1PGLD", 17.99)}),
+]
 # ---- LZYVOO 6-packs, discrete sizes -----------------------------------------
+# Prices re-read from AutoDS 2026-11-18. They had RISEN since this file was written:
+# 41.39 -> 45.99 and 35.99 -> 39.99, between $4.00 and $4.60 a pack. The old figures
+# made six-packs look cheaper than they are, so anything costed before this date on
+# a six-pack basket understated what it would actually have cost to buy.
 SIX_PACKS = [
- ("6x Black",      [BK]*6,              41.39, {"Small":"B0DHG8LHF3","Medium":"B0DHG8RQ78","Large":"B0DHGCB4H6","X-Large":"B0DHG8X7K4","XX-Large":"B0DHG8HX91","3X-Large":"B0DHG9M1X3"}),
- ("3BK+VA+CB+HF",  [BK,BK,BK,VA,CB,HF], 41.39, {"Small":"B0F1CXRZ6T","Medium":"B0F1D3Q73B","Large":"B0F1D3QGTF","X-Large":"B0F1D3MWZM","XX-Large":"B0F1D44P1T","3X-Large":"B0F1D3XHPL"}),
- ("2BK+2VA+2CB",   [BK,BK,VA,VA,CB,CB], 41.39, {"Small":"B0F1CZB297","Medium":"B0F1D3K8GD","Large":"B0F1D1BK6X","X-Large":"B0F1CXR8RN","XX-Large":"B0F1D5L8YM","3X-Large":"B0F1D4C4VY"}),
- ("All Colours",   [BK,VA,CB,ER,GG,HF], 35.99, {"Small":"B0DHG8SR94","Medium":"B0DHG6WYJY","Large":"B0DHG8THCB","X-Large":"B0DHGBBJSZ","XX-Large":"B0DHGCKBWN","3X-Large":"B0DHG6XY6C"}),
+ ("6x Black",      [BK]*6,              45.99, {"Small":"B0DHG8LHF3","Medium":"B0DHG8RQ78","Large":"B0DHGCB4H6","X-Large":"B0DHG8X7K4","XX-Large":"B0DHG8HX91","3X-Large":"B0DHG9M1X3"}),
+ ("3BK+VA+CB+HF",  [BK,BK,BK,VA,CB,HF], 45.99, {"Small":"B0F1CXRZ6T","Medium":"B0F1D3Q73B","Large":"B0F1D3QGTF","X-Large":"B0F1D3MWZM","XX-Large":"B0F1D44P1T","3X-Large":"B0F1D3XHPL"}),
+ ("2BK+2VA+2CB",   [BK,BK,VA,VA,CB,CB], 45.99, {"Small":"B0F1CZB297","Medium":"B0F1D3K8GD","Large":"B0F1D1BK6X","X-Large":"B0F1CXR8RN","XX-Large":"B0F1D5L8YM","3X-Large":"B0F1D4C4VY"}),
+ ("All Colours",   [BK,VA,CB,ER,GG,HF], 39.99, {"Small":"B0DHG8SR94","Medium":"B0DHG6WYJY","Large":"B0DHG8THCB","X-Large":"B0DHGBBJSZ","XX-Large":"B0DHGCKBWN","3X-Large":"B0DHG6XY6C"}),
 ]

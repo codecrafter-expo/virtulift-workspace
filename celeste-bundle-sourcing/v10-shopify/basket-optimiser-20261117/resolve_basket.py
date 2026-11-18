@@ -41,6 +41,13 @@ def available_blocks(size, pairs):
         if s:
             asin, price = bysize[s]
             add(name, mix, price, asin, "Leafigure", s)
+    if pairs >= 3:
+        for name, mix, bysize in C.THREE_PACKS:
+            usable = {b for b, (asin, _) in bysize.items() if asin not in C.UNAVAILABLE}
+            s = C.cascade(usable, size)
+            if s:
+                asin, price = bysize[s]
+                add(name, mix, price, asin, "GYMGUN", s)
     if pairs >= 4:
         for name, mix, price, bysize in C.FOUR_PACKS:
             usable = {b for b, asin in bysize.items() if asin not in C.UNAVAILABLE}
