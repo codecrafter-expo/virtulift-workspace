@@ -98,9 +98,21 @@ Three ASINs are deliberately absent — Hot Fudge 3XL/4XL and Carbon 4XL, the on
 The optimiser never routes to them, so a variant for one would be a SKU that looks buyable and is
 not. Clear the hold in `catalog.py`, add the variant, re-run `build_singles_mirror_map.py`.
 
-**Not yet mapped in AutoDS.** The 21 variants need the same Connect treatment as the packs, and
-AutoDS had not detected the new product when this was written — the same sync lag the 3-pack hit,
-which resolved itself on a later check.
+**Mapped in AutoDS 2026-11-18**, product `6afe3250a3d1b0e4d8a2e608`: 21 of 21, 21 distinct ASINs,
+all in stock, zero Capri. `AUTODS-SINGLES-MIRROR-READBACK-20261118.csv` is the readback.
+
+The Walifrey listing carries the **same Fit Type axis** as the others — 16 of its 57 variants are
+Capri. None of the 21 targets is one.
+
+Two checks that were worth running rather than assuming:
+
+- **Prices match the catalogue exactly.** Unlike LZYVOO, whose six-pack prices had drifted $4.00–
+  $4.60, every Walifrey price in `catalog.py` is still live-accurate.
+- **The colour crosswalk is internally consistent**, and comes out as the owner originally
+  specified: Hot Fudge → Brown, Volcanic Ash → Grey, Carbon → Blue, Evening Red → Red, Grass Grey
+  Green → Green, Black → Black. Each Celeste colour resolves to exactly one supplier colour. This
+  matters because the mirror's colour names are Celeste's renames, so the supplier labels look
+  nothing alike and a human eye would not catch a swap.
 
 #### The original problem, for the record
 
