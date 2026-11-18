@@ -3,8 +3,26 @@
 Owner decision 2026-11-18: route baskets through a second, non-customer-facing Shopify order
 rather than editing the customer's order.
 
-**Status: planner built and verified, log-only. Nothing creates orders yet, and one piece is
-missing that blocks 71.2% of orders — see *The singles fork*.**
+**Status: planner built and verified, log-only. The singles fork below is now SOLVED — the mirror
+product exists and every basket in the book routes. Nothing creates orders yet, and the 21 mirror
+variants are not mapped in AutoDS yet.**
+
+## Coverage after the mirror (2026-11-18)
+
+| | |
+|---|---|
+| Distinct ASINs used across all 4,872 baskets | **97** |
+| — of which pack ASINs | 76 |
+| — of which single ASINs | 21 |
+| Orders that cannot be routed | **0** |
+
+Every basket in the book can now be delivered as an internal order. The order that previously came
+back `complete: false` — `#1042`, needing a Walifrey Black 2XL alongside a 2-pack and a 3-pack —
+now plans three internal lines and is complete.
+
+The 97 total is a coincidence, not a match: `PACK-ASIN-TO-VARIANT.json` also holds 97, but 21 of
+those pack ASINs are never chosen, mostly six-pack, which tracks with the six-pack being used in 3
+of 4,872 orders.
 
 ## Why this is needed at all
 
@@ -66,7 +84,25 @@ third option:
   one. Every bundle bought twice.
 - **Unmap it** → nothing buys the singles, and 71.2% of orders cannot be filled.
 
-### The way out: a singles mirror product
+### The way out: a singles mirror product — BUILT
+
+`gid://shopify/Product/8082323996723` — *UltraSculpt V10 - Single (supplier mirror)*, ACTIVE,
+Online Store only, **21 variants**, `CONTINUE`, true per-band costs, verified by read-back.
+
+**21, not 96.** It mirrors the *supplier*, not the customer product: length is not an option,
+because every garment ships Full Length whatever the customer picked, so a 7/8 and a Full Length
+pair of the same colour and band are the same purchase. Six colours by their real size bands is
+the whole set.
+
+Three ASINs are deliberately absent — Hot Fudge 3XL/4XL and Carbon 4XL, the ones AutoDS is holding.
+The optimiser never routes to them, so a variant for one would be a SKU that looks buyable and is
+not. Clear the hold in `catalog.py`, add the variant, re-run `build_singles_mirror_map.py`.
+
+**Not yet mapped in AutoDS.** The 21 variants need the same Connect treatment as the packs, and
+AutoDS had not detected the new product when this was written — the same sync lag the 3-pack hit,
+which resolved itself on a later check.
+
+#### The original problem, for the record
 
 A second Shopify product carrying the same 96 colour/length/size variants, mapped in AutoDS to the
 same Walifrey ASINs, **never published**, used only inside internal orders. Then `8057659490355` is
