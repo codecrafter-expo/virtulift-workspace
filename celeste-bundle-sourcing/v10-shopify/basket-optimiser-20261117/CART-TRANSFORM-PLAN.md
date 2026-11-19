@@ -130,27 +130,85 @@ and a real payment, or the pricing path is not actually being exercised.
 - The function must look the basket up. It cannot read `BASKET-BOOK.csv` at runtime, so the book
   has to be compiled into the function or into a metafield it reads.
 
+## The owner's display requirement settles this (2026-11-18)
+
+The owner's requirement, stated against a screenshot of the live bag:
+
+> customer still sees four line items, the backend can really have it as 3 lines
+
+**Cart Transform cannot do that, and the internal order can.** This is not a tuning problem; it
+is what a merge *is*.
+
+### Where the four cards survive and where they do not
+
+| surface | who renders it | after a merge |
+|---|---|---|
+| bag drawer | **our theme** (`cart-drawer.liquid`, `for line in cart.items`) | 3 cards. Could be flattened — see below |
+| cart page | **our theme** (`main-cart.liquid`, same loop) | 3 cards. Same |
+| **checkout order summary** | **Shopify** | parent + nested components. Not changeable |
+| **confirmation email** | **Shopify** | parent line |
+| **order status / account** | **Shopify** | parent line |
+
+Checkout UI extensions render *around* the line list — `purchase.checkout.cart-line-item` and
+`purchase.checkout.cart-line-list.render-after` add content beside and after lines. They do not
+replace the line list. Shopify renders the lines, and for a merged bundle it renders the parent
+with its components nested beneath. So three of the five customer-facing surfaces change, and
+three of them are not ours to change.
+
+### Even the two we own should not be faked
+
+The bag could loop `item_components` instead of `cart.items` and draw four cards. But the four
+numbers on that screenshot — `$57.48 / $0.00 / $57.47 / $0.00` — are real discount allocations
+across four separate lines. After a merge there are three lines, and the pack variant is not in
+the offer collection, so those per-pair numbers would no longer exist. The theme would have to
+*invent* them.
+
+We have already been bitten by exactly this: `_sb_free` in `sb-cart` was a label, not a price,
+and the bag lied to the shopper until it was made to read Shopify's `final_price`. Drawing
+`$0.00` on a card whose real allocation is something else is the same defect with a new name.
+
+### So the probe no longer decides anything
+
+The probe was built to answer "does AutoDS read the parent or the components?" Under this
+requirement both answers end the same way:
+
+- reads the **components** -> the merge achieves nothing. Cart Transform is dead.
+- reads the **parent** -> the merge works, and still changes the customer's checkout, email and
+  order status. Cart Transform is dead *on the requirement*.
+
+**Recommendation: do not deploy the probe.** It would re-release the live B2G1F function and ten
+live checkout extensions to answer a question that no longer changes the decision. It stays
+committed and unshipped; if the display requirement is ever relaxed, it is ready.
+
 ## Honest comparison
 
 | | Cart Transform | In-place rewrite | Internal order |
 |---|---|---|---|
-| Orders per sale | **1** | 1 | 2 |
-| Lines correct from the start | **yes** | no, revised after | n/a |
-| Customer record touched | **never** | rewritten | **never** |
-| Needs `8057659490355` unmapped | **no** | yes | yes |
-| Needs the singles mirror | **no** | yes | yes |
-| Keeps the Auto Order fallback | **yes** | no | no |
+| **Customer still sees 4 lines** | **NO** — 3 surfaces change | yes | **YES** |
+| Orders per sale | 1 | 1 | 2 |
+| Lines correct from the start | yes | no, revised after | **yes, on the internal order** |
+| Customer record touched | never | **rewritten** | **never** |
+| Needs `8057659490355` unmapped | no | yes | **yes** |
+| Needs the singles mirror | no | yes | **yes — already built** |
+| Keeps the Auto Order fallback | yes | no | **no** |
+| Offer pricing rework | **yes, large** | no | **no** |
+| Parent option naming problem | **yes** | no | no |
 | Proven to reach AutoDS | unknown | **proven NOT to** | unproven |
-| Build cost | app + function + pricing rework | small | medium |
 
-Cart Transform is the best design on every axis except one: it needs a Shopify app and the offer
-pricing reworked. The in-place rewrite is already proven not to reach AutoDS, so it is out.
+The in-place rewrite is out: proven not to reach AutoDS.
+Cart Transform is out on the display requirement, and carried two unsolved problems anyway.
+**The internal order is the only route left that satisfies what the owner actually asked for.**
 
 ## Recommended order of work
 
-1. Answer question 1 with the smallest possible function: merge any two identical V10 lines, put one
-   test order through, read AutoDS. Nothing else gets built until this answers.
-2. If AutoDS reads the parent: rework the offer pricing for merged lines, then build the real
-   function against the book.
-3. If AutoDS reads the components: fall back to the internal order, which is the only remaining
-   route with no known blocker.
+1. **Do not deploy the probe.** Its answer no longer changes the decision.
+2. Build the internal order route. The planner (`internal_order.py`) and the singles mirror
+   (`SINGLES-ASIN-TO-VARIANT.json`, 21 ASINs) are already built; what is missing is the automation
+   that creates the internal order per sale, and the reporting exclusion.
+3. Before any of it, settle the two things that make this route risky, because both are silent:
+   - **Unmapping `8057659490355` removes the Auto Order fallback.** If the internal-order
+     automation ever stops, nothing is bought and nothing complains. This needs a monitor that
+     alerts when a paid order ages without a matching internal order — not an afterthought.
+   - **The second order must be excluded from revenue, AOV and conversion.** The mechanism
+     already exists (order tags, as Trybe and test orders are excluded today); it has to be
+     applied from the first internal order, not retrofitted.
