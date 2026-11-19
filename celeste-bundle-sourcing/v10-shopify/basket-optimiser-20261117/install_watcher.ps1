@@ -29,6 +29,7 @@ param(
     [switch]$Uninstall,
     [switch]$WhatIf,
     [switch]$Force,
+    [switch]$NoElevate,   # internal: set on the elevated relaunch so it cannot loop
     [int]$Every = 20,
     [int]$AlertAfter = 6,
     [string]$TaskName = "CelesteV10OrderRewrite"
@@ -36,6 +37,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Am I running as administrator? This is the one fact the installer used to leave
+# unsaid, and its absence cost a confused re-run: the output read "Access is
+# denied" identically whether or not the window was elevated, so the transcript
+# could not tell you which one you had. Now it says.
+$isAdmin = (New-Object Security.Principal.WindowsPrincipal(
+              [Security.Principal.WindowsIdentity]::GetCurrent())
+           ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+# An elevated relaunch opens its own window, which closes the moment it finishes
+# and takes its output with it. Record it so the parent can show you what it did.
+$elevLog = Join-Path $here "install-elevated.log"
+if ($NoElevate) { try { Start-Transcript -Path $elevLog -Force | Out-Null } catch {} }
 
 function Fail($msg) { Write-Host ""; Write-Host "REFUSED: $msg" -ForegroundColor Red; exit 1 }
 function Ok($msg)   { Write-Host "  [ok]   $msg" -ForegroundColor Green }
@@ -64,6 +78,9 @@ if ($Uninstall) {
 Write-Host ""
 Write-Host "Installing the V10 order-rewrite watcher" -ForegroundColor Cyan
 Write-Host "----------------------------------------"
+
+if ($isAdmin) { Ok "elevated - Task Scheduler will accept a registration" }
+else { Note "NOT elevated - Task Scheduler refuses EVERY principal from a normal session" }
 
 # ---- 1. refuse to install from a worktree -----------------------------------
 if (($here -match '\\\.claude\\worktrees\\') -and -not $Force) {
@@ -157,26 +174,74 @@ $settings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit (New-TimeSpan -Seconds 0) `
     -RestartInterval (New-TimeSpan -Minutes 1) -RestartCount 3
 
-# Registering a scheduled task needs elevation on this machine - both
-# Register-ScheduledTask and schtasks.exe return "Access is denied" from a normal
-# session. So try it, and fall back to a Startup-folder shortcut, which needs no
-# elevation and still brings the watcher back at every logon. The difference is
-# worth being plain about: the scheduled task also RESTARTS a watcher that has
-# died mid-session; the shortcut only starts one at logon.
+# Registering a scheduled task needs elevation on this machine. That is measured,
+# not assumed: from a normal session Register-ScheduledTask returns "Access is
+# denied" for DOMAIN\user, for the raw SID, and with no -Principal at all, while
+# three other Celeste tasks sit registered here quite happily - so what is
+# missing is elevation, not some correct principal shape.
+#
+# So: if this session is not elevated, ask Windows for it and register from a
+# child that is. If that is declined or fails, fall back to a Startup-folder
+# shortcut, which needs no elevation and still brings the watcher back at every
+# logon. The difference is worth being plain about: the scheduled task also
+# RESTARTS a watcher that has died mid-session; the shortcut only starts one at
+# logon.
 $scheduled = $false
 try {
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
-        -LogonType Interactive -RunLevel Limited
-    Register-ScheduledTask -TaskName $TaskName -Action $action `
-        -Trigger @($tLogon, $tRepeat) -Settings $settings -Principal $principal `
-        -Description "Rewrites paid Celeste V10 bundle orders into their cheapest supplier basket so AutoDS buys packs. See basket-optimiser-20261117/AUTOMATION-STATE.md." `
-        -ErrorAction Stop | Out-Null
-    $scheduled = $true
-    Ok "scheduled task '$TaskName' registered (starts at logon, self-heals every 10 min)"
+    if (-not $isAdmin -and -not $NoElevate) {
+        Note "asking Windows for elevation - approve the UAC prompt"
+        Note "(-NoElevate skips this and installs the Startup shortcut instead)"
+        if (Test-Path $elevLog) { Remove-Item $elevLog -Force }
+        $childArgs = @("-NoProfile","-ExecutionPolicy","Bypass","-File","`"$PSCommandPath`"",
+                       "-NoElevate","-Every","$Every","-AlertAfter","$AlertAfter",
+                       "-TaskName","`"$TaskName`"")
+        if ($Force) { $childArgs += "-Force" }
+        Start-Process -FilePath "powershell.exe" -ArgumentList $childArgs `
+            -Verb RunAs -Wait -ErrorAction Stop | Out-Null
+
+        if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
+            if (Test-Path $elevLog) {
+                Note "the elevated run did not register the task. Its log ended:"
+                Get-Content $elevLog -Tail 15 | ForEach-Object { Write-Host "         $_" }
+            }
+            throw "the elevated run finished without registering '$TaskName'"
+        }
+        $scheduled = $true
+        Ok "scheduled task '$TaskName' registered by the elevated run"
+    }
+    else {
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
+            -LogonType Interactive -RunLevel Limited
+        Register-ScheduledTask -TaskName $TaskName -Action $action `
+            -Trigger @($tLogon, $tRepeat) -Settings $settings -Principal $principal `
+            -Description "Rewrites paid Celeste V10 bundle orders into their cheapest supplier basket so AutoDS buys packs. See basket-optimiser-20261117/AUTOMATION-STATE.md." `
+            -ErrorAction Stop | Out-Null
+        $scheduled = $true
+        Ok "scheduled task '$TaskName' registered (starts at logon, self-heals every 10 min)"
+    }
+
+    # Two launch paths at logon would both be handled harmlessly by the writer
+    # lock, but one is easier to reason about - and the task is the better one,
+    # because it also restarts a watcher that died.
+    $lnkPath = Join-Path ([Environment]::GetFolderPath('Startup')) "Celeste V10 Order Rewrite.lnk"
+    if (Test-Path $lnkPath) {
+        Remove-Item $lnkPath -Force
+        Note "removed the Startup shortcut - the task owns startup now"
+    }
+
     Start-ScheduledTask -TaskName $TaskName
     Start-Sleep -Seconds 12
     $info = Get-ScheduledTaskInfo -TaskName $TaskName
     Ok "state: $((Get-ScheduledTask -TaskName $TaskName).State)   last result: $($info.LastTaskResult)"
+    $live = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
+              Where-Object { $_.CommandLine -like "*watch_orders.py*" })
+    if ($live.Count -gt 0) {
+        Ok "watcher running, pid $($live[0].ProcessId)"
+        Note "while that pid holds the writer lock the task's own copy exits at once -"
+        Note "that is the design, not a failure"
+    } else {
+        Fail "the task ran but no watcher is alive - read watch-orders.log"
+    }
 } catch {
     Note "Task Scheduler refused: $($_.Exception.Message.Trim())"
     Note "falling back to a Startup-folder shortcut (no elevation needed)"
