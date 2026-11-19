@@ -218,13 +218,20 @@ def plan_product(key, send):
         with open(os.path.join(HERE, "PACK-ASIN-TO-VARIANT.json"), encoding="utf-8") as fh:
             pack_map = json.load(fh)
         vid_to_asin = {v["variantId"].rsplit("/", 1)[-1]: a for a, v in pack_map.items()}
+        # Variants created by resize_fulfilment_products are not in the ASIN map
+        # (that file predates them), so fall back to reading the colour straight
+        # off the option value once it has already been renamed to the Celeste
+        # mix. Without this, only the original variants ever get an image.
+        label_to_mix = {mix_label(e[1]): e[1] for e in getattr(C, spec["packs"])}
         for v in p["variants"]["nodes"]:
-            vid = v["id"].rsplit("/", 1)[-1]
-            asin = vid_to_asin.get(vid)
-            if not asin or asin not in idx:
-                continue
-            _label, mix = idx[asin]
             old = next((o["value"] for o in v["selectedOptions"] if o["name"] == "Color"), None)
+            asin = vid_to_asin.get(v["id"].rsplit("/", 1)[-1])
+            if asin and asin in idx:
+                mix = idx[asin][1]
+            elif old in label_to_mix:
+                mix = label_to_mix[old]
+            else:
+                continue
             if old:
                 renames[old] = mix_label(mix)
             vcolour[v["id"]] = dominant(mix)
