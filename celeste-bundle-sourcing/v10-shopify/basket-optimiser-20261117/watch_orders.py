@@ -348,20 +348,37 @@ def one_pass(send, alert_after):
         if not shaped["line_items"]:
             continue
         p = OR.plan(shaped)
-        if not p.get("ok"):
-            if "no V10 lines" not in (p.get("why") or ""):
-                looked += 1
-                refused += 1
-                log("%s REFUSED: %s" % (o["name"], p["why"]))
-            continue
+        why = p.get("why") or ""
+        if not p.get("ok") and "no V10 lines" in why:
+            continue                       # nothing of ours on this order
+
         looked += 1
-        log("%s  %s/%s  %s  ->  $%.2f (saving $%.2f), %d lines"
-            % (o["name"], p["tier"], p["size"], p["colourSet"][:38],
-               p["costUSD"], p["savingUSD"], len(p["adds"])))
-        for a in p["adds"]:
-            log("     %dx %-24s %-24s %-12s charge $%.2f"
-                % (a["quantity"], a["item"][:24], a["sku"], a["asin"], a["chargeUSD"]))
-        if alert_after:
+        done = False
+        if not p.get("ok"):
+            refused += 1
+            log("%s REFUSED: %s" % (o["name"], why))
+        else:
+            log("%s  %s/%s  %s  ->  $%.2f (saving $%.2f), %d lines"
+                % (o["name"], p["tier"], p["size"], p["colourSet"][:38],
+                   p["costUSD"], p["savingUSD"], len(p["adds"])))
+            for a in p["adds"]:
+                log("     %dx %-24s %-24s %-12s charge $%.2f"
+                    % (a["quantity"], a["item"][:24], a["sku"], a["asin"], a["chargeUSD"]))
+            if send:
+                done = rewrite(o, p)
+                log("   %s" % ("REWRITTEN" if done else "NOT rewritten - order untouched"))
+                acted += int(done)
+
+        # Age EVERY V10 order this pass did not rewrite, REFUSALS INCLUDED.
+        #
+        # The old version aged only orders that planned OK - which, armed, are
+        # exactly the ones rewritten a second later. So the alert watched the
+        # case that cannot persist and skipped the one it was written for: an
+        # order the planner refuses, sitting paid and un-bought because
+        # 8057659490355 is unmapped, with nothing downstream to notice. A
+        # refusal is deliberate, but it is deliberate about the plan, not about
+        # leaving a customer waiting.
+        if alert_after and not done:
             # Shopify's createdAt is UTC. time.mktime would read it as LOCAL
             # time, which on this machine (UTC-5) makes every order look five
             # hours younger than it is - so a 6h alert would not fire until 11h.
@@ -370,10 +387,6 @@ def one_pass(send, alert_after):
                 o["createdAt"][:19], "%Y-%m-%dT%H:%M:%S"))) / 3600.0
             if age_h > alert_after:
                 aged.append((o["name"], round(age_h, 1)))
-        if send:
-            ok = rewrite(o, p)
-            log("   %s" % ("REWRITTEN" if ok else "NOT rewritten - order untouched"))
-            acted += int(ok)
     if aged:
         log("ALERT: %d paid order(s) past %dh with no rewrite: %s"
             % (len(aged), alert_after, ", ".join("%s (%sh)" % a for a in aged)))

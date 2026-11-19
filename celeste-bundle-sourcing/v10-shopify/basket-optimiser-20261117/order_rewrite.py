@@ -107,21 +107,57 @@ def plan(order):
     decision = O.decide(order)
     if not decision["groups"]:
         return {"ok": False, "why": "no V10 lines on this order"}
-    if len(decision["groups"]) > 1:
-        return {"ok": False, "why": "order holds %d bundles; rewrite one order per "
-                                    "bundle is not supported yet" % len(decision["groups"])}
+    # One checkout can hold more than one bundle - a 2-pack in 2XL and a 3-pack
+    # in M. That used to be refused outright, which left a paid order waiting on
+    # a human while AutoDS bought nothing for it, because 8057659490355 is
+    # unmapped and there is no longer a singles fallback. Nothing about it is
+    # structurally hard: each bundle resolves against its own BASKET-BOOK row,
+    # with the same book-vs-optimiser cross-check as before, and the money
+    # invariant does not change at all - it is stated over the whole order, so
+    # the added lines must reproduce the net the customer paid however many
+    # bundles produced it. A bad row in any bundle still refuses the whole
+    # order: a half-rewritten order is worse than an un-rewritten one, because
+    # the un-rewritten one is the case the alert is looking for.
+    bundles, adds = [], []
+    for g in decision["groups"]:
+        key = (g["tier"], g["size"], g["colourSet"])
+        row = BOOK.get(key)
+        if not row:
+            return {"ok": False, "why": "no BASKET-BOOK row for %s" % (key,)}
 
-    g = decision["groups"][0]
-    key = (g["tier"], g["size"], g["colourSet"])
-    row = BOOK.get(key)
-    if not row:
-        return {"ok": False, "why": "no BASKET-BOOK row for %s" % (key,)}
+        book_items = parse_basket(row["Basket"])
+        live_items = sorted((b["qty"], b["asin"]) for b in g["buy"])
+        if sorted((q, a) for q, _i, a in book_items) != live_items:
+            return {"ok": False, "why": "BOOK AND OPTIMISER DISAGREE - refusing. "
+                                        "book=%s live=%s" % (book_items, g["buy"])}
 
-    book_items = parse_basket(row["Basket"])
-    live_items = sorted((b["qty"], b["asin"]) for b in g["buy"])
-    if sorted((q, a) for q, _i, a in book_items) != live_items:
-        return {"ok": False, "why": "BOOK AND OPTIMISER DISAGREE - refusing. "
-                                    "book=%s live=%s" % (book_items, g["buy"])}
+        for qty, item, asin in book_items:
+            hit = lookup(asin, g["size"])
+            if not hit:
+                return {"ok": False,
+                        "why": "ASIN %s (%s) has no Shopify variant at size %s"
+                               % (asin, item, g["size"])}
+            adds.append({"asin": asin, "item": item, "quantity": qty,
+                         "variantId": hit["variantId"], "sku": hit["sku"],
+                         "substituted": hit["substituted"], "shipped": hit["shipped"]})
+
+        bundles.append({"bundleId": g.get("bundleId"), "bookRow": key,
+                        "costUSD": float(row["CostUSD"]),
+                        "savingUSD": float(row["SavingUSD"]),
+                        "substituted": row["SizeSubstituted"]})
+
+    # Two bundles at the same size can want the same pack. One line of qty 2
+    # says "buy two" once; two lines of qty 1 say it twice, which is the same
+    # instruction in a form that is harder to read on the order and easier to
+    # half-cancel later.
+    merged = collections.OrderedDict()
+    for a in adds:
+        seen = merged.get(a["variantId"])
+        if seen:
+            seen["quantity"] += a["quantity"]
+        else:
+            merged[a["variantId"]] = dict(a)
+    adds = list(merged.values())
 
     removes = v10_lines(order)
     if not removes:
@@ -134,17 +170,6 @@ def plan(order):
     if target < 0:
         return {"ok": False, "why": "removed lines net a negative total (%.2f)" % target}
 
-    adds = []
-    for qty, item, asin in book_items:
-        hit = lookup(asin, g["size"])
-        if not hit:
-            return {"ok": False,
-                    "why": "ASIN %s (%s) has no Shopify variant at size %s"
-                           % (asin, item, g["size"])}
-        adds.append({"asin": asin, "item": item, "quantity": qty,
-                     "variantId": hit["variantId"], "sku": hit["sku"],
-                     "substituted": hit["substituted"], "shipped": hit["shipped"]})
-
     # Split the paid amount across the new lines, last line absorbs the remainder.
     n = len(adds)
     base = int(round(target * 100)) // n
@@ -155,12 +180,25 @@ def plan(order):
 
     assert abs(sum(a["chargeUSD"] for a in adds) - target) < 0.005, "split does not reconcile"
 
+    # The single-bundle shape of these fields is what watch_orders.py logs and
+    # what order_rewrite prints, so it is kept: one bundle reads exactly as it
+    # did, several read as a join rather than as the first one silently.
+    tiers = [b["bookRow"][0] for b in bundles]
+    sizes = [b["bookRow"][1] for b in bundles]
+    csets = [b["bookRow"][2] for b in bundles]
+    tier_s = tiers[0] if len(bundles) == 1 else " + ".join(tiers)
+    size_s = sizes[0] if len(bundles) == 1 else " + ".join(sizes)
+    cset_s = csets[0] if len(bundles) == 1 else " | ".join(csets)
+
     return {"ok": True, "orderName": decision.get("orderName"),
-            "tier": g["tier"], "size": g["size"], "colourSet": g["colourSet"],
-            "bookRow": key, "removes": removes, "adds": adds,
+            "tier": tier_s, "size": size_s, "colourSet": cset_s,
+            "bookRow": (tier_s, size_s, cset_s),
+            "bundles": bundles, "bundleCount": len(bundles),
+            "removes": removes, "adds": adds,
             "targetTotalUSD": target,
-            "costUSD": float(row["CostUSD"]), "savingUSD": float(row["SavingUSD"]),
-            "substituted": row["SizeSubstituted"],
+            "costUSD": round(sum(b["costUSD"] for b in bundles), 2),
+            "savingUSD": round(sum(b["savingUSD"] for b in bundles), 2),
+            "substituted": "; ".join(b["substituted"] for b in bundles if b["substituted"]),
             "mutations": mutations(order, removes, adds)}
 
 
@@ -202,7 +240,13 @@ def main():
         return 1
 
     print("order            : %s" % p["orderName"])
-    print("book row         : %s / %s / %s" % p["bookRow"])
+    if p.get("bundleCount", 1) > 1:
+        print("bundles          : %d in one order" % p["bundleCount"])
+        for b in p["bundles"]:
+            print("   %-6s %-4s %-34s $%.2f" % (b["bookRow"][0], b["bookRow"][1],
+                                                b["bookRow"][2][:34], b["costUSD"]))
+    else:
+        print("book row         : %s / %s / %s" % p["bookRow"])
     print("to buy           : $%.2f   saving $%.2f" % (p["costUSD"], p["savingUSD"]))
     if p["substituted"]:
         print("size substituted : %s" % p["substituted"])
