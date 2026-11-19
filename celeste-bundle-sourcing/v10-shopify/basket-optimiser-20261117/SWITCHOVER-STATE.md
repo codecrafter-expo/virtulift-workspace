@@ -95,3 +95,42 @@ Also unresolved, consistent across #1250, #1252 and #1253: AutoDS imports the
 original lines promptly but has not yet re-read any of the three orders to pick
 up their rewritten lines. Until it does, nothing is buyable from these orders at
 all. That re-read delay is the thing to watch before arming Auto Order.
+
+### The re-read does happen - checked again 25 minutes later
+
+Re-reading the Orders tab resolved the open question, and in the right
+direction. All three of #1253's rewritten lines are in AutoDS, mapped, priced
+and actionable:
+
+    Pending  Black, 2XL                                 B0CBS17C2D   $8.99
+    Pending  2 Pair  Carbon x2, 2XL                     B0GYX635G9  $14.99
+    Pending  3 Pair  Black + Evening Red + Grass Grey   B0F9P1PGLD  $17.99
+                                                              total  $41.97
+
+$41.97 is the planned cost to the cent. #1252's two rewritten lines
+(`CLX-V10-P2-CB-2XL`, `CLX-V10-P4-BKVACBER-2XL`) and #1250's three are there
+too, so this is the behaviour, not a one-off.
+
+And the customer's original lines are better than "unbuyable" - they are
+**Unmonitored**, with no ASIN and an "Add Product" prompt. Auto Order skips an
+Unmonitored line; it does not try and fail. So the end state per order is
+exactly what was wanted:
+
+    4 original V10 lines   Unmonitored   no ASIN     <- ignored
+    1 Package Protection   Unmonitored   no ASIN     <- ignored
+    3 rewritten lines      Pending       mapped      <- bought
+
+So the corrected timing picture, replacing what the entry above implies:
+
+    seconds   AutoDS imports the customer's original lines (Unmonitored)
+    38s       the watcher rewrites the Shopify order
+    ~10-25m   AutoDS re-reads the edit and the rewritten lines appear Pending
+
+The lag is in AutoDS's re-read, not in anything here, and it is not a problem:
+nothing buyable exists until the correct lines land, and when they land they are
+the only buyable lines on the order. The poll interval only controls how long
+the Shopify order itself is wrong.
+
+**This clears the last gate before Auto Order.** The remaining steps are the
+owner's: the per-product Auto Order toggles on the five fulfilment products and
+store-level Automatic orders.
