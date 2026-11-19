@@ -86,3 +86,27 @@ nothing on AutoDS's side. Three ways forward, in order of how well they are evid
 - Test discount codes `QAZERO-RW1118` and `QASHIP-RW1118` expire 2026-11-20; both are single-use
   and already consumed.
 - Order #1250 is a $0 test order and should be excluded from reporting.
+
+## Correction: the test order's line pricing was not representative
+
+The checkout showed all four lines at $64.95 with subtotal $262.79 and only `QAZERO-RW1118`
+applied. A correct B2G2F cart shows two lines at $57.48/$57.47, two at $0.00 with
+`BUY 2, GET 2 FREE (-$64.95)` badges, and a $114.95 subtotal.
+
+The 100%-off code **suppressed the B2G2F automatic**. Both are product-class discounts and this
+store's combination settings do not let them coexist, so Shopify kept the code and dropped the
+automatic.
+
+The order total was right at $0.00, so the AutoDS finding stands unaffected - that depended on
+which line items existed, not what they cost. But the **rewrite's money arithmetic was not
+exercised live**, only on the synthetic fixture. Calling it verified was wrong.
+
+Any future test needs a code that **combines with product discounts**, or no code and a real
+payment, or the pricing path is not being tested at all.
+
+## Clean-up done 2026-11-18
+
+- All four pending AutoDS lines on #1250 set to **Canceled**, verified after reload. Nothing is
+  queued to buy.
+- **Auto Order deliberately left OFF** at the owner's instruction, pending another test order.
+  Real orders are not being bought while it stays off.
