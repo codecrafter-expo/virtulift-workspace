@@ -47,6 +47,45 @@ The storefront bag is already a custom drawer (`hl-bag`) reading `/cart.js`. It 
 four component entries instead of four top-level lines — the same four cards, the same badges, the
 same totals. **Implementation changes; appearance does not.** The PDP is untouched either way.
 
+## Correction: "appearance is preserved" is NOT true of the order
+
+The section above is right about the bag and wrong about the order, and the difference matters.
+
+The merged parent is a real Shopify variant, and the one the probe uses reads:
+
+```
+CLX-V10-P2-TWO7-2XL   ->   "Navy Blue / XX-Large"
+```
+
+That is the pack product's own option text. Its SKU is the 2x **Carbon** pack (ASIN
+`B0GYX635G9`), and the shopper who triggers this merge picked **Carbon** in **3XL**. The pack
+product's options say Navy Blue and XX-Large because the pack variants were named off the pack
+listings, and because the supplier only stocks XX-Large for that colour — a substitution the book
+already records and accepts:
+
+```
+SizeSubstituted : 1x Volcanic Ash shipped XX-Large; 2x Carbon shipped XX-Large
+```
+
+In the **order-rewrite** design that variant only ever appeared on the fulfilment side, on an
+order the customer never looks at again. In the **Cart Transform** design the merge happens
+*before* checkout, so the parent line lands on the customer's own order, their confirmation
+email, and their order-status page. A shopper who bought Carbon 3XL would see a line reading
+"Navy Blue / XX-Large".
+
+`linesMerge` takes a `title`, which fixes the line *title*, and the probe sets one. It does not
+rename the variant's options, and the order and the email render those.
+
+So this is a **third** thing to solve before the design could ship, not a detail:
+
+- give the pack variants neutral option names that carry no colour or size claim, or
+- build per-colour, per-size pack variants so the parent's own options are already correct, or
+- accept that the customer-visible line misstates what they bought, which is not acceptable.
+
+It does not change what the probe is for. The probe answers whether AutoDS reads the parent at
+all, and if it does not, none of this matters because the design is dead anyway. But "appearance
+does not change" should be read as "the bag does not change" — the order does.
+
 ## Two questions that decide it
 
 **1. Does AutoDS read the merged parent line or the components?**
