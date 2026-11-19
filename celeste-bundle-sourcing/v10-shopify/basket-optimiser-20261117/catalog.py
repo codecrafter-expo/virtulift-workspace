@@ -132,7 +132,15 @@ FOUR_PACKS = [
 # Mix 18's "a Green" was ambiguous on the listing and the owner confirmed it as
 # Grass Grey Green (2026-11-18).
 THREE_PACKS = [
- ("3x Black",                 [BK,BK,BK], {"Small-Medium": ("B0DL9W32B5", 19.99), "Large-X-Large": ("B0DHPSN5M7", 19.99), "XX-Large": ("B0F1MQWY9K", 19.99), "3X-Large": ("B0F1XLKBXN", 21.59), "4X-Large": ("B0F1XLG8YR", 19.99)}),
+ # No 4X-Large. The listing stops at 3X-Large: checked on Amazon 2026-11-19, its
+ # size picker offers Small-Medium, Large-X-Large, XX-Large, 3X-Large and nothing
+ # more. The "4X-Large": B0F1XLG8YR entry that used to sit here was a phantom -
+ # that ASIN redirects to the parent B0GF7KHPX9 rather than naming a 4X-Large
+ # child, which is why AutoDS resolved it to B0GF7KHPX9 and then held the row.
+ # 62 baskets were routing 4XL here and could never have been bought. Removing
+ # the band lets cascade() do its job: 4XL steps down to 3X-Large, which IS in
+ # stock and buyable (B0F1XLKBXN, verified with an Add to Cart button).
+ ("3x Black",                 [BK,BK,BK], {"Small-Medium": ("B0DL9W32B5", 19.99), "Large-X-Large": ("B0DHPSN5M7", 19.99), "XX-Large": ("B0F1MQWY9K", 19.99), "3X-Large": ("B0F1XLKBXN", 21.59)}),
  ("2x Black + Volcanic Ash",  [BK,BK,VA], {"Small-Medium": ("B0DKY6MFWX", 19.99), "Large-X-Large": ("B0D5CWNQTF", 19.99), "XX-Large": ("B0F1XJ78SY", 19.99)}),
  ("BK+VA+CB",                 [BK,VA,CB], {"Small-Medium": ("B0DK2LS46L", 19.99), "Large-X-Large": ("B0D5D1PL4R", 19.99), "XX-Large": ("B0DJXSLH22", 19.99)}),
  ("BK+VA+ER",                 [BK,VA,ER], {"Small-Medium": ("B0F1XLQT5X", 19.99), "Large-X-Large": ("B0D5CXBVKR", 19.99), "XX-Large": ("B0F23N42HY", 19.99)}),
