@@ -49,14 +49,20 @@ import resolve_basket as R
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-with open(os.path.join(HERE, "PACK-ASIN-TO-VARIANT.json"), encoding="utf-8") as _f:
-    _PACK = json.load(_f)
-with open(os.path.join(HERE, "SINGLES-ASIN-TO-VARIANT.json"), encoding="utf-8") as _f:
-    _SINGLE = json.load(_f)
-VARIANT = {a: v["variantId"] for a, v in _PACK.items()}
-VARIANT.update({a: v["variantId"] for a, v in _SINGLE.items()})
-SKU = {a: v["sku"] for a, v in _PACK.items()}
-SKU.update({a: v["sku"] for a, v in _SINGLE.items()})
+# Keyed "ASIN|SIZE", not ASIN. Since the fulfilment products were rebuilt to
+# carry the CUSTOMER's sizes, one supplier band fans out across several
+# variants - B0CBS1RSBD serves XS, S and M; B0CBT9R4FM serves 2XL, 3XL and 4XL -
+# and 84 of the 117 ASINs in use are like that. Keying on ASIN alone picks
+# whichever variant happens to be first, so an order for M could be rewritten to
+# a line reading XS. That is the defect the renaming work existed to prevent, so
+# the size is part of the key and `lookup()` refuses rather than guessing.
+with open(os.path.join(HERE, "VARIANT-INDEX.json"), encoding="utf-8") as _f:
+    INDEX = json.load(_f)
+
+
+def lookup(asin, size):
+    """The variant for this ASIN AT THIS SIZE, or None. Never a near-miss."""
+    return INDEX.get("%s|%s" % (asin, size))
 
 
 def load_book():
@@ -130,11 +136,14 @@ def plan(order):
 
     adds = []
     for qty, item, asin in book_items:
-        vid = VARIANT.get(asin)
-        if not vid:
-            return {"ok": False, "why": "ASIN %s (%s) has no Shopify variant" % (asin, item)}
+        hit = lookup(asin, g["size"])
+        if not hit:
+            return {"ok": False,
+                    "why": "ASIN %s (%s) has no Shopify variant at size %s"
+                           % (asin, item, g["size"])}
         adds.append({"asin": asin, "item": item, "quantity": qty,
-                     "variantId": vid, "sku": SKU[asin]})
+                     "variantId": hit["variantId"], "sku": hit["sku"],
+                     "substituted": hit["substituted"], "shipped": hit["shipped"]})
 
     # Split the paid amount across the new lines, last line absorbs the remainder.
     n = len(adds)
