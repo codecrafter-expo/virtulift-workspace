@@ -118,9 +118,15 @@ def plan(order):
                                     "book=%s live=%s" % (book_items, g["buy"])}
 
     removes = v10_lines(order)
+    if not removes:
+        return {"ok": False, "why": "no V10 lines to replace"}
     target = round(sum(r["net"] for r in removes), 2)
-    if target <= 0:
-        return {"ok": False, "why": "could not determine what the customer paid"}
+    # $0.00 is a legitimate target, not a failure: a fully discounted order (a
+    # 100%-off test, a full gift-card redemption) nets zero and still has to be
+    # rewritten. Only a negative total is nonsense. An earlier version refused
+    # at `<= 0` and would not rewrite any free order - caught by the live test.
+    if target < 0:
+        return {"ok": False, "why": "removed lines net a negative total (%.2f)" % target}
 
     adds = []
     for qty, item, asin in book_items:
