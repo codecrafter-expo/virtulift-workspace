@@ -58,3 +58,40 @@ something that actually reaches a human before this is left running.
   planner prints stale SKUs until they are regenerated.
 - AutoDS still flags 3 Pair / Black x3 / 4XL as ON HOLD although B0F1XLKBXN is
   in stock on Amazon. Nothing routes there today.
+
+## Test B, and a mitigation that did not work (2026-11-19)
+
+`#1253` (keitamory9923@gmail.com) was placed with the watcher already running
+armed at a 20-second poll. It worked exactly as production would:
+
+    05:12:48Z  order placed
+    05:13:13   watcher detects it, plans 3 lines
+    05:13:26   REWRITTEN          - 38 seconds from checkout
+
+    6 originals -> quantity 0
+    + Black / 2XL                                   CLX-V10-S1-BK-2XL
+    + 2 Pair  Carbon x2 / 2XL                       CLX-V10-P2-CB-2XL
+    + 3 Pair  Black + Evening Red + Grass Grey Green CLX-V10-P3-BKERGG-2XL
+    total $0.00, outstanding $0.00, tagged v10-rewritten
+
+**The 20-second poll did NOT keep the original lines out of AutoDS.** AutoDS
+imported them anyway, as `BUY N/A - Add Product` against 8057659490355, despite
+the rewrite landing 38 seconds after checkout. So either AutoDS captured the
+order within that window, or it imports zero-quantity lines regardless - and it
+does not matter which, because neither is something polling faster can fix. A
+webhook would not reliably fix it either if the cause is the second one.
+
+The conclusion to work from: **the customer's original lines will appear in
+AutoDS, and that is permanent.** They are inert - no ASIN, no supplier, Auto
+Order cannot action them - so this is clutter in the Orders list, not a
+fulfilment risk. The protection is the unmapping, which is working, not the
+timing.
+
+The faster poll is still worth keeping for its own sake: it shortens the gap
+between a customer paying and the order being correct, which matters if anyone
+looks at the order in between.
+
+Also unresolved, consistent across #1250, #1252 and #1253: AutoDS imports the
+original lines promptly but has not yet re-read any of the three orders to pick
+up their rewritten lines. Until it does, nothing is buyable from these orders at
+all. That re-read delay is the thing to watch before arming Auto Order.
