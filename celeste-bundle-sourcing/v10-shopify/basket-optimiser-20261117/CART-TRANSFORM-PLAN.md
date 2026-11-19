@@ -193,11 +193,20 @@ committed and unshipped; if the display requirement is ever relaxed, it is ready
 | Keeps the Auto Order fallback | yes | no | **no** |
 | Offer pricing rework | **yes, large** | no | **no** |
 | Parent option naming problem | **yes** | no | no |
-| Proven to reach AutoDS | unknown | **proven NOT to** | unproven |
+| Proven to reach AutoDS | unknown | yes, but SLOWLY (corrected 11-19) | **proven 2026-11-19** |
 
-The in-place rewrite is out: proven not to reach AutoDS.
+**Correction (2026-11-19).** "The in-place rewrite is proven not to reach AutoDS" was wrong. The
+three lines it added to `#1250` did appear in AutoDS, at `Pending`, just not inside the window
+checked on the day. See `INTERNAL-ORDER-TEST-1251.md`.
+
+The rewrite is still out, but for the reason that actually holds: it edits the customer's own
+order, so their order-status page stops matching the confirmation email they were sent. That is
+the same display objection that rules out Cart Transform, and unlike the timing claim it does not
+depend on when anyone looked.
+
 Cart Transform is out on the display requirement, and carried two unsolved problems anyway.
-**The internal order is the only route left that satisfies what the owner actually asked for.**
+**The internal order is the only route left that satisfies what the owner actually asked for, and
+as of 2026-11-19 it is the only one demonstrated end to end.**
 
 ## Recommended order of work
 

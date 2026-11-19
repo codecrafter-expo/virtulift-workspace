@@ -29,15 +29,27 @@ creates a fork with no safe third option:
     AND packs for the internal one. Every bundle is bought twice.
   * Unmap it, and nothing buys the singles, so 71.2% of orders cannot be filled.
 
-The way out is a **singles mirror product**: a second Shopify product carrying the
-same 96 colour/length/size variants, mapped in AutoDS to the same Walifrey ASINs,
-never published, used only inside internal orders. Then 8057659490355 is unmapped
-entirely and every purchase flows through internal orders - one route, no
-double-buy, no split brain.
+The way out is a **singles mirror product** - and it now EXISTS:
+`8082323996723`, *UltraSculpt V10 - Single (supplier mirror)*, ACTIVE, Online
+Store only, 21 variants mapped in AutoDS on 2026-11-18. It mirrors the SUPPLIER,
+not the customer product, which is why it is 21 variants and not 96: length is
+not an option, because every garment ships Full Length whatever the customer
+picked.
 
-Until that mirror exists this module can plan only the 28.8%, which is 40.8% of
-the saving. It refuses to pretend otherwise: a basket needing singles comes back
-`complete: false` with the offending ASINs named.
+So this module can plan every basket in the book, not 28.8% of them. Internal
+order #1251 (2026-11-19) routed two singles through this mirror and one 2-pack,
+and AutoDS resolved all three to the right ASINs for exactly the book's $34.97.
+See INTERNAL-ORDER-TEST-1251.md.
+
+A basket it still cannot route comes back `complete: false` with the offending
+ASINs named. It never emits a partial order: that would ship the customer some of
+what they bought and silently drop the rest.
+
+Unmapping 8057659490355 remains REQUIRED before Automatic orders goes on. It is
+not just the double-buy-by-design problem described above - it was observed live.
+AutoDS re-read the edited order #1250 and held its rewritten lines at Pending at
+the same time as #1251 held identical ones, so the same basket was queued twice
+from a single test.
 """
 import collections, json, os, sys
 
