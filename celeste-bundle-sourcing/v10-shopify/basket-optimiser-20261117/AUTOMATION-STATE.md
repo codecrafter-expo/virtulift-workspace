@@ -1,26 +1,29 @@
 # Is the order edit automatic? - honest answer, 2026-11-19
 
-**Yes, as of 00:43 on 2026-11-19 - with one caveat and one hole.**
+**Yes, as of 07:24 on 2026-11-19 - with one hole left.**
 
 | | |
 |---|---|
 | The rewrite logic runs with no human judgement | **yes**, proven |
-| Something keeps it running | **yes** - live now, returns at every logon |
-| It restarts if it dies mid-session | **no** - Task Scheduler needs elevation |
+| Something keeps it running | **yes** - scheduled task, live |
+| It restarts if it dies mid-session | **yes**, proven by killing it |
 | Every order shape is handled | **almost** - one gap, below |
 
 The watcher is live: armed, holding the writer lock, polling every 20s against
-the permanent Desktop path, with a Startup-folder shortcut to bring it back at
-each logon.
+the permanent Desktop path, started by the `CelesteV10OrderRewrite` task at
+logon and re-checked by it every 10 minutes.
 
-**The caveat.** Registering a scheduled task needs elevation here, so the task -
-the version that also *restarts* a watcher that died mid-session - is still not
-installed. The shortcut only starts one at sign-in.
+**The task is installed.** `CelesteV10OrderRewrite`, registered 07:24 on
+2026-11-19 from an elevated run: a logon trigger plus a time trigger repeating
+every 10 minutes, `MultipleInstances IgnoreNew`, `RunLevel Limited` so the
+watcher itself is never elevated, pointing at the permanent Desktop path. The
+Startup shortcut was removed when it registered - one launch path owns logon,
+and it is the one that also restarts a dead watcher.
 
-That it is elevation, and not a wrong principal shape, is measured rather than
-assumed. Three other Celeste tasks sit registered on this machine, so the API is
-not blanket-blocked; but from a normal session `Register-ScheduledTask` is
-denied every way it can be asked:
+Getting there needed elevation, which is measured rather than assumed. Three
+other Celeste tasks sit registered on this machine, so the API is not
+blanket-blocked; but from a normal session `Register-ScheduledTask` is denied
+every way it can be asked:
 
 | principal | result |
 |---|---|
@@ -28,16 +31,33 @@ denied every way it can be asked:
 | `-UserId <SID> -LogonType Interactive` | Access is denied |
 | no `-Principal` at all (defaults to the caller) | Access is denied |
 
-So `install_watcher.ps1` now **asks Windows for elevation itself** and registers
-from the elevated child, instead of printing a command to re-run by hand. It
-also prints `elevated` / `NOT elevated` in its header - which it did not before,
-and the absence cost a confused re-run, because "Access is denied" reads the
-same whether or not the window was an admin one.
+So `install_watcher.ps1` **asks Windows for elevation itself** rather than
+printing a command to re-run by hand, and prints `elevated` / `NOT elevated` in
+its header. It did not before, and the absence cost a confused re-run: "Access
+is denied" reads the same whether or not the window was an admin one. A
+dismissed prompt still falls back to the Startup shortcut, so the watcher is
+never left with no way back - that path ran at 07:17 and did exactly that.
 
-At 07:17 on 2026-11-19 that prompt was dismissed, so the fallback ran: the
-Startup shortcut is in place and pid 35812 was left untouched. Run the installer
-again and approve the prompt to add restart-on-crash. Either way
-`check_watcher.ps1` reports whether it is alive, using `watch-orders.log`'s
+**Self-heal, proven rather than claimed.** The risk worth testing was not the
+trigger - `NextRunTime` shows that. It was the writer lock: a hard-killed
+watcher leaves `.watcher.lock` on disk, and a new copy that mistook that stale
+file for a live claim would log `ANOTHER ARMED WATCHER` and exit, leaving
+nothing watching while the task reported success. Silent, and exactly the shape
+of failure this project keeps finding. So pid 35812 was killed outright, with
+the lock file left behind, and the task fired:
+
+    before     pid 35812
+    after kill 0 watcher(s) alive
+               .watcher.lock still on disk - as expected after a kill
+    after      pid 46160  - REVIVED after 5s
+    07:26:25   ARMED - this pass will edit real orders.  (writer lock held, pid 46160)
+
+The OS releases a `msvcrt` byte-range lock when the process dies however it
+dies, so the stale file is not a stale claim. Killing it costs nothing but
+latency either: every pass re-reads the 25 newest paid, un-rewritten orders, so
+an order arriving during the gap is picked up by whichever copy is alive next.
+
+`check_watcher.ps1` still reports whether it is alive, using `watch-orders.log`'s
 modified time as the heartbeat - every pass writes a line, so a log older than
 ~2 minutes means it is dead.
 
@@ -111,19 +131,15 @@ the task unless that completes a pass.
 
 ## What is still the owner's
 
-1. **One more install run** to get automatic restart, if you want it:
-   `powershell -ExecutionPolicy Bypass -File install_watcher.ps1`, approving the
-   elevation prompt it raises. If no prompt appears, start PowerShell with Run
-   as administrator and run the same line. Optional - it is running without this.
-2. **Auto Order** - per-product toggles on the five fulfilment products, plus
+1. **Auto Order** - per-product toggles on the five fulfilment products, plus
    store-level Automatic orders. Until this is on, orders are rewritten
    correctly and nothing is purchased. Watcher first, Auto Order second, is the
    right sequence.
-3. **Email alerting.** `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `ALERT_EMAIL_TO`
+2. **Email alerting.** `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `ALERT_EMAIL_TO`
    are unset, so a failure currently reaches a file and a Windows toast - which
    only lands if someone is at this machine. For something that runs unattended
    and fails silently, email is worth 5 minutes.
-4. Housekeeping: exclude `#1250`-`#1253` from reporting; the spent QA discount
+3. Housekeeping: exclude `#1250`-`#1253` from reporting; the spent QA discount
    codes can go.
 
 ## Known limits worth writing down
