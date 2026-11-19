@@ -243,7 +243,8 @@ try {
         Fail "the task ran but no watcher is alive - read watch-orders.log"
     }
 } catch {
-    Note "Task Scheduler refused: $($_.Exception.Message.Trim())"
+    $reason = $_.Exception.Message.Trim()
+    Note "Task Scheduler refused: $reason"
     Note "falling back to a Startup-folder shortcut (no elevation needed)"
 
     $startup = [Environment]::GetFolderPath('Startup')
@@ -275,12 +276,22 @@ try {
     }
 
     Write-Host ""
-    Note "To get automatic RESTART of a watcher that dies mid-session, run this"
-    Note "once from an ELEVATED PowerShell:"
+    if ($reason -match "cancel") {
+        Note "The elevation prompt was dismissed, so the watcher has only the"
+        Note "logon shortcut: it comes back when you sign in, but nothing"
+        Note "restarts it if it dies mid-session."
+        Write-Host ""
+        Note "To add that, run this again and approve the prompt:"
+    } else {
+        Note "To get automatic RESTART of a watcher that dies mid-session, run"
+        Note "this again (it asks Windows for elevation itself):"
+    }
     Write-Host ""
     Write-Host "    powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`"" -ForegroundColor White
     Write-Host ""
-    Note "Until then, check it with:  powershell -File check_watcher.ps1"
+    Note "If no prompt appears, start PowerShell with Run as administrator and"
+    Note "run that same line there."
+    Note "Either way, check it with:  powershell -File check_watcher.ps1"
 }
 
 $log = Join-Path $here "watch-orders.log"
