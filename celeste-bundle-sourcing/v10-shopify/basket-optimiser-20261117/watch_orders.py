@@ -117,6 +117,7 @@ ORDERS_Q = """query ($q: String!) {
           id quantity currentQuantity
           originalUnitPriceSet { shopMoney { amount } }
           discountedTotalSet { shopMoney { amount } }
+          discountAllocations { allocatedAmountSet { shopMoney { amount } } }
           variant { id }
           customAttributes { key value }
         }
@@ -185,9 +186,16 @@ def to_planner_shape(o):
             "variant_id": int(str(ln["variant"]["id"]).rsplit("/", 1)[-1]),
             "quantity": qty,
             "price": ln["originalUnitPriceSet"]["shopMoney"]["amount"],
-            "discount_allocations": [{"amount": str(
-                round(float(ln["originalUnitPriceSet"]["shopMoney"]["amount"]) * qty
-                      - float(ln["discountedTotalSet"]["shopMoney"]["amount"]), 2))}],
+            # Read discountAllocations, NOT (original - discountedTotal).
+            # For an ORDER-level discount Shopify leaves discountedTotalSet at
+            # the full price and totalDiscountSet at 0.00, and records the real
+            # money only in discountAllocations. On #1252 - a $0.00 order - the
+            # subtraction therefore saw no discount at all and made the target
+            # $389.70, which would have rewritten a free order into one owing
+            # $389.70. The allocations are the authority.
+            "discount_allocations": [
+                {"amount": d["allocatedAmountSet"]["shopMoney"]["amount"]}
+                for d in (ln.get("discountAllocations") or [])],
             "properties": [{"name": a["key"], "value": a["value"]}
                            for a in (ln.get("customAttributes") or [])],
         })
@@ -251,7 +259,10 @@ def rewrite(order, plan):
         off = round(list_total - a["chargeUSD"], 2)
         if off > 0.004:
             r2 = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": cl["id"],
-                                    "discount": {"fixedValue": {"amount": "%.2f" % off},
+                                    # currencyCode is required, not optional -
+                                    # omitting it fails the whole edit session.
+                                    "discount": {"fixedValue": {"amount": "%.2f" % off,
+                                                                "currencyCode": "USD"},
                                                  "description": "Bundle fulfilment adjustment"}})
             e2 = r2["orderEditAddLineItemDiscount"]["userErrors"]
             if e2:

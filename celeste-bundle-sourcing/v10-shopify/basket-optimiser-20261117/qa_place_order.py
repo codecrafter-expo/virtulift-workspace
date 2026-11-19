@@ -59,7 +59,10 @@ CASES = {
           "expect": "1x 1x Black | 1x 2x Carbon | 1x BK+ER+GG [B0F9P1PGLD]  $41.97"},
 }
 
-CODES = ["QAZERO-RW1118", "QASHIP-RW1118"]
+# QAZERO-RW1118 was usageLimit 1 and #1250 consumed it, so case A's first run
+# silently checked out at $162.94 and stalled on a card form. Shipping already
+# shows Free on this checkout, so only the 100%-off code is needed.
+CODES = ["QAZERO-RW1119"]
 BUYER = {"first": "QA", "last": "BundleTest", "address1": "1 Test Street",
          "city": "Columbus", "zip": "43085", "phone": "6145550123"}
 
@@ -111,21 +114,70 @@ def select(page, sel, value):
     return False
 
 
+def order_total(page):
+    """The checkout's TOTAL, as a float, or None.
+
+    Read off the "Total" row by name. The first version took the last money
+    value on the page, which is the pre-discount subtotal - so a checkout
+    sitting at a correct $0.00 with the code applied and "no payment required"
+    on screen was reported as $392.69 and refused. Grabbing whichever number is
+    nearest is how a guard ends up blocking the thing it was meant to protect.
+    """
+    for ctx in frames(page):
+        try:
+            t = ctx.evaluate("""() => {
+              const txt=document.body.innerText;
+              let m=txt.match(/\\bTotal\\b[^\\n$]*\\$\\s*([\\d,]+\\.\\d{2})/);
+              if(m) return m[1];
+              m=txt.match(/No payment is required/i);
+              return m? '0.00' : null;
+            }""")
+            if t:
+                return float(t.replace(",", ""))
+        except Exception:
+            continue
+    return None
+
+
 def apply_code(page, code):
+    """Enter the code, press Apply, and CHECK it actually took.
+
+    The first run of case A printed "applied" for a code that Shopify had
+    already rejected - QAZERO-RW1118 was usageLimit 1 and #1250 had spent it -
+    so the run sailed on to a card form at $162.94. Reporting success without
+    reading the total back is the same class of mistake as trusting an AutoDS
+    import that says "Completed". So this returns True only if the total moved.
+    """
+    before = order_total(page)
     for ctx in frames(page):
         for sel in ['input[name="reductions"]', 'input[name="discount"]',
-                    "#checkout-discount-code", 'input[placeholder*="iscount"]']:
+                    "#checkout-discount-code", 'input[placeholder*="iscount" i]']:
             try:
                 el = ctx.query_selector(sel)
-                if el and el.is_visible():
-                    el.click(); el.fill(code)
-                    page.wait_for_timeout(600); el.press("Enter")
-                    print("   applied %s" % code)
-                    page.wait_for_timeout(7000)
+                if not (el and el.is_visible()):
+                    continue
+                el.click(); el.fill(code)
+                page.wait_for_timeout(600)
+                # this checkout has an Apply button; Enter alone is not enough
+                for bsel in ['button:has-text("Apply")', 'button[type="submit"]']:
+                    try:
+                        b = ctx.query_selector(bsel)
+                        if b and b.is_visible() and not b.is_disabled():
+                            b.click(); break
+                    except Exception:
+                        continue
+                else:
+                    el.press("Enter")
+                page.wait_for_timeout(8000)
+                after = order_total(page)
+                if after is not None and before is not None and after < before:
+                    print("   %s applied: $%.2f -> $%.2f" % (code, before, after))
                     return True
+                print("   %s DID NOT APPLY (total still $%s)" % (code, after))
+                return False
             except Exception:
                 continue
-    print("   COULD NOT APPLY %s" % code)
+    print("   COULD NOT FIND the discount field for %s" % code)
     return False
 
 
@@ -262,8 +314,18 @@ def main():
         shot(page, "checkout")
         for code in CODES:
             apply_code(page, code)
-        page.wait_for_timeout(6000)
+        page.wait_for_timeout(5000)
         shot(page, "discounted")
+
+        total = order_total(page)
+        print("   total now: %s" % ("$%.2f" % total if total is not None else "?"))
+        if total is None or total > 0.004:
+            print("")
+            print("   STOPPING BEFORE PAYMENT. The total is not $0.00, so this")
+            print("   checkout wants real card details. No card is ever entered")
+            print("   by this script - fix the discount code and re-run.")
+            br.close()
+            return 1
 
         print("7. placing")
         print("   pay clicked: %s" % pay(page))
