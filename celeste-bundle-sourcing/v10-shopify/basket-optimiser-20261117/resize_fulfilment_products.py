@@ -180,13 +180,17 @@ def plan_product(key):
             # the sizes read XS/L/2XL..., so a second run must not mistake an
             # already-correct variant for a missing one and create a duplicate.
             have = existing.get((colvalue, band))
-            # Only sizes the book can actually ask for. An unreachable size is a
-            # hand-mapping in AutoDS that no order will ever use.
-            wanted = [(s, a) for s, a in sizes if (a, s) in USED]
-            if not wanted and have:
-                # Nothing reachable on this band, but a mapped variant exists.
-                # Keep it on its first size rather than stranding the mapping.
-                wanted = sizes[:1]
+            # EVERY size the supplier can cover, not just the ones BASKET-BOOK
+            # currently reaches.
+            #
+            # An earlier version created only reachable (ASIN, size) pairs, to
+            # save AutoDS mappings. That left the 4 Pair product with no 3XL and
+            # no 4XL at all, because the optimiser happens never to route a 3XL
+            # order to a four-pack today. "Happens never to" is not "cannot":
+            # change a price in catalog.py and it would, and the rewrite would
+            # then hit a variant that does not exist, mid-order. A size the
+            # supplier can cover gets a variant.
+            wanted = list(sizes)
             first = True
             for size, asin in wanted:
                 sku = sku_for(key, mix, size)
