@@ -68,6 +68,62 @@ API_VERSION = "2025-10"
 DONE_TAG = "v10-rewritten"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(HERE, "watch-orders.log")
+LOCK = os.path.join(HERE, ".watcher.lock")
+
+# Held for the life of the process. Module-level so the handle cannot be
+# garbage collected, which would drop the lock silently.
+_LOCK_FH = None
+
+
+def claim_single_instance():
+    """True if this process now owns the writer lock, False if another holds it.
+
+    Two armed watchers are the one failure mode the `v10-rewritten` tag does not
+    cover. The tag is written AFTER the edit commits, so two processes that read
+    the same untagged order in the same second both plan it and both commit -
+    zeroing the originals once and adding the supplier basket TWICE. The order
+    would then owe the customer nothing but instruct AutoDS to buy two of
+    everything. Nothing downstream would catch it.
+
+    That is not hypothetical once this runs unattended: a logon task plus a
+    manual `--send` run, or two logon sessions, is all it takes.
+
+    The lock is an OS byte-range lock rather than a PID file because Windows
+    releases it when the process dies, however it dies. A PID file has to guess
+    whether a recorded PID is a crashed watcher or an unrelated process that has
+    since reused the number, and it guesses wrong eventually.
+    """
+    global _LOCK_FH
+    try:
+        import msvcrt
+    except ImportError:
+        return _claim_via_pidfile()
+    fh = open(LOCK, "a+", encoding="utf-8")
+    try:
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        fh.close()
+        return False
+    fh.seek(0)
+    fh.truncate()
+    fh.write("pid %d  claimed %s\n" % (os.getpid(), time.strftime("%Y-%m-%d %H:%M:%S")))
+    fh.flush()
+    _LOCK_FH = fh
+    return True
+
+
+def _claim_via_pidfile():
+    """Fallback for non-Windows. Best effort, and honest that it is weaker."""
+    global _LOCK_FH
+    try:
+        fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_RDWR)
+    except FileExistsError:
+        return False
+    _LOCK_FH = os.fdopen(fd, "w")
+    _LOCK_FH.write("pid %d\n" % os.getpid())
+    _LOCK_FH.flush()
+    return True
 
 
 def load_env(path=ENV):
@@ -337,20 +393,31 @@ def main():
     ap.add_argument("--send", action="store_true",
                     help="actually commit the rewrites; omit for a dry run")
     ap.add_argument("--once", action="store_true", help="one pass then exit")
-    # 20s, not 300s, and the reason is AutoDS rather than impatience. AutoDS
-    # imports a new order's line items within a couple of minutes - on #1252 it
-    # had already pulled the six original V10 lines before the rewrite landed
-    # 2m42s after checkout. Those lines are harmless (unmapped, "Add Product",
-    # unbuyable) but they clutter the Orders list. Rewriting inside ~20s usually
-    # means AutoDS only ever sees the finished order. It is still a race, not a
-    # guarantee; a orders/paid webhook is the only way to win it outright.
+    # 20s, and NOT for the reason first written here. The original note claimed
+    # rewriting inside ~20s would usually mean AutoDS only ever saw the finished
+    # order. #1253 disproved that: the rewrite landed 38 seconds after checkout
+    # and AutoDS had imported the six original lines anyway. Either it captures
+    # the order within that window or it imports zero-quantity lines regardless,
+    # and no poll interval fixes either - a webhook would not fix the second.
+    #
+    # The originals arriving is fine. They land Unmonitored with no ASIN, which
+    # Auto Order skips rather than attempts, and the rewritten lines follow when
+    # AutoDS re-reads (~10-25 min) as the only buyable lines on the order.
+    #
+    # So what 20s actually buys is a short window in which a paid order is still
+    # wrong in Shopify - which matters to anyone reading the order in between,
+    # and to nothing else. That is reason enough to keep it.
     ap.add_argument("--every", type=int, default=20, help="seconds between passes")
     ap.add_argument("--alert-after", type=int, default=6,
                     help="hours before an un-rewritten paid order is flagged")
     a = ap.parse_args()
 
     if a.send:
-        log("ARMED - this pass will edit real orders.")
+        if not claim_single_instance():
+            log("ANOTHER ARMED WATCHER IS ALREADY RUNNING - exiting without doing anything.")
+            log("   lock: %s" % LOCK)
+            return 0
+        log("ARMED - this pass will edit real orders.  (writer lock held, pid %d)" % os.getpid())
     while True:
         try:
             one_pass(a.send, a.alert_after)
