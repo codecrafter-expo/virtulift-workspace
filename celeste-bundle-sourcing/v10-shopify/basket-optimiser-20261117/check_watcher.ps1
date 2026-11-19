@@ -47,9 +47,18 @@ if (Test-Path $log) {
 
 # --- is it armed? ------------------------------------------------------------
 if (Test-Path $log) {
-    $armed = Select-String -Path $log -Pattern "ARMED" -ErrorAction SilentlyContinue | Select-Object -Last 1
-    if ($armed) { Write-Host "  armed      $($armed.Line.Trim())" }
+    # "ARMED - this pass", not "ARMED": the latter also matches a second copy's
+    # "ANOTHER ARMED WATCHER IS ALREADY RUNNING", which would report a refused
+    # duplicate as proof the live watcher is armed - the opposite of the truth.
+    $armed = Select-String -Path $log -Pattern "ARMED - this pass" -CaseSensitive -ErrorAction SilentlyContinue |
+             Select-Object -Last 1
+    if ($armed) { Write-Host "  armed      $($armed.Line.Trim())" -ForegroundColor Green }
     else        { Write-Host "  armed      no ARMED line - it may be a DRY RUN, editing nothing" -ForegroundColor Yellow }
+
+    $dupes = @(Select-String -Path $log -Pattern "ANOTHER ARMED WATCHER" -CaseSensitive -ErrorAction SilentlyContinue)
+    if ($dupes.Count -gt 0) {
+        Write-Host "  duplicates $($dupes.Count) second-copy launch(es) refused by the writer lock - working as intended"
+    }
 }
 
 # --- overdue orders ----------------------------------------------------------
@@ -65,9 +74,13 @@ if (Test-Path $alert) {
 Write-Host ""
 Write-Host "  recent rewrites / refusals:" -ForegroundColor Cyan
 if (Test-Path $log) {
-    $done = Select-String -Path $log -Pattern "REWRITTEN|REFUSED" -ErrorAction SilentlyContinue | Select-Object -Last 8
+    # -CaseSensitive matters: without it "0 refused" on every routine pass line
+    # matches REFUSED, and this section fills with idle passes instead of the
+    # real events. It did exactly that the first time it ran.
+    $done = Select-String -Path $log -Pattern "REWRITTEN|REFUSED:" -CaseSensitive -ErrorAction SilentlyContinue |
+            Select-Object -Last 8
     if ($done) { $done | ForEach-Object { Write-Host "    $($_.Line.Trim())" } }
-    else       { Write-Host "    none in this log" }
+    else       { Write-Host "    none yet - no V10 bundle order has arrived since this log started" }
 }
 
 Write-Host ""
