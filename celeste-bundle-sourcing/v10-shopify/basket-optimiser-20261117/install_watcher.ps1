@@ -42,10 +42,22 @@ function Ok($msg)   { Write-Host "  [ok]   $msg" -ForegroundColor Green }
 function Note($msg) { Write-Host "  [note] $msg" -ForegroundColor Yellow }
 
 if ($Uninstall) {
+    $did = @()
     $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if (-not $t) { Write-Host "No task named '$TaskName' - nothing to remove."; exit 0 }
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Host "Removed '$TaskName'. Nothing is watching orders now." -ForegroundColor Yellow
+    if ($t) {
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        $did += "scheduled task"
+    }
+    $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) "Celeste V10 Order Rewrite.lnk"
+    if (Test-Path $lnk) { Remove-Item $lnk -Force; $did += "startup shortcut" }
+    # Stop the live process too, or "uninstalled" would be a lie until reboot.
+    $procs = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
+               Where-Object { $_.CommandLine -like "*watch_orders.py*" })
+    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force; $did += "pid $($p.ProcessId)" }
+    if ($did.Count -eq 0) { Write-Host "Nothing was installed or running."; exit 0 }
+    Write-Host "Removed: $($did -join ', ')." -ForegroundColor Yellow
+    Write-Host "NOTHING is watching orders now. A paid V10 bundle order will not be" -ForegroundColor Yellow
+    Write-Host "rewritten, and because 8057659490355 is unmapped it will buy nothing." -ForegroundColor Yellow
     exit 0
 }
 
@@ -145,16 +157,66 @@ $settings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit (New-TimeSpan -Seconds 0) `
     -RestartInterval (New-TimeSpan -Minutes 1) -RestartCount 3
 
-Register-ScheduledTask -TaskName $TaskName -Action $action `
-    -Trigger @($tLogon, $tRepeat) -Settings $settings `
-    -Description "Rewrites paid Celeste V10 bundle orders into their cheapest supplier basket so AutoDS buys packs. See basket-optimiser-20261117/SWITCHOVER-STATE.md." | Out-Null
-Ok "task '$TaskName' registered"
+# Registering a scheduled task needs elevation on this machine - both
+# Register-ScheduledTask and schtasks.exe return "Access is denied" from a normal
+# session. So try it, and fall back to a Startup-folder shortcut, which needs no
+# elevation and still brings the watcher back at every logon. The difference is
+# worth being plain about: the scheduled task also RESTARTS a watcher that has
+# died mid-session; the shortcut only starts one at logon.
+$scheduled = $false
+try {
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
+        -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $TaskName -Action $action `
+        -Trigger @($tLogon, $tRepeat) -Settings $settings -Principal $principal `
+        -Description "Rewrites paid Celeste V10 bundle orders into their cheapest supplier basket so AutoDS buys packs. See basket-optimiser-20261117/AUTOMATION-STATE.md." `
+        -ErrorAction Stop | Out-Null
+    $scheduled = $true
+    Ok "scheduled task '$TaskName' registered (starts at logon, self-heals every 10 min)"
+    Start-ScheduledTask -TaskName $TaskName
+    Start-Sleep -Seconds 12
+    $info = Get-ScheduledTaskInfo -TaskName $TaskName
+    Ok "state: $((Get-ScheduledTask -TaskName $TaskName).State)   last result: $($info.LastTaskResult)"
+} catch {
+    Note "Task Scheduler refused: $($_.Exception.Message.Trim())"
+    Note "falling back to a Startup-folder shortcut (no elevation needed)"
 
-Start-ScheduledTask -TaskName $TaskName
-Start-Sleep -Seconds 12
-$info = Get-ScheduledTaskInfo -TaskName $TaskName
-$state = (Get-ScheduledTask -TaskName $TaskName).State
-Ok "state: $state   last result: $($info.LastTaskResult)"
+    $startup = [Environment]::GetFolderPath('Startup')
+    $lnkPath = Join-Path $startup "Celeste V10 Order Rewrite.lnk"
+    $w = New-Object -ComObject WScript.Shell
+    $lnk = $w.CreateShortcut($lnkPath)
+    $lnk.TargetPath = $pythonw
+    $lnk.Arguments = "-I `"$script`" --send --every $Every --alert-after $AlertAfter"
+    $lnk.WorkingDirectory = $here
+    $lnk.Description = "Rewrites paid Celeste V10 bundle orders into their cheapest supplier basket. See AUTOMATION-STATE.md."
+    $lnk.Save()
+    Ok "startup shortcut: $lnkPath"
+
+    # Start it now rather than waiting for the next sign-in. A duplicate launch
+    # is harmless: the writer lock makes the second copy log and exit.
+    $already = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
+                 Where-Object { $_.CommandLine -like "*watch_orders.py*" })
+    if ($already.Count -gt 0) {
+        Note "already running (pid $($already[0].ProcessId)) - not starting a second copy"
+    } else {
+        Start-Process -FilePath $pythonw `
+            -ArgumentList "-I","`"$script`"","--send","--every","$Every","--alert-after","$AlertAfter" `
+            -WorkingDirectory $here -WindowStyle Hidden
+        Start-Sleep -Seconds 25
+        $now = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+                 Where-Object { $_.CommandLine -like "*watch_orders.py*" })
+        if ($now.Count -eq 0) { Fail "it started and then exited - read watch-orders.log" }
+        Ok "running now, pid $($now[0].ProcessId)"
+    }
+
+    Write-Host ""
+    Note "To get automatic RESTART of a watcher that dies mid-session, run this"
+    Note "once from an ELEVATED PowerShell:"
+    Write-Host ""
+    Write-Host "    powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`"" -ForegroundColor White
+    Write-Host ""
+    Note "Until then, check it with:  powershell -File check_watcher.ps1"
+}
 
 $log = Join-Path $here "watch-orders.log"
 if (Test-Path $log) {
@@ -164,10 +226,15 @@ if (Test-Path $log) {
 }
 
 Write-Host ""
-Write-Host "The watcher is now running and will restart at logon." -ForegroundColor Green
+if ($scheduled) {
+    Write-Host "The watcher is running, restarts at logon, and self-heals every 10 minutes." -ForegroundColor Green
+} else {
+    Write-Host "The watcher is running and will start again at every logon." -ForegroundColor Green
+    Write-Host "It will NOT restart by itself if it dies mid-session - check_watcher.ps1 tells you." -ForegroundColor Yellow
+}
 Write-Host "It edits orders. It does NOT buy anything - Auto Order in AutoDS is still yours to turn on."
 Write-Host ""
-Write-Host "  check    Get-ScheduledTaskInfo -TaskName $TaskName"
+Write-Host "  check    powershell -ExecutionPolicy Bypass -File check_watcher.ps1"
 Write-Host "  log      Get-Content '$log' -Tail 20 -Wait"
-Write-Host "  stop     powershell -File install_watcher.ps1 -Uninstall"
+Write-Host "  stop     powershell -ExecutionPolicy Bypass -File install_watcher.ps1 -Uninstall"
 Write-Host ""
