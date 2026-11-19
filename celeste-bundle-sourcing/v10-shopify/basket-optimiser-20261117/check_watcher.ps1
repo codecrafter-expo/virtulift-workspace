@@ -1,0 +1,75 @@
+# Is the V10 order-rewrite watcher alive?
+#
+#   powershell -ExecutionPolicy Bypass -File check_watcher.ps1
+#
+# Worth running because the failure is silent. 8057659490355 is unmapped in
+# AutoDS, so an order nothing rewrites buys NOTHING - it does not fall back to
+# four singles. A dead watcher looks exactly like a quiet day.
+#
+# The heartbeat is watch-orders.log's modified time. Every pass writes a "pass:"
+# line whether or not it found anything, so at a 20s interval a log older than a
+# couple of minutes means the watcher is not running. No extra heartbeat file is
+# needed - and using the log means the check cannot disagree with the evidence.
+
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$log  = Join-Path $here "watch-orders.log"
+$alert = Join-Path $here "ALERT-UNREWRITTEN.txt"
+
+Write-Host ""
+Write-Host "Celeste V10 order-rewrite watcher" -ForegroundColor Cyan
+Write-Host "---------------------------------"
+
+# --- process -----------------------------------------------------------------
+$procs = @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
+           Where-Object { $_.CommandLine -like "*watch_orders.py*" })
+if ($procs.Count -eq 0) {
+    Write-Host "  process    NOT RUNNING" -ForegroundColor Red
+} elseif ($procs.Count -eq 1) {
+    Write-Host "  process    running, pid $($procs[0].ProcessId), up since $($procs[0].CreationDate)" -ForegroundColor Green
+} else {
+    Write-Host "  process    $($procs.Count) copies - only one holds the writer lock, the others exit" -ForegroundColor Yellow
+    $procs | ForEach-Object { Write-Host "               pid $($_.ProcessId)" }
+}
+
+# --- heartbeat ---------------------------------------------------------------
+if (Test-Path $log) {
+    $age = (Get-Date) - (Get-Item $log).LastWriteTime
+    $secs = [int]$age.TotalSeconds
+    if ($secs -le 120) {
+        Write-Host "  heartbeat  fresh - log written ${secs}s ago" -ForegroundColor Green
+    } else {
+        Write-Host "  heartbeat  STALE - log last written ${secs}s ago ($([int]$age.TotalMinutes) min)" -ForegroundColor Red
+        Write-Host "             a running watcher writes a line every 20s" -ForegroundColor Red
+    }
+} else {
+    Write-Host "  heartbeat  no log at all - it has never run here" -ForegroundColor Red
+}
+
+# --- is it armed? ------------------------------------------------------------
+if (Test-Path $log) {
+    $armed = Select-String -Path $log -Pattern "ARMED" -ErrorAction SilentlyContinue | Select-Object -Last 1
+    if ($armed) { Write-Host "  armed      $($armed.Line.Trim())" }
+    else        { Write-Host "  armed      no ARMED line - it may be a DRY RUN, editing nothing" -ForegroundColor Yellow }
+}
+
+# --- overdue orders ----------------------------------------------------------
+if (Test-Path $alert) {
+    Write-Host ""
+    Write-Host "  ALERT IS RAISED - orders are paid and not rewritten:" -ForegroundColor Red
+    Get-Content $alert | Select-Object -First 12 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+} else {
+    Write-Host "  alerts     none raised"
+}
+
+# --- recent work -------------------------------------------------------------
+Write-Host ""
+Write-Host "  recent rewrites / refusals:" -ForegroundColor Cyan
+if (Test-Path $log) {
+    $done = Select-String -Path $log -Pattern "REWRITTEN|REFUSED" -ErrorAction SilentlyContinue | Select-Object -Last 8
+    if ($done) { $done | ForEach-Object { Write-Host "    $($_.Line.Trim())" } }
+    else       { Write-Host "    none in this log" }
+}
+
+Write-Host ""
+Write-Host "  follow the log:  Get-Content '$log' -Tail 20 -Wait"
+Write-Host ""
