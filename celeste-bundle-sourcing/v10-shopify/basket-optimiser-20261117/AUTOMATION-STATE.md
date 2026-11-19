@@ -13,14 +13,33 @@ The watcher is live: armed, holding the writer lock, polling every 20s against
 the permanent Desktop path, with a Startup-folder shortcut to bring it back at
 each logon.
 
-**The caveat.** `Register-ScheduledTask` and `schtasks.exe` both return "Access
-is denied" from a normal session on this machine, so the scheduled task - the
-version that also *restarts* a watcher that died mid-session - is not installed.
-The shortcut only starts one at sign-in. To close that, run
-`install_watcher.ps1` once from an **elevated** PowerShell; it takes the
-scheduler path when it can. Until then `check_watcher.ps1` reports whether it is
-alive, using `watch-orders.log`'s modified time as the heartbeat - every pass
-writes a line, so a log older than ~2 minutes means it is dead.
+**The caveat.** Registering a scheduled task needs elevation here, so the task -
+the version that also *restarts* a watcher that died mid-session - is still not
+installed. The shortcut only starts one at sign-in.
+
+That it is elevation, and not a wrong principal shape, is measured rather than
+assumed. Three other Celeste tasks sit registered on this machine, so the API is
+not blanket-blocked; but from a normal session `Register-ScheduledTask` is
+denied every way it can be asked:
+
+| principal | result |
+|---|---|
+| `-UserId "VIRTULIFT\keita" -LogonType Interactive` | Access is denied |
+| `-UserId <SID> -LogonType Interactive` | Access is denied |
+| no `-Principal` at all (defaults to the caller) | Access is denied |
+
+So `install_watcher.ps1` now **asks Windows for elevation itself** and registers
+from the elevated child, instead of printing a command to re-run by hand. It
+also prints `elevated` / `NOT elevated` in its header - which it did not before,
+and the absence cost a confused re-run, because "Access is denied" reads the
+same whether or not the window was an admin one.
+
+At 07:17 on 2026-11-19 that prompt was dismissed, so the fallback ran: the
+Startup shortcut is in place and pid 35812 was left untouched. Run the installer
+again and approve the prompt to add restart-on-crash. Either way
+`check_watcher.ps1` reports whether it is alive, using `watch-orders.log`'s
+modified time as the heartbeat - every pass writes a line, so a log older than
+~2 minutes means it is dead.
 
 ## 1. The logic needs no input - this part is done
 
@@ -92,9 +111,10 @@ the task unless that completes a pass.
 
 ## What is still the owner's
 
-1. **One elevated run** to get automatic restart, if you want it:
-   `powershell -ExecutionPolicy Bypass -File install_watcher.ps1` from an admin
-   prompt. Optional - it is running without this.
+1. **One more install run** to get automatic restart, if you want it:
+   `powershell -ExecutionPolicy Bypass -File install_watcher.ps1`, approving the
+   elevation prompt it raises. If no prompt appears, start PowerShell with Run
+   as administrator and run the same line. Optional - it is running without this.
 2. **Auto Order** - per-product toggles on the five fulfilment products, plus
    store-level Automatic orders. Until this is on, orders are rewritten
    correctly and nothing is purchased. Watcher first, Auto Order second, is the
