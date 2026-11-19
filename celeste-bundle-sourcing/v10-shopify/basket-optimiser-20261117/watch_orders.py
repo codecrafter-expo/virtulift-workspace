@@ -337,7 +337,14 @@ def main():
     ap.add_argument("--send", action="store_true",
                     help="actually commit the rewrites; omit for a dry run")
     ap.add_argument("--once", action="store_true", help="one pass then exit")
-    ap.add_argument("--every", type=int, default=300, help="seconds between passes")
+    # 20s, not 300s, and the reason is AutoDS rather than impatience. AutoDS
+    # imports a new order's line items within a couple of minutes - on #1252 it
+    # had already pulled the six original V10 lines before the rewrite landed
+    # 2m42s after checkout. Those lines are harmless (unmapped, "Add Product",
+    # unbuyable) but they clutter the Orders list. Rewriting inside ~20s usually
+    # means AutoDS only ever sees the finished order. It is still a race, not a
+    # guarantee; a orders/paid webhook is the only way to win it outright.
+    ap.add_argument("--every", type=int, default=20, help="seconds between passes")
     ap.add_argument("--alert-after", type=int, default=6,
                     help="hours before an un-rewritten paid order is flagged")
     a = ap.parse_args()
@@ -351,7 +358,11 @@ def main():
             log("pass failed: %s" % e)
         if a.once:
             return 0
-        time.sleep(max(60, a.every))
+        # Floor of 10s. At 20s this is 180 passes an hour, and each pass is one
+        # GraphQL query for the 25 newest paid, un-rewritten orders - well
+        # inside Shopify's cost budget. Anything under 10s is burning calls for
+        # no gain, since AutoDS's own cycle is measured in minutes.
+        time.sleep(max(10, a.every))
 
 
 if __name__ == "__main__":
