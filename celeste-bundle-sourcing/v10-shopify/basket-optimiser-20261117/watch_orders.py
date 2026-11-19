@@ -1,0 +1,340 @@
+"""Watch for new V10 bundle orders and rewrite each one to its supplier basket.
+
+    python watch_orders.py --once                 # dry run, one pass, writes nothing
+    python watch_orders.py --once --send          # rewrites the orders it finds
+    python watch_orders.py --send --every 300     # keeps polling every 5 minutes
+
+This is the piece that was missing. Everything upstream decides WHAT to buy;
+nothing until now noticed that an order had arrived. The store has no webhook
+subscriptions and there was no scheduler, so a customer order sat untouched
+until somebody ran a script by hand.
+
+Polling, not a webhook
+----------------------
+A webhook needs a public HTTPS endpoint to receive the callback. Polling needs
+nothing but this machine and the admin token, and a few minutes of latency costs
+nothing here because AutoDS does not buy the instant an order lands. Fewer
+moving parts, and it degrades by being late rather than by silently missing an
+order.
+
+What it does to an order
+------------------------
+For each paid, uncancelled order carrying V10 bundle lines and not already
+tagged `v10-rewritten`:
+
+    4x UltraSculpt Leggings (Black, Volcanic Ash, Carbon, Carbon)
+      -> 1x Black single + 1x Volcanic Ash single + 1x Carbon 2-pack
+
+The customer's original lines are set to quantity 0 rather than deleted, so the
+order still records what was sold, and the added lines are discounted to
+reproduce the exact net the customer already paid - to the cent, with the last
+line absorbing the rounding. An order edit that changes the total would leave a
+balance owing or a refund due, which is why the arithmetic is asserted rather
+than assumed.
+
+BASKET-BOOK.csv is the authority, not the live optimiser
+--------------------------------------------------------
+`order_rewrite.plan()` reads the committed book and ALSO runs the optimiser, and
+refuses if the two disagree. A disagreement means the book is stale relative to
+catalog.py and neither answer can be trusted - exactly the state that let a
+phantom 4X-Large band route 62 baskets to an ASIN that could not be bought.
+
+NOT SAFE TO ARM YET
+-------------------
+Two things must be true before this runs unattended, and neither is this
+script's to fix:
+
+1. **`8057659490355` must be unmapped in AutoDS.** While the customer product is
+   mapped, AutoDS buys the four singles off the customer's order AND the packs
+   off the rewritten lines. The same basket, twice. That is not hypothetical: it
+   happened on 2026-11-19 between `#1250` and `#1251`.
+2. **Someone must be told when this stops.** A rewrite that never runs is
+   silent: the order looks normal, AutoDS buys singles or nothing, and the first
+   sign is a margin that quietly stopped improving. `--alert-after` prints the
+   orders that have aged past a threshold without a rewrite; wire it to
+   something that actually reaches a human.
+
+Until then run it with `--once` and no `--send`, read what it says it would do,
+and keep the writing manual.
+"""
+import argparse, calendar, json, os, sys, time, urllib.error, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import order_rewrite as OR
+
+ENV = r"C:\Users\keita\OneDrive\Desktop\Claude Code\halara-pipeline\.env"
+API_VERSION = "2025-10"
+DONE_TAG = "v10-rewritten"
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOG = os.path.join(HERE, "watch-orders.log")
+
+
+def load_env(path=ENV):
+    cfg = {}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                cfg[k.strip()] = v.strip().strip('"').strip("'")
+    return cfg
+
+
+CFG = load_env()
+SHOP, TOKEN = CFG["SHOPIFY_SHOP"], CFG["SHOPIFY_ADMIN_TOKEN"]
+
+
+def gql(query, variables=None):
+    body = json.dumps({"query": query, "variables": variables or {}}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://%s/admin/api/%s/graphql.json" % (SHOP, API_VERSION), data=body,
+        headers={"Content-Type": "application/json", "X-Shopify-Access-Token": TOKEN,
+                 "User-Agent": "CelesteQAbot/1.0 (+https://celestelamour.com/robots.txt)"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            out = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise SystemExit("HTTP %s: %s" % (e.code, e.read().decode("utf-8")[:400]))
+    if out.get("errors"):
+        raise SystemExit("GraphQL errors: %s" % json.dumps(out["errors"])[:600])
+    return out["data"]
+
+
+
+# reverse: true is not cosmetic. Without it Shopify returns the OLDEST orders
+# first, so `first: 25` on a store with hundreds of orders hands back 2025 and
+# never reaches the order that just came in - the watcher would run forever,
+# report "0 candidates" every pass, and look perfectly healthy while doing
+# nothing. Caught on the first live dry run.
+ORDERS_Q = """query ($q: String!) {
+  orders(first: 25, query: $q, sortKey: CREATED_AT, reverse: true) {
+    nodes {
+      id name createdAt tags cancelledAt displayFinancialStatus
+      shippingAddress { firstName lastName address1 address2 city provinceCode countryCodeV2 zip phone }
+      lineItems(first: 50) {
+        nodes {
+          id quantity currentQuantity
+          originalUnitPriceSet { shopMoney { amount } }
+          discountedTotalSet { shopMoney { amount } }
+          variant { id }
+          customAttributes { key value }
+        }
+      }
+    }
+  }
+}"""
+
+BEGIN = """mutation ($id: ID!) {
+  orderEditBegin(id: $id) {
+    calculatedOrder {
+      id
+      lineItems(first: 60) {
+        nodes { id quantity editableQuantity sku variant { id }
+                customAttributes { key value } }
+      }
+    }
+    userErrors { field message }
+  }
+}"""
+
+SET_QTY = """mutation ($id: ID!, $lineItemId: ID!, $quantity: Int!) {
+  orderEditSetQuantity(id: $id, lineItemId: $lineItemId, quantity: $quantity, restock: false) {
+    calculatedOrder { id }
+    userErrors { field message }
+  }
+}"""
+
+ADD_VARIANT = """mutation ($id: ID!, $variantId: ID!, $quantity: Int!) {
+  orderEditAddVariant(id: $id, variantId: $variantId, quantity: $quantity, allowDuplicates: true) {
+    calculatedLineItem { id quantity originalUnitPriceSet { shopMoney { amount } } }
+    userErrors { field message }
+  }
+}"""
+
+ADD_DISCOUNT = """mutation ($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
+  orderEditAddLineItemDiscount(id: $id, lineItemId: $lineItemId, discount: $discount) {
+    calculatedLineItem { id }
+    userErrors { field message }
+  }
+}"""
+
+COMMIT = """mutation ($id: ID!, $note: String) {
+  orderEditCommit(id: $id, notifyCustomer: false, staffNote: $note) {
+    order { id name }
+    userErrors { field message }
+  }
+}"""
+
+TAG = """mutation ($id: ID!, $tags: [String!]!) {
+  tagsAdd(id: $id, tags: $tags) { userErrors { field message } }
+}"""
+
+
+def to_planner_shape(o):
+    """The shape order_rewrite/order_to_basket read."""
+    items = []
+    for ln in o["lineItems"]["nodes"]:
+        qty = ln.get("currentQuantity")
+        if qty is None:
+            qty = ln.get("quantity") or 0
+        if qty <= 0 or not ln.get("variant"):
+            continue
+        items.append({
+            "id": int(str(ln["id"]).rsplit("/", 1)[-1]),
+            "variant_id": int(str(ln["variant"]["id"]).rsplit("/", 1)[-1]),
+            "quantity": qty,
+            "price": ln["originalUnitPriceSet"]["shopMoney"]["amount"],
+            "discount_allocations": [{"amount": str(
+                round(float(ln["originalUnitPriceSet"]["shopMoney"]["amount"]) * qty
+                      - float(ln["discountedTotalSet"]["shopMoney"]["amount"]), 2))}],
+            "properties": [{"name": a["key"], "value": a["value"]}
+                           for a in (ln.get("customAttributes") or [])],
+        })
+    return {"id": int(str(o["id"]).rsplit("/", 1)[-1]), "name": o["name"],
+            "line_items": items}
+
+
+def log(msg):
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    line = "%s  %s" % (stamp, msg)
+    print(line)
+    try:
+        with open(LOG, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
+
+
+def rewrite(order, plan):
+    """Execute the edit. Returns True only when Shopify committed it."""
+    oid = order["id"]
+    d = gql(BEGIN, {"id": oid})["orderEditBegin"]
+    if d["userErrors"]:
+        log("   BEGIN FAILED %s" % json.dumps(d["userErrors"])[:200])
+        return False
+    calc = d["calculatedOrder"]
+    calc_id = calc["id"]
+
+    # Match the customer's V10 lines by variant id. Matching on position would
+    # be the same mistake that put six wrong ASINs on the wrong AutoDS rows.
+    want = {}
+    for r in plan["removes"]:
+        want.setdefault(r["variantId"], 0)
+        want[r["variantId"]] += r["quantity"]
+    zeroed = 0
+    for cl in calc["lineItems"]["nodes"]:
+        v = cl.get("variant")
+        if not v:
+            continue
+        vid = int(str(v["id"]).rsplit("/", 1)[-1])
+        if want.get(vid) and cl["editableQuantity"] > 0:
+            r = gql(SET_QTY, {"id": calc_id, "lineItemId": cl["id"], "quantity": 0})
+            e = r["orderEditSetQuantity"]["userErrors"]
+            if e:
+                log("   SET_QTY FAILED %s" % json.dumps(e)[:200])
+                return False
+            zeroed += 1
+    if zeroed == 0:
+        log("   nothing was zeroed - refusing to add lines on top of the original")
+        return False
+
+    for a in plan["adds"]:
+        r = gql(ADD_VARIANT, {"id": calc_id, "variantId": a["variantId"],
+                              "quantity": a["quantity"]})
+        res = r["orderEditAddVariant"]
+        if res["userErrors"]:
+            log("   ADD FAILED %s %s" % (a["sku"], json.dumps(res["userErrors"])[:160]))
+            return False
+        cl = res["calculatedLineItem"]
+        list_total = float(cl["originalUnitPriceSet"]["shopMoney"]["amount"]) * a["quantity"]
+        off = round(list_total - a["chargeUSD"], 2)
+        if off > 0.004:
+            r2 = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": cl["id"],
+                                    "discount": {"fixedValue": {"amount": "%.2f" % off},
+                                                 "description": "Bundle fulfilment adjustment"}})
+            e2 = r2["orderEditAddLineItemDiscount"]["userErrors"]
+            if e2:
+                log("   DISCOUNT FAILED %s %s" % (a["sku"], json.dumps(e2)[:160]))
+                return False
+
+    note = ("Lines replaced with the supplier basket for fulfilment. "
+            "Original selection preserved as zero-quantity lines. "
+            "Basket from BASKET-BOOK.csv; customer total unchanged.")
+    r = gql(COMMIT, {"id": calc_id, "note": note})
+    e = r["orderEditCommit"]["userErrors"]
+    if e:
+        log("   COMMIT FAILED %s" % json.dumps(e)[:200])
+        return False
+    gql(TAG, {"id": oid, "tags": [DONE_TAG] + plan.get("customerOrderTags", [])})
+    return True
+
+
+def one_pass(send, alert_after):
+    q = "financial_status:paid AND -tag:%s" % DONE_TAG
+    orders = gql(ORDERS_Q, {"q": q})["orders"]["nodes"]
+    looked, acted, refused, aged = 0, 0, 0, []
+    for o in orders:
+        if o.get("cancelledAt"):
+            continue
+        shaped = to_planner_shape(o)
+        if not shaped["line_items"]:
+            continue
+        p = OR.plan(shaped)
+        if not p.get("ok"):
+            if "no V10 lines" not in (p.get("why") or ""):
+                looked += 1
+                refused += 1
+                log("%s REFUSED: %s" % (o["name"], p["why"]))
+            continue
+        looked += 1
+        log("%s  %s/%s  %s  ->  $%.2f (saving $%.2f), %d lines"
+            % (o["name"], p["tier"], p["size"], p["colourSet"][:38],
+               p["costUSD"], p["savingUSD"], len(p["adds"])))
+        for a in p["adds"]:
+            log("     %dx %-24s %-24s %-12s charge $%.2f"
+                % (a["quantity"], a["item"][:24], a["sku"], a["asin"], a["chargeUSD"]))
+        if alert_after:
+            # Shopify's createdAt is UTC. time.mktime would read it as LOCAL
+            # time, which on this machine (UTC-5) makes every order look five
+            # hours younger than it is - so a 6h alert would not fire until 11h.
+            # calendar.timegm reads it as UTC, which is what it is.
+            age_h = (time.time() - calendar.timegm(time.strptime(
+                o["createdAt"][:19], "%Y-%m-%dT%H:%M:%S"))) / 3600.0
+            if age_h > alert_after:
+                aged.append((o["name"], round(age_h, 1)))
+        if send:
+            ok = rewrite(o, p)
+            log("   %s" % ("REWRITTEN" if ok else "NOT rewritten - order untouched"))
+            acted += int(ok)
+    if aged:
+        log("ALERT: %d paid order(s) past %dh with no rewrite: %s"
+            % (len(aged), alert_after, ", ".join("%s (%sh)" % a for a in aged)))
+    log("pass: %d candidate(s), %d rewritten, %d refused%s"
+        % (looked, acted, refused, "" if send else "  [DRY RUN - nothing sent]"))
+    return looked
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--send", action="store_true",
+                    help="actually commit the rewrites; omit for a dry run")
+    ap.add_argument("--once", action="store_true", help="one pass then exit")
+    ap.add_argument("--every", type=int, default=300, help="seconds between passes")
+    ap.add_argument("--alert-after", type=int, default=6,
+                    help="hours before an un-rewritten paid order is flagged")
+    a = ap.parse_args()
+
+    if a.send:
+        log("ARMED - this pass will edit real orders.")
+    while True:
+        try:
+            one_pass(a.send, a.alert_after)
+        except SystemExit as e:
+            log("pass failed: %s" % e)
+        if a.once:
+            return 0
+        time.sleep(max(60, a.every))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
