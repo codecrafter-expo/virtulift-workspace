@@ -31,6 +31,24 @@ if ($procs.Count -eq 0) {
     $procs | ForEach-Object { Write-Host "               pid $($_.ProcessId)" }
 }
 
+# --- am I even looking at the right copy? ------------------------------------
+# This script reads $here\watch-orders.log. Run it from a SECOND checkout - a
+# git worktree, an old copy - and it reads that copy's long-dead log and reports
+# STALE while the real watcher is perfectly healthy. That is the checker
+# disagreeing with the evidence, which is the one thing it exists not to do. So
+# take the directory from the live process's own command line and follow it.
+if ($procs.Count -ge 1 -and $procs[0].CommandLine -match '"([^"]*)\\watch_orders\.py"') {
+    $liveDir = $matches[1]
+    if ($liveDir -and ($liveDir.TrimEnd('\') -ne $here.TrimEnd('\'))) {
+        Write-Host "  note       the live watcher runs from a different copy:" -ForegroundColor Yellow
+        Write-Host "             $liveDir" -ForegroundColor Yellow
+        Write-Host "             reporting on that one, not on this directory" -ForegroundColor Yellow
+        $here  = $liveDir
+        $log   = Join-Path $here "watch-orders.log"
+        $alert = Join-Path $here "ALERT-UNREWRITTEN.txt"
+    }
+}
+
 # --- heartbeat ---------------------------------------------------------------
 if (Test-Path $log) {
     $age = (Get-Date) - (Get-Item $log).LastWriteTime
@@ -59,6 +77,23 @@ if (Test-Path $log) {
     if ($dupes.Count -gt 0) {
         Write-Host "  duplicates $($dupes.Count) second-copy launch(es) refused by the writer lock - working as intended"
     }
+}
+
+# --- the thing that restarts it ----------------------------------------------
+# Worth its own line: once the task owns startup, a deleted or disabled task is
+# invisible from the process list. The watcher would look perfectly healthy
+# right up until the moment it died and nothing brought it back.
+$task = Get-ScheduledTask -TaskName "CelesteV10OrderRewrite" -ErrorAction SilentlyContinue
+if ($task) {
+    $ti = Get-ScheduledTaskInfo -TaskName "CelesteV10OrderRewrite" -ErrorAction SilentlyContinue
+    if ($task.State -eq "Disabled") {
+        Write-Host "  task       DISABLED - it will not restart a watcher that dies" -ForegroundColor Red
+    } else {
+        Write-Host "  task       $($task.State), next check $($ti.NextRunTime)" -ForegroundColor Green
+    }
+} else {
+    Write-Host "  task       NOT REGISTERED - nothing restarts a watcher that dies" -ForegroundColor Yellow
+    Write-Host "             re-add it with install_watcher.ps1 (approve the prompt)" -ForegroundColor Yellow
 }
 
 # --- overdue orders ----------------------------------------------------------
