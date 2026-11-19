@@ -61,6 +61,7 @@ import argparse, calendar, json, os, sys, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import order_rewrite as OR
+import alerting as ALERTS
 
 ENV = r"C:\Users\keita\OneDrive\Desktop\Claude Code\halara-pipeline\.env"
 API_VERSION = "2025-10"
@@ -309,6 +310,12 @@ def one_pass(send, alert_after):
     if aged:
         log("ALERT: %d paid order(s) past %dh with no rewrite: %s"
             % (len(aged), alert_after, ", ".join("%s (%sh)" % a for a in aged)))
+        log("   alert sent via: %s" % ", ".join(ALERTS.raise_alert(CFG, aged, alert_after)))
+    else:
+        # Clear it only when nothing is overdue, so the file's presence means
+        # something rather than being permanent decoration.
+        if ALERTS.clear_alert():
+            log("   previous alert cleared - nothing is overdue")
     log("pass: %d candidate(s), %d rewritten, %d refused%s"
         % (looked, acted, refused, "" if send else "  [DRY RUN - nothing sent]"))
     return looked
