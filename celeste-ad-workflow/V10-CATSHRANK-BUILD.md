@@ -130,3 +130,39 @@ Verification resolves each ad's video and thumbnail through **that ad's own
 creative**, not through the checkpoint files, so a stale checkpoint cannot make
 a failed swap read as clean. The old 153.77s videos remain in the account's
 library, unreferenced; they were not deleted.
+
+## Nov 20 - three v3LP ad sets moved onto the v10 page
+
+`Athleisure + Streetwear - v3LP`, `Fabletics - v3LP @catshrank` and
+`Athleisure + Streetwear - v3LP @catshrank`: price out of the headlines,
+destination moved to the v10 PDP, $5/day each, switched on. 27 ads, no ad's
+on/off state touched (14 ON / 7 off in the first set, 3 ON in each of the
+others - all preserved).
+
+| was | now |
+|---|---|
+| `2 Pairs for $49.95 + Free Shipping` | `2 Pairs + Free Shipping` |
+| `Buy 1, Get 1 Free · 2 pairs $49.95 · Free shipping` | `Buy 1, Get 1 Free · 2 Pairs · Free shipping` |
+
+Removing the price was not cosmetic: v10 is $64.95 a pair, so `$49.95` was
+simply wrong for the page the ads now land on.
+
+**Seven ads carried `?trybe=<hash>` creator-attribution codes in their
+destination URL.** A blanket URL replacement would have destroyed attribution
+for seven creator ads in one call. Only the product path is swapped; the query
+string is carried across, verified 7/7 individually afterwards. The Trybe code
+is the only join back to creator credit - see `trybe-brand-backend-api`.
+
+Price headlines are mapped explicitly rather than regex-stripped, and any
+price-bearing headline not in the map aborts the run before the first write.
+`2 Pairs for $49.95 + Free Shipping` cannot just have the price deleted - that
+leaves "2 Pairs for + Free Shipping" - and a careless rewrite to
+`Buy 1, Get 1 Free · Free Shipping` would have collided with a headline already
+in the same creative, so the build also rejects duplicate titles.
+
+Creatives are swapped first, budgets and activation last, so no ad set is ever
+live while still pointing at the v3 page. Verification diffs each ad's status
+against the pre-change snapshot, so "no ad status changed" is proven rather
+than assumed.
+
+Account daily spend after this: $90 - $75 on the three v10LP ad sets, $15 here.
