@@ -94,3 +94,39 @@ Activation order is deliberate: the campaign was PAUSED with 25 ad sets still
 reading ACTIVE/CAMPAIGN_PAUSED underneath, so the other ad sets are paused
 **first**, verified at zero, and only then is the campaign switched on. Turning
 the campaign on first would have restarted all 25.
+
+## Nov 20 - re-cut swap, 2:05 and a frame-23 thumbnail
+
+The first upload caught the wrong cut. V1-V5 went up at **153.77s**; the export
+folder was then re-saved with the real 2:05 versions at 06:13-06:17, after the
+upload had finished. V0 was never re-cut, so it was already right.
+
+| | first upload | re-upload |
+|---|---|---|
+| V0 | 125.63s (correct) | 125.63s |
+| V1-V5 | **153.77s** | 125.65s |
+
+Caught by reading `length` off each Meta video object and comparing it with
+`ffprobe` on the file currently on disk - not by trusting the filenames, which
+never changed.
+
+**Thumbnail is frame 23, not 23 seconds.** `00:00:00:23` is SMPTE timecode:
+at 30fps that is frame index 23, t=0.767s. The first reading - 23 seconds -
+produced a byte-identical frame across V1-V5 (same md5), because nothing is
+on screen at that point in the cut. Frame 23 gives six distinct frames, each
+with its own opening hook burned in, which is the tell that the timecode
+reading is the right one. Extracted with `select=eq(n\,23)` so it is the exact
+frame index rather than a seek to a nearby keyframe.
+
+Creatives are immutable, so the video and poster cannot be edited in place.
+Six new creatives were built and all 18 ads repointed. The copy is imported out
+of `build_v10.py` by `exec`, never retyped, so the approved text - the proven
+Primary 1 above especially - cannot drift during a rewrite like this.
+
+Swapping an ad's creative puts it back into review. Budgets and targeting were
+untouched.
+
+Verification resolves each ad's video and thumbnail through **that ad's own
+creative**, not through the checkpoint files, so a stale checkpoint cannot make
+a failed swap read as clean. The old 153.77s videos remain in the account's
+library, unreferenced; they were not deleted.
