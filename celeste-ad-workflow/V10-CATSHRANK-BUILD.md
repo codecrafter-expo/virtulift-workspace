@@ -166,3 +166,83 @@ against the pre-change snapshot, so "no ad status changed" is proven rather
 than assumed.
 
 Account daily spend after this: $90 - $75 on the three v10LP ad sets, $15 here.
+
+---
+
+## 2026-11-20 — $5/day duplicates of the three $25 v10LP ad sets
+
+Owner's test: run each v10LP audience at $5/day alongside the same audience at
+$25/day and compare CTR / ROAS / cost per result, then scale the winner after
+6–7 days.
+
+### Built (campaign `Interest Testing` 120250331347530073, ABO)
+
+| ad set | id | budget | ads |
+|---|---|---|---|
+| `Fabletics - v10LP @catshrank \| $5 test` | `120250906561310073` | $5/day | 6 |
+| `Athleisure + Streetwear - v10LP @catshrank \| $5 test` | `120250906562410073` | $5/day | 6 |
+| `Broad- v10LP @catshrank \| $5 test` | `120250906562880073` | $5/day | 6 |
+
+All ACTIVE, 6/6 ads on. Sources untouched at $25/day. Account now **$105/day
+across 9 live ad sets**.
+
+### How, and why that way
+
+`POST /{adset_id}/copies` with `deep_copy=true` **fails**: `"Copy request is
+too large"`, code 100 / subcode 1885194, on only 1 ad set + 6 ads. The
+synchronous copy endpoint caps total objects well below that.
+
+Working route: **shallow** copy (`deep_copy=false`, `status_option=PAUSED`), so
+Meta reproduces the targeting and delivery spec exactly, then create the six
+ads explicitly against the **same creative ids** as the source. Creative age
+and accumulated social proof therefore match, and budget is the only variable.
+
+Two traps on the way:
+
+- **Ads are created on the ACCOUNT edge.** `POST /{adset_id}/ads` returns
+  `"does not support this operation"` (code 100 / subcode 33). Use
+  `POST /act_<id>/ads` with `adset_id` as a parameter.
+- **`tracking_specs` must NOT be copied.** The source ads carry ten hard-coded
+  `onsite_conversion` ids; Meta regenerates the specs from the ad set's
+  `promoted_object`, so copying them forward would pin stale ids.
+
+### Verification gate earned its keep
+
+The post-create check read **5 ads** on the Athleisure copy moments after
+creating 6, and refused to activate anything. Direct per-id fetches showed all
+6 present and correct — the list endpoint is eventually consistent. Re-running
+after it settled verified clean and activated. **Never activate on a count that
+disagrees with the checkpoint; re-read instead.**
+
+### Known bias in the resulting data
+
+Meta does not let two of your own ad sets bid for the same person — it picks one
+by predicted value. All three $5 duplicates share an audience with their $25
+source (verified byte-identical: geo, genders, age, interest ids, placements,
+`targeting_automation`, `targeting_relaxation_types`). So the $5 set receives
+the auctions the $25 set declined, not a random sample, and will understate its
+own CPM/delivery. The unbiased instrument is a `SPLIT_TEST` on
+`/1496072544838072/ad_studies`, which splits by user id; token has
+`business_management`, so it remains available. Not built — owner chose the
+simple duplication.
+
+Power, for the record: $5 × 7d = $35 ≈ **0.6 expected purchases** at the
+account's $56.20 30-day CPA. CPM/CTR/CPC will be readable; CPA and ROAS will
+not reach significance.
+
+### Unrelated change spotted
+
+`Athleisure + Streetwear - v3LP` went from **14 ACTIVE ads to 6** since the
+2026-11-19 verification. All 7 `?trybe=` creator ads plus `HF · Selfie
+unboxing` are now `PAUSED` — plain `PAUSED`, no `issues_info`, no review
+feedback, and the account has **0 automated rules**. So it was a manual pause in
+Ads Manager, not a rejection and not this tooling (both `update_v3.py` and
+`verify_v3.py` never write ad status).
+
+### Scripts
+
+`scratchpad/dupe_v10_5dollar.py` — idempotent via `dupe_v10_5dollar.json`
+checkpoint (records every ad set and ad id, so a re-run after a partial failure
+resumes instead of doubling live spend). Pre-flight aborts if a source is not
+at $25/day, is in the wrong campaign, or a same-named duplicate already exists
+outside the checkpoint.
