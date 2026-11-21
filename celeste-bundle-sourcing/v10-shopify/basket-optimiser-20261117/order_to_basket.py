@@ -31,8 +31,10 @@ Design notes that matter:
   * Lines priced at $0.00 are the FREE pairs. They are real garments and must be
     bought. All of them are counted.
   * `quantity` is honoured, so a merged line of 2 counts as two garments.
-  * Variants are identified by `variant_id`, never by SKU - V10 SKUs collide across
-    16 products in this store.
+  * Variants are identified by `variant_id`, never by SKU. The V3 and V10 landing
+    pages sell the SAME legging through two Shopify products whose SKUs are
+    identical, variant for variant, so a SKU identifies the garment but not the
+    product - and the variant id is what an order line carries anyway.
 """
 import json, os, sys, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,9 +48,16 @@ SIZES_A = ["XS", "S", "M", "L", "XL", "2XL"]
 SIZES_B = [("7/8 Length", "3XL"), ("7/8 Length", "4XL"),
            ("Full Length", "3XL"), ("Full Length", "4XL")]
 
+INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "CUSTOMER-VARIANTS.json")
 
-def variant_map():
-    """variant_id -> (colour, length, size), in Shopify's own ordering for this product."""
+
+def arithmetic_map(base=BASE_VARIANT_ID):
+    """The old derivation: base id + 32768 per combo, in Shopify's combo order.
+
+    Kept because it is exact for V10 and is therefore a free cross-check on the
+    stored index. It is NOT how variants are recognised any more - see below.
+    """
     combos = []
     for c in COLOURS:
         for ln in LENGTHS:
@@ -57,10 +66,51 @@ def variant_map():
     for c in COLOURS:
         for ln, sz in SIZES_B:
             combos.append((c, ln, sz))
-    return {BASE_VARIANT_ID + STEP * i: combo for i, combo in enumerate(combos)}
+    return {base + STEP * i: combo for i, combo in enumerate(combos)}
+
+
+def variant_map():
+    """variant_id -> (colour, length, size), read from CUSTOMER-VARIANTS.json.
+
+    This used to be pure arithmetic off one base id. That is exact for V10, and
+    wrong for the V3 landing page's product: V3's XS-2XL variants follow the
+    same step, but its 24 3XL/4XL variants were added later at a different base
+    (predicted 45111679680563, actual 45111709073459 for Black/7-8/3XL). A
+    planner trusting the formula would not recognise a single 3XL or 4XL V3
+    line - it would file them as "not one of ours", rewrite nothing, and buy
+    nothing, silently, for the largest sizes only.
+
+    So the ids are read from the store by build_customer_variants.py and stored.
+    """
+    doc = json.load(open(INDEX, encoding="utf-8"))
+    return {int(vid): (v["colour"], v["length"], v["size"])
+            for vid, v in doc["variants"].items()}
+
+
+def variant_source():
+    """variant_id -> which landing page's product it belongs to ('V10', 'V3')."""
+    doc = json.load(open(INDEX, encoding="utf-8"))
+    return {int(vid): v["label"] for vid, v in doc["variants"].items()}
 
 
 VARIANTS = variant_map()
+SOURCE = variant_source()
+
+
+# _clx_v10_tier carries the N of BNGNF as a bare number. _sb_offer carries the
+# offer by name. Only b1g1f is listed, deliberately: it is the only offer the V3
+# landing page sells (confirmed against the live automatic discount "UltraSculpt
+# Pocket Legging - Buy 1, Get 1 Free" and against every V3 order placed so far),
+# and an unknown offer name must NOT be guessed into a tier. An unmapped value
+# leaves the tier blank, which makes the group "n/a", which finds no BASKET-BOOK
+# row, which refuses the order and raises the six-hour alert. Refusing loudly
+# beats buying the wrong basket quietly.
+#
+# Note the V3 product metafield custom.offer_family still reads "b2g1f" and the
+# product is tagged "promo: Buy 2 Get 1 Free". Those are labels and they are
+# stale; the discount that fires at checkout is B1G1F. The tier is taken from
+# the order's own line properties, never from the product's labels.
+SB_TIER = {"b1g1f": "1"}
 
 
 def _props(line):
@@ -84,8 +134,15 @@ def groups_in(order):
             continue
         colour, _length, size = VARIANTS[vid]
         pr = _props(line)
-        bid = pr.get("_clx_v10_bundle") or "unbundled"
-        tier = pr.get("_clx_v10_tier") or ""
+        # Two carts, two property namespaces. The V10 page writes
+        # _clx_v10_bundle / _clx_v10_tier; the V3 landing page's cart writes
+        # _sb_set / _sb_offer (plus _sb_pair and _sb_free, which are labels, not
+        # prices - the free pair is identified by what Shopify charged, not by
+        # the flag). Read both, because an order is grouped by the bundle it was
+        # actually sold as.
+        bid = pr.get("_clx_v10_bundle") or pr.get("_sb_set") or "unbundled"
+        tier = pr.get("_clx_v10_tier") or SB_TIER.get(
+            (pr.get("_sb_offer") or "").strip().lower(), "")
         key = (bid, size)
         g = groups.setdefault(key, {"bundleId": bid, "size": size, "tiers": set(), "colours": []})
         if tier:
