@@ -8,6 +8,7 @@
 | Something keeps it running | **yes** - scheduled task, live |
 | It restarts if it dies mid-session | **yes**, proven by killing it |
 | Every order shape is handled | **yes** - multi-bundle closed 2026-11-19 |
+| Both landing pages are covered | **yes** - V3 added 2026-11-21, tested on #1254 |
 | A failure reaches a human | **on this machine only** - see below |
 
 The watcher is live: armed, holding the writer lock, polling every 20s against
@@ -179,6 +180,83 @@ the task unless that completes a pass.
    prompts for the app password locally and writes it straight into the same
    .env the Shopify token lives in, so the password never passes through a chat
    box, a commit or a transcript.
+
+## The V3 landing page - added 2026-11-21
+
+`8021469331507` sells B1G1F from `/products/ultrasculpt-high-waisted-tummy-
+control-leggings-v3-0`. It is the SAME legging as V10: identical SKUs variant
+for variant, identical 96-variant grid, same vendor. Two landing pages over one
+product, so one supplier catalogue and one BASKET-BOOK serve both, and B1G1F
+was already 168/168 rows. V3 needed recognising, not new supplier data.
+
+**The offer comes from the order, not the product's labels.** The product
+metafield `custom.offer_family` still reads `b2g1f` and it is tagged
+"promo: Buy 2 Get 1 Free". Both are stale. The live automatic discount is
+"UltraSculpt Pocket Legging - Buy 1, Get 1 Free", every V3 order ever placed is
+two lines at $49.95, and the PDP itself renders exactly two colour cards
+(`paid`, `free`). Only `b1g1f` maps to a tier; an unknown `_sb_offer` refuses
+rather than being guessed into a basket.
+
+**The arithmetic variant map had to go.** It derived 96 ids from a base and a
+step of 32768 - exact for V10, checked all 96. V3's XS-2XL follow the same
+step, but its 24 3XL/4XL variants were added later at a different base
+(predicted 45111679680563, actual 45111709073459). A planner trusting the
+formula would not have recognised a single 3XL or 4XL V3 line: filed as "not
+one of ours", rewritten by nothing, bought by nothing - silently, and only for
+the largest sizes. Ids now come from `CUSTOMER-VARIANTS.json`, built from the
+store by `build_customer_variants.py`.
+
+**Two carts, two property namespaces.** V10 writes `_clx_v10_bundle` /
+`_clx_v10_tier`; the V3 cart writes `_sb_set` / `_sb_offer` (and `_sb_pair`,
+`_sb_free`, which are labels - the free pair is identified by what Shopify
+charged, never by the flag). Both are read.
+
+### The date floor, which this made urgent
+
+V3 has sold B1G1F since October, so the moment the planner could read a V3
+order a dry run planned **nineteen** of them - real orders back to `#1227`,
+mostly fulfilled - and an armed pass would have rewritten every one. The
+watcher's only filter was "paid and not yet tagged"; age was never part of it,
+because until now every untagged order was new. Adding a product changed that
+assumption retroactively. `ACT_FROM` (2026-11-21) is applied in the Shopify
+query and again per order: 0 candidates with it, 19 without.
+
+### Why V3 stays UNMAPPED in AutoDS
+
+Verified in the AutoDS product list: `8021469331507` returns no result, exactly
+like V10's `8057659490355`, while V2's `8021462777907` does appear - so the
+search does match on Shopify product id and the absence is real.
+
+V3's orders reach AutoDS through the rewritten pack lines, which ARE mapped.
+Mapping V3 itself would re-open the double-buy: AutoDS imports the customer's
+lines within seconds, the rewrite zeroes them, and AutoDS keeps them anyway -
+on `#1253` they were harmless only because no ASIN was attached to them.
+
+Worth knowing, because it explains why this was worth doing at all: V3 **used**
+to be mapped. Orders `#1213`-`#1246` show real ASINs and FBA purchases in the
+AutoDS Orders tab. It was untracked at some point after 30 October, and since
+then a V3 order arrives `Unmonitored` with `BUY N/A - Add Product` and buys
+nothing. No customer order was lost to that gap - `#1246` (Oct 30) was the last
+V3 order before this work - but the hole was real and open.
+
+### The live test: #1254
+
+Placed through the real V3 landing page by `qa_place_order_v3.py` (CelesteQAbot
+UA, 100%-off code, no card details at any point). Black + Hot Fudge in M,
+chosen because it resolves to a mixed two-colour pack rather than singles.
+
+    14:34:21  #1254  B1G1F/M  1x Black + 1x Hot Fudge  ->  $14.99 (saving $0.99)
+    14:34:21       1x Black + Hot Fudge  CLX-V10-P2-BKHF-M  B0DG22GYB6
+    14:34:27     REWRITTEN
+
+Rewritten about 12 seconds after it landed, unattended. On the order itself:
+both V3 lines `currentQuantity` 0 with their original quantity preserved as the
+record of what was sold, the pack line added, Package Protection untouched at
+1, tagged `v10-rewritten`.
+
+Read `currentQuantity`, not `quantity`, when checking this. `quantity` is what
+was originally ordered and never changes, so a correctly zeroed line still
+reads 1 there - which looks exactly like a rewrite that did not fire.
 
 ## Housekeeping done 2026-11-19
 
