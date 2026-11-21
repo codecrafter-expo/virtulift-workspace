@@ -163,6 +163,24 @@ def gql(query, variables=None):
 # never reaches the order that just came in - the watcher would run forever,
 # report "0 candidates" every pass, and look perfectly healthy while doing
 # nothing. Caught on the first live dry run.
+# Never touch an order placed before this date.
+#
+# This exists because of what teaching the watcher about the V3 landing page
+# revealed. V3 has been selling B1G1F since October, so the moment the planner
+# could read a V3 order, a dry run planned TWENTY-FIVE of them - real customer
+# orders going back to #1227, most already fulfilled - and an armed pass would
+# have rewritten every one. The rewrite is correct for a new order and nonsense
+# for a settled one: it zeroes the lines the customer actually bought and adds
+# supplier packs to an order that shipped weeks ago.
+#
+# The watcher's only filter was "paid and not yet tagged", and age was never
+# part of it, because until now every un-rewritten order was new. Adding a
+# product changes that assumption retroactively, and a date is the honest way to
+# say "this automation starts here".
+#
+# Shopify's created_at: search takes a plain date and is inclusive.
+ACT_FROM = "2026-11-21"
+
 ORDERS_Q = """query ($q: String!) {
   orders(first: 25, query: $q, sortKey: CREATED_AT, reverse: true) {
     nodes {
@@ -337,12 +355,18 @@ def rewrite(order, plan):
     return True
 
 
-def one_pass(send, alert_after):
-    q = "financial_status:paid AND -tag:%s" % DONE_TAG
+def one_pass(send, alert_after, not_before=None):
+    not_before = not_before or ACT_FROM
+    q = "financial_status:paid AND -tag:%s AND created_at:>=%s" % (DONE_TAG, not_before)
     orders = gql(ORDERS_Q, {"q": q})["orders"]["nodes"]
     looked, acted, refused, aged = 0, 0, 0, []
     for o in orders:
         if o.get("cancelledAt"):
+            continue
+        # The query already excludes these. Checked again here because this is
+        # the guard standing between the automation and someone's settled order,
+        # and a search filter is a remote promise - this is a local fact.
+        if (o.get("createdAt") or "")[:10] < not_before:
             continue
         shaped = to_planner_shape(o)
         if not shaped["line_items"]:
@@ -421,6 +445,9 @@ def main():
     # wrong in Shopify - which matters to anyone reading the order in between,
     # and to nothing else. That is reason enough to keep it.
     ap.add_argument("--every", type=int, default=20, help="seconds between passes")
+    ap.add_argument("--not-before", default=ACT_FROM,
+                    help="ignore orders created before this date (YYYY-MM-DD). "
+                         "Default %s - the day the automation started." % ACT_FROM)
     ap.add_argument("--alert-after", type=int, default=6,
                     help="hours before an un-rewritten paid order is flagged")
     a = ap.parse_args()
@@ -433,7 +460,7 @@ def main():
         log("ARMED - this pass will edit real orders.  (writer lock held, pid %d)" % os.getpid())
     while True:
         try:
-            one_pass(a.send, a.alert_after)
+            one_pass(a.send, a.alert_after, a.not_before)
         except SystemExit as e:
             log("pass failed: %s" % e)
         if a.once:
