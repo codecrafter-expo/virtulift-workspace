@@ -246,3 +246,113 @@ checkpoint (records every ad set and ad id, so a re-run after a partial failure
 resumes instead of doubling live spend). Pre-flight aborts if a source is not
 at $25/day, is in the wrong campaign, or a same-named duplicate already exists
 outside the checkpoint.
+
+---
+
+## 2026-11-27 - activation of 17 paused ad sets, then two account-wide rules
+
+### 1. Seventeen paused ad sets repointed to v10 and switched on
+
+`activate_paused_v10.py`. 137 new creatives, 254 ad repoints, 17 renames, 17
+activations, in that order - creatives and renames first, activation LAST, so no
+ad set is ever live while still pointing at the old page.
+
+Traps this run hit and now guards against:
+
+- **Creatives are immutable.** A link change is a NEW creative plus a
+  `POST /{ad_id}` with `creative={"creative_id": X}`. The ad returns to
+  `PENDING_REVIEW`.
+- **`ObjectStorySpecRedundant` (100/1443051).** Meta RETURNS `image_url`,
+  `picture` and `image_crops` on read but REJECTS them on write when
+  `image_hash` is also present. `strip_derived()` drops them. Carrying a spec
+  straight back from a read fails.
+- **Ads are created on `POST /act_X/ads`** with `adset_id` as a parameter. The
+  ad set's own `/ads` edge is read-only (100/33).
+- **Link location depends on creative shape.** `video_data`, `link_data` (the 60
+  image ads) and carousel `child_attachments` each hold the destination
+  somewhere different. `swap_links()` walks all of them; missing one leaves ads
+  silently on the old page.
+- **Only the product PATH is swapped**, via `urlsplit`/`urlunsplit`, so the 35
+  ads carrying `?trybe=<hash>` creator-attribution codes keep them.
+- **Eventual consistency.** The list endpoint reported 5 ads moments after 6
+  were created. Per-id fetches confirmed all 6 correct. The verification gate
+  correctly refused to activate; re-running after it settled passed clean. The
+  gate was left strict on purpose.
+
+### 2. Budget floor rule - `budget_15.py`
+
+"Every ad set at $15/day if it has spent >= $8 and < $15." 14 ad sets written,
+net -$315/day, all verified by reading the budget back.
+
+The qualifying set shifted between the dry run and the write because spend
+accrues continuously - one ad set crossed $15 in the interval and fell out of
+the band. The rule is a point-in-time snapshot by design; the script re-reads
+fresh and prints the timestamp of the read it acted on.
+
+Ad sets inside a CBO campaign hold no budget of their own and are reported, not
+written - the budget lives on the campaign there.
+
+### 3. Pause rule - `pause_losers.py`
+
+"Turn off any ad set with no add-to-carts, CPC above $3.00, or CTR below 5%.
+Don't turn off any ad set with purchases."
+
+9 of 28 live ad sets paused, -$205/day. All 9 verified `PAUSED`. Prior status
+recorded to `pause_losers_undo.json`; reversal is one `status=ACTIVE` post per
+id.
+
+Two definition choices this rule turns on, both of which change the answer:
+
+- **Window is LIFETIME, not today.** Seventeen of these ad sets had been live
+  for hours. Judging them on today alone would pause an ad set for failing a
+  test it had not yet sat.
+- **`ctr` and `cpc`, not the link-click variants.** The API fields literally
+  named `ctr` and `cpc` are clicks (all) / impressions and spend / clicks (all).
+  A 5% floor on `inline_link_click_ctr` would be a near-total shutdown of any
+  normal account; on clicks-all it is a real discriminator - this account's
+  lifetime clicks-all CTR is 4.14%. Read against link metrics instead, 5 more
+  ad sets would also have gone off. The script prints both columns so the gap
+  is visible.
+
+On this account the CPC gate is inert: the highest clicks-all CPC among live ad
+sets is $2.83. All 9 pauses came from the ATC gate (4) and the CTR gate (5).
+
+`action_type` aliasing matters here. `purchase`, `omni_purchase` and
+`offsite_conversion.fb_pixel_purchase` are the SAME conversion, as are the three
+`add_to_cart` variants. `first()` takes the FIRST match only; summing them
+multiplies the count and would have wrongly exempted ad sets from the pause.
+
+### 4. Verified, not assumed: the $200+ CPMs are real
+
+`cpm_check.py` was written because $317.71 on 1,433 impressions is a $222 CPM,
+far enough from this account's known ~$63 to need checking rather than
+believing. Account lifetime reads $15,232.52 / 233,394 impressions = **$65.27
+CPM**, and an independent per-object read confirms the two `batch#66` ad sets
+genuinely run at $208-$222 CPM against reach of ~1,400 at frequency 1.05. The
+narrow audiences cost what the numbers say.
+
+### 5. External changes detected
+
+Not made by this tooling, found on read:
+
+- `Fabletics - v3LP @catshrank batch#66 (6)` and
+  `Fabletics - v10LP @catshrank batch#66 (6)` were at **$2,000/day each** on the
+  27th; both now read $15/day. The $4,000/day exposure is closed.
+- `Fabletics - v10LP` went from the $15 this tooling set to **$150/day**.
+- `Athleisure + Streetwear - v3LP @catshrank batch#66` went to **$100/day**.
+
+Live daily budget is now $455/day across 19 ad sets, down from $4,235/day.
+
+### Audit tooling
+
+`kill_audit.py` is the read-only diagnostic behind all of this: every live ad
+set's spend, impressions, clicks, both CTR definitions, both CPC definitions,
+add-to-carts and purchases, across today / last 7d / lifetime. Run it before any
+rule, not after.
+
+`today_orders.py` reads Shopify's `customerJourneySummary` - first and last
+visit, source, referrer, landing page, UTMs - which is the only record of how a
+buyer actually arrived. Meta cannot answer this; it counts only what it can
+claim inside its attribution window. Field shapes that are easy to get wrong:
+`momentsCount { count }` is a Count type, and `moments` is a Connection needing
+`edges { node { ... } }`.
