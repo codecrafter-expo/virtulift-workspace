@@ -48,6 +48,15 @@ MIN_CTR = 5.00
 MAX_CPC = 3.00
 DRY = "--go" not in sys.argv
 
+# --link applies the gates to inline_link_click_ctr / cost_per_inline_link_click
+# instead of the clicks-all ctr / cpc. Stricter: a link click is a click that
+# actually reached the site, so the same 5% / $3.00 thresholds cut deeper.
+LINK = "--link" in sys.argv
+CTRK, CPCK = ("lctr", "lcpc") if LINK else ("ctr", "cpc")
+OCTR, OCPC = ("ctr", "cpc") if LINK else ("lctr", "lcpc")
+LBL = "link CTR / cost-per-link-click" if LINK else "CTR (all) / CPC (all)"
+UNDO = "pause_losers_undo_link.json" if LINK else "pause_losers_undo.json"
+
 
 def sa(x):
     return str(x).encode("ascii", "replace").decode("ascii")
@@ -166,10 +175,10 @@ for sid, s in live.items():
     why = []
     if m["atc"] == 0:
         why.append("0 ATC")
-    if m["cpc"] > MAX_CPC:
-        why.append(f"CPC ${m['cpc']:.2f}")
-    if m["ctr"] < MIN_CTR:
-        why.append(f"CTR {m['ctr']:.2f}%")
+    if m[CPCK] > MAX_CPC:
+        why.append(f"CPC ${m[CPCK]:.2f}")
+    if m[CTRK] < MIN_CTR:
+        why.append(f"CTR {m[CTRK]:.2f}%")
     rec["why"] = " + ".join(why)
     if why:
         kill.append(rec)
@@ -177,7 +186,7 @@ for sid, s in live.items():
         keep.append(rec)
 
 alt = [r for r in keep
-       if r["m"]["lctr"] < MIN_CTR or r["m"]["lcpc"] > MAX_CPC]
+       if r["m"][OCTR] < MIN_CTR or r["m"][OCPC] > MAX_CPC]
 
 
 def table(t, rows_):
@@ -198,6 +207,7 @@ def table(t, rows_):
 print(f"read at {stamp}   window LIFETIME   {len(live)} live ad sets")
 print(f"rule: pause if ATC == 0 or CPC > ${MAX_CPC:.2f} or CTR < "
       f"{MIN_CTR:.2f}%   |   exempt if purchases > 0")
+print(f"gates read against: {LBL}")
 table("PAUSE", kill)
 table("KEEP - passes all three gates", keep)
 table("KEEP - exempt, has purchases", exempt)
@@ -207,21 +217,21 @@ saved = sum(r["budget"] for r in kill)
 print(f"\n{len(kill)} to pause, -${saved:.2f}/day of ${live_budget:.2f}/day "
       f"currently live")
 if alt:
+    other = "clicks-all CTR / CPC" if LINK else "link CTR / cost-per-link-click"
     print(f"\nFOOTNOTE: {len(alt)} more would also fail if the rule were read "
-          f"against LINK CTR / cost-per-link-click instead of clicks-all:")
+          f"against {other} instead:")
     for r in alt:
         m = r["m"]
-        print(f"  ${r['budget']:>6.2f}/day  linkCTR {m['lctr']:.2f}%  "
-              f"linkCPC ${m['lcpc']:.2f}  {sa(r['name'])[:48]}")
+        print(f"  ${r['budget']:>6.2f}/day  CTR {m[OCTR]:.2f}%  "
+              f"CPC ${m[OCPC]:.2f}  {sa(r['name'])[:48]}")
 
 if DRY:
     print("\n[DRY] nothing changed. Re-run with --go.")
     raise SystemExit(0)
 
-json.dump(kill, io.open(HERE / "pause_losers_undo.json", "w",
-                        encoding="utf-8"), indent=1)
-print(f"\nwrote pause_losers_undo.json ({len(kill)} ad sets, prior status "
-      f"recorded) - reversal is one status=ACTIVE post per id")
+json.dump(kill, io.open(HERE / UNDO, "w", encoding="utf-8"), indent=1)
+print(f"\nwrote {UNDO} ({len(kill)} ad sets, prior status recorded) - "
+      f"reversal is one status=ACTIVE post per id")
 
 print("\nPAUSING")
 for r in sorted(kill, key=lambda x: -x["m"]["spend"]):

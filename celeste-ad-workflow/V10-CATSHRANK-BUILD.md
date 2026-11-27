@@ -356,3 +356,46 @@ buyer actually arrived. Meta cannot answer this; it counts only what it can
 claim inside its attribution window. Field shapes that are easy to get wrong:
 `momentsCount { count }` is a Count type, and `moments` is a Connection needing
 `edges { node { ... } }`.
+
+### 6. Pause rule extended to the link metrics, and why the window is the decision
+
+`pause_losers.py --link` applies the same 5% / $3.00 gates to
+`inline_link_click_ctr` and `cost_per_inline_link_click` instead of the
+clicks-all fields. 5 further ad sets paused, -$65/day, all verified. Running
+total for the rule: **14 ad sets off, -$270/day**. Survivors are the 13 with
+purchases plus `Rank 02-25 (12) - Leggings + Yoga pants - v10LP`, which clears
+every gate on both readings.
+
+`window_compare.py` answers the window question with numbers rather than
+assertion. Same rule, same thresholds, three windows, 28 ad sets:
+
+| window | spend in window | pause | keep | exempt | no data | budget cut |
+|---|---|---|---|---|---|---|
+| today | $971.86 | 18 | 6 | 4 | 0 | -$290/day |
+| today, link metrics | $971.86 | 23 | 1 | 4 | 0 | -$365/day |
+| last 7 days | $504.64 | 2 | 3 | 4 | 19 | -$20/day |
+| last 7 days, link | $504.64 | 5 | 0 | 4 | 19 | -$45/day |
+| **lifetime** | $2,468.63 | 10 | 5 | 13 | 0 | -$220/day |
+| **lifetime, link** | $2,468.63 | 14 | 1 | 13 | 0 | -$270/day |
+
+Three things that table settles:
+
+- **A today-only read would have paused 18 of 28** - including **8 ad sets
+  carrying 23 lifetime purchases between them**, because an ad set with no
+  conversion in the last few hours reads as a total failure. The worst case is
+  `Fabletics - v3LP @catshrank (3)`: 35 add-to-carts and 9 purchases on $156.85
+  lifetime, the single best ad set in the account, which today spent $1.27 for
+  nothing and would have been switched off for "0 ATC + CTR 0.00%".
+- **`last_7d` excludes today**, which is why 19 of 28 read as no-data on that
+  window - the 17 ad sets activated on the 27th were paused for the whole of the
+  preceding 7 days. A 7-day window would have judged almost nothing.
+- **The purchase exemption only works on a long window.** On lifetime it
+  protects 13 ad sets; on today it protects 4. The exemption is what makes the
+  rule safe, and it needs enough history to see a conversion.
+
+Note the lifetime row says 10 pauses / -$220 while the run itself paused 9 /
+-$205: `window_compare.py` reads the 16:40 audit snapshot and the write ran at
+16:45, and in those five minutes `BOGO Statics (30) - Sportswear` moved from
+4.75% to 5.01% CTR and fell out of the rule. Same point-in-time property as the
+budget rule - the script that writes always re-reads fresh and prints the
+timestamp it acted on.
