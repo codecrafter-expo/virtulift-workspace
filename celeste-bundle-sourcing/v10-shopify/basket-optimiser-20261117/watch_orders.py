@@ -291,6 +291,107 @@ def log(msg):
         pass
 
 
+def set_line_discount(calc_id, line_id, amount):
+    """Set ONE line's fulfilment discount and return the order's outstanding.
+
+    orderEditAddLineItemDiscount REPLACES the line's discount; it does not add
+    to it. That is worth stating because assuming otherwise produces a loop
+    that looks like it is converging and is not: on #1257 the balance went
+    0.71 -> 13.57 -> 1.36 -> 12.96, each "top-up" silently throwing away the
+    discount before it.
+
+    Returns (outstanding, error).
+    """
+    r = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": line_id,
+                           # currencyCode is required, not optional - omitting
+                           # it fails the whole edit session.
+                           "discount": {"fixedValue": {"amount": "%.2f" % amount,
+                                                       "currencyCode": "USD"},
+                                        "description": "Bundle fulfilment adjustment"}})
+    p = r["orderEditAddLineItemDiscount"]
+    if p["userErrors"]:
+        return None, json.dumps(p["userErrors"])[:160]
+    return round(float(p["calculatedOrder"]["totalOutstandingSet"]
+                       ["shopMoney"]["amount"]), 2), None
+
+
+def balance_lines(calc_id, units, baseline, say):
+    """Discount the added lines until Shopify says nothing is outstanding.
+
+    `units` is [(sku, calculated line id, unit price)], one entry per UNIT.
+
+    Why this is solved rather than computed
+    --------------------------------------
+    A dollar off a line does not move the balance by a dollar. An order-level
+    percentage code is re-allocated over the new subtotal, so on #1257 each
+    dollar moved the balance by $0.95 and the exact answer was $15.00 off a
+    line that "needed" $14.25. The slope depends on which codes the order
+    carries, so it is measured from two real probes rather than assumed.
+
+    What matters is the TOTAL discount across the added lines, not how it is
+    split between them: the balance is a function of the sum. So the total is
+    solved for and then distributed, filling each line in turn. An earlier
+    version pinned every line but the last to its full price, which on #1265 -
+    two units, $64.95 needed in total - left the last line needing $0.00, and
+    Shopify will not accept a discount of zero.
+
+    Returns the final outstanding relative to `baseline`, or None on error.
+    """
+    if not units:
+        return None
+    LOW = 0.01            # Shopify rejects 0.00: "must be greater than 0"
+    caps = [u[2] for u in units]
+    n = len(units)
+
+    def apply_total(total):
+        """Spread `total` across the lines, each at least a cent, and measure."""
+        left = total
+        out = None
+        for i, (sku, line_id, cap) in enumerate(units):
+            room_after = sum(caps[i + 1:]) - LOW * (n - i - 1)
+            d = max(LOW, min(cap, round(left - max(0.0, room_after), 2)))
+            d = min(d, cap)
+            o, err = set_line_discount(calc_id, line_id, d)
+            if err:
+                say("   DISCOUNT FAILED %s %s" % (sku, err))
+                return None, None
+            left = round(left - d, 2)
+            out = o
+        return round(out - baseline, 2), None
+
+    t_low = round(LOW * n, 2)
+    t_high = round(sum(caps), 2)
+    o_low, err = apply_total(t_low)
+    if o_low is None:
+        return None
+    o_high, err = apply_total(t_high)
+    if o_high is None:
+        return None
+    if abs(o_low - o_high) < 0.005:
+        say("   discounting these lines does not move the balance - stopping")
+        return o_high
+    slope = (o_low - o_high) / (t_high - t_low)
+
+    want = min(t_high, max(t_low, t_low + o_low / slope))
+    o = o_high
+    for _ in range(6):
+        o, err = apply_total(round(want, 2))
+        if o is None:
+            return None
+        say("   $%.2f off across %d line(s) leaves $%.2f outstanding"
+            % (round(want, 2), n, o))
+        if abs(o) < 0.005:
+            return o
+        step = o / slope
+        if abs(step) < 0.005:
+            step = 0.01 if o > 0 else -0.01
+        nxt = min(t_high, max(t_low, want + step))
+        if abs(nxt - want) < 0.005:
+            break
+        want = nxt
+    return o
+
+
 def rewrite(order, plan):
     """Execute the edit. Returns True only when Shopify committed it."""
     oid = order["id"]
@@ -378,22 +479,9 @@ def rewrite(order, plan):
         log("   nothing was added - refusing to commit a half-made edit")
         return False
 
-    owed = outstanding(units[-1][3]) - baseline
-    for sku, line_id, unit_price, _ in units:
-        if owed <= 0.004:
-            break
-        off = round(min(unit_price, owed), 2)
-        r2 = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": line_id,
-                                # currencyCode is required, not optional -
-                                # omitting it fails the whole edit session.
-                                "discount": {"fixedValue": {"amount": "%.2f" % off,
-                                                            "currencyCode": "USD"},
-                                             "description": "Bundle fulfilment adjustment"}})
-        p2 = r2["orderEditAddLineItemDiscount"]
-        if p2["userErrors"]:
-            log("   DISCOUNT FAILED %s %s" % (sku, json.dumps(p2["userErrors"])[:160]))
-            return False
-        owed = outstanding(p2["calculatedOrder"]) - baseline
+    owed = balance_lines(calc_id, [(u[0], u[1], u[2]) for u in units], baseline, log)
+    if owed is None:
+        return False
 
     # The guard this never had.
     #
