@@ -204,6 +204,7 @@ BEGIN = """mutation ($id: ID!) {
   orderEditBegin(id: $id) {
     calculatedOrder {
       id
+      totalOutstandingSet { shopMoney { amount } }
       lineItems(first: 60) {
         nodes { id quantity editableQuantity sku variant { id }
                 customAttributes { key value } }
@@ -223,6 +224,7 @@ SET_QTY = """mutation ($id: ID!, $lineItemId: ID!, $quantity: Int!) {
 ADD_VARIANT = """mutation ($id: ID!, $variantId: ID!, $quantity: Int!) {
   orderEditAddVariant(id: $id, variantId: $variantId, quantity: $quantity, allowDuplicates: true) {
     calculatedLineItem { id quantity originalUnitPriceSet { shopMoney { amount } } }
+    calculatedOrder { id totalOutstandingSet { shopMoney { amount } } }
     userErrors { field message }
   }
 }"""
@@ -230,6 +232,7 @@ ADD_VARIANT = """mutation ($id: ID!, $variantId: ID!, $quantity: Int!) {
 ADD_DISCOUNT = """mutation ($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
   orderEditAddLineItemDiscount(id: $id, lineItemId: $lineItemId, discount: $discount) {
     calculatedLineItem { id }
+    calculatedOrder { id totalOutstandingSet { shopMoney { amount } } }
     userErrors { field message }
   }
 }"""
@@ -298,6 +301,20 @@ def rewrite(order, plan):
     calc = d["calculatedOrder"]
     calc_id = calc["id"]
 
+    def outstanding(co):
+        """What Shopify says the customer still owes on the staged order.
+
+        Positive: the order totals more than was paid. Negative: the store owes
+        a refund. This is Shopify's own figure, computed after its own
+        recalculation of every discount on the order, which is the whole point
+        of reading it instead of predicting it.
+        """
+        return round(float(co["totalOutstandingSet"]["shopMoney"]["amount"]), 2)
+
+    # Normally 0.00. Captured rather than assumed so a part-paid order is driven
+    # back to the balance it already had, not silently settled to zero.
+    baseline = outstanding(calc)
+
     # Match the customer's V10 lines by variant id. Matching on position would
     # be the same mistake that put six wrong ASINs on the wrong AutoDS rows.
     want = {}
@@ -321,27 +338,74 @@ def rewrite(order, plan):
         log("   nothing was zeroed - refusing to add lines on top of the original")
         return False
 
+    # ONE LINE PER UNIT, and every discount sized from Shopify's own number.
+    #
+    # Two defects made this necessary. Both moved real money, and neither was
+    # visible in the plan, which was correct in both cases.
+    #
+    #  * orderEditAddLineItemDiscount applies a fixedValue PER UNIT, not per
+    #    line. #1265 added one line of quantity 2 and asked $64.95 off it; the
+    #    committed order came back $129.90 off, the line netted $0.00, and the
+    #    customer was owed back $64.95 they had already paid. Adding quantity-1
+    #    lines removes the question - per unit and per line become the same
+    #    thing - and it is also the only way the split can land on whole cents.
+    #
+    #  * An order-level code is RE-ALLOCATED when the line set changes. #1257
+    #    carried CELESTE5 (allocation ACROSS, target ALL): the planner read the
+    #    net each line had before the edit, Shopify spread the code over the
+    #    new lines afterwards, and the order ended $2.37 light. No arithmetic
+    #    done up front can predict that, because it happens after.
+    #
+    # So the discounts are not computed from the plan any more. Each one is
+    # sized from the outstanding balance Shopify reports on the staged order at
+    # that moment, which already accounts for whatever it just re-allocated.
+    # plan["adds"][*]["chargeUSD"] stays in the log as the intent; the money
+    # comes from the measurement.
+    units = []
     for a in plan["adds"]:
-        r = gql(ADD_VARIANT, {"id": calc_id, "variantId": a["variantId"],
-                              "quantity": a["quantity"]})
-        res = r["orderEditAddVariant"]
-        if res["userErrors"]:
-            log("   ADD FAILED %s %s" % (a["sku"], json.dumps(res["userErrors"])[:160]))
-            return False
-        cl = res["calculatedLineItem"]
-        list_total = float(cl["originalUnitPriceSet"]["shopMoney"]["amount"]) * a["quantity"]
-        off = round(list_total - a["chargeUSD"], 2)
-        if off > 0.004:
-            r2 = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": cl["id"],
-                                    # currencyCode is required, not optional -
-                                    # omitting it fails the whole edit session.
-                                    "discount": {"fixedValue": {"amount": "%.2f" % off,
-                                                                "currencyCode": "USD"},
-                                                 "description": "Bundle fulfilment adjustment"}})
-            e2 = r2["orderEditAddLineItemDiscount"]["userErrors"]
-            if e2:
-                log("   DISCOUNT FAILED %s %s" % (a["sku"], json.dumps(e2)[:160]))
+        for _ in range(int(a["quantity"])):
+            r = gql(ADD_VARIANT, {"id": calc_id, "variantId": a["variantId"],
+                                  "quantity": 1})
+            res = r["orderEditAddVariant"]
+            if res["userErrors"]:
+                log("   ADD FAILED %s %s" % (a["sku"], json.dumps(res["userErrors"])[:160]))
                 return False
+            cl = res["calculatedLineItem"]
+            units.append((a["sku"], cl["id"],
+                          float(cl["originalUnitPriceSet"]["shopMoney"]["amount"]),
+                          res["calculatedOrder"]))
+    if not units:
+        log("   nothing was added - refusing to commit a half-made edit")
+        return False
+
+    owed = outstanding(units[-1][3]) - baseline
+    for sku, line_id, unit_price, _ in units:
+        if owed <= 0.004:
+            break
+        off = round(min(unit_price, owed), 2)
+        r2 = gql(ADD_DISCOUNT, {"id": calc_id, "lineItemId": line_id,
+                                # currencyCode is required, not optional -
+                                # omitting it fails the whole edit session.
+                                "discount": {"fixedValue": {"amount": "%.2f" % off,
+                                                            "currencyCode": "USD"},
+                                             "description": "Bundle fulfilment adjustment"}})
+        p2 = r2["orderEditAddLineItemDiscount"]
+        if p2["userErrors"]:
+            log("   DISCOUNT FAILED %s %s" % (sku, json.dumps(p2["userErrors"])[:160]))
+            return False
+        owed = outstanding(p2["calculatedOrder"]) - baseline
+
+    # The guard this never had.
+    #
+    # Shopify has now priced the entire staged edit. If committing it would
+    # leave the customer owing money, or the store owing a refund, the edit is
+    # wrong whatever the plan said - so it does not get committed. An edit
+    # refused here costs a delay and an alert; an edit committed here costs
+    # real money and has to be unpicked by hand afterwards.
+    if abs(owed) >= 0.005:
+        log("   REFUSING TO COMMIT: the staged edit would leave $%.2f outstanding "
+            "against what the customer paid. Nothing was changed." % owed)
+        return False
 
     note = ("Lines replaced with the supplier basket for fulfilment. "
             "Original selection preserved as zero-quantity lines. "
