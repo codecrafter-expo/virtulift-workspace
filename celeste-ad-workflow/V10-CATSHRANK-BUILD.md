@@ -399,3 +399,57 @@ Note the lifetime row says 10 pauses / -$220 while the run itself paused 9 /
 4.75% to 5.01% CTR and fell out of the rule. Same point-in-time property as the
 budget rule - the script that writes always re-reads fresh and prints the
 timestamp it acted on.
+
+## 2026-11-28 - $15/day -> $5/day across Interest Testing
+
+`budget_15_to_5.py`. Every ad set at exactly $15.00/day in the campaign named
+"Interest Testing" set to $5.00/day. 19 ad sets written, all verified by reading
+the budget back.
+
+- **8 live** - today's budget falls **-$80/day**
+- **11 paused** - no spend effect until reactivated, but they would otherwise
+  have come back on at $15
+
+Selector is the budget, not the status, so paused ad sets are in scope
+deliberately. Nothing between $14 and $16 other than the exact $15.00 group, so
+the selection is complete rather than merely plausible.
+
+Untouched because they are not at $15: `Fabletics - v10LP` ($150/day),
+`Athleisure + Streetwear - v3LP @catshrank batch#66` ($100/day), two paused ad
+sets at $50, and five already at $5.
+
+### Two campaigns share the name "Interest Testing"
+
+A name lookup returns both, and acting on a hardcoded id would have written to
+whichever one the id happened to point at:
+
+| id | status | lifetime spend | budget shape | ad sets at $15 |
+|---|---|---|---|---|
+| `120250331347530073` | ACTIVE | $2,646.26 | ABO | 19 |
+| `120242986484350073` | PAUSED | $0.00 | CBO, $5/day | 0 |
+
+The second is a dormant campaign created 2026-03-30 that has never spent. The
+script resolves the collision **on evidence, not on an id**: of the campaigns
+carrying the name, keep only those that actually hold an ad set at the budget
+being changed. One survives, and if more than one ever did the script aborts
+rather than guessing. Worth remembering when any future tooling looks this
+campaign up by name.
+
+### `lifetime_budget` comes back as the string "0"
+
+Meta returns `"0"`, not `None` or `0`, for an ad set with no lifetime budget.
+`if s.get("lifetime_budget"):` is therefore true for **every** ad set, which
+tagged them all as lifetime-budgeted and silently bypassed the near-miss check
+that exists to catch an ad set sitting just outside the selector. Test
+`int(s.get("lifetime_budget") or 0) > 0`. Same class of defect as the silent
+empty list: a falsy-looking value that is not falsy turns a safety check into a
+no-op without erroring.
+
+### Note on what this cut
+
+Two of the three best ad sets in the account are in the 8 that went live-to-$5:
+`Fabletics - v3LP @catshrank batch#66 (6)` (5 purchases, $316 spend) and
+`Fabletics - v10LP @catshrank batch#66 (6)` (2 purchases, $319). The rule asked
+for was budget-based, so they were in scope and were changed; flagging it here
+because the two highest-spending earners in the campaign are now on the account
+minimum.
