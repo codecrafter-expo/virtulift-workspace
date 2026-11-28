@@ -453,3 +453,127 @@ Two of the three best ad sets in the account are in the 8 that went live-to-$5:
 for was budget-based, so they were in scope and were changed; flagging it here
 because the two highest-spending earners in the campaign are now on the account
 minimum.
+
+### Projecting a day's spend - `spend_today.py`
+
+Answers "what will I spend today if I let everything run" and gets three things
+right that the obvious version gets wrong.
+
+**Summing daily budgets is wrong, in a knowable direction.** A daily budget caps
+the ad set's whole day, not the time left in it. After the $15 -> $5 cut, an ad
+set that had already spent more than $5 could spend nothing further today, so
+the budget sum counts money that cannot be spent. Per ad set:
+
+    today_total   = max(spend_so_far, daily_budget)
+    still_to_come = max(0, daily_budget - spend_so_far)
+
+**"Turned on" is two different things.** 59 ad sets had `status == ACTIVE`; only
+**14** could spend. The other 45 read `effective_status == CAMPAIGN_PAUSED` -
+own switch on, campaign above them off, $0 contribution. They would add roughly
+$700/day if those campaigns were reactivated. An ad set with no ACTIVE ad also
+spends nothing whatever its own toggle says, so ads are counted per ad set.
+
+**Budget capacity is not the same as delivery capacity**, so it is checked
+rather than assumed: compare each ad set's budget with the most it has actually
+spent in a day (yesterday, and the 7-day average). On 2026-11-28 all 14 cleared
+their budgets on both measures, so there was no delivery discount to apply and
+the budget-based figure was a real expectation. When an ad set has never spent
+near its budget, the script reports its proven ceiling instead.
+
+Result for 2026-11-28: **$205.00 expected** ($8.44 spent by 14:03 Chicago,
+$196.56 to come, $256.25 upper bound at Meta's 25% daily overshoot), against
+$1,149.49 the previous day.
+
+Two bugs found in the first cut of this script, both worth remembering:
+
+- **Order of the classification branches matters.** Testing for CBO before
+  testing `effective_status` put ad sets from a PAUSED CBO campaign into the
+  spending bucket and counted a $5/day campaign budget that could not be spent.
+  Check deliverability first, budget shape second.
+- **A total and its upper bound must be built from the same set.** CBO campaign
+  budgets were added to the expected total but not to the overshoot bound, so
+  the "upper bound" came out *below* the expected figure - $256.25 against
+  $310.00. A bound that is lower than the thing it bounds is the only reason
+  this was caught; it would otherwise have read as plausible.
+
+### `updated_time` is account-local, not UTC
+
+Meta returns `'2026-11-28T13:59:50-0600'` - the account's timezone with offset.
+Truncating to `[:19]` to print it silently drops the offset and invites reading
+it as UTC, which on this account is a 6-hour error. Keep the offset, or convert
+explicitly.
+
+This mattered: three live ad set budgets were modified at 13:55, 13:59 and 14:00
+account time, against this tooling's own writes at 13:43 - including
+`Fabletics - v3LP @catshrank batch#66 (6)`, set to $5 by `budget_15_to_5.py` and
+reading $50 seventeen minutes later. The other two moved down ($150 -> $50 and
+$100 -> $50). Those three are $150 of the $205. External edits to this account
+are frequent enough that any projection should state the time it was read.
+
+## Unit economics of a $64.95 order - `unit_econ_6495.py`, `offer_6495.py`
+
+Every input read from Shopify or Meta; nothing estimated.
+
+| input | value | source |
+|---|---|---|
+| price | $64.95 | V10 tier 1 |
+| **units shipped** | **2 leggings** | orders #1266/#1267/#1268 |
+| COGS | $8.99-$9.99/unit, **$18.98/order** | `inventoryItem.unitCost` |
+| processing | **2.57% + $0.30** = $1.97 | `transactions.fees[]`, 42 legs |
+| shipping charged | $0.00 | the orders themselves |
+| **gross contribution** | **$44.00/order** | |
+
+**Answer: 3 orders before ad cost. With ad cost, never** - the true blended CPA
+is $86.15 (30d) and $100.92 (7d) against a $44.00 break-even, so each sale loses
+$42-57 and volume makes it worse. Clearing $100 on 20 orders needs CPA at or
+below $39.00, a 55% fall from today.
+
+### Three findings that changed the answer
+
+**1. A $64.95 order ships TWO garments, not one.** It is the B1G1F offer: one
+line at $64.95, one at $0.00. Reasoning from the price alone would have used
+one unit of COGS and overstated contribution by ~$9.50/order.
+
+**2. The $6.99 supplier price is stale.** Variants at $6.99 belong to a DRAFT
+product (`/products/seamless-scrunch-...`). What actually sells is UltraSculpt
+at **$8.99-$9.99**, with $14.99 and $24.99 on some lines. Averaging unitCost
+across every variant priced at $64.95 gave $4.67 - a blend of a $2.99 draft bra
+and a $6.99 draft legging, which is no real order's COGS. Read COGS from the
+order lines that shipped, never from a price-matched variant list.
+
+**3. `unitCost` is NOT SET on many selling variants**, so per-order COGS is
+often incomplete. This is a data gap that silently biases any margin
+calculation downward in coverage and upward in apparent margin.
+
+### Two leaks found while reading the orders
+
+**The $64.95 price does not reliably ship 2 units.**
+
+| order | total | units | discounts | gross |
+|---|---|---|---|---|
+| #1268 | $64.95 | 2 | $64.95 | $44.00 |
+| #1263 | $64.95 | **3** | $64.95 | $34.51 |
+| #1265 | $67.94 | **7** | **$259.80** | **-$0.54** |
+
+#1263 carries two lines at $64.95 and one at $0.00 - the duplicate-line
+behaviour of the native BXGY, where a duplicate gets the promise but not the
+price. #1265 shipped **seven garments for $67.94**; it loses money before a cent
+of ad spend. Both are the stacking class of defect, not pricing.
+
+**Free shipping is granted on orders below the threshold.** The $64.95 orders
+all show `totalShippingPrice $0.00`. The $75 threshold is being evaluated
+against the pre-discount subtotal ($129.90), so a $64.95 order ships free and
+the shipping cost is absorbed.
+
+### True CPA vs Meta's CPA
+
+Meta reports 153 lifetime purchases; dividing spend by Shopify's own order count
+is the honest figure, since this pixel over-reports (two senders plus internal
+traffic). Test and Trybe gift orders are excluded by tag.
+
+| window | Meta spend | Shopify orders | revenue | true CPA | true AOV | true ROAS |
+|---|---|---|---|---|---|---|
+| last 7d | $1,513.86 | 15 | $1,180.23 | $100.92 | $78.68 | 0.78 |
+| last 30d | $2,067.61 | 24 | $1,605.71 | $86.15 | $66.90 | 0.78 |
+
+ROAS 0.78 is before COGS, so the account loses money on every cohort at present.
