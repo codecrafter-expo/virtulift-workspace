@@ -1,7 +1,7 @@
 // V10 is an isolated fixed-price bundle. Never accept a price from line properties.
 export const V10_PRODUCT = 'gid://shopify/Product/8057659490355';
 const BASE_USD = 64.95;
-const TOTAL_USD = [64.95, 114.95, 159.95];
+const TOTAL_USD = [64.95, 99.95, 129.95];
 const ZERO_DECIMAL = new Set(['BIF','CLP','DJF','GNF','JPY','KMF','KRW','MGA','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF']);
 const THREE_DECIMAL = new Set(['BHD','IQD','JOD','KWD','LYD','OMR','TND']);
 const attr = (line, key) => line[key]?.value;

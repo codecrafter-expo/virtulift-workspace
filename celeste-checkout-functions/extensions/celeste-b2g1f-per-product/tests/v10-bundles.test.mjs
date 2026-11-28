@@ -37,7 +37,7 @@ function oldRun(data) {
   return { operations: all.length ? [{ productDiscountsAdd: { candidates: all, selectionStrategy: 'ALL' } }] : [] };
 }
 
-for (const [tier, expected] of [[1,[6495,0]],[2,[5748,0,5747,0]],[3,[5332,0,5332,0,5331,0]]]) {
+for (const [tier, expected] of [[1,[6495,0]],[2,[4998,0,4997,0]],[3,[4332,0,4332,0,4331,0]]]) {
   test(`tier ${tier} charges exact total and genuinely zeroes free pairs`, () => {
     const lines = group(tier), result = run(input(lines));
     assert.deepEqual(charges(lines, result), expected);
@@ -55,7 +55,7 @@ test('color/size variants and cart line order cannot change the result', () => {
 
 test('multiple complete bundles receive their own chosen totals', () => {
   const a = group(1, 'a'), b = group(2, 'b'), c = group(3, 'c');
-  assert.equal(charges([...a,...b,...c], run(input([...a,...b,...c]))).reduce((s,n) => s+n, 0), 33985);
+  assert.equal(charges([...a,...b,...c], run(input([...a,...b,...c]))).reduce((s,n) => s+n, 0), 29485);
 });
 
 test('separate incomplete groups never pool into a valid offer', () => {
@@ -156,18 +156,18 @@ test('all non-V10 input preserves the previous composed Function exactly', () =>
 
 test('EUR presentment rate preserves exact converted total and free slots', () => {
   const lines = group(2,'euro','58.46','EUR');
-  assert.deepEqual(charges(lines, run(input(lines,'0.9'))), [5173,0,5173,0]);
+  assert.deepEqual(charges(lines, run(input(lines,'0.9'))), [4498,0,4498,0]);
 });
 
 test('zero-decimal presentment allocates whole yen, not fractional yen', () => {
   const lines = group(2,'yen','9743','JPY');
-  assert.deepEqual(charges(lines, run(input(lines,'150')),1), [8622,0,8621,0]);
+  assert.deepEqual(charges(lines, run(input(lines,'150')),1), [7497,0,7496,0]);
   assert.ok(candidates(run(input(lines,'150'))).every(c => !c.value.fixedAmount.amount.includes('.')));
 });
 
 test('three-decimal presentment preserves the smallest currency unit', () => {
   const lines = group(2,'kuwait','19.940','KWD');
-  assert.deepEqual(charges(lines, run(input(lines,'0.307')),1000), [17645,0,17645,0]);
+  assert.deepEqual(charges(lines, run(input(lines,'0.307')),1000), [15343,0,15342,0]);
 });
 
 test('missing or invalid conversion rates disable only V10, preserving old rules', () => {
