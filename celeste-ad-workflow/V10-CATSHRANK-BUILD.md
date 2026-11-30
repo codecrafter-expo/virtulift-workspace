@@ -577,3 +577,110 @@ traffic). Test and Trybe gift orders are excluded by tag.
 | last 30d | $2,067.61 | 24 | $1,605.71 | $86.15 | $66.90 | 0.78 |
 
 ROAS 0.78 is before COGS, so the account loses money on every cohort at present.
+
+## 2026-11-30 - "Creative/Interest Testing" build - BLOCKED on account billing
+
+Everything is built and validated. It cannot be written, because the ad account
+is **`account_status = 3 (UNSETTLED)`** with **$873.87 outstanding**. Meta
+refuses every write with code `200 / 4841021`, "Ad account can't be edited".
+Reads are unaffected. Resume the build the moment the balance clears; it is
+fully checkpointed and idempotent.
+
+### What is ready
+
+`build_campaign.py` (dry run passes, validation PASSes):
+
+| step | detail |
+|---|---|
+| campaign | `Creative/Interest Testing`, shell copy of Interest Testing, PAUSED |
+| ad sets | the 10 selected, each **$5.00/day**, PAUSED |
+| schedule | `2026-12-01T00:00:00-0600` = 00:00 CT / 01:00 ET |
+| ads | 100, rebuilt on the v10 landing page |
+| creatives | 90 new (creatives are immutable) |
+
+`deep_copy` is deliberately not used: it returns "Copy request is too large" on
+ad sets with more than a handful of ads, and would carry the source ads across
+on the wrong landing page. Shell copy plus explicit ad creation instead.
+
+### The 10, resolved by (ad set name + campaign name)
+
+They span **four** campaigns, so a name-only match would have pulled the wrong
+objects. One label was ambiguous: three ad sets matched the truncated
+`PDP Template | Creatives: Halara Inspiration...`. It was resolved against the
+screenshot row's own numbers - $40.00/day, $496.72 spent, 8,030 impressions, 291
+link clicks, CTR 4.67%, 9 purchases - which matched `120249810851490073`
+uniquely. The rejected two were `PDP: Gym ...` ($50/day, $124.75) and
+`PDP: GymShark ...` ($10/day, $0.00, different campaign).
+
+### Stale offers found and removed - 254 edits across all 90 creatives
+
+| removed | uses |
+|---|---|
+| `N for $X each` (4 for $40, 5 for $16, 5 for $40) | 106 |
+| `up to 50/60/70% off` | 93 |
+| destination link -> v10 | 69 |
+| `$49.95` -> `$64.95` | 41 |
+| in-body product URL -> v10 | 20 |
+| `Buy More, Save More` | 12 |
+| `EARLY BLACK FRIDAY` | 6 |
+| headline emptied -> verified fallback | 6 |
+
+Twenty ads carried a **hardcoded URL inside the body copy** pointing at
+`/products/ultrasculpt-everyday-legging-b2g1f-49-95` - a different product on
+the retired $49.95 offer. A link-only fix would have left those pointing at the
+wrong page from inside the ad text.
+
+### Only VERIFIED offer language is written in
+
+B1G1F at $64.95 is confirmed twice: discount `1470042931251` is ACTIVE, and
+orders #1266/#1267/#1268 each shipped 2 units for $64.95. **The $99 and $129.95
+rungs are not injected into any copy**, because they appear nowhere - not as a
+discount, not on the live page. Removing a stale claim is safe; inventing one is
+not.
+
+### The v10 page contradicts the brief
+
+Live page, read as CelesteQAbot via the myshopify origin:
+
+| phrase | occurrences |
+|---|---|
+| **Buy 2 Get 1 Free** | **42** |
+| Buy 1, Get 1 Free | 2 |
+| Buy 2 Get 2 Free | 1 |
+| Buy 3 Get 3 Free | 1 |
+
+`$99` and `$129.95` appear **zero** times. The driver is the product metafield
+`custom.offer_family = b2g1f` with `offer_primary_label = ["Buy 2 Get 1 free"]`
+and `offer_secondary_label = Buy 4 Get 2 Free` - the stale-metafield trap. Fix
+it in the data before this campaign is switched on, or the ads and the page
+disagree.
+
+### Two bugs caught by the validation gate, before anything was created
+
+**1. The copy cleaner corrupted the landing-page URL.** A normalisation rule
+that repaired welds like `included30-day` by splitting letter-from-digit also
+turned `leggings-v10-0` into `leggings-v 10-0`, breaking the in-body v10 URL in
+20 ads. URLs are now masked before any text tidying runs, and every removal
+substitutes a space so the weld repair is unnecessary. **No text-tidying rule
+has any business inside a URL.**
+
+**2. The cleaner produced broken copy on the first pass** - dangling `and`,
+words welded together, and one headline reduced to a single emoji
+(`Buy More, Save More ... Up to 60% Off` -> one character). Removal alone is not
+cleaning: there is now a normalisation pass for dangling conjunctions and
+separator runs, and any headline or description left with fewer than 4
+alphanumeric characters falls back to verified copy.
+
+The gate re-derives all 90 creatives and asserts no stale fragment survives and
+every destination link is the v10 page. It refuses to build on failure.
+
+### Checkpoint ordering defect - fixed, with one artefact left behind
+
+The first run saved the new campaign id **after** renaming it. The copy
+succeeded, the rename was refused, and the id was never recorded - leaving an
+orphan campaign **`120251059785370073 "Interest Testing - Copy"`** (PAUSED,
+empty) that a re-run would have duplicated. The id is now written to the
+checkpoint immediately on creation, with the rename a separate resumable step,
+and the checkpoint has been seeded with the orphan so the resume adopts it.
+
+**That orphan cannot be renamed or deleted until the billing block clears.**
