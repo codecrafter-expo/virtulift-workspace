@@ -223,6 +223,22 @@ def to_v10(old):
 DERIVED = ("image_url", "picture", "image_crops")
 
 
+# Same class of trap as DERIVED above: Meta RETURNS these inside
+# degrees_of_freedom_spec on read and REJECTS them on write - "Creative should
+# not include standard enhancements ... has been deprecated" (100/3858504).
+# Present on 40 of the 90 source creatives.
+DEPRECATED_DOF = ("standard_enhancements", "standard_enhancements_catalog")
+
+
+def strip_dof(d):
+    d = copy.deepcopy(d)
+    cfs = d.get("creative_features_spec")
+    if isinstance(cfs, dict):
+        for k in DEPRECATED_DOF:
+            cfs.pop(k, None)
+    return d
+
+
 def strip_derived(b):
     if not isinstance(b, dict):
         return
@@ -459,13 +475,18 @@ print("=" * 92)
 for r in plan:
     if state["adsets"].get(r["id"]):
         continue
+    # start_time MUST be set at copy time. Meta stamps a copy's start_time with
+    # the moment of copying, then refuses to edit it ("Start Time Can't Be
+    # Edited", 100/1487057) because that moment has already passed. The copies
+    # endpoint accepts start_time directly and it holds; a follow-up POST does
+    # not.
     cp = post(f"{r['id']}/copies", campaign_id=CAMP, deep_copy="false",
-              status_option="PAUSED")
+              status_option="PAUSED", start_time=START)
     nid = cp.get("copied_adset_id") or cp.get("id")
-    post(nid, name=r["name"], daily_budget=BUDGET, status="PAUSED",
-         start_time=START)
+    # record before any further edit, same reason as the campaign above
     state["adsets"][r["id"]] = nid
     save()
+    post(nid, name=r["name"], daily_budget=BUDGET, status="PAUSED")
     print(f"  {nid}  $5.00/day  {START}  {sa(r['name'])[:50]}")
     time.sleep(0.5)
 
@@ -483,12 +504,18 @@ for cid, c in cre.items():
           "object_story_spec": json.dumps(oss)}
     if afs:
         kw["asset_feed_spec"] = json.dumps(afs)
-        # a text-only asset_feed_spec zero-delivers without this flag, and the
-        # flag is immutable once the creative exists
-        dof = c.get("degrees_of_freedom_spec")
-        kw["degrees_of_freedom_spec"] = json.dumps(dof) if dof else json.dumps(
-            {"creative_features_spec":
-                {"standard_enhancements": {"enroll_status": "OPT_OUT"}}})
+    # Carry the SOURCE's degrees_of_freedom_spec. A text-only asset_feed_spec
+    # zero-delivers without one and the flag is immutable once set, so it must
+    # be right first time - and a guessed value was wrong: an earlier version
+    # invented {"standard_enhancements": OPT_OUT} and every creative was
+    # refused.
+    dof = c.get("degrees_of_freedom_spec")
+    if dof:
+        kw["degrees_of_freedom_spec"] = json.dumps(strip_dof(dof))
+    if c.get("contextual_multi_ads"):
+        kw["contextual_multi_ads"] = json.dumps(c["contextual_multi_ads"])
+    if c.get("instagram_user_id"):
+        kw["instagram_user_id"] = c["instagram_user_id"]
     if c.get("url_tags"):
         kw["url_tags"] = c["url_tags"]
     nc = post(f"{ACCT}/adcreatives", **kw)

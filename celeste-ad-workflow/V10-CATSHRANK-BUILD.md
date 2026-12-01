@@ -578,7 +578,11 @@ traffic). Test and Trybe gift orders are excluded by tag.
 
 ROAS 0.78 is before COGS, so the account loses money on every cohort at present.
 
-## 2026-11-30 - "Creative/Interest Testing" build - BLOCKED on account billing
+## 2026-11-30 - "Creative/Interest Testing" build - BUILT AND VERIFIED
+
+> The billing block below was cleared by the owner; the build then ran to
+> completion. Three further Meta traps surfaced on the way through and are
+> recorded at the end of this section.
 
 Everything is built and validated. It cannot be written, because the ad account
 is **`account_status = 3 (UNSETTLED)`** with **$873.87 outstanding**. Meta
@@ -684,3 +688,69 @@ checkpoint immediately on creation, with the rename a separate resumable step,
 and the checkpoint has been seeded with the orphan so the resume adopts it.
 
 **That orphan cannot be renamed or deleted until the billing block clears.**
+
+### Built, and verified by independent read-back
+
+`verify_build.py` reads the API rather than the checkpoint - a checkpoint only
+records what the script believed it did. **All checks passed.**
+
+| check | result |
+|---|---|
+| campaign named exactly `Creative/Interest Testing`, PAUSED, ABO | OK |
+| exactly 10 ad sets, no more | OK |
+| every ad set $5.00/day | OK |
+| every ad set PAUSED | OK |
+| every ad set starts `2026-12-01T00:00:00-0600` (00:00 CT / 01:00 ET) | OK |
+| the 10 names match the 10 selected | OK |
+| 100 ads, every one PAUSED | OK |
+| every destination link is the v10 page | OK (0 off-page) |
+| no stale offer language survives | OK (0 hits) |
+| the 10 SOURCE ad sets unmoved and unrenamed | OK |
+
+Campaign `120251059785370073`. All 7 `?trybe=` creator-attribution codes
+survived the link rewrite.
+
+### Three more Meta traps, found during the build
+
+**1. `start_time` cannot be set after a copy exists.** Meta stamps a copied ad
+set's `start_time` with the moment of copying, then refuses to edit it -
+"Start Time Can't Be Edited" (`100/1487057`) - because that moment has already
+passed. The schedule has to be passed to the `/copies` call itself, which does
+accept it and does hold. A follow-up `POST /{adset_id}` never works.
+
+**2. `standard_enhancements` is returned on read and rejected on write.**
+"Creative should not include standard enhancements ... has been deprecated"
+(`100/3858504`), present on **40 of the 90** source creatives. Exactly the same
+shape as the `image_url` / `image_hash` trap already recorded above: Meta hands
+back a field it will not accept. Strip `standard_enhancements` and
+`standard_enhancements_catalog` from `creative_features_spec` before writing.
+
+**3. A guessed `degrees_of_freedom_spec` is worse than none.** The first audit
+did not request that field, so `c.get("degrees_of_freedom_spec")` was always
+None and a hardcoded fallback fired on every creative - and the fallback
+invented `{"standard_enhancements": OPT_OUT}`, the one key Meta rejects. Every
+creative was refused. **If a field has to be carried across, fetch it; do not
+supply a default for a field whose correct value lives on the source object.**
+The sources carry up to 84 feature keys each, all OPT_OUT - nothing a guess
+would have reproduced. `contextual_multi_ads` and `instagram_user_id`
+(`17841410048617145`) are carried across for the same reason.
+
+### Checkpoint ordering - the same defect, twice
+
+It bit once on the campaign and again on the ad sets: copy succeeds, the
+follow-up edit fails, and the new id is never recorded, so the object exists
+outside the checkpoint and a re-run duplicates it. Both now record the id
+immediately on creation with the edit as a separate resumable step.
+
+The ad set artefact (`Fabletics - v3LP @catshrank (3) - Copy`, empty, PAUSED,
+`start_time` stamped 20:15 and uneditable) was deleted after confirming it held
+zero ads - it could never carry the requested schedule, and leaving it would
+have broken the "only these 10" requirement.
+
+### Still outstanding - the PDP contradicts the ads
+
+Unchanged from the analysis above: the live v10 page renders **"Buy 2 Get 1
+Free" 42 times**, `$99` and `$129.95` zero times, driven by
+`custom.offer_family = b2g1f`. The ads now say "Buy 1, Get 1 Free", which is
+what checkout actually does. **Fix the metafield before this campaign is
+switched on.**
