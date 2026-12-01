@@ -38,11 +38,25 @@ def check_token() -> tuple[bool, set[str]]:
         return False, set()
 
     g = Graph(token)
-    try:
-        data = g.debug_token()
-    except GraphError as exc:
-        _line(BAD, f"token rejected by Meta: {exc}")
-        return False, set()
+    data = None
+    errors = []
+    # Prefer the app access token: a system user that was not given the app as
+    # an asset cannot inspect its own token (error 100).
+    for inspector, label in ((config.app_access_token(), "app token"), (token, "itself")):
+        if not inspector:
+            continue
+        try:
+            data = g.debug_token(inspector=inspector)
+            break
+        except GraphError as exc:
+            errors.append(f"{label}: {exc.message}")
+
+    if data is None:
+        _line(WARN, "could not inspect the token, so scopes cannot be listed:")
+        for err in errors:
+            print(f"           {err}")
+        print("           Checking what it can actually reach instead.")
+        return True, set()
 
     if not data.get("is_valid"):
         _line(BAD, f"token is not valid: {data.get('error')}")

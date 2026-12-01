@@ -114,10 +114,14 @@ class Graph:
 
     # ---- token inspection -------------------------------------------------
 
-    def debug_token(self, token: str | None = None) -> dict:
+    def debug_token(self, token: str | None = None, inspector: str | None = None) -> dict:
+        """Inspect a token. `inspector` is the token doing the inspecting --
+        an app access token works even when the subject cannot inspect itself.
+        """
         target = token or self.token
         payload = self.get(
-            "debug_token", params={"input_token": target, "access_token": self.token}
+            "debug_token",
+            params={"input_token": target, "access_token": inspector or self.token},
         )
         return payload.get("data", {})
 

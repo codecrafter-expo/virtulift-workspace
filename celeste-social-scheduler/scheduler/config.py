@@ -123,6 +123,21 @@ def tz() -> ZoneInfo:
         ) from exc
 
 
+def app_access_token() -> str | None:
+    """The app access token, '{app-id}|{app-secret}'.
+
+    debug_token refuses to inspect a token unless the *inspecting* token is an
+    app token or belongs to an owner/developer of the app. A system user that
+    has not been given the app as an asset cannot inspect its own token, so
+    prefer this when the app credentials are on hand.
+    """
+    app_id = get("META_APP_ID")
+    secret = get("META_APP_SECRET")
+    if app_id and secret:
+        return f"{app_id}|{secret}"
+    return None
+
+
 def publish_token() -> str:
     """The token used for organic publishing.
 
