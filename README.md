@@ -48,6 +48,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `video-logo-cleanup` | Scoped video logo retouch, original-audio preservation and QC records |
 | `video-logo-cleanup-skill` | Separate private repo: reusable end-to-end video logo repair skill, source preservation and exported-frame QA |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
+| `celeste-social-scheduler` | Batch-schedule videos to a Facebook page (native scheduling) and Instagram (local runner, since the IG API has none). `arm` is gated behind an explicit approval flag |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
 | `celeste-ad-library` | Next.js review library: original ads, observed runtime, copy and Celeste regeneration versions; Vercel preview only |

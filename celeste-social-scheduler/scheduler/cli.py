@@ -1,0 +1,435 @@
+"""Command line entry point.
+
+    python -m scheduler.cli doctor          credentials, scopes, reachable accounts
+    python -m scheduler.cli discover        list pages and linked IG accounts
+    python -m scheduler.cli plan   ...      build the schedule (no network, no posts)
+    python -m scheduler.cli preview         read the schedule back
+    python -m scheduler.cli host            upload videos so Instagram can fetch them
+    python -m scheduler.cli arm  --i-approve-posting
+    python -m scheduler.cli status          what Meta is actually holding
+    python -m scheduler.cli cancel          unschedule everything not yet posted
+    python -m scheduler.cli run-due         publish Instagram slots that are due
+    python -m scheduler.cli install-task    register the Task Scheduler job
+
+Only `arm` and `run-due` ever cause anything to be published, and `arm`
+refuses to run without the explicit approval flag.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import subprocess
+import sys
+from pathlib import Path
+
+from . import config, discover, doctor, facebook, host, instagram, planner, runner
+from .graph import Graph, GraphError
+
+TASK_NAME = "CelesteSocialScheduler"
+
+
+# ------------------------------------------------------------------ plan ----
+
+def cmd_plan(args) -> int:
+    accounts = discover.load()
+    if not accounts:
+        print("No accounts cached. Run 'doctor' or 'discover' first.")
+        return 1
+
+    if args.account:
+        picked = discover.find(accounts, args.account)
+        if not picked:
+            print(f"No page or IG account matching {args.account!r}. Known:")
+            for a in accounts:
+                print(f"  {a['page_name']} [{a['page_id']}] @{a['ig_username']}")
+            return 1
+        accounts = [picked]
+
+    platforms = [p.strip().lower() for p in args.platforms.split(",") if p.strip()]
+    platforms = ["instagram" if p in ("ig", "instagram") else
+                 "facebook" if p in ("fb", "facebook") else p for p in platforms]
+    bad = [p for p in platforms if p not in ("instagram", "facebook")]
+    if bad:
+        print(f"Unknown platform(s): {bad}. Use ig, fb, or ig,fb.")
+        return 1
+
+    if "instagram" in platforms and not any(a.get("ig_id") for a in accounts):
+        print("Instagram was requested but no selected account has an IG account linked.")
+        return 1
+    if "facebook" in platforms and not any(a.get("page_id") for a in accounts):
+        print("Facebook was requested but no page is available.")
+        return 1
+
+    folder = Path(args.videos) if args.videos else config.VIDEO_DIR
+    videos = planner.find_videos(folder)
+    if args.limit:
+        videos = videos[: args.limit]
+
+    tz = config.tz()
+    start = (dt.date.fromisoformat(args.start) if args.start
+             else dt.datetime.now(tz).date() + dt.timedelta(days=1))
+    times = planner.parse_times(args.times)
+    captions = planner.load_captions(config.PROJECT_DIR)
+
+    queue = planner.build(
+        videos=videos,
+        accounts=accounts,
+        platforms=platforms,
+        times=times,
+        start=start,
+        placement=args.placement,
+        captions=captions,
+        tz=tz,
+    )
+
+    # Carry forward any URL already known for these files.
+    hosted = host.load_manifest()
+    by_name = {v["name"]: v["url"] for v in hosted.values()}
+    for slot in queue["slots"]:
+        if slot["platform"] == "instagram":
+            slot["public_url"] = by_name.get(slot["video_name"])
+
+    planner.save(queue)
+    print(planner.render(queue))
+    print()
+    missing = [s for s in queue["slots"]
+               if s["platform"] == "instagram" and not s["public_url"]]
+    if missing:
+        print(f"{len(missing)} Instagram slot(s) still need a public URL -- run 'host'.")
+    if not captions:
+        print("No captions.csv found, so every caption is empty. Add captions.csv")
+        print("with columns filename,caption and re-run plan.")
+    print(f"\nQueue written to {config.QUEUE_PATH}")
+    return 0
+
+
+def cmd_preview(args) -> int:
+    print(planner.render(planner.load()))
+    return 0
+
+
+# ------------------------------------------------------------------ host ----
+
+def cmd_host(args) -> int:
+    queue = planner.load()
+    paths = sorted({Path(s["video"]) for s in queue["slots"]
+                    if s["platform"] == "instagram"})
+    if not paths:
+        print("No Instagram slots in the queue, so nothing needs hosting.")
+        return 0
+    print(f"Hosting {len(paths)} file(s) on the Shopify Files CDN.")
+    print("These are unlisted files; nothing on the storefront changes.\n")
+    try:
+        manifest = host.host_files(paths, force=args.force)
+    except host.HostError as exc:
+        print(f"\nHosting failed: {exc}")
+        return 1
+    by_name = {v["name"]: v["url"] for v in manifest.values()}
+    for slot in queue["slots"]:
+        if slot["platform"] == "instagram":
+            slot["public_url"] = by_name.get(slot["video_name"])
+    planner.save_atomic(queue)
+    still = [s["slot_id"] for s in queue["slots"]
+             if s["platform"] == "instagram" and not s["public_url"]]
+    print()
+    if still:
+        print(f"Still missing a URL: {', '.join(still)}")
+        return 1
+    print("Every Instagram slot now has a public URL.")
+    return 0
+
+
+# ------------------------------------------------------------------- arm ----
+
+def cmd_arm(args) -> int:
+    queue = planner.load()
+    print(planner.render(queue))
+    print()
+
+    if queue.get("problems"):
+        print("Refusing to arm: the problems above have to be fixed first.")
+        return 1
+
+    pending = [s for s in queue["slots"] if s["status"] == "pending"]
+    if not pending:
+        print("Nothing pending to arm.")
+        return 0
+
+    ig_missing = [s["slot_id"] for s in pending
+                  if s["platform"] == "instagram" and not s["public_url"]]
+    if ig_missing:
+        print(f"Refusing to arm: these Instagram slots have no public URL: "
+              f"{', '.join(ig_missing)}")
+        print("Run 'host' first.")
+        return 1
+
+    if not args.i_approve_posting:
+        print("=" * 72)
+        print("This will commit the schedule above to Meta.")
+        print(f"  Facebook: {sum(1 for s in pending if s['platform'] == 'facebook')} "
+              "post(s) uploaded now and scheduled by Meta")
+        print(f"  Instagram: {sum(1 for s in pending if s['platform'] == 'instagram')} "
+              "slot(s) armed for the local runner to publish")
+        print()
+        print("Nothing has been sent. Re-run with --i-approve-posting to go ahead.")
+        print("=" * 72)
+        return 2
+
+    accounts = {a["page_id"]: a for a in discover.load()}
+    g = Graph(config.publish_token())
+    fb_done = ig_done = failed = 0
+
+    for slot in pending:
+        if slot["platform"] == "facebook":
+            account = accounts.get(slot["page_id"])
+            token = (account or {}).get("page_token")
+            if not token:
+                slot["status"] = "failed"
+                slot["last_error"] = "no page access token; re-run discover"
+                failed += 1
+                continue
+            try:
+                remote = facebook.schedule(g, slot, token)
+            except (GraphError, RuntimeError) as exc:
+                slot["status"] = "failed"
+                slot["last_error"] = str(exc)
+                failed += 1
+                print(f"  {slot['slot_id']} FAILED -- {exc}")
+            else:
+                slot["status"] = "scheduled"
+                slot["remote_id"] = remote
+                fb_done += 1
+                print(f"  {slot['slot_id']} scheduled with Meta ({remote}) "
+                      f"for {slot['publish_at_local']}")
+            planner.save_atomic(queue)
+        else:
+            slot["status"] = "armed"
+            ig_done += 1
+            print(f"  {slot['slot_id']} armed for {slot['publish_at_local']}")
+
+    queue["armed"] = True
+    queue["armed_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    planner.save_atomic(queue)
+
+    print()
+    print(f"Facebook scheduled: {fb_done}   Instagram armed: {ig_done}   failed: {failed}")
+    if ig_done:
+        print()
+        print("Instagram needs the local runner. Register it with:")
+        print("    python -m scheduler.cli install-task")
+        print("Without it, armed Instagram slots will not publish.")
+    return 1 if failed else 0
+
+
+# ---------------------------------------------------------------- status ----
+
+def cmd_status(args) -> int:
+    queue = planner.load()
+    print(planner.render(queue))
+
+    counts: dict[str, int] = {}
+    for slot in queue["slots"]:
+        counts[slot["status"]] = counts.get(slot["status"], 0) + 1
+    print()
+    print("  ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+
+    if not args.remote:
+        print("\nPass --remote to check against Meta directly.")
+        return 0
+
+    accounts = {a["page_id"]: a for a in discover.load()}
+    g = Graph(config.publish_token())
+    print("\nWhat Meta is holding:")
+    for page_id, account in accounts.items():
+        token = account.get("page_token")
+        if not token:
+            continue
+        held = facebook.list_scheduled(g, page_id, token)
+        print(f"  {account['page_name']}: {len(held)} scheduled post(s)")
+        for post in held:
+            when = post.get("scheduled_publish_time")
+            when_str = (dt.datetime.fromtimestamp(int(when), dt.timezone.utc)
+                        .astimezone(config.tz()).strftime("%Y-%m-%d %H:%M %Z")
+                        if when else "?")
+            print(f"    {post.get('id')}  {when_str}")
+        if account.get("ig_id"):
+            used, total = instagram.quota(g, account["ig_id"])
+            print(f"  @{account['ig_username']}: {used}/{total} IG posts used in 24h")
+    return 0
+
+
+# ---------------------------------------------------------------- cancel ----
+
+def cmd_cancel(args) -> int:
+    queue = planner.load()
+    targets = [s for s in queue["slots"]
+               if s["status"] in ("scheduled", "armed", "retry", "pending")]
+    if not targets:
+        print("Nothing to cancel.")
+        return 0
+
+    print(f"{len(targets)} slot(s) would be cancelled:")
+    for s in targets:
+        print(f"  {s['slot_id']}  {s['publish_at_local']}  {s['platform']}  {s['video_name']}")
+    if not args.yes:
+        print("\nNothing changed. Re-run with --yes to cancel these.")
+        return 2
+
+    accounts = {a["page_id"]: a for a in discover.load()}
+    g = Graph(config.publish_token())
+    for slot in targets:
+        if slot["platform"] == "facebook" and slot.get("remote_id"):
+            token = (accounts.get(slot["page_id"]) or {}).get("page_token")
+            if token and facebook.cancel(g, slot["remote_id"], token):
+                print(f"  {slot['slot_id']} removed from Meta")
+            else:
+                print(f"  {slot['slot_id']} could not be removed -- delete it in "
+                      "Business Suite")
+        slot["status"] = "cancelled"
+        planner.save_atomic(queue)
+    queue["armed"] = any(s["status"] in ("armed", "retry") for s in queue["slots"])
+    planner.save_atomic(queue)
+    print("\nDone. The Task Scheduler job can stay; it will find nothing to do.")
+    return 0
+
+
+# ----------------------------------------------------------- task install ---
+
+def cmd_install_task(args) -> int:
+    project = config.PROJECT_DIR
+    if ".claude" in project.parts and "worktrees" in project.parts:
+        print("Refusing to register a task from a git worktree.")
+        print(f"  this copy: {project}")
+        print("  worktrees are temporary, so the task would break when it is removed.")
+        print("  Merge to main, then run install-task from the Desktop copy:")
+        print(r"    C:\Users\keita\OneDrive\Desktop\celeste-social-scheduler")
+        return 1
+
+    python = sys.executable
+    cmd = (
+        f'"{python}" -m scheduler.runner'
+    )
+    schtasks = [
+        "schtasks", "/Create", "/TN", TASK_NAME,
+        "/TR", f'cmd /c cd /d "{project}" && {cmd}',
+        "/SC", "MINUTE", "/MO", str(args.every),
+        "/F",
+    ]
+    print("Task to register:")
+    print(f"  name:     {TASK_NAME}")
+    print(f"  every:    {args.every} minute(s)")
+    print(f"  working:  {project}")
+    print(f"  command:  {cmd}")
+    if not args.yes:
+        print("\nNothing registered. Re-run with --yes to create it.")
+        return 2
+    out = subprocess.run(schtasks, capture_output=True, text=True)
+    print(out.stdout.strip() or out.stderr.strip())
+    if out.returncode != 0:
+        print("\nIf this failed on permissions, run the same command in an "
+              "elevated PowerShell.")
+    return out.returncode
+
+
+def cmd_remove_task(args) -> int:
+    out = subprocess.run(
+        ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
+        capture_output=True, text=True,
+    )
+    print(out.stdout.strip() or out.stderr.strip())
+    return out.returncode
+
+
+# ------------------------------------------------------------------- main ---
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="scheduler",
+        description="Schedule video posts to Facebook pages and Instagram.",
+    )
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="check credentials, scopes and accounts")
+
+    d = sub.add_parser("discover", help="list reachable pages and IG accounts")
+    d.add_argument("--page-id", help="also probe this page id directly")
+
+    p = sub.add_parser("plan", help="build the schedule")
+    p.add_argument("--videos", help="folder of videos (default: ./videos)")
+    p.add_argument("--platforms", default="ig,fb", help="ig, fb, or ig,fb")
+    p.add_argument("--account", help="page name, page id, or @handle")
+    p.add_argument("--times", default="09:00,13:00,18:00",
+                   help="local posting times, e.g. 09:00,13:00,18:00")
+    p.add_argument("--start", help="first posting date, YYYY-MM-DD (default: tomorrow)")
+    p.add_argument("--placement", default="reels", choices=["reels", "feed"])
+    p.add_argument("--limit", type=int, help="use only the first N videos")
+
+    sub.add_parser("preview", help="print the current schedule")
+
+    h = sub.add_parser("host", help="upload videos so Instagram can fetch them")
+    h.add_argument("--force", action="store_true", help="re-upload even if cached")
+
+    a = sub.add_parser("arm", help="commit the schedule to Meta")
+    a.add_argument("--i-approve-posting", action="store_true",
+                   dest="i_approve_posting",
+                   help="required: confirms the queue above may be sent")
+
+    s = sub.add_parser("status", help="queue state, optionally checked against Meta")
+    s.add_argument("--remote", action="store_true", help="query Meta too")
+
+    c = sub.add_parser("cancel", help="unschedule everything not yet posted")
+    c.add_argument("--yes", action="store_true")
+
+    r = sub.add_parser("run-due", help="publish Instagram slots that are due now")
+    r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--max-late", type=int, default=runner.DEFAULT_MAX_LATE_HOURS)
+
+    i = sub.add_parser("install-task", help="register the Task Scheduler job")
+    i.add_argument("--every", type=int, default=5, help="minutes between checks")
+    i.add_argument("--yes", action="store_true")
+
+    sub.add_parser("remove-task", help="delete the Task Scheduler job")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    cmd = args.command
+
+    if cmd == "doctor":
+        return doctor.run()
+    if cmd == "discover":
+        rows = discover.run(args.page_id or config.get("META_PAGE_ID"))
+        if not rows:
+            print("No pages reachable with this token.")
+            return 1
+        for r in discover.redacted(rows):
+            ig = f"@{r['ig_username']} ({r['ig_id']})" if r["ig_id"] else "no IG linked"
+            print(f"{r['page_name']}  [{r['page_id']}]  {ig}")
+        print(f"\nSaved to {config.ACCOUNTS_PATH}")
+        return 0
+    if cmd == "plan":
+        return cmd_plan(args)
+    if cmd == "preview":
+        return cmd_preview(args)
+    if cmd == "host":
+        return cmd_host(args)
+    if cmd == "arm":
+        return cmd_arm(args)
+    if cmd == "status":
+        return cmd_status(args)
+    if cmd == "cancel":
+        return cmd_cancel(args)
+    if cmd == "run-due":
+        return runner.main(
+            ["--max-late", str(args.max_late)] + (["--dry-run"] if args.dry_run else [])
+        )
+    if cmd == "install-task":
+        return cmd_install_task(args)
+    if cmd == "remove-task":
+        return cmd_remove_task(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

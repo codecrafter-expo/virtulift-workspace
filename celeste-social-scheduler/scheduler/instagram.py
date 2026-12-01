@@ -1,0 +1,133 @@
+"""Instagram publishing.
+
+Instagram has no scheduling parameter. The publish call is immediate, so a
+scheduled Instagram post means something on this machine has to wake up at the
+slot time and publish it -- that is what runner.py does.
+
+Publishing is two steps: create a container pointing at a public video URL, wait
+for Meta to finish fetching and transcoding it, then publish the container.
+Containers expire 24 hours after creation, so the container is created at
+publish time, never in advance.
+"""
+from __future__ import annotations
+
+import time
+
+from . import config
+from .graph import Graph, GraphError
+
+CONTAINER_POLL_SECONDS = 5
+CONTAINER_TIMEOUT = 600
+
+
+class NotReady(RuntimeError):
+    """Container is still processing; the caller may retry later."""
+
+
+def create_container(
+    g: Graph,
+    ig_id: str,
+    video_url: str,
+    caption: str,
+    placement: str = "reels",
+    token: str | None = None,
+) -> str:
+    data = {
+        "video_url": video_url,
+        "caption": caption or "",
+    }
+    if placement == "reels":
+        data["media_type"] = "REELS"
+        data["share_to_feed"] = "true"
+    else:
+        data["media_type"] = "VIDEO"
+    payload = g.post(f"{ig_id}/media", data=data, token=token)
+    container = payload.get("id")
+    if not container:
+        raise RuntimeError(f"container creation returned no id: {payload}")
+    return container
+
+
+def container_status(g: Graph, container_id: str, token: str | None = None) -> dict:
+    return g.get(
+        container_id,
+        params={"fields": "status_code,status"},
+        token=token,
+    )
+
+
+def wait_container(
+    g: Graph,
+    container_id: str,
+    token: str | None = None,
+    timeout: int = CONTAINER_TIMEOUT,
+) -> None:
+    deadline = time.time() + timeout
+    last = "UNKNOWN"
+    while time.time() < deadline:
+        info = container_status(g, container_id, token)
+        last = info.get("status_code") or "UNKNOWN"
+        if last == "FINISHED":
+            return
+        if last == "ERROR":
+            raise RuntimeError(f"Meta could not process the video: {info.get('status')}")
+        if last == "EXPIRED":
+            raise RuntimeError("container expired before it was published")
+        time.sleep(CONTAINER_POLL_SECONDS)
+    raise NotReady(f"container still {last} after {timeout}s")
+
+
+def publish(g: Graph, ig_id: str, container_id: str, token: str | None = None) -> str:
+    payload = g.post(
+        f"{ig_id}/media_publish",
+        data={"creation_id": container_id},
+        token=token,
+    )
+    media_id = payload.get("id")
+    if not media_id:
+        raise RuntimeError(f"media_publish returned no id: {payload}")
+    return media_id
+
+
+def permalink(g: Graph, media_id: str, token: str | None = None) -> str | None:
+    try:
+        return g.get(media_id, params={"fields": "permalink"}, token=token).get("permalink")
+    except GraphError:
+        return None
+
+
+def quota(g: Graph, ig_id: str, token: str | None = None) -> tuple[int, int]:
+    """(used, total) posts in the rolling 24h window."""
+    try:
+        payload = g.get(
+            f"{ig_id}/content_publishing_limit",
+            params={"fields": "config,quota_usage"},
+            token=token,
+        )
+    except GraphError:
+        return 0, config.IG_DAILY_LIMIT
+    data = (payload.get("data") or [{}])[0]
+    total = (data.get("config") or {}).get("quota_total", config.IG_DAILY_LIMIT)
+    return data.get("quota_usage", 0), total
+
+
+def publish_now(
+    g: Graph,
+    ig_id: str,
+    video_url: str,
+    caption: str,
+    placement: str = "reels",
+    token: str | None = None,
+) -> dict:
+    """Full create-wait-publish cycle. Raises on anything that is not a success."""
+    used, total = quota(g, ig_id, token)
+    if used >= total:
+        raise RuntimeError(f"Instagram publishing quota exhausted ({used}/{total} in 24h)")
+    container = create_container(g, ig_id, video_url, caption, placement, token)
+    wait_container(g, container, token)
+    media_id = publish(g, ig_id, container, token)
+    return {
+        "media_id": media_id,
+        "container_id": container,
+        "permalink": permalink(g, media_id, token),
+    }

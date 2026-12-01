@@ -1,0 +1,133 @@
+"""Configuration and credential loading.
+
+Credentials are read from this project's .env first, then from the known
+workspace .env files, so an existing token does not have to be copied around.
+Nothing here ever prints a secret.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+STATE_DIR = PROJECT_DIR / "state"
+VIDEO_DIR = PROJECT_DIR / "videos"
+
+QUEUE_PATH = STATE_DIR / "queue.json"
+ACCOUNTS_PATH = STATE_DIR / "accounts.json"
+HOSTED_PATH = STATE_DIR / "hosted.json"
+LOG_PATH = STATE_DIR / "runner.log"
+LOCK_PATH = STATE_DIR / "runner.lock"
+
+DESKTOP = Path(os.path.expanduser("~")) / "OneDrive" / "Desktop"
+
+# Fallback .env locations already present in the workspace.
+FALLBACK_ENVS = [
+    PROJECT_DIR / ".env",
+    DESKTOP / "BrandSearch-pipeline" / ".env",
+    DESKTOP / "Claude Code" / "halara-pipeline" / ".env",
+]
+
+DEFAULT_GRAPH_VERSION = "v23.0"
+DEFAULT_TZ = "America/New_York"
+
+# Scopes a token must carry to publish organically.
+REQUIRED_SCOPES = {
+    "pages_show_list": "list the pages the token can reach",
+    "pages_read_engagement": "read page metadata and the page access token",
+    "pages_manage_posts": "create and schedule posts on a page",
+    "instagram_basic": "read the linked Instagram business account",
+    "instagram_content_publish": "publish media to Instagram",
+}
+
+# Facebook rejects a scheduled time outside this window.
+FB_MIN_LEAD_SECONDS = 10 * 60
+FB_MAX_LEAD_SECONDS = 180 * 24 * 60 * 60
+
+# Instagram publishes at most this many posts per rolling 24h per account.
+IG_DAILY_LIMIT = 50
+
+# Instagram Reels constraints worth checking before a slot is queued.
+IG_REEL_MIN_SECONDS = 3
+IG_REEL_MAX_SECONDS = 15 * 60
+IG_MAX_BYTES = 1_000_000_000
+
+
+def _parse_env_file(path: Path) -> dict:
+    out = {}
+    if not path.is_file():
+        return out
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in out:
+            out[key] = val
+    return out
+
+
+_cache: dict | None = None
+
+
+def env() -> dict:
+    """Merged environment: real environment variables win, then each .env in order."""
+    global _cache
+    if _cache is None:
+        merged = {}
+        for path in FALLBACK_ENVS:
+            for k, v in _parse_env_file(path).items():
+                merged.setdefault(k, v)
+        for k, v in os.environ.items():
+            if k.startswith(("META_", "SHOPIFY_", "GRAPH_", "CELESTE_")):
+                merged[k] = v
+        _cache = merged
+    return _cache
+
+
+def get(key: str, default: str | None = None) -> str | None:
+    val = env().get(key, default)
+    return val if val not in ("", None) else default
+
+
+def require(key: str) -> str:
+    val = get(key)
+    if not val:
+        raise SystemExit(
+            f"Missing {key}. Add it to {PROJECT_DIR / '.env'} "
+            f"(see .env.example) and run 'python -m scheduler.cli doctor' again."
+        )
+    return val
+
+
+def graph_version() -> str:
+    # The workspace .env pins v21.0 for the ads scripts; publishing uses a current
+    # version unless one is pinned for this project specifically.
+    return get("CELESTE_GRAPH_VERSION") or DEFAULT_GRAPH_VERSION
+
+
+def tz() -> ZoneInfo:
+    name = get("CELESTE_TZ") or DEFAULT_TZ
+    try:
+        return ZoneInfo(name)
+    except Exception as exc:
+        raise SystemExit(
+            f"Timezone {name!r} could not be loaded ({exc}). "
+            "Run: python -m pip install tzdata"
+        ) from exc
+
+
+def publish_token() -> str:
+    """The token used for organic publishing.
+
+    Deliberately a different variable from META_ACCESS_TOKEN: that one is the
+    ads system-user token and carries no publishing scopes.
+    """
+    return require("META_PUBLISH_TOKEN")
+
+
+def ensure_state() -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
