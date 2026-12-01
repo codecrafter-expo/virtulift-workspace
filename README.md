@@ -24,6 +24,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `celeste-track-order` | Order-tracking page sections |
 | `celeste-policy-fixes` | Returns / shipping policy copy corrections |
 | `celeste-structured-data` | Schema.org markup |
+| `celeste-pinterest-claim` | Pinterest domain claim for `celestelamour.com` (live `<head>` tag + rollback) |
 | `celeste-pdp-mobile-fix-2026-09-24` | Mobile gallery collapse fix |
 | `celeste-hero-image-cleanup` | Hero asset pass |
 | `celeste-pack-hero-kit` | Pack photography + pack builder |
