@@ -754,3 +754,61 @@ Free" 42 times**, `$99` and `$129.95` zero times, driven by
 `custom.offer_family = b2g1f`. The ads now say "Buy 1, Get 1 Free", which is
 what checkout actually does. **Fix the metafield before this campaign is
 switched on.**
+
+## 2026-12-01 - wrong prices and offers corrected (`fix_copy.py`)
+
+The owner spotted wrong offers in the live ad copy. They were right, and the
+first cleaner had reported a clean pass. 53 of the 90 creatives were wrong.
+
+### What was actually in the copy
+
+| wrong | uses | fixed to |
+|---|---|---|
+| `Get 15% OFF your first order of $150 or more when you sign up for Email + SMS.` | 40 | removed |
+| `BUY 2 GET 3 FREE \| $16 each \|` | 28 | `BUY 1 GET 1 FREE \|` |
+| `2 pairs $49.95` (in MATHEMATICAL BOLD digits) | 10 | `$64.95` |
+| `Buy 3, Get 3 Free` | 12 | removed from body, `Buy 1, Get 1 Free` in headlines |
+| `$40 each` / `$40 Lululemon` / `($40 each ...)` | 6 | removed |
+
+Live campaign after the fix - every construction, read from the raw creative
+JSON of all 90 creatives:
+
+| offer claim | uses |  | money token | uses |
+|---|---|---|---|---|
+| Buy 1, Get 1 Free | 194 |  | **$64.95** | 56 |
+| Buy 1 Get 1 Free | 58 |  | **$75** | 35 |
+| Buy one pair, Get one Free | 25 |  | | |
+| Buy one get one free | 1 |  | | |
+
+Nothing else. All structural checks still pass: 10 ad sets, $5.00/day, PAUSED,
+starting 2026-12-01T00:00:00-0600, 100 ads PAUSED, every link on v10.
+
+### Three reasons the first cleaner missed all of this
+
+**1. Rules written around the examples in front of it.** It removed
+`N for $X each` because that is the shape it had seen, so a bare `$16 each` and
+`$40 each` walked past, and `BUY 2 GET 3 FREE` - a rung nobody thought to look
+for - was never considered.
+
+**2. ASCII digits cannot match bold Unicode digits.** Ten creatives write the
+price as `$<MATHEMATICAL BOLD>49.95`. The rule `\$\s?49\.95` cannot match it.
+It is pixel-identical to a human and invisible to the regex. Any price scan on
+this account must fold Unicode decimal digits to ASCII first -
+`unicodedata.digit()` over `category(ch) == "Nd"`. Python's `\d` does match
+Unicode digits, so `\$\s?\d\d[.,]\d\d` works where a literal `49` does not.
+
+**3. The validation shared the cleaner's assumptions, so it confirmed its own
+blind spots.** The gate looked for `N for \$X` and `buy 2 get 1` - the same
+patterns the removal rules used - and reported a clean pass over copy that
+still said `BUY 2 GET 3 FREE | $16 each`. **A check derived from the thing it is
+checking is not a check.**
+
+The gate is now independent and inverted: find EVERY money token and EVERY
+buy/get/free construction in the raw creative JSON, fold Unicode digits, then
+subtract a short allow-list of what is verified true (`$64.95`, `$75`,
+Buy 1 Get 1 Free). Anything left over fails the build. It cannot be blind to a
+pattern nobody predicted, because it does not enumerate wrong patterns at all -
+it enumerates all of them and permits a few.
+
+This is the same lesson already recorded under "A detector gate can hide a whole
+population": re-scan with a detector keyed on a different property.
