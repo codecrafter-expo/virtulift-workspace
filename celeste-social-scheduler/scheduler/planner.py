@@ -87,6 +87,11 @@ def probe(path: Path) -> dict:
         "aspect": round(width / height, 3) if width and height else None,
         "vcodec": video.get("codec_name"),
         "acodec": audio.get("codec_name"),
+        # AAC comes in several profiles and Instagram only takes AAC-LC. ffprobe
+        # reports "LC", "HE-AAC" or "HE-AACv2" here; the last two are rejected at
+        # container-processing time with error 2207076, long after the file has
+        # been accepted everywhere else, so it is worth recording.
+        "aprofile": audio.get("profile"),
         "has_audio": bool(audio),
         "size_bytes": path.stat().st_size,
     }
@@ -108,6 +113,12 @@ def video_warnings(path: Path, meta: dict, platforms: list[str]) -> list[str]:
             out.append(f"video codec {meta['vcodec']} may be rejected (h264 is safe)")
         if not meta.get("has_audio"):
             out.append("no audio track -- reels without audio often underperform")
+        profile = (meta.get("aprofile") or "").upper()
+        if meta.get("acodec") == "aac" and profile and not profile.startswith("LC"):
+            out.append(
+                f"audio is AAC {meta['aprofile']}, not AAC-LC -- Instagram will "
+                "reject this with error 2207076; run 'normalise' to fix it"
+            )
     aspect = meta.get("aspect")
     if aspect and not (0.5 < aspect < 0.6):
         out.append(f"aspect {aspect} is not 9:16 (0.5625) -- it will be cropped or padded")

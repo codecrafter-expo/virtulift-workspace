@@ -5,14 +5,16 @@
     python -m scheduler.cli plan   ...      build the schedule (no network, no posts)
     python -m scheduler.cli preview         read the schedule back
     python -m scheduler.cli host            upload videos so Instagram can fetch them
+    python -m scheduler.cli test-post 1     rehearse one video end to end, publish nothing
     python -m scheduler.cli arm  --i-approve-posting
     python -m scheduler.cli status          what Meta is actually holding
     python -m scheduler.cli cancel          unschedule everything not yet posted
     python -m scheduler.cli run-due         publish Instagram slots that are due
     python -m scheduler.cli install-task    register the Task Scheduler job
 
-Only `arm` and `run-due` ever cause anything to be published, and `arm`
-refuses to run without the explicit approval flag.
+Only `arm`, `run-due` and `test-post --publish` ever cause anything to be
+published. `arm` refuses to run without the explicit approval flag, and
+`test-post` publishes nothing unless `--publish` is passed.
 """
 from __future__ import annotations
 
@@ -22,7 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, discover, doctor, facebook, host, instagram, planner, runner
+from . import (config, discover, doctor, facebook, host, instagram, normalise,
+               planner, runner, testpost)
 from .graph import Graph, GraphError
 
 TASK_NAME = "CelesteSocialScheduler"
@@ -152,6 +155,43 @@ def cmd_host(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------- normalise ----
+
+def cmd_normalise(args) -> int:
+    queue = planner.load()
+    paths = sorted({Path(s["video"]) for s in queue["slots"]})
+    missing = [p for p in paths if not p.exists()]
+    if missing:
+        print(f"{len(missing)} file(s) are missing on disk; fix the queue first.")
+        for p in missing[:5]:
+            print(f"  {p}")
+        return 1
+
+    print(f"Checking {len(paths)} file(s) for audio Instagram will reject.\n")
+    changed = normalise.run(paths, force=args.force)
+    if not changed:
+        print("\nNothing needed changing.")
+        return 0
+
+    for slot in queue["slots"]:
+        new = changed.get(slot["video_name"])
+        if not new:
+            continue
+        slot["video"] = str(new)
+        slot["video_name"] = new.name
+        slot["video_meta"] = planner.probe(new)
+        slot["warnings"] = planner.video_warnings(
+            new, slot["video_meta"], [slot["platform"]]
+        )
+        # The old CDN copy is of the file with the bad audio track.
+        slot["public_url"] = None
+    planner.save_atomic(queue)
+
+    print(f"\n{len(changed)} file(s) replaced; the queue now points at the fixed copies.")
+    print("Their cached CDN URLs were cleared -- re-run 'host' before arming.")
+    return 0
+
+
 # ------------------------------------------------------------------- arm ----
 
 def cmd_arm(args) -> int:
@@ -274,6 +314,25 @@ def cmd_status(args) -> int:
 # ---------------------------------------------------------------- cancel ----
 
 def cmd_cancel(args) -> int:
+    if args.post:
+        # A one-off id, e.g. the reel a rehearsal left in Scheduled posts. It is
+        # not in the queue, so resolve the page token from the cached accounts.
+        page_id = config.get("META_PAGE_ID")
+        token = (next((a for a in discover.load()
+                       if a["page_id"] == page_id), {}) or {}).get("page_token")
+        if not token:
+            print(f"No page token for {page_id}; re-run discover.")
+            return 1
+        if not args.yes:
+            print(f"Would delete Meta post {args.post} from page {page_id}.")
+            print("Nothing changed. Re-run with --yes.")
+            return 2
+        if facebook.cancel(Graph(config.publish_token()), args.post, token):
+            print(f"Deleted {args.post}.")
+            return 0
+        print(f"Could not delete {args.post} -- remove it in Business Suite.")
+        return 1
+
     queue = planner.load()
     targets = [s for s in queue["slots"]
                if s["status"] in ("scheduled", "armed", "retry", "pending")]
@@ -390,6 +449,22 @@ def build_parser() -> argparse.ArgumentParser:
     h = sub.add_parser("host", help="upload videos so Instagram can fetch them")
     h.add_argument("--force", action="store_true", help="re-upload even if cached")
 
+    n = sub.add_parser("normalise",
+                       help="rewrite audio Instagram would reject, picture untouched")
+    n.add_argument("--force", action="store_true", help="redo files already fixed")
+
+    t = sub.add_parser("test-post",
+                       help="rehearse one video end to end; publishes nothing "
+                            "unless --publish")
+    t.add_argument("selector",
+                   help="1-based index in queue order, a slot_id prefix, or a filename")
+    t.add_argument("--publish", action="store_true",
+                   help="actually make both posts live")
+    t.add_argument("--placement", choices=["reels", "feed"])
+    t.add_argument("--keep", action="store_true",
+                   help="leave the rehearsal's Facebook reel in Scheduled posts "
+                        "so it can be inspected (it will publish on its own)")
+
     a = sub.add_parser("arm", help="commit the schedule to Meta")
     a.add_argument("--i-approve-posting", action="store_true",
                    dest="i_approve_posting",
@@ -400,6 +475,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = sub.add_parser("cancel", help="unschedule everything not yet posted")
     c.add_argument("--yes", action="store_true")
+    c.add_argument("--post", metavar="ID",
+                   help="remove one Meta post by id instead of the whole queue "
+                        "(for a test-post left scheduled)")
 
     r = sub.add_parser("run-due", help="publish Instagram slots that are due now")
     r.add_argument("--dry-run", action="store_true")
@@ -435,6 +513,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_preview(args)
     if cmd == "host":
         return cmd_host(args)
+    if cmd == "normalise":
+        return cmd_normalise(args)
+    if cmd == "test-post":
+        return testpost.run(args.selector, args.publish, args.placement, args.keep)
     if cmd == "arm":
         return cmd_arm(args)
     if cmd == "status":
