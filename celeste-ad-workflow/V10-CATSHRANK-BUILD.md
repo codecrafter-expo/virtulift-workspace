@@ -812,3 +812,37 @@ it enumerates all of them and permits a few.
 
 This is the same lesson already recorded under "A detector gate can hide a whole
 population": re-scan with a detector keyed on a different property.
+
+## 2026-11-30 22:31 CT - Creative/Interest Testing is LIVE
+
+Switched on at the owner's explicit instruction. `activate.py`.
+
+| | |
+|---|---|
+| campaign | ACTIVE / ACTIVE |
+| ad sets | 10, all ACTIVE |
+| ads | 100, all effective_status ACTIVE |
+| budget | **$50.00/day** (10 x $5.00) |
+| delivery begins | **2026-12-01T00:00:00-0600** = 12:00 AM CT / 1:00 AM ET |
+| spend at switch-on | $0.00, as expected - the start time is in the future |
+
+Order is ads -> ad sets -> campaign, so the campaign is the last switch thrown
+and nothing can deliver while the layers beneath it are half-configured. The
+reverse order briefly exposes a live campaign over ad sets that are not ready.
+
+Pre-flight refuses to run unless `account_status == 1`, the campaign still
+carries its expected name, there are exactly 10 ad sets, every one is at
+$5.00/day, and there are exactly 100 ads.
+
+**All 100 ads came back `effective_status: ACTIVE` immediately, not
+`PENDING_REVIEW`** - worth knowing for future builds on this account. New
+creatives built from already-approved source creatives did not re-enter review
+here, so a scheduled start does not need a review buffer in front of it.
+
+### Still unresolved at launch
+
+The v10 PDP renders **"Buy 2 Get 1 Free" 42 times** from
+`custom.offer_family = b2g1f`, while every ad now reads "Buy 1, Get 1 Free".
+Checkout honours B1G1F, so the ads match what a buyer actually receives, but the
+landing page contradicts the ad that brought them. Flagged to the owner three
+times; the campaign was switched on before it was fixed.
