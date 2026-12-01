@@ -65,7 +65,10 @@ def _parse_env_file(path: Path) -> dict:
         key, _, val = line.partition("=")
         key = key.strip()
         val = val.strip().strip('"').strip("'")
-        if key and key not in out:
+        # An empty value is "not set", not "set to blank". Skipping it lets a
+        # commented-out placeholder in this project's .env fall through to the
+        # workspace .env files instead of masking a real value there.
+        if key and val and key not in out:
             out[key] = val
     return out
 
