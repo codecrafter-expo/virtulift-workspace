@@ -60,23 +60,36 @@ def cmd_plan(args) -> int:
         print("Facebook was requested but no page is available.")
         return 1
 
-    folder = Path(args.videos) if args.videos else config.VIDEO_DIR
-    videos = planner.find_videos(folder)
+    sources = [Path(v) for v in args.videos] if args.videos else [config.VIDEO_DIR]
+    videos = planner.find_videos(sources)
     if args.limit:
         videos = videos[: args.limit]
 
     tz = config.tz()
     start = (dt.date.fromisoformat(args.start) if args.start
              else dt.datetime.now(tz).date() + dt.timedelta(days=1))
-    times = planner.parse_times(args.times)
     captions = planner.load_captions(config.PROJECT_DIR)
+
+    if args.days:
+        # Spread the videos evenly over exactly N days, and evenly within each
+        # day's window -- "an equal batch per day, throughout the day".
+        window = planner.parse_window(args.window)
+        when_list = planner.build_slot_times_even(
+            start, len(videos), args.days, window, tz
+        )
+        counts = planner.per_day_counts(len(videos), args.days)
+        shape = ", ".join(str(c) for c in counts)
+        print(f"{len(videos)} video(s) over {args.days} day(s): {shape} per day")
+        print(f"within {args.window} local\n")
+    else:
+        times = planner.parse_times(args.times)
+        when_list = planner.build_slot_times(start, times, len(videos), tz)
 
     queue = planner.build(
         videos=videos,
         accounts=accounts,
         platforms=platforms,
-        times=times,
-        start=start,
+        when_list=when_list,
         placement=args.placement,
         captions=captions,
         tz=tz,
@@ -355,11 +368,19 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--page-id", help="also probe this page id directly")
 
     p = sub.add_parser("plan", help="build the schedule")
-    p.add_argument("--videos", help="folder of videos (default: ./videos)")
+    p.add_argument("--videos", action="append",
+                   help="folder or file of videos; repeat for several "
+                        "(default: ./videos)")
     p.add_argument("--platforms", default="ig,fb", help="ig, fb, or ig,fb")
     p.add_argument("--account", help="page name, page id, or @handle")
     p.add_argument("--times", default="09:00,13:00,18:00",
                    help="local posting times, e.g. 09:00,13:00,18:00")
+    p.add_argument("--days", type=int,
+                   help="spread the videos evenly over exactly N days; times "
+                        "are then derived from --window instead of --times")
+    p.add_argument("--window", default="09:00-20:00",
+                   help="with --days: the local span each day's posts spread "
+                        "across, e.g. 09:00-20:00")
     p.add_argument("--start", help="first posting date, YYYY-MM-DD (default: tomorrow)")
     p.add_argument("--placement", default="reels", choices=["reels", "feed"])
     p.add_argument("--limit", type=int, help="use only the first N videos")

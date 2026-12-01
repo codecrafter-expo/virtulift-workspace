@@ -22,14 +22,38 @@ PLATFORM_TAG = {"instagram": "ig", "facebook": "fb"}
 
 # ---------------------------------------------------------------- videos ----
 
-def find_videos(folder: Path) -> list[Path]:
-    if not folder.is_dir():
-        raise SystemExit(f"No such folder: {folder}")
-    found = [p for p in sorted(folder.iterdir())
-             if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES]
+def find_videos(sources: Path | list[Path]) -> list[Path]:
+    """Collect videos from one or more folders (or explicit files).
+
+    Folders are read in the order given and sorted by filename within each, so
+    posting order is predictable: name files in the order you want them to go
+    out, and list the folders in the order you want them used.
+    """
+    if isinstance(sources, (str, Path)):
+        sources = [Path(sources)]
+    found: list[Path] = []
+    seen: set[str] = set()
+    for source in sources:
+        source = Path(source)
+        if source.is_file():
+            candidates = [source]
+        elif source.is_dir():
+            candidates = [p for p in sorted(source.iterdir())
+                          if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES]
+        else:
+            raise SystemExit(f"No such file or folder: {source}")
+        for path in candidates:
+            # Guard against the same clip being listed twice under two paths.
+            key = path.name.lower()
+            if key in seen:
+                print(f"  skipping duplicate filename: {path.name}")
+                continue
+            seen.add(key)
+            found.append(path)
     if not found:
         raise SystemExit(
-            f"No videos in {folder}. Drop the .mp4 files there, or pass --videos <folder>."
+            f"No videos found in {', '.join(str(s) for s in sources)}. "
+            "Drop .mp4 files there, or pass --videos <folder>."
         )
     return found
 
@@ -93,21 +117,46 @@ def video_warnings(path: Path, meta: dict, platforms: list[str]) -> list[str]:
 # -------------------------------------------------------------- captions ----
 
 def load_captions(project_dir: Path) -> dict:
-    """captions.csv (filename,caption) or captions.json ({filename: caption})."""
+    """Captions keyed by filename, each a {platform: text} mapping.
+
+    captions.csv columns: filename, caption, and optionally caption_ig and
+    caption_fb. The per-platform columns win where present, so a caption can
+    say "link in bio" on Instagram and "link below" on Facebook. captions.json
+    may map a filename to a string or to {"instagram": ..., "facebook": ...}.
+    """
     csv_path = project_dir / "captions.csv"
     json_path = project_dir / "captions.json"
+
+    def norm(value) -> dict:
+        if isinstance(value, dict):
+            return {k.lower(): (v or "").strip() for k, v in value.items()}
+        return {"default": (value or "").strip()}
+
     if json_path.is_file():
-        return json.loads(json_path.read_text(encoding="utf-8"))
+        raw = json.loads(json_path.read_text(encoding="utf-8"))
+        return {k: norm(v) for k, v in raw.items()}
+
     if csv_path.is_file():
         out = {}
         with csv_path.open(encoding="utf-8-sig", newline="") as fh:
             for row in csv.DictReader(fh):
                 keys = {k.lower().strip(): v for k, v in row.items() if k}
                 name = keys.get("filename") or keys.get("file") or keys.get("video")
-                if name:
-                    out[name.strip()] = (keys.get("caption") or "").strip()
+                if not name:
+                    continue
+                entry = {"default": (keys.get("caption") or "").strip()}
+                if keys.get("caption_ig"):
+                    entry["instagram"] = keys["caption_ig"].strip()
+                if keys.get("caption_fb"):
+                    entry["facebook"] = keys["caption_fb"].strip()
+                out[name.strip()] = entry
         return out
     return {}
+
+
+def caption_for(captions: dict, filename: str, platform: str) -> str:
+    entry = captions.get(filename) or {}
+    return entry.get(platform) or entry.get("default") or ""
 
 
 # ----------------------------------------------------------------- slots ----
@@ -140,6 +189,62 @@ def build_slot_times(start: dt.date, times: list[dt.time], count: int, tz) -> li
             out.append(dt.datetime.combine(day, t, tzinfo=tz))
         day += dt.timedelta(days=1)
         guard += 1
+    return out
+
+
+def parse_window(spec: str) -> tuple[dt.time, dt.time]:
+    try:
+        start_s, end_s = spec.split("-")
+        sh, sm = (int(x) for x in start_s.strip().split(":"))
+        eh, em = (int(x) for x in end_s.strip().split(":"))
+    except ValueError as exc:
+        raise SystemExit(
+            f"Bad window {spec!r}; use START-END in 24h time, e.g. 09:00-20:00"
+        ) from exc
+    start, end = dt.time(sh, sm), dt.time(eh, em)
+    if start >= end:
+        raise SystemExit(f"Window start {start} must be before end {end}.")
+    return start, end
+
+
+def spread_times(window: tuple[dt.time, dt.time], count: int) -> list[dt.time]:
+    """`count` times spread evenly across the window, inclusive of both ends.
+
+    One post sits in the middle of the window rather than at its start.
+    """
+    start, end = window
+    if count <= 0:
+        return []
+    s = start.hour * 60 + start.minute
+    e = end.hour * 60 + end.minute
+    if count == 1:
+        mins = [(s + e) // 2]
+    else:
+        step = (e - s) / (count - 1)
+        mins = [round(s + step * i) for i in range(count)]
+    return [dt.time(m // 60, m % 60) for m in mins]
+
+
+def per_day_counts(total: int, days: int) -> list[int]:
+    """Split `total` across `days` as evenly as possible, heavier days first.
+
+    25 over 7 days is 4,4,4,4,3,3,3 -- as equal as 25 allows.
+    """
+    if days <= 0:
+        raise SystemExit("--days must be at least 1")
+    base, extra = divmod(total, days)
+    return [base + (1 if i < extra else 0) for i in range(days)]
+
+
+def build_slot_times_even(
+    start: dt.date, total: int, days: int, window: tuple[dt.time, dt.time], tz
+) -> list[dt.datetime]:
+    """Spread `total` posts over exactly `days` days, evenly within each day."""
+    out: list[dt.datetime] = []
+    for offset, count in enumerate(per_day_counts(total, days)):
+        day = start + dt.timedelta(days=offset)
+        for t in spread_times(window, count):
+            out.append(dt.datetime.combine(day, t, tzinfo=tz))
     return out
 
 
@@ -178,19 +283,16 @@ def build(
     videos: list[Path],
     accounts: list[dict],
     platforms: list[str],
-    times: list[dt.time],
-    start: dt.date,
+    when_list: list[dt.datetime],
     placement: str,
     captions: dict,
     tz,
 ) -> dict:
     slots: list[dict] = []
-    when_list = build_slot_times(start, times, len(videos), tz)
     now = dt.datetime.now(dt.timezone.utc)
 
     for index, (path, when_local) in enumerate(zip(videos, when_list), start=1):
         meta = probe(path)
-        caption = captions.get(path.name, "")
         when_utc = when_local.astimezone(dt.timezone.utc)
         for platform in platforms:
             account = next(
@@ -206,7 +308,7 @@ def build(
                     "video_name": path.name,
                     "platform": platform,
                     "placement": placement,
-                    "caption": caption,
+                    "caption": caption_for(captions, path.name, platform),
                     "page_id": account.get("page_id"),
                     "page_name": account.get("page_name"),
                     "ig_id": account.get("ig_id"),
