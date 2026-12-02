@@ -13,13 +13,26 @@ Reading the output
 `BASKET MISMATCH` means the lines on the order are not what the planner would
 choose now - either the rewrite was wrong, or the book has changed since.
 
-`ships smaller` is not necessarily a defect. Where a pack does not exist above
-a band, buying singles in the customer's true size is the right answer even
-though it costs more: #1271 (2x Black, 3XL) bought two 3X-Large singles at
-$19.98 rather than the XX-Large 2-pack at $14.99, because no 3XL 2-pack
-exists. The AutoDS fulfilment product lists a "2 Pair / 3XL" variant, but it
-is mapped to B0D69X35QQ - the XX-Large pack relabelled - so taking it would
-have shipped a 3XL customer a size small to save $4.99.
+`ships smaller` is not necessarily a defect. The optimiser ranks fit first and
+price second, and above XX-Large that is a real choice rather than a shortage.
+
+No 2-pack is MADE above XX-Large, but the XX-Large pack is still usable at 3XL
+and 4XL through the size cascade (3XL -> XX-Large), carrying subs=2 because
+both garments ship a band small. So at 3XL the optimiser sees BOTH options and
+picks on fit:
+
+    Black              true-3XL single: yes  -> 2x single  $19.98  subs=0
+    Carbon             true-3XL single: NO   -> pack       $14.99  subs=2
+    Volcanic Ash       true-3XL single: NO   -> pack       $14.99  subs=2
+    Grass Grey Green   true-3XL single: NO   -> pack       $14.99  subs=2
+    Hot Fudge          3XL single ON HOLD    -> pack       $14.99  subs=2
+    Evening Red        no 2x ER pack at all  -> 2x single  $19.98  subs=2
+
+#1271 (2x Black, 3XL) took two true 3X-Large singles at $19.98 rather than the
+$14.99 pack because Black is the one colour with a true-size single in stock.
+That is the rule working, not a missing pack - and it is why AutoDS linking
+"2 Pair / 3XL" to the 2XL ASIN is correct: it mirrors the same cascade, and is
+genuinely taken for four of the six colours.
 """
 import collections, json, os, sys
 
