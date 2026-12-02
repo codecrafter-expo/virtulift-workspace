@@ -76,6 +76,9 @@ query OrderFacts($id: ID!) {
       recommendation
       assessments { riskLevel facts { description sentiment } }
     }
+    events(first: 60, sortKey: CREATED_AT) {
+      nodes { __typename createdAt ... on BasicEvent { message } }
+    }
   }
 }
 """
@@ -322,6 +325,12 @@ def fetch_order(client, dispute):
                     facts.ip_distance_miles = float(match.group(1))
                 except ValueError:
                     pass
+
+    import re as _re
+    for ev in ((node.get("events") or {}).get("nodes") or []):
+        message = _re.sub(r"<[^>]+>", "", ev.get("message") or "").strip()
+        if message:
+            facts.events.append({"at": parse_ts(ev.get("createdAt")), "message": message})
 
     facts._admin_url = "https://admin.shopify.com/store/%s/orders/%s" % (
         client.cfg["shop"].split(".")[0],

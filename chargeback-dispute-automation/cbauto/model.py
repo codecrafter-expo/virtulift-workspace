@@ -94,6 +94,7 @@ class OrderFacts:
     ip_distance_miles: object = None
     pii_blocked: bool = False
     unfulfilled_value: float = 0.0
+    events: list = field(default_factory=list)
 
     @property
     def delivered_shipments(self):

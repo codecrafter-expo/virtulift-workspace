@@ -13,7 +13,7 @@ markdown packets to out/ for a human to read. `respond` needs --yes.
 import argparse
 import sys
 
-from . import classify, config, evidence, fetch, report, submit, supplier
+from . import classify, config, evidence, fetch, pack, report, submit, supplier
 from .shopify import Client, ScopeMissing, ShopifyError
 
 
@@ -166,6 +166,20 @@ def _run(args, apply_changes):
         path = report.write_packet_file(dispute, packet)
         print("    packet: %s" % path)
 
+        if getattr(args, "attachments", False) and dispute.order is not None:
+            built, skipped = pack.build_pack(
+                dispute,
+                policies,
+                str(config.OUT_DIR),
+                mailbox_searched=getattr(args, "mailbox", None),
+                inbound_found=getattr(args, "inbound_found", 0),
+            )
+            for item in built:
+                print("    [%s] %s" % (item["slot"], item["path"]))
+                print("        %s" % item["why"])
+            for slot, reason in skipped:
+                print("    [%s] NOT BUILT - %s" % (slot, reason))
+
         if not packet.will_write:
             submit.record_decision(dispute, packet, "no_write")
             if packet.errors:
@@ -225,6 +239,21 @@ def build_parser():
             "--keep-existing",
             action="store_true",
             help="never overwrite evidence text that is already there",
+        )
+        sp.add_argument(
+            "--attachments",
+            action="store_true",
+            help="render an evidence document for each slot on the admin form",
+        )
+        sp.add_argument(
+            "--mailbox",
+            help="support mailbox that was searched for contact from the cardholder",
+        )
+        sp.add_argument(
+            "--inbound-found",
+            type=int,
+            default=0,
+            help="how many messages from the cardholder that search returned",
         )
         sp.add_argument(
             "--simulate-evidence",
