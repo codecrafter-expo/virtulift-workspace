@@ -16,6 +16,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `celeste-live-theme-145901649971` | Mirror of the published live theme |
 | `celeste-lamour-theme-v1-0-0-backup` | Rollback snapshot |
 | `celeste-cart-simplify` | True Classic cart replica. Patch script is **not idempotent** |
+| `chargeback-dispute-automation` | Reads Shopify Payments disputes, decides contest vs concede, drafts and files the evidence. Needs two dispute-evidence scopes |
 | `celeste-checkout-functions` | Checkout UI extensions + Function activation |
 | `celeste-qty-break` | PDP quantity-break (B2G1F) form shaping |
 | `celeste-shipping-function` | Shipping rate function |
