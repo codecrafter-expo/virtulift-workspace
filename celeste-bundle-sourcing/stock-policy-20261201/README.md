@@ -73,6 +73,38 @@ attempts are paced and retried; and a **422 "already sold out"** seconds after a
 policy change is the storefront's cached copy, not the truth - the same variant
 read `availableForSale: true` from the Admin API at that moment.
 
+## Part two: the negative counts, zeroed (2026-12-02)
+
+The owner then asked for the negative stock counts to be cleared. The scope was
+wider than the five products I had quoted: **52 variants across 11 products**,
+all at `2605 S Indiana Ave unit 201`, including 4 variants of the V10 landing
+page product and 24 of the B1G1F pocket legging.
+
+`zero_negative_stock.py` sets **on_hand** to 0 on each, reason `correction`. 94
+inventory changes recorded, 0 errors. **47 of the 52 now read 0.**
+
+**on_hand, not available** - and that distinction is the whole point for the
+other five. `available = on_hand - committed`, and those five already had on_hand
+0 with a committed unit, so they still read **available -1**. That is the honest
+number: a paid order is holding a garment the store does not have. Forcing
+available to 0 would have made Shopify record on_hand 1, inventing stock to
+satisfy an order.
+
+All five trace to real paid orders, and two have been sitting since early
+October:
+
+| variant | order | placed | status |
+|---|---|---|---|
+| Seamless Scrunch Legging / Black / L | **#1256** | 2026-11-23 | unfulfilled, paid |
+| Sculpt Scrunch Pocket / Blackberry Cord | **#1206** | 2026-10-07 | partially fulfilled, paid |
+| Sculpt Scrunch Lift / Vallarta Blue | **#1189** | 2026-10-04 | unfulfilled, paid |
+| Sculpt Scrunch Pocket / Pink Power | **#1189** | 2026-10-04 | unfulfilled, paid |
+| Sculpt Scrunch Lift / Carbon / 7/8 | **#1186** | 2026-10-03 | unfulfilled, paid |
+
+They will clear themselves the moment those orders are fulfilled or cancelled.
+Nothing here changed a price or a policy, so the V10 bundle Function and the
+CONTINUE policy are untouched.
+
 ## Rollback
 
 ```powershell
@@ -81,3 +113,9 @@ python allow_oversell.py --rollback policy-rollback-20261202T045145Z.json --conf
 ```
 
 That file holds the prior `inventoryPolicy` and quantity of all 365 variants.
+
+```powershell
+python zero_negative_stock.py --rollback stock-zero-rollback-20261202T051237Z.json --confirm
+```
+
+That one puts the 52 on_hand counts back to the negatives they were.
