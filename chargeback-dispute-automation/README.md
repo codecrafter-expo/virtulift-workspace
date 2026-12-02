@@ -180,6 +180,26 @@ validation.
 
 ---
 
+## Attaching the evidence files
+
+Generate them with:
+
+```powershell
+python run.py plan --attachments --simulate-evidence --dispute 1227 --mailbox "celestelamourvirtue@gmail.com" --inbound-found 0
+```
+
+The admin form keeps its file input inside a shadow root, so an automation
+uploader cannot address it, and the "Add files" button opens a native OS picker
+that automation cannot drive. `tools/attach-bridge.js` gets around that with a
+normal file input in the light DOM: the automation fills it with real File
+objects, those same objects are handed to Shopify's own input, and the events a
+real file pick fires are dispatched with `composed: true` so they cross the
+shadow boundary. The files are genuine; the page's own upload code does the
+rest. The script carries the step-by-step procedure.
+
+The form's limits: `.png`, `.jpg` or `.pdf`, 2.5 MB per field, **3.5 MB total
+across all four fields**. The generated pack for #1227 came to 0.43 MB.
+
 ## Known gap
 
 `cbauto/files.py` uploads an attachment via staged upload + `fileCreate` and
