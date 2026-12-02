@@ -5,10 +5,8 @@ Generated from `state/queue.json`. **Nothing here has been posted or armed.**
 Rebuild this exact queue with:
 
 ```
-python -m scheduler.cli plan \
-  --videos "<renders>/top20_quality_v1" \
-  --videos "<renders>/batch2_quality_v1" \
-  --platforms ig,fb --days 7 --window 09:00-20:00 --start 2026-12-02
+python -m scheduler.cli plan   --videos "<renders>/top20_quality_v1"   --videos "<renders>/batch2_quality_v1"   --platforms ig,fb --days 7 --window 09:00-20:00 --start 2026-12-02
+python -m scheduler.cli normalise
 ```
 
 ## Shape
@@ -18,127 +16,167 @@ python -m scheduler.cli plan \
 - 4 / 4 / 4 / 4 / 3 / 3 / 3 per day -- as equal as 25 over 7 days allows
 - Times spread evenly across 09:00-20:00 each day
 - Order is highest-revenue first: `top20_quality_v1` then `batch2_quality_v1`
+- Every file now carries an `_aaclc` suffix: the queue points at normalised
+  copies in `videos/normalised/`, not at the renders themselves
 
 ## Day by day
 
 ### 2026-12-02 (4 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `02_7561198947209973022_quality_v2.mp4` | The squat test is the only review that counts. ✨ |
-| 12:40 | `04_7575311573435092255_quality_v5.mp4` | That second-skin feel, without the squeeze. ✨ |
-| 16:20 | `05_7572614249713831199_quality_v8.mp4` | Pockets that actually hold your phone. ✨ |
-| 20:00 | `06_7588232373490158879_quality_v1.mp4` | The waistband doesn't roll. That's the whole post. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 1 | `02_7561198947209973022_quality_v2_aaclc.mp4` | "BBL leggings" bulldozed your cheeks? -- no brand mention |
+| 12:40 | 2 | `04_7575311573435092255_quality_v5_aaclc.mp4` | "pov: your husband thinks thought you spent four times as much" (sic) |
+| 16:20 | 3 | `05_7572614249713831199_quality_v8_aaclc.mp4` | **price/sale claim: “MEGA SALE!!!”** |
+| 20:00 | 4 | `06_7588232373490158879_quality_v1_aaclc.mp4` | "Three words... CAT FISH pants- get them!!!" |
 
 ### 2026-12-03 (4 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `07_7574625623411264798_quality_v1.mp4` | Sculpted from every angle. ✨ |
-| 12:40 | `08_7550412285655764279_quality_v1.mp4` | Gym at 7. Errands at 9. Same leggings. ✨ |
-| 16:20 | `09_7549302586478791966_quality_v1.mp4` | No adjusting. Not once. ✨ |
-| 20:00 | `21_7542540834751794462_quality.mp4` | Buttery soft, genuinely. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 5 | `07_7574625623411264798_quality_v1_aaclc.mp4` | no price or sale claim |
+| 12:40 | 6 | `08_7550412285655764279_quality_v1_aaclc.mp4` | no price or sale claim |
+| 16:20 | 7 | `09_7549302586478791966_quality_v1_aaclc.mp4` | **price/sale claim: “over 50% off today”** |
+| 20:00 | 8 | `21_7542540834751794462_quality_aaclc.mp4` | no price or sale claim |
 
 ### 2026-12-04 (4 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `22_7572387961954749727_quality.mp4` | Smoothing where you want it, stretch where you need it. ✨ |
-| 12:40 | `23_7636036148225264910_quality_v8.mp4` | Still holding their shape after the wash. ✨ |
-| 16:20 | `24_7525637488191229215_quality_v4.mp4` | The pair you reach for first. ✨ |
-| 20:00 | `25_7633148574800317710_quality_v4.mp4` | Opaque. Every colour, every position. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 9 | `22_7572387961954749727_quality_aaclc.mp4` | **price/sale claim: “MAJOR PRICE DROP TODAY”** |
+| 12:40 | 10 | `23_7636036148225264910_quality_v8_aaclc.mp4` | no price or sale claim |
+| 16:20 | 11 | `24_7525637488191229215_quality_v4_aaclc.mp4` | no price or sale claim |
+| 20:00 | 12 | `25_7633148574800317710_quality_v4_aaclc.mp4` | no price or sale claim |
 
 ### 2026-12-05 (4 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `26_7672929075606113549_quality_v5.mp4` | Made to move in, not just to look at. ✨ |
-| 12:40 | `27_7590078999020211487_quality_v1.mp4` | That turn-around moment. ✨ |
-| 16:20 | `28_7560452769228934430_quality_v3.mp4` | Snatched at the waist, comfortable everywhere else. ✨ |
-| 20:00 | `31_7572403358045146423_quality_v5.mp4` | Real fit, real movement. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 13 | `26_7672929075606113549_quality_v5_aaclc.mp4` | no price or sale claim |
+| 12:40 | 14 | `27_7590078999020211487_quality_v1_aaclc.mp4` | no price or sale claim |
+| 16:20 | 15 | `28_7560452769228934430_quality_v3_aaclc.mp4` | **price/sale claim: “about to buy another pair with this sale”** |
+| 20:00 | 16 | `31_7572403358045146423_quality_v5_aaclc.mp4` | **price/sale claim: “On sale now!!!”** |
 
 ### 2026-12-06 (3 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `32_7504333083429145902_quality_v1.mp4` | Leggings that keep up with your day. ✨ |
-| 14:30 | `34_7575659858871979295_quality_v1.mp4` | No dig. No roll. No fuss. ✨ |
-| 20:00 | `35_7614212552402210079_quality_v2.mp4` | Supportive without feeling restrictive. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 17 | `32_7504333083429145902_quality_v1_aaclc.mp4` | no price or sale claim |
+| 14:30 | 18 | `34_7575659858871979295_quality_v1_aaclc.mp4` | **price/sale claim: “dropped under $25”** |
+| 20:00 | 19 | `35_7614212552402210079_quality_v2_aaclc.mp4` | no price or sale claim |
 
 ### 2026-12-07 (3 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `36_7631245770020195597_quality_v1.mp4` | Flattering is an understatement. ✨ |
-| 14:30 | `38_7593907960024272158_quality_v1.mp4` | Lightweight, but not thin. ✨ |
-| 20:00 | `39_7593788472960372023_quality_v3.mp4` | Fits like it was measured for you. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 20 | `36_7631245770020195597_quality_v1_aaclc.mp4` | no price or sale claim |
+| 14:30 | 21 | `38_7593907960024272158_quality_v1_aaclc.mp4` | no price or sale claim |
+| 20:00 | 22 | `39_7593788472960372023_quality_v3_aaclc.mp4` | no price or sale claim |
 
 ### 2026-12-08 (3 videos)
 
-| local time | video | hook |
-|---|---|---|
-| 09:00 | `40_7674812663687400718_quality_v1.mp4` | Comfort you notice on hour nine. ✨ |
-| 14:30 | `42_7532674694579883277_quality_v4.mp4` | Pair them with everything. ✨ |
-| 20:00 | `43_7584986078252256525_quality_v5.mp4` | One pair in, and you'll want the set. ✨ |
+| local time | # | video | burned-in text |
+|---|---|---|---|
+| 09:00 | 23 | `40_7674812663687400718_quality_v1_aaclc.mp4` | no price or sale claim |
+| 14:30 | 24 | `42_7532674694579883277_quality_v4_aaclc.mp4` | no price or sale claim |
+| 20:00 | 25 | `43_7584986078252256525_quality_v5_aaclc.mp4` | no price or sale claim |
 
 ## Clips worth a second look
 
 | video | duration | size | slot |
 |---|---|---|---|
-| `07_7574625623411264798_quality_v1.mp4` | 271s | 163 MB | 2026-12-03 09:00 EST |
-| `06_7588232373490158879_quality_v1.mp4` | 90s | 55 MB | 2026-12-02 20:00 EST |
+| `07_7574625623411264798_quality_v1_aaclc.mp4` | 271s | 163 MB | 2026-12-03 09:00 EST |
+| `06_7588232373490158879_quality_v1_aaclc.mp4` | 90s | 55 MB | 2026-12-02 20:00 EST |
 
-Both are valid Reels (the API limit is 15 minutes), but they sit well outside the 10-30s shape of the other 23.
+Both are valid Reels (the API limit is 15 minutes), but they sit well outside
+the 10-30s shape of the other 23.
 
 ## Checks that passed
 
 - All 25 are 9:16 (0.562) with an audio track
 - No slot is inside Facebook's 10-minute minimum or past its 6-month maximum
 - 4 Instagram posts a day is far under the 100/24h publishing quota
-- The full publish path was rehearsed on video 1 on 2026-12-01: Shopify CDN
-  upload, Facebook three-phase reel upload accepted and held, Instagram
-  container reaching FINISHED. Nothing was published.
+- The full publish path was rehearsed twice, on video 1 (2026-12-01) and on
+  video 10: Shopify CDN upload, Facebook three-phase reel upload accepted and
+  held, Instagram container reaching FINISHED. Nothing was published.
 
-## Found during the rehearsal
+## Found during the rehearsals
 
-**Audio: 5 files would have failed Instagram silently.** Instagram takes AAC-LC
-only. Five renders carried HE-AACv2, which the container call accepts and then
-fails during processing with error 2207076 -- days later, at the slot time, with
-no useful message. Facebook accepts those files, so the same video would have
-published on one surface and failed on the other.
+**Audio: all 25 needed work, and 20 of them were missed the first time.**
+Instagram takes AAC-LC. Five renders carried HE-AACv2 and were fixed first.
+A later pass found that 20 of the remaining files ran at 44.1 kHz rather than
+the 48 kHz Meta's reel specs quote, so `normalise` now resamples those too.
+In both cases the video stream is copied through untouched (`-c:v copy`,
+verified by comparing the video stream's md5 before and after), so the frames
+that were checked are still exactly the frames that were checked.
 
-Fixed with `normalise`, which re-encodes the audio and copies the video stream
-through untouched (`-c:v copy`, verified by comparing the video stream's md5
-before and after). The frames that were checked are still exactly the frames
-that were checked. Affected: videos 1, 13, 15, 20, 21 in queue order.
+**Error 2207076 is often transient, and does not mean the file is bad.**
+Video 10 failed with it twice -- once at 44.1 kHz and again at 48 kHz, the same
+bytes -- and then passed on a straight retry, with video 1 passing as a control
+in the same run. `test-post` now builds a second container before believing a
+rejection; the scheduled runner already retried the slot (`runner.MAX_ATTEMPTS`).
+So the 44.1 kHz resample is standardisation, **not** a fix for that error, and
+an earlier claim in this file that it was has been removed.
 
-**Logo, video 1: resolved.** `batch1_confirmed.json` records three CONFIRMED
-Halara waistband badges on this source "in a delivered render". Those
-confirmations are against `renders/top20/02_..._clean.mp4`. The queued file is
-`top20_quality_v1/02_..._quality_v2.mp4`, a later pass, and at the exact frames
-and boxes the reviewers cite (f28-83 at [456,513,473,531], f84-113 at
-[441,512,483,533], f274-387 at [289,501,431,615]) the badge is present in
-`clean` and absent in `quality_v2`. This says nothing about the other 24.
+**Burned-in text: all 25 swept.** Each clip's overlay was read across its whole
+runtime (temporal median in thirds, top band and bottom band). Six clips carry
+a price or sale claim that will outlive whatever is true on the site:
 
-**Video 1 should not go out as it is.** It carries burned-in overlay text
-reading `"BBL leggings" bulldozed your cheeks?` for roughly its first four
-seconds, with no brand mention. Most of the batch had its overlay text
-rebranded to Celeste L'Amour; this clip did not. It is also framed almost
-entirely on the buttocks, which is the shape of content Meta restricts.
+| # | video | claim |
+|---|---|---|
+| 3 | `05_7572614249713831199...` | MEGA SALE!!! |
+| 7 | `09_7549302586478791966...` | over 50% off today |
+| 9 | `22_7572387961954749727...` | MAJOR PRICE DROP TODAY ON L'AMOUR TUMMY CONTROL LEGGINGS |
+| 15 | `28_7560452769228934430...` | about to buy another pair with this sale |
+| 16 | `31_7572403358045146423...` | On sale now!!! |
+| 18 | `34_7575659858871979295...` | ...when Celeste L'Amour leggings dropped under $25 |
 
-**Three other clips carry price or sale claims in the burned-in text**, which
-will outlive whatever is true on the site: video 19 says leggings "dropped
-under $25", video 13 says "On sale now!!!", video 17 says "about to buy another
-pair with this sale".
+An earlier version of this file named videos 13, 17 and 19 as the ones carrying
+claims. Those indices were wrong; the table above is from the full sweep.
+
+Three more are worth a look for reasons other than price:
+
+- **1** `02_...` -- `"BBL leggings" bulldozed your cheeks?` for its first four
+  seconds, no brand mention, and framed almost entirely on the buttocks.
+- **2** `04_...` -- `pov: your husband thinks thought you spent four times as
+  much`, which is ungrammatical as burned-in text.
+- **4** `06_...` -- `Three words... CAT FISH pants- get them!!!`, which sells
+  the product as a way to look like someone else.
+
+**Logo, video 1: resolved.** Three CONFIRMED Halara waistband badges are
+recorded for this source against `renders/top20/02_..._clean.mp4`. The queued
+file is a later pass, and at the exact frames and boxes the reviewers cite
+(f28-83, f84-113, f274-387) the badge is present in `clean` and absent in the
+queued render.
+
+**Logo, video 7: resolved.** Four findings (two probable, on the waistband) are
+recorded against the same older `clean` render. Every cited band -- f0-8,
+f164-256, f272 and f532-548 -- was pulled from the queued render and is clean;
+the badge is plainly visible in `clean` at 8x and gone in the queued file.
+
+**Logo, video 10: resolved, and this one had eleven.** The source carries 11
+CONFIRMED butterfly glyphs on the crop top and the legging waistband spanning
+f0-937, i.e. most of the clip. The queued `quality_v8` render was checked at
+every cited location at up to 3.2x, and swept frame by frame (all 967) by two
+detectors keyed on different properties -- a bright hard-edged blob on dark
+cloth, then the same with a persistence and dark-surround test. The only
+candidates either detector ranked sit at two fixed screen positions in the
+upper corners across the whole clip, which is scene furniture, not a mark on
+moving cloth. No glyph survives in the render.
+
+This says nothing about the other 22.
 
 ## Before arming
 
-1. **Overlay text.** Video 1 needs its text replaced or the clip dropped. Videos
-   13, 17 and 19 carry sale or price claims burned in.
-2. **Logo verification for the other 24.** Only video 1 has been checked against
-   the review that found 17 unremoved marks. See `halara-logo-removal/review/README.md`.
-3. **Rotate the Meta token** -- it was pasted into a chat prompt.
-4. `host` uploads all 25 to the Shopify Files CDN. Only video 1 so far.
+1. **Overlay text.** Six clips carry price or sale claims (table above) and
+   three more have copy problems. Replace the text or drop the clips.
+2. **Logo verification for the other 22.** Only videos 1, 7 and 10 have been
+   checked against the review that found the unremoved marks. See
+   `halara-logo-removal/review/README.md`.
+3. **Rotate the Meta token** -- it was pasted into a chat prompt. The page
+   access token was also printed in full in a session transcript.
+4. `host` uploads all 25 to the Shopify Files CDN. Only videos 1 and 10 so far,
+   and the pre-normalise copies of the other files are stale.
 
 Then, and only then:
 
@@ -153,9 +191,10 @@ python -m scheduler.cli install-task --yes   # from the Desktop copy
 To rehearse any single video without publishing anything:
 
 ```
-python -m scheduler.cli test-post 7    # 1-based index in queue order
+python -m scheduler.cli test-post 10   # 1-based index in queue order
 ```
 
-It uploads to the CDN, pushes a scheduled reel to Facebook and deletes it again,
-and takes the Instagram container to FINISHED without calling `media_publish`.
-Adding `--publish` is the only thing that makes either post live.
+It uploads to the CDN, pushes a scheduled reel to Facebook and deletes it
+again, and takes the Instagram container to FINISHED without calling
+`media_publish`. Adding `--publish` is the only thing that makes either post
+live.

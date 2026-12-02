@@ -33,33 +33,44 @@ class NormaliseError(RuntimeError):
     pass
 
 
-def audio_profile(path: Path) -> tuple[str | None, str | None]:
-    """(codec_name, profile) for the first audio stream."""
+def audio_profile(path: Path) -> tuple[str | None, str | None, int | None]:
+    """(codec_name, profile, sample_rate) for the first audio stream."""
     if not shutil.which("ffprobe"):
         raise NormaliseError("ffprobe is not on PATH")
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "a:0", "-print_format", "json",
-         "-show_entries", "stream=codec_name,profile", str(path)],
+         "-show_entries", "stream=codec_name,profile,sample_rate", str(path)],
         capture_output=True, text=True, timeout=120,
     )
     try:
         streams = json.loads(out.stdout or "{}").get("streams") or []
     except ValueError:
-        return None, None
+        return None, None, None
     if not streams:
-        return None, None
-    return streams[0].get("codec_name"), streams[0].get("profile")
+        return None, None, None
+    try:
+        rate = int(streams[0].get("sample_rate") or 0) or None
+    except (TypeError, ValueError):
+        rate = None
+    return streams[0].get("codec_name"), streams[0].get("profile"), rate
 
 
 def needs_fix(path: Path) -> str | None:
     """The reason this file needs normalising, or None when it is already fine."""
-    codec, profile = audio_profile(path)
+    codec, profile, rate = audio_profile(path)
     if codec is None:
         return None  # no audio stream at all; a different problem, not this one
     if codec != "aac":
         return f"audio codec is {codec}, not aac"
     if profile and not profile.upper().startswith("LC"):
         return f"audio is AAC {profile}, not AAC-LC"
+    # Standardise on 48 kHz because that is the rate Meta's reel specs quote
+    # and the rate every file that has published from here used. 44.1 kHz is
+    # NOT known to be rejected: a 44.1 kHz file failed with 2207076, the same
+    # file at 48 kHz failed too, and both then passed on a retry. So this is
+    # belt-and-braces, not a fix for that error -- see the retry in testpost.
+    if rate and rate != int(AUDIO_RATE):
+        return f"audio is {rate} Hz, not {AUDIO_RATE} Hz"
     return None
 
 

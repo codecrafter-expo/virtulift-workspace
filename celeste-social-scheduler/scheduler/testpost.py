@@ -30,6 +30,9 @@ from .graph import Graph, GraphError
 # unless --keep is passed, so nothing is left that could fire on its own.
 REHEARSAL_LEAD_DAYS = 6
 
+# How many Instagram containers to build before believing a rejection.
+CONTAINER_ATTEMPTS = 2
+
 
 def _fmt(ok: bool) -> str:
     return "[  ok  ]" if ok else "[ FAIL ]"
@@ -184,13 +187,30 @@ def run(
         used, total = instagram.quota(g, ig_slot["ig_id"], page_token)
         print(f"{_fmt(used < total)} publishing quota {used}/{total} in the last 24h")
         try:
-            container = instagram.create_container(
-                g, ig_slot["ig_id"], url, ig_slot["caption"],
-                ig_slot.get("placement") or "reels", page_token,
-            )
-            print(f"{_fmt(True)} container created, id {container}")
-            print("           waiting for Meta to fetch and transcode it...")
-            instagram.wait_container(g, container, page_token)
+            # Meta's 2207076 ("Media upload has failed") is often transient and
+            # says nothing about the file: the same bytes at the same URL have
+            # failed once and then been accepted on the next attempt, with a
+            # known-good control passing alongside the failure. So one error is
+            # not a verdict -- build a fresh container and ask again before
+            # calling the file bad. The scheduled runner does the same thing by
+            # retrying the slot (runner.MAX_ATTEMPTS).
+            container = None
+            for attempt in range(1, CONTAINER_ATTEMPTS + 1):
+                container = instagram.create_container(
+                    g, ig_slot["ig_id"], url, ig_slot["caption"],
+                    ig_slot.get("placement") or "reels", page_token,
+                )
+                print(f"{_fmt(True)} container created, id {container}"
+                      + (f" (attempt {attempt})" if attempt > 1 else ""))
+                print("           waiting for Meta to fetch and transcode it...")
+                try:
+                    instagram.wait_container(g, container, page_token)
+                    break
+                except RuntimeError as exc:
+                    if attempt == CONTAINER_ATTEMPTS:
+                        raise
+                    print(f"           attempt {attempt} failed -- {exc}")
+                    print("           this error is often transient; trying once more")
             print(f"{_fmt(True)} container FINISHED -- Meta accepted the file and caption")
             if publish:
                 media_id = instagram.publish(g, ig_slot["ig_id"], container, page_token)

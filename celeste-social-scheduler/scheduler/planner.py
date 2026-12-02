@@ -92,6 +92,9 @@ def probe(path: Path) -> dict:
         # container-processing time with error 2207076, long after the file has
         # been accepted everywhere else, so it is worth recording.
         "aprofile": audio.get("profile"),
+        # Meta's reel specs quote 48 kHz. Recorded so a mismatch is visible at
+        # plan time; on its own it is not known to cause a rejection.
+        "arate": int(audio["sample_rate"]) if (audio.get("sample_rate") or "").isdigit() else None,
         "has_audio": bool(audio),
         "size_bytes": path.stat().st_size,
     }
@@ -118,6 +121,13 @@ def video_warnings(path: Path, meta: dict, platforms: list[str]) -> list[str]:
             out.append(
                 f"audio is AAC {meta['aprofile']}, not AAC-LC -- Instagram will "
                 "reject this with error 2207076; run 'normalise' to fix it"
+            )
+        rate = meta.get("arate")
+        if rate and rate != 48000:
+            out.append(
+                f"audio is {rate} Hz; Meta's reel specs quote 48000 Hz -- "
+                "'normalise' resamples it. Not known to cause a rejection on "
+                "its own, so this is a note rather than a blocker"
             )
     aspect = meta.get("aspect")
     if aspect and not (0.5 < aspect < 0.6):
