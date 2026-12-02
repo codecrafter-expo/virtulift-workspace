@@ -129,6 +129,54 @@ class DecisionRules(unittest.TestCase):
         self.assertEqual(decision.action, classify.SKIP)
 
 
+class DisputedAmountVsUnshippedGoods(unittest.TestCase):
+    """The disputed amount, not the order total, is what must be defended."""
+
+    def test_dispute_matching_unshipped_goods_is_conceded(self):
+        # One parcel delivered, but the disputed amount is the value of the
+        # lines that never went out. Arguing delivery here would be false.
+        dispute = make_dispute(amount=52.41, total=117.23)
+        dispute.order.shipments = [delivered_shipment()]
+        dispute.order.unfulfilled_value = 53.31
+        decision = classify.classify(dispute)
+        self.assertEqual(decision.action, classify.ACCEPT)
+        self.assertIn("never shipped", decision.headline)
+
+    def test_unshipped_remainder_only_weakens_a_mismatched_dispute(self):
+        dispute = make_dispute(amount=49.95, total=117.23, ip_distance_miles=4.0)
+        dispute.order.shipments = [delivered_shipment()]
+        dispute.order.unfulfilled_value = 10.00
+        decision = classify.classify(dispute)
+        self.assertEqual(decision.action, classify.CONTEST)
+        self.assertTrue(
+            any(s.name == "order_partly_unshipped" for s in decision.signals)
+        )
+
+    def test_supplier_delivery_covers_a_missing_shopify_fulfillment(self):
+        # Shopify holds no fulfillment, so every line reads unfulfilled. The
+        # partner's record shows the order delivered: a bookkeeping gap only.
+        dispute = make_dispute(amount=49.95, total=49.95, ip_distance_miles=10.0)
+        dispute.order.shipments = [delivered_shipment(source="supplier")]
+        dispute.order.unfulfilled_value = 49.95
+        decision = classify.classify(dispute)
+        self.assertEqual(decision.action, classify.CONTEST)
+        self.assertTrue(
+            any(s.name == "supplier_covers_unfulfilled" for s in decision.signals)
+        )
+
+    def test_supplier_record_does_not_excuse_real_unfulfilled_lines(self):
+        # Shopify did ship something, so unfulfilled lines are real and a
+        # supplier record for a different parcel must not paper over them.
+        dispute = make_dispute(amount=52.41, total=117.23)
+        dispute.order.shipments = [
+            delivered_shipment(),
+            delivered_shipment(source="supplier"),
+        ]
+        dispute.order.unfulfilled_value = 53.31
+        decision = classify.classify(dispute)
+        self.assertEqual(decision.action, classify.ACCEPT)
+
+
 class PIIGuard(unittest.TestCase):
     def test_email_is_refused(self):
         with self.assertRaises(narrative.PIILeak):

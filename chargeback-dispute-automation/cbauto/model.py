@@ -93,6 +93,7 @@ class OrderFacts:
     ip_location: str = ""
     ip_distance_miles: object = None
     pii_blocked: bool = False
+    unfulfilled_value: float = 0.0
 
     @property
     def delivered_shipments(self):

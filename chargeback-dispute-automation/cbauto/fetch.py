@@ -55,7 +55,10 @@ query OrderFacts($id: ID!) {
     totalRefundedSet { shopMoney { amount } }
     shippingLine { title }
     lineItems(first: 50) {
-      nodes { title quantity sku variantTitle product { handle onlineStoreUrl } }
+      nodes { title quantity sku variantTitle unfulfilledQuantity
+              discountedTotalSet { shopMoney { amount } }
+              originalUnitPriceSet { shopMoney { amount } }
+              product { handle onlineStoreUrl } }
     }
     fulfillments(first: 25) {
       id status displayStatus createdAt deliveredAt inTransitAt estimatedDeliveryAt
@@ -264,10 +267,25 @@ def fetch_order(client, dispute):
             "variant": item.get("variantTitle") or "",
             "sku": item.get("sku") or "",
             "url": (item.get("product") or {}).get("onlineStoreUrl") or "",
+            "unfulfilled_quantity": item.get("unfulfilledQuantity") or 0,
+            "line_total": _money(item.get("discountedTotalSet")),
+            "unit_price": _money(item.get("originalUnitPriceSet")),
         }
         for item in ((node.get("lineItems") or {}).get("nodes") or [])
     ]
     facts.shipments = _shipments_from_order(node)
+
+    # Value of goods that were never shipped. When a dispute is for roughly
+    # this amount, the cardholder is disputing what they never received, and
+    # no amount of delivery proof on the rest of the order answers that.
+    unfulfilled = 0.0
+    for item in facts.line_items:
+        qty = item.get("quantity") or 0
+        pending = item.get("unfulfilled_quantity") or 0
+        if pending and qty:
+            unit = (item.get("line_total") or 0.0) / qty
+            unfulfilled += unit * pending
+    facts.unfulfilled_value = round(unfulfilled, 2)
 
     transactions = node.get("transactions") or []
     facts.payment_attempts = len(

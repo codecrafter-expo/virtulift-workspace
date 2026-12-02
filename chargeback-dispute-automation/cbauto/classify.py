@@ -104,6 +104,57 @@ def classify(dispute):
         decision.add("order_cancelled", -100, "Order cancelled on %s." % order.cancelled_at)
         return decision
 
+    # The disputed amount, not the order total, is what has to be defended.
+    # Shopify's API does not say which lines a dispute covers, but when the
+    # amount lines up with goods that were never shipped, the answer is plain:
+    # the cardholder is disputing what they never got. Delivery proof for the
+    # rest of the order does not touch that, and arguing it would put a false
+    # claim in front of a bank.
+    unfulfilled = getattr(order, "unfulfilled_value", 0.0) or 0.0
+
+    # An order shipped entirely by the fulfilment partner often has no Shopify
+    # fulfillment at all, so every line reads as unfulfilled. That is a
+    # bookkeeping gap, not an undelivered parcel: when the partner's validated
+    # record shows the order delivered and Shopify holds no fulfillment of its
+    # own, the partner's record covers the order. Where Shopify does hold
+    # fulfillments, the unfulfilled lines are real and the partner record only
+    # speaks for the parcel it names.
+    supplier_delivered = any(
+        s.is_delivered and s.source == "supplier" for s in order.shipments
+    )
+    shopify_shipped = any(s.source == "shopify" for s in order.shipments)
+    if unfulfilled > 0 and supplier_delivered and not shopify_shipped:
+        decision.add(
+            "supplier_covers_unfulfilled",
+            0,
+            "Shopify holds no fulfillment for this order, but the partner's record "
+            "shows it delivered; the unfulfilled flag is a bookkeeping gap.",
+        )
+        unfulfilled = 0.0
+
+    if unfulfilled > 0 and dispute.amount > 0:
+        tolerance = max(2.00, dispute.amount * 0.05)
+        if abs(unfulfilled - dispute.amount) <= tolerance:
+            decision.action = ACCEPT
+            decision.headline = (
+                "The disputed %.2f %s matches %.2f %s of goods on this order that "
+                "were never shipped. This is a claim for undelivered items."
+                % (dispute.amount, dispute.currency, unfulfilled, order.currency)
+            )
+            decision.add(
+                "dispute_matches_unshipped_goods",
+                -100,
+                "%.2f %s of this order is still unfulfilled, within %.2f of the "
+                "disputed amount." % (unfulfilled, order.currency, tolerance),
+            )
+            return decision
+        decision.add(
+            "order_partly_unshipped",
+            -15,
+            "%.2f %s of this order was never shipped, against a %.2f %s dispute."
+            % (unfulfilled, order.currency, dispute.amount, dispute.currency),
+        )
+
     if order.refunded >= dispute.amount > 0:
         decision.action = ACCEPT
         decision.headline = (

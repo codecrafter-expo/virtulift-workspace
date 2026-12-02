@@ -36,24 +36,28 @@ and why `plan` exists at all.
 
 ---
 
-## Blocked right now: two access scopes
+## The API cannot file. This is permanent.
 
-`preflight` currently fails. The custom app **CELESTELAMOUR** holds 161 scopes
-but not these two:
+`read_shopify_payments_dispute_evidences` and
+`write_shopify_payments_dispute_evidences` are **restricted scopes**. Per
+[Shopify's access-scope docs](https://shopify.dev/docs/api/usage/access-scopes),
+to be granted them an app must use **public distribution** and **dispute or
+chargeback management must be a core part of what it does** -- "apps outside
+the dispute space aren't granted these scopes".
 
-```
-read_shopify_payments_dispute_evidences
-write_shopify_payments_dispute_evidences
-```
+A custom app for one store cannot hold them, now or later. Adding them to the
+app configuration does nothing; the scopes are simply not issued. This was
+tested against the live account: the app went from 161 to 188 scopes and the
+two dispute-evidence scopes were still absent.
 
-Without them the evidence record cannot be read or written, so nothing can be
-filed. Add both in the custom app's configuration and **reinstall the app** so
-the token picks them up:
+So the write step is done in the Shopify admin, not through the API. What this
+tool does is everything up to that point: read the records, decide whether to
+contest, draft and verify the wording, and hand over a packet that is pasted
+into the admin's chargeback response form.
 
-<https://admin.shopify.com/store/5k20rb-1r/settings/apps/development/293085806593/configuration>
-
-Until then, `plan --simulate-evidence` drafts and verifies the full wording so
-it can be reviewed, and refuses to file it (there is no evidence id to write to).
+`plan --simulate-evidence` is therefore the normal mode. `respond` is kept
+because the mutation is correct and would work for an app that holds the
+scopes, but it cannot run here.
 
 ### The other limit: protected customer data
 
