@@ -318,6 +318,33 @@ The lesson is the alerting one: both failures were loud in the log and silent
 everywhere else. `SMTP_HOST` / `ALERT_EMAIL_TO` are still unset, so the 6-hour
 alert reached a file and a toast on a machine nobody was looking at.
 
+## Sports bras - rewritten and mapped, 2026-12-02
+
+Three bra lines become ONE supplier trio. Never three singles: one line of
+8065744306227 is one Amazon order for a 3-pack, so three lines would buy nine
+bras. See bra_rewrite.py; the index is built by build_bra_index.py.
+
+**Mapped in AutoDS and verified.** The Connect flow defaults Supplier Source to
+**Aliexpress** - submitting an Amazon ASIN against it silently bounces to the
+untracked list and connects nothing, which cost one wasted attempt. Set the
+source to Amazon first; AutoDS then pre-fills an ASIN from the product's own
+SKUs and connects the whole product.
+
+The result was read back rather than trusted, because this UI put 6 wrong and
+10 empty out of 30 on 2026-11-18 while reporting success:
+
+    AutoDS variants tab : 52 rows, 52 distinct ASINs, 52 IN STOCK, 0 out of stock
+    BRA-AUTODS-MAPPING  : 52 rows, 52 distinct ASINs
+    FNV-1a of both, over sorted "trio|size=asin" : a44a6152
+
+Identical, so every variant points at exactly the ASIN it should. Rerun that
+check any time by diffing the Variants tab against BRA-AUTODS-MAPPING.csv -
+`build_bra_index.py --csv` regenerates the sheet from Shopify.
+
+Worth noting there are 52 DISTINCT ASINs, not 13: every size of every trio is
+its own Amazon child item. And B0DNPYC8CZ, the listing the owner sent, is the
+Black+white+blue / Medium pack - already in the set.
+
 ## Known limits worth writing down
 
 - `orders(first: 25)` - the 25 newest paid, un-rewritten orders. If the watcher
