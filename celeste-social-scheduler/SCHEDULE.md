@@ -213,10 +213,26 @@ Keep the two in step by copying `scheduler/`, `run_task.pyw` and `captions.csv`
 over after any change here. `state/` and `videos/normalised/` live only in the
 runtime.
 
-**The task:** `CelesteSocialScheduler`, every 5 minutes, started by
-`run_task.pyw` under `pythonw.exe` so it has no console -- otherwise it would
-flash a window a few hundred times a day. Everything it does is appended to
-`state/runner.log`.
+**Two tasks, both running `run_task.pyw` under `pythonw.exe`** so neither has
+a console -- otherwise they would flash a window a few hundred times a day.
+Everything either does is appended to `state/runner.log`. Note the runner logs
+*nothing* when the queue is armed and no slot is due, so silence is normal.
+
+| task | fires | wakes the machine |
+|---|---|---|
+| `CelesteSocialScheduler` | every 5 minutes | no |
+| `CelesteSocialSchedulerWake` | once per Instagram slot (25 triggers) | **yes** |
+
+They are split because "wake the computer to run" is a property of the task,
+not of a trigger. One task doing both would wake the machine every 5 minutes
+for the whole run, which on a laptop means it never really sleeps. The wake
+task carries one trigger per slot, so the machine wakes 25 times, publishes,
+and goes back to sleep; the 5-minute task is the catch-up pass while it is
+already awake. Rebuild the wake task after any re-plan:
+
+```
+python -m scheduler.cli install-wake-task --yes
+```
 
 **The two surfaces behave differently, and this matters:**
 
@@ -230,17 +246,19 @@ you call `media_publish` -- so the local runner has to be alive at the slot
 time. A missed slot is not lost: the runner publishes anything up to
 `--max-late` (12h) behind, and retries three times before giving up.
 
-**Sleep is the live risk.** This machine sleeps after 45 minutes idle, and
-wake timers are disabled system-wide (AC and DC), so a task cannot wake it. The
-task is registered with `WakeToRun` and `StartWhenAvailable` so it will wake
-the machine *once wake timers are enabled* -- until then, Instagram slots that
-fall while it is asleep publish late rather than on time. Enabling wake timers
-is a system power setting and was left for the owner:
+**Sleep.** This machine is a laptop and sleeps after 45 minutes idle. Wake
+timers were disabled system-wide, which meant no task could wake it; they were
+enabled on 2026-12-02 with the owner's agreement, on both AC and battery:
 
 ```
 powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1
+powercfg /setdcvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1
 powercfg /setactive SCHEME_CURRENT
 ```
+
+With those on and the wake task registered, Instagram slots fire on time from
+sleep. If a wake is ever missed the slot is not lost: the 5-minute task
+publishes anything up to `--max-late` (12h) behind, retrying three times.
 
 **Hosting:** Instagram fetches each video from the Shopify Files CDN. Files at
 or under 20 MB go up as a generic file and are served back byte-for-byte. Six
@@ -252,11 +270,11 @@ that is not in the source.
 **To stop it:**
 
 ```
-python -m scheduler.cli remove-task          # unregister the 5-minute task
+python -m scheduler.cli remove-task          # unregister BOTH tasks
 python -m scheduler.cli cancel --yes         # withdraw every slot not yet posted
 ```
 
-Removing the task stops Instagram only. The Facebook reels are already held by
+Removing the tasks stops Instagram only. The Facebook reels are already held by
 Meta at that point and have to be cancelled separately.
 
 **Video 7 is queued twice.** It was published by hand on 2026-12-01 and its

@@ -29,6 +29,13 @@ from . import (config, discover, doctor, facebook, host, instagram, normalise,
 from .graph import Graph, GraphError
 
 TASK_NAME = "CelesteSocialScheduler"
+# A second task that exists only to wake the machine at the Instagram slot
+# times. It cannot be folded into the 5-minute task: "wake the computer to run"
+# is a property of the task, not of a trigger, so a 5-minute task with WakeToRun
+# would wake the machine every 5 minutes for the whole run -- on a laptop that
+# means it never really sleeps. Facebook needs none of this; Meta publishes
+# those server-side.
+WAKE_TASK_NAME = TASK_NAME + "Wake"
 
 
 # ------------------------------------------------------------------ plan ----
@@ -426,13 +433,124 @@ def cmd_install_task(args) -> int:
     return out.returncode
 
 
-def cmd_remove_task(args) -> int:
-    out = subprocess.run(
-        ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
-        capture_output=True, text=True,
+WAKE_TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Wakes this machine at each Instagram slot time and publishes \
+it. Facebook is scheduled server-side by Meta and needs no wake.</Description>
+  </RegistrationInfo>
+  <Triggers>
+{triggers}
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <Enabled>true</Enabled>
+    <WakeToRun>true</WakeToRun>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{command}</Command>
+      <Arguments>{arguments}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
+def cmd_install_wake_task(args) -> int:
+    from xml.sax.saxutils import escape
+
+    project = config.PROJECT_DIR
+    if ".claude" in project.parts and "worktrees" in project.parts:
+        print("Refusing to register a task from a git worktree.")
+        return 1
+
+    launcher = project / "run_task.pyw"
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if not launcher.is_file() or not pythonw.is_file():
+        print("Need both run_task.pyw and pythonw.exe to register a silent task.")
+        return 1
+
+    queue = planner.load()
+    now = dt.datetime.now(dt.timezone.utc)
+    times = sorted(
+        dt.datetime.fromisoformat(s["publish_at_utc"].replace("Z", "+00:00"))
+        for s in queue["slots"]
+        if s["platform"] == "instagram"
+        and s["status"] in ("armed", "retry", "pending", "scheduled")
     )
-    print(out.stdout.strip() or out.stderr.strip())
-    return out.returncode
+    times = [t for t in times if t > now]
+    if not times:
+        print("No Instagram slots still ahead; nothing to wake for.")
+        return 0
+
+    triggers = "\n".join(
+        "    <TimeTrigger><StartBoundary>"
+        f"{t.astimezone().strftime('%Y-%m-%dT%H:%M:%S')}"
+        "</StartBoundary><Enabled>true</Enabled></TimeTrigger>"
+        for t in times
+    )
+    xml = WAKE_TASK_XML.format(
+        triggers=triggers,
+        command=escape(str(pythonw)),
+        arguments=escape(f'"{launcher}"'),
+    )
+
+    print(f"Wake task to register: {WAKE_TASK_NAME}")
+    print(f"  {len(times)} trigger(s), first {times[0].astimezone():%Y-%m-%d %H:%M}, "
+          f"last {times[-1].astimezone():%Y-%m-%d %H:%M} (local)")
+    print("  Wake timers must also be enabled in Windows power settings, or the")
+    print("  machine will not actually wake:")
+    print("    powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1")
+    print("    powercfg /setdcvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1")
+    print("    powercfg /setactive SCHEME_CURRENT")
+    if not args.yes:
+        print("\nNothing registered. Re-run with --yes to create it.")
+        return 2
+
+    # schtasks /XML insists on UTF-16.
+    tmp = config.STATE_DIR / "_waketask.xml"
+    config.ensure_state()
+    tmp.write_text(xml, encoding="utf-16")
+    try:
+        out = subprocess.run(
+            ["schtasks", "/Create", "/TN", WAKE_TASK_NAME, "/XML", str(tmp), "/F"],
+            capture_output=True, text=True,
+        )
+        print(out.stdout.strip() or out.stderr.strip())
+        return out.returncode
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def cmd_remove_task(args) -> int:
+    # WAKE_TASK_NAME is registered separately (see install-wake-task) and is
+    # easy to forget: left behind it would keep waking the machine at times
+    # that no longer mean anything. Remove both, and do not treat "does not
+    # exist" as a failure.
+    worst = 0
+    for name in (TASK_NAME, WAKE_TASK_NAME):
+        out = subprocess.run(
+            ["schtasks", "/Delete", "/TN", name, "/F"],
+            capture_output=True, text=True,
+        )
+        text = (out.stdout or out.stderr or "").strip()
+        if out.returncode != 0 and "cannot find" in text.lower():
+            print(f"{name}: not registered")
+            continue
+        print(f"{name}: {text}")
+        worst = worst or out.returncode
+    return worst
 
 
 # ------------------------------------------------------------------- main ---
@@ -513,7 +631,12 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--every", type=int, default=5, help="minutes between checks")
     i.add_argument("--yes", action="store_true")
 
-    sub.add_parser("remove-task", help="delete the Task Scheduler job")
+    iw = sub.add_parser("install-wake-task",
+                        help="register a task that wakes the machine at each "
+                             "Instagram slot time")
+    iw.add_argument("--yes", action="store_true")
+
+    sub.add_parser("remove-task", help="delete both Task Scheduler jobs")
     return ap
 
 
@@ -555,6 +678,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if cmd == "install-task":
         return cmd_install_task(args)
+    if cmd == "install-wake-task":
+        return cmd_install_wake_task(args)
     if cmd == "remove-task":
         return cmd_remove_task(args)
     return 1
