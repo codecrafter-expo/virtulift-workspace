@@ -846,3 +846,76 @@ The v10 PDP renders **"Buy 2 Get 1 Free" 42 times** from
 Checkout honours B1G1F, so the ads match what a buyer actually receives, but the
 landing page contradicts the ad that brought them. Flagged to the owner three
 times; the campaign was switched on before it was fixed.
+
+## 2026-12-01 - why Meta reported 2 purchases when Shopify had 3
+
+Shopify recorded 3 orders, all carrying `utm_campaign = Creative/Interest
+Testing`. Meta attributed 2. The owner was right, and the gap is structural,
+not a reporting lag.
+
+| order | UTC | wallet | utm_term | Meta |
+|---|---|---|---|---|
+| #1271 | 08:07 | **SHOPIFY_PAY** | Athleisure + Streetwear - v3LP @catshrank (3) | **missing** |
+| #1272 | 13:42 | APPLE_PAY | Fabletics - v10LP | attributed |
+| #1273 | 19:28 | SHOPIFY_PAY | Athleisure + Streetwear - v3LP @catshrank batch#66 (6) | attributed |
+
+Meta's revenue figure settles it: **$172.84** = $64.95 (#1272) + $107.89
+(#1273) exactly. #1271 is absent, not mis-attributed. It appears in **no**
+attribution window (1d/7d/28d click, 1d/7d view), under **no** purchase
+action_type, and in **no** other campaign - account-wide is 2.
+
+### The cause: the Purchase event fired from a different domain
+
+Pixel `1422010409258940` received **9 Purchase events** on Dec 1 - three per
+order, from three senders. Broken down by URL:
+
+| source URL | events | = orders |
+|---|---|---|
+| `https://celestelamour.com/` | 6 | 2 |
+| **`https://shop.app/`** | **3** | **1** |
+
+and by device: `mobile_iphone` 6, `mobile_android_phone` 3.
+
+One order completed checkout **on shop.app**, Shop Pay's own domain. Meta's
+`_fbp` / `_fbc` cookies are first-party to `celestelamour.com` and do not exist
+on `shop.app`, so that Purchase reached Meta with no click identity attached and
+could not be tied to the ad.
+
+It is #1271 by elimination: #1272 was Apple Pay on an iPhone, and #1273 is
+attributed - which it could only be if its event carried the celestelamour
+cookie. That leaves #1271 as the shop.app / Android one. (Shop Pay sometimes
+completes inline on the merchant domain and sometimes redirects to shop.app;
+that is the difference between #1273 and #1271, not Shop Pay itself.)
+
+Corroborating signature: the ad set shows **2 add-to-carts and 0 purchases**
+today. Meta held the click identity through ATC on celestelamour.com and lost it
+at the purchase step - exactly what a cross-domain checkout looks like.
+
+### Scale of the blind spot
+
+Since 2026-11-01, test and Trybe orders excluded:
+
+| wallet | orders | share | revenue |
+|---|---|---|---|
+| **SHOPIFY_PAY** | **15** | **68.2%** | $954.48 |
+| card / other | 5 | 22.7% | $520.53 |
+| APPLE_PAY | 2 | 9.1% | $117.89 |
+
+**Two thirds of orders go through Shop Pay.** Every one that completes on
+shop.app rather than inline is invisible to Meta's click attribution. Today that
+was 1 of 3 orders and $64.95 of $237.79 - Meta under-reported revenue by 27%.
+
+### What follows
+
+- **Judge this campaign on Shopify's UTMs, not Meta's purchase column.** Meta's
+  number is a floor, not a count. `attrib_gap.py` lines the two up.
+- The fix is server-side: Shopify's Meta sales channel must share Purchase via
+  the Conversions API with customer data for advanced matching (email, phone),
+  and a stable `event_id` for dedup. Automatic matching is already on at the
+  pixel (`em, fn, ln, ge, ph, ct, st, zp, db, country, external_id`), so the gap
+  is the missing server-side send for the shop.app path, not the pixel config.
+- **Three Purchase events per order** is its own risk. Dedup is holding today -
+  9 events became 2 conversions plus 1 unattributed - but if an `event_id` ever
+  drifts between senders this flips from under-counting to 3x over-counting.
+  This is the same multi-sender problem already recorded under
+  "Meta ATC/IC inflation".
