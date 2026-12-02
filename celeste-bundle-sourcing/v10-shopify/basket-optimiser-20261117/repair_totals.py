@@ -125,7 +125,8 @@ def repair(name, send):
     # The same solver the watcher uses, so the repair and the thing it repairs
     # cannot drift apart.
     owed = W.balance_lines(calc_id, [(u[0], u[1], u[2]) for u in units],
-                           0.0, lambda m: print("   " + m.strip()))
+                           0.0, lambda m: print("   " + m.strip()),
+                           out_of(units[-1][3]))
     if owed is None:
         return False
 
