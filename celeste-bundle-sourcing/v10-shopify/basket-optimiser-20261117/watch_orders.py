@@ -61,6 +61,7 @@ import argparse, calendar, json, os, sys, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import order_rewrite as OR
+import bra_rewrite as BR
 import alerting as ALERTS
 
 ENV = r"C:\Users\keita\OneDrive\Desktop\Claude Code\halara-pipeline\.env"
@@ -294,6 +295,58 @@ def log(msg):
             fh.write(line + "\n")
     except Exception:
         pass
+
+
+def plan_order(shaped):
+    """One plan covering everything on the order that we source.
+
+    An order can hold leggings AND bras - #1273 and #1256 both do - and they
+    are planned by different code: the leggings by an optimiser over a basket
+    book, the bras by a fixed trio lookup. They have to be committed as ONE
+    edit, because two edits on the same order means two chances to leave the
+    money unbalanced.
+
+    If either planner refuses for a real reason the WHOLE order is refused.
+    Rewriting the leggings and leaving the bras would produce an order that
+    looks done, is tagged done, and still buys nothing for half of it - which
+    is worse than refusing, because the alert would never fire for it.
+    """
+    legs = OR.plan(shaped)
+    bras = BR.plan(shaped)
+    legs_none = (not legs.get("ok")) and "no V10 lines" in (legs.get("why") or "")
+    bras_none = (not bras.get("ok")) and "no sports-bra lines" in (bras.get("why") or "")
+
+    if legs_none and bras_none:
+        return {"ok": False, "noneOfOurs": True,
+                "why": "nothing on this order is ours to source"}
+    if not legs.get("ok") and not legs_none:
+        return legs
+    if not bras.get("ok") and not bras_none:
+        return bras
+
+    parts = [x for x in (legs, bras) if x.get("ok")]
+    if len(parts) == 1:
+        return parts[0]
+
+    # Both. Merge into one edit and re-split the money across every added line.
+    adds = [dict(a) for x in parts for a in x["adds"]]
+    removes = [r for x in parts for r in x["removes"]]
+    target = round(sum(x["targetTotalUSD"] for x in parts), 2)
+    n = len(adds)
+    base = int(round(target * 100)) // n
+    rem = int(round(target * 100)) - base * n
+    for i, a in enumerate(adds):
+        a["chargeUSD"] = round((base + (rem if i == n - 1 else 0)) / 100.0, 2)
+    return {"ok": True, "kind": "mixed", "orderName": shaped.get("name"),
+            "tier": "+".join(x.get("tier", "?") for x in parts),
+            "size": "+".join(str(x.get("size", "?")) for x in parts),
+            "colourSet": " | ".join(x.get("colourSet", "") for x in parts),
+            "bundleCount": sum(x.get("bundleCount", 1) for x in parts),
+            "removes": removes, "adds": adds, "targetTotalUSD": target,
+            "costUSD": sum(x["costUSD"] for x in parts if x.get("costUSD") is not None)
+                       or None,
+            "savingUSD": sum(x["savingUSD"] for x in parts
+                             if x.get("savingUSD") is not None) or None}
 
 
 def set_line_discount(calc_id, line_id, amount):
@@ -543,9 +596,9 @@ def one_pass(send, alert_after, not_before=None):
         shaped = to_planner_shape(o)
         if not shaped["line_items"]:
             continue
-        p = OR.plan(shaped)
+        p = plan_order(shaped)
         why = p.get("why") or ""
-        if not p.get("ok") and "no V10 lines" in why:
+        if not p.get("ok") and p.get("noneOfOurs"):
             continue                       # nothing of ours on this order
 
         looked += 1
@@ -554,9 +607,15 @@ def one_pass(send, alert_after, not_before=None):
             refused += 1
             log("%s REFUSED: %s" % (o["name"], why))
         else:
-            log("%s  %s/%s  %s  ->  $%.2f (saving $%.2f), %d lines"
+            # The bras have no supplier catalogue - their cost is whatever
+            # Amazon charges for the trio - so do not print "$0.00" and let it
+            # read as free.
+            cost = p.get("costUSD")
+            money = ("->  $%.2f (saving $%.2f)" % (cost, p.get("savingUSD") or 0.0)
+                     if cost is not None else "->  supplier cost not catalogued")
+            log("%s  %s/%s  %s  %s, %d lines"
                 % (o["name"], p["tier"], p["size"], p["colourSet"][:38],
-                   p["costUSD"], p["savingUSD"], len(p["adds"])))
+                   money, len(p["adds"])))
             for a in p["adds"]:
                 log("     %dx %-24s %-24s %-12s charge $%.2f"
                     % (a["quantity"], a["item"][:24], a["sku"], a["asin"], a["chargeUSD"]))
