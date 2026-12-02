@@ -849,6 +849,14 @@ times; the campaign was switched on before it was fixed.
 
 ## 2026-12-01 - why Meta reported 2 purchases when Shopify had 3
 
+> **CORRECTED 2026-12-02. The shop.app explanation below is WRONG.** It was
+> inferred from aggregate counts (6 celestelamour vs 3 shop.app) without
+> breaking them down per hour. Per hour, EVERY order splits 2 x
+> celestelamour.com + 1 x shop.app - the shop.app event is the browser pixel
+> on the Shop Pay confirmation page and it happens on all three. The device
+> claim is wrong too: #1273 is the Android order, #1271 and #1272 are
+> iPhone. See the corrected section at the end of this file.
+
 Shopify recorded 3 orders, all carrying `utm_campaign = Creative/Interest
 Testing`. Meta attributed 2. The owner was right, and the gap is structural,
 not a reporting lag.
@@ -919,3 +927,79 @@ was 1 of 3 orders and $64.95 of $237.79 - Meta under-reported revenue by 27%.
   drifts between senders this flips from under-counting to 3x over-counting.
   This is the same multi-sender problem already recorded under
   "Meta ATC/IC inflation".
+
+## 2026-12-02 - CORRECTION, and what the Events Manager screen actually says
+
+### My shop.app explanation was wrong
+
+Per-hour, split by source URL:
+
+| hour (UTC) | order | celestelamour.com | shop.app | device |
+|---|---|---|---|---|
+| 08:00 | #1271 | 2 | 1 | iPhone |
+| 13:00 | #1272 | 2 | 1 | iPhone |
+| 19:00 | #1273 | 2 | 1 | Android |
+
+**Every order has the identical split.** The single `shop.app` event per order is
+the browser pixel firing on the Shop Pay confirmation page; the two
+`celestelamour.com` events are the server sends. It is not unique to #1271, so
+it cannot explain why #1271 alone is unattributed. The aggregate 6-vs-3 looked
+like "one order came from shop.app" and I read it that way without checking the
+per-hour breakdown. **An aggregate that is consistent with a hypothesis is not
+evidence for it; break it down along the axis that would falsify it.**
+
+### "3 purchases" in Events Manager is 3 EVENTS for 1 ORDER
+
+Events Manager counts events RECEIVED, before deduplication and before
+attribution. Meta's own tooltip on that screen says so: *events are unattributed
+and may be discarded due to deduplication, data policies and more; total events
+here may differ from the attributed conversions in your ad campaigns.*
+
+The hovered bucket (Dec 1, 7:00AM-1:00PM) shows Browser 1 + Server 2 = 3. That
+is **one order sent three times** by three senders - the browser pixel,
+Conversions API via Shopify, and Conversions API with Meta. The same screen's
+"Additional conversions reported from the Conversions API: **+100% vs pixel
+alone**" is the same fact stated another way.
+
+Across Dec 1 the pixel received **9** Purchase events for **3** orders - exactly
+3 each. Dedup collapses each trio into one conversion. So 3 events = 1 purchase,
+and the screenshot is not evidence of a third attributed purchase.
+
+### What the #1271 gap is NOT
+
+Ruled out by evidence:
+
+- **not lag** - Dec 1 re-read a day later still reads 2 purchases / $172.84
+- **not Shop Pay or cross-domain** - identical event split on all three orders
+- **not a broken CAPI** - all three orders sent all three events
+- **not poor matching** - Purchase EMQ is 9.0/10 and 100% of Purchase events
+  carry hashed email, first/last name, city, state, ZIP and country
+- **not a missing attribution window** - absent from 1d/7d/28d click and
+  1d/7d view alike
+- **not mis-attribution elsewhere** - account-wide Dec 1 is 2 purchases
+
+The event plumbing is identical across all three orders, so the cause is not
+configuration. What differs is only whether Meta could tie that one buyer to a
+paid click.
+
+### What it most likely IS - and where to confirm it
+
+Two candidates remain, neither visible through the Marketing API:
+
+1. **Discarded at deduplication.** The tooltip names this explicitly. If
+   #1271's three events shared an `event_id` with another order's, Meta would
+   count them as received and then drop them as duplicates - producing exactly
+   this pattern. Check Events Manager -> Purchase -> View details ->
+   Deduplication.
+2. **Data-policy exclusion for that user** (iOS ATT opt-out). Meta receives the
+   event, counts it, and is not permitted to use it for ad attribution. Per
+   user, not per platform - #1272 was also an iPhone and did attribute.
+
+Also worth opening: the **Diagnostics tab carries 1 open issue** on this
+dataset.
+
+### The practical position
+
+Meta's purchase column under-reports and should be treated as a floor. Dec 1
+truth: **3 orders, $237.79, on $85.83 spend - true ROAS 2.77**, against the 2.02
+Ads Manager shows. `attrib_gap.py` reconciles the two sides on demand.
