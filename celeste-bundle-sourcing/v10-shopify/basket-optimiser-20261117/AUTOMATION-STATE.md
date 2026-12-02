@@ -271,6 +271,53 @@ reads 1 there - which looks exactly like a rewrite that did not fire.
   only the exhausted one. The listing was fully paginated first - a short page
   once hid the live B1G1F discount in this store.
 
+## The plan change, 2026-12-01 - and what it did NOT break
+
+The store came off Plus. Every pass then died with
+
+    ACCESS_DENIED: This app is not approved to access the Customer object.
+    Access to personally identifiable information ... is only available on
+    Shopify, Advanced, and Plus plans.
+
+**Order editing is not gated.** That is worth saying first, because "no Plus"
+sounds like the whole approach is gone. Probed against a real order without
+committing: `orderEditBegin`, `orderEditSetQuantity`, `orderEditAddVariant` and
+`orderEditAddLineItemDiscount` all succeed on this plan. Nothing about the
+rewrite needs Plus.
+
+What broke was one unused line in `ORDERS_Q`:
+
+    shippingAddress { firstName lastName address1 ... phone }
+
+Asking for PII fails the WHOLE query, not just that field, so a block nothing
+read stopped the automation dead. The rewrite works on line items, variants and
+money; it never needed a name or an address. **Do not add customer fields back
+to any query this automation runs.**
+
+### Two failures, not one
+
+The log is worth reading carefully here. The PII error started on 12-01, but
+the automation had already stopped on 11-29, refusing every order with
+
+    REFUSING TO COMMIT: the staged edit would leave $-0.01 outstanding
+
+That was the zero-discount case: when the basket costs exactly what the
+customer paid - a $64.95 pack replacing $64.95 of leggings - the right discount
+is none at all, and Shopify rejects a discount of $0.00 outright. A solver that
+always applies at least a cent cannot express "no discount" and lands a cent
+light. The guard caught it every time, which is why no money moved; it just had
+nothing to offer instead. `balance_lines` now takes the balance measured after
+the adds, returns immediately when it is already zero, and refuses outright
+when the basket costs LESS than what it replaces, which no discount can fix.
+
+Six paid orders backed up behind the two of them, the oldest near 100 hours,
+each buying nothing. All were rewritten once both were fixed, and all 20
+rewritten orders balance against what the customer paid.
+
+The lesson is the alerting one: both failures were loud in the log and silent
+everywhere else. `SMTP_HOST` / `ALERT_EMAIL_TO` are still unset, so the 6-hour
+alert reached a file and a toast on a machine nobody was looking at.
+
 ## Known limits worth writing down
 
 - `orders(first: 25)` - the 25 newest paid, un-rewritten orders. If the watcher
