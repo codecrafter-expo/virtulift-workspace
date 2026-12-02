@@ -58,6 +58,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `johnmalek-memes` | Meme format pipeline |
 | `clip-playbook` | Streamer clip accounts |
 | `atkins-doc` | Health-content doc |
+| `finlit-venture` | Youth financial-literacy venture: 16-competitor 990 teardown + grades 5-8 business plan |
 
 ## Tooling
 

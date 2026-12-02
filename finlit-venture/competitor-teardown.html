@@ -1,0 +1,596 @@
+<title>Youth FinLit Competitor Teardown</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: single measured column; full-bleed data bands break out to edge-to-edge rules. */
+:root{
+  --bg:#FBFAF7; --surface:#FFFFFF; --sunk:#F3F1EB;
+  --ink:#14171C; --muted:#5B6470; --faint:#8C95A1;
+  --rule:#DFDCD4; --rule-strong:#C3BFB4;
+  --accent:#1B4D5C; --accent-soft:#E2ECEF;
+  --pos:#1E6B4F; --neg:#A8392A; --warn:#8A6210;
+  --display:"Newsreader",Georgia,"Times New Roman",serif;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0E1116; --surface:#161B22; --sunk:#12161C;
+  --ink:#E8E6E1; --muted:#99A2AE; --faint:#6E7884;
+  --rule:#262D36; --rule-strong:#39414C;
+  --accent:#74B6C6; --accent-soft:#15272D;
+  --pos:#54B98D; --neg:#E58571; --warn:#D9A845;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E1116; --surface:#161B22; --sunk:#12161C;
+  --ink:#E8E6E1; --muted:#99A2AE; --faint:#6E7884;
+  --rule:#262D36; --rule-strong:#39414C;
+  --accent:#74B6C6; --accent-soft:#15272D;
+  --pos:#54B98D; --neg:#E58571; --warn:#D9A845;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wide{max-width:1120px}
+
+/* masthead */
+.masthead{background:var(--accent-soft);border-bottom:1px solid var(--rule-strong);margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.75rem);padding-bottom:2.25rem}
+.eyebrow{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(2rem,6vw,3.1rem);line-height:1.08;margin:.6rem 0 .5rem;text-wrap:balance;letter-spacing:-.015em}
+.standfirst{font-family:var(--display);font-size:clamp(1.05rem,2.6vw,1.3rem);line-height:1.5;color:var(--muted);max-width:60ch;margin:0}
+.byline{font-family:var(--mono);font-size:.7rem;color:var(--faint);margin-top:1.4rem;letter-spacing:.03em}
+
+section{padding-block:2.6rem}
+section+section{border-top:1px solid var(--rule)}
+h2{font-family:var(--display);font-weight:600;font-size:clamp(1.45rem,3.6vw,1.95rem);line-height:1.2;margin:0 0 .35rem;letter-spacing:-.01em;text-wrap:balance}
+h3{font-family:var(--sans);font-weight:600;font-size:1.02rem;margin:1.8rem 0 .4rem;letter-spacing:-.005em}
+.dek{color:var(--muted);max-width:66ch;margin:0 0 1.5rem}
+p{max-width:68ch}
+a{color:var(--accent)}
+
+/* stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:1.5rem 0}
+.tile{background:var(--surface);padding:1.1rem 1rem;min-width:0}
+.tile .n{font-family:var(--mono);font-size:1.6rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--accent)}
+.tile .l{font-size:.78rem;color:var(--muted);margin-top:.4rem;line-height:1.4}
+
+/* tables */
+.scroll{overflow-x:auto;margin:1.4rem 0;border:1px solid var(--rule);background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:.82rem}
+th,td{padding:.55rem .7rem;text-align:left;border-bottom:1px solid var(--rule);white-space:nowrap}
+thead th{background:var(--sunk);font-family:var(--mono);font-size:.64rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600;position:sticky;top:0}
+td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+tbody tr:last-child td{border-bottom:0}
+tbody tr.rule-top td{border-top:2px solid var(--rule-strong)}
+.org{font-weight:600;white-space:normal;min-width:190px}
+.org small{display:block;font-weight:400;color:var(--faint);font-size:.72rem;font-family:var(--sans)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.tag{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.07em;text-transform:uppercase;padding:.14rem .4rem;border:1px solid currentColor;border-radius:2px;vertical-align:1px}
+.t-np{color:var(--accent)}.t-fp{color:var(--warn)}
+
+/* sparkline grid */
+.sparks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:1.4rem 0}
+.spark{background:var(--surface);padding:.9rem .9rem 1rem;min-width:0}
+.spark h4{margin:0 0 .15rem;font-size:.82rem;font-weight:600}
+.spark .sub{font-family:var(--mono);font-size:.66rem;color:var(--faint);margin-bottom:.5rem}
+.spark svg{display:block;width:100%;height:auto;max-width:100%}
+.delta{font-family:var(--mono);font-size:.72rem;font-weight:600;margin-top:.45rem;font-variant-numeric:tabular-nums}
+
+/* competitor cards */
+.co{border:1px solid var(--rule);background:var(--surface);margin:1.4rem 0;padding:1.3rem 1.2rem}
+.co-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.6rem;border-bottom:1px solid var(--rule);padding-bottom:.7rem;margin-bottom:.9rem}
+.co-rank{font-family:var(--mono);font-size:.72rem;color:var(--faint);font-weight:600}
+.co-name{font-family:var(--display);font-size:1.3rem;font-weight:600;letter-spacing:-.01em;margin:0}
+.co-meta{font-family:var(--mono);font-size:.66rem;color:var(--muted);width:100%;letter-spacing:.02em}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.9rem 1.6rem;margin:0}
+.f{min-width:0}
+.f dt{font-family:var(--mono);font-size:.63rem;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:.2rem}
+.f dd{margin:0;font-size:.875rem;line-height:1.55}
+.f dd b{font-variant-numeric:tabular-nums;font-family:var(--mono);font-weight:600;font-size:.84rem}
+.verdict{margin-top:1rem;padding:.75rem .9rem;background:var(--sunk);border-left:3px solid var(--accent);font-size:.875rem;line-height:1.55}
+.verdict b{font-weight:600}
+.verdict.warnbar{border-left-color:var(--neg)}
+
+/* gaps */
+.gap{border-top:1px solid var(--rule);padding-top:1.1rem;margin-top:1.1rem}
+.gap:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.gap-n{font-family:var(--mono);font-size:.68rem;color:var(--accent);font-weight:600;letter-spacing:.1em}
+.gap h3{margin:.2rem 0 .4rem;font-family:var(--display);font-size:1.15rem;font-weight:600}
+.gap p{margin:0 0 .5rem}
+.evidence{font-size:.8rem;color:var(--muted);border-left:2px solid var(--rule-strong);padding-left:.75rem;margin:.55rem 0 0;max-width:66ch}
+.evidence b{color:var(--ink);font-family:var(--mono);font-size:.76rem;font-variant-numeric:tabular-nums}
+
+ul{max-width:68ch;padding-left:1.15rem}
+li{margin-bottom:.35rem}
+.src{font-size:.78rem;color:var(--muted)}
+.src li{margin-bottom:.45rem}
+.note{font-size:.8rem;color:var(--muted);font-style:italic;max-width:66ch}
+footer{border-top:1px solid var(--rule-strong);padding-block:2rem;font-size:.78rem;color:var(--faint)}
+@media (max-width:520px){
+  table{min-width:620px}
+  .co{padding:1rem .85rem}
+}
+</style>
+
+<header class="masthead">
+  <div class="wrap">
+    <div class="eyebrow">Market teardown · December 2026</div>
+    <h1>Who already owns youth financial literacy</h1>
+    <p class="standfirst">Sixteen organisations teach money and entrepreneurship to American students. Here is what each one actually earns, who pays, who they reach — and the six things none of them do.</p>
+    <p class="byline">Financials from IRS Form 990 filings via ProPublica Nonprofit Explorer and from SEC filings. Most recent fiscal year with data. Figures are as filed.</p>
+  </div>
+</header>
+
+<main>
+
+<section class="wrap">
+  <h2>Why the window is open right now</h2>
+  <p class="dek">Three things changed between 2024 and 2026. A legal mandate arrived, a city put money behind it, and the biggest commercial player in the category collapsed.</p>
+
+  <div class="tiles">
+    <div class="tile"><div class="n">39</div><div class="l">States requiring personal finance to graduate — 26 standalone, 13 embedded (CEE, 2026)</div></div>
+    <div class="tile"><div class="n">2026&#8209;27</div><div class="l">School year New York begins requiring personal finance instruction in <b>grades 5–8</b></div></div>
+    <div class="tile"><div class="n">$331M</div><div class="l">NYC "After-School for All" commitment, April 2025 — 103,000+ elementary and middle seats</div></div>
+    <div class="tile"><div class="n">15%</div><div class="l">Share of NFTE's students who are in grades 6–8. The category is built for high school.</div></div>
+  </div>
+
+  <p>The mandate wave is real but it is almost entirely a <em>high school graduation</em> requirement, which is why every vendor in this report sells to grades 9–12. New York is the outlier: its phase-in reaches grades 5–8 in 2026–27 and elementary in 2027–28. There is no incumbent built for that.</p>
+  <p>Meanwhile the only company that ever got this category to $100M in revenue — EVERFI — lost roughly a quarter of its revenue in a single year and was sold for a price its owner described as nominal. That is the central cautionary fact of this market, and it is covered in full below.</p>
+</section>
+
+<section class="wrap wide">
+  <h2>The scoreboard</h2>
+  <p class="dek">Every organisation at its most recent filed fiscal year. "Earned" is program service revenue as a share of total revenue — the money that arrives because somebody bought something, rather than because somebody gave.</p>
+
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Organisation</th><th>FY</th><th class="num">Revenue</th><th class="num">Expenses</th>
+          <th class="num">Result</th><th class="num">Net assets</th><th class="num">Earned %</th><th>Who pays</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="org">Operation HOPE <small>Atlanta · EIN 95-4378084</small></td><td>2024</td><td class="num">$57.37M</td><td class="num">$42.29M</td><td class="num pos">+$15.08M</td><td class="num">$56.35M</td><td class="num">0%</td><td>Banks (CRA)</td></tr>
+        <tr><td class="org">Junior Achievement USA <small>national office · EIN 84-1267604</small></td><td>2024</td><td class="num">$35.84M</td><td class="num">$38.61M</td><td class="num neg">−$2.77M</td><td class="num">$57.03M</td><td class="num">42.0%</td><td>Corporates + area fees</td></tr>
+        <tr><td class="org">Girls Who Code <small>NYC · EIN 30-0728021</small></td><td>2024</td><td class="num">$29.43M</td><td class="num">$24.31M</td><td class="num pos">+$5.11M</td><td class="num">$82.41M</td><td class="num">0%</td><td>Tech philanthropy</td></tr>
+        <tr><td class="org">JA Worldwide <small>Boston · EIN 27-3666259</small></td><td>2024</td><td class="num">$22.14M</td><td class="num">$22.09M</td><td class="num pos">+$0.04M</td><td class="num">$21.01M</td><td class="num">12.6%</td><td>Global corporates</td></tr>
+        <tr><td class="org">Next Gen Personal Finance <small>Burlingame CA · EIN 82-3648278</small></td><td>2024</td><td class="num">$15.20M</td><td class="num">$5.53M</td><td class="num pos">+$9.67M</td><td class="num">$39.85M</td><td class="num">0%</td><td>Founder endowment</td></tr>
+        <tr><td class="org">NFTE <small>NYC · EIN 13-3408731</small></td><td>2024</td><td class="num">$14.75M</td><td class="num">$13.83M</td><td class="num pos">+$0.92M</td><td class="num">$13.32M</td><td class="num">15.5%</td><td>Corporates + districts</td></tr>
+        <tr><td class="org">DECA Inc. <small>national HQ · EIN 53-0215806</small></td><td>2025</td><td class="num">$14.73M</td><td class="num">$10.10M</td><td class="num pos">+$4.63M</td><td class="num">$15.40M</td><td class="num">52.9%</td><td>Students + conferences</td></tr>
+        <tr><td class="org">Council for Economic Education <small>NYC · EIN 13-1623848</small></td><td>2024</td><td class="num">$6.92M</td><td class="num">$6.32M</td><td class="num pos">+$0.60M</td><td class="num">$3.48M</td><td class="num">10.1%</td><td>Financial-sector grants</td></tr>
+        <tr><td class="org">BUILD <small>Redwood City CA · EIN 94-3386695</small></td><td>2024</td><td class="num">$5.88M</td><td class="num">$11.83M</td><td class="num neg">−$5.96M</td><td class="num">$8.80M</td><td class="num">6.1%</td><td>Philanthropy</td></tr>
+        <tr><td class="org">Virtual Enterprises Int'l <small>NYC · EIN 27-3362452</small></td><td>2024</td><td class="num">$3.93M</td><td class="num">$4.14M</td><td class="num neg">−$0.21M</td><td class="num">$1.65M</td><td class="num">47.8%</td><td>Schools + sponsors</td></tr>
+        <tr><td class="org">Junior Achievement of New York <small>EIN 13-3031828</small></td><td>2024</td><td class="num">$3.30M</td><td class="num">$4.46M</td><td class="num neg">−$1.16M</td><td class="num">$5.52M</td><td class="num">0%</td><td>NYC corporates</td></tr>
+        <tr><td class="org">Uncharted Learning <small>Barrington IL · EIN 47-1404089</small></td><td>2025</td><td class="num">$2.81M</td><td class="num">$2.68M</td><td class="num pos">+$0.13M</td><td class="num">$2.02M</td><td class="num">94.9%</td><td>Schools</td></tr>
+        <tr><td class="org">Young Entrepreneurs Academy <small>Pittsford NY · EIN 30-0513715</small></td><td>2024</td><td class="num">$0.25M</td><td class="num">$0.27M</td><td class="num neg">−$0.02M</td><td class="num">$0.07M</td><td class="num">70.7%</td><td>Chamber licensees</td></tr>
+        <tr class="rule-top"><td class="org">DECA chapter network <small>group return · EIN 23-7079474</small></td><td>2025</td><td class="num">$44.15M</td><td class="num">$41.33M</td><td class="num pos">+$2.82M</td><td class="num">$17.52M</td><td class="num">92.7%</td><td>Students + conferences</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The DECA chapter network row is the consolidated group return for all state and local chapters and is separate from the national HQ row above it. Junior Achievement works the same way: the $35.84M national office supports nearly 100 independently-filing local JA areas, of which JA of New York is one.</p>
+
+  <h3>Three facts the table makes obvious</h3>
+  <ul>
+    <li><b>Scale does not mean solvency.</b> Junior Achievement USA, the largest and oldest player, ran a $2.77M deficit in FY2024. Its New York area ran a $1.16M deficit. BUILD ran a $5.96M deficit on $5.88M of revenue — it spent twice what it raised.</li>
+    <li><b>The two most financially stable organisations are the two with the highest earned-revenue share.</b> Uncharted Learning (94.9% earned) and the DECA chapter network (92.7% earned) both ran surpluses while barely touching philanthropy. Uncharted took $97,384 in contributions all year.</li>
+    <li><b>Nobody is paid for curriculum.</b> NGPF, sitting on $39.85M of net assets, gives away a complete personal finance curriculum plus teacher training for free, permanently, by design. That sets the market price of content at zero.</li>
+  </ul>
+</section>
+
+<section class="wrap wide">
+  <h2>Revenue trajectories, four years</h2>
+  <p class="dek">Philanthropy-funded organisations do not have revenue curves. They have weather. Fee-funded ones compound.</p>
+
+  <div class="sparks">
+
+    <div class="spark">
+      <h4>Junior Achievement USA</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="JA USA revenue 24.9, 32.8, 57.6, 35.8 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="29.4" width="30" height="22.6" fill="var(--accent)" opacity=".55"/>
+        <rect x="46" y="21.6" width="30" height="30.4" fill="var(--accent)" opacity=".55"/>
+        <rect x="86" y="4"    width="30" height="48"   fill="var(--accent)" opacity=".55"/>
+        <rect x="126" y="26.1" width="30" height="25.9" fill="var(--accent)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">35.8</text>
+      </svg>
+      <div class="delta neg">−38% from FY23 peak</div>
+    </div>
+
+    <div class="spark">
+      <h4>Operation HOPE</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="Operation HOPE revenue 45.4, 38.4, 37.6, 57.4 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="14"   width="30" height="38"   fill="var(--accent)" opacity=".55"/>
+        <rect x="46" y="19.9" width="30" height="32.1" fill="var(--accent)" opacity=".55"/>
+        <rect x="86" y="20.5" width="30" height="31.5" fill="var(--accent)" opacity=".55"/>
+        <rect x="126" y="4"   width="30" height="48"   fill="var(--accent)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">57.4</text>
+      </svg>
+      <div class="delta pos">+52% in one year</div>
+    </div>
+
+    <div class="spark">
+      <h4>BUILD</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="BUILD revenue 16.4, 15.0, 8.3, 5.9 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="4"    width="30" height="48"   fill="var(--neg)" opacity=".45"/>
+        <rect x="46" y="8.2"  width="30" height="43.8" fill="var(--neg)" opacity=".45"/>
+        <rect x="86" y="27.6" width="30" height="24.4" fill="var(--neg)" opacity=".45"/>
+        <rect x="126" y="34.8" width="30" height="17.2" fill="var(--neg)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="31" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">5.9</text>
+      </svg>
+      <div class="delta neg">−64% over three years</div>
+    </div>
+
+    <div class="spark">
+      <h4>Next Gen Personal Finance</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="NGPF revenue 8.2, 1.7, 2.7, 15.2 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="26"   width="30" height="26"   fill="var(--warn)" opacity=".5"/>
+        <rect x="46" y="46.5" width="30" height="5.5"  fill="var(--warn)" opacity=".5"/>
+        <rect x="86" y="43.5" width="30" height="8.5"  fill="var(--warn)" opacity=".5"/>
+        <rect x="126" y="4"   width="30" height="48"   fill="var(--warn)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">15.2</text>
+      </svg>
+      <div class="delta">Endowment gift timing, not sales</div>
+    </div>
+
+    <div class="spark">
+      <h4>NFTE</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="NFTE revenue 12.2, 13.7, 12.1, 14.7 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="12.3" width="30" height="39.7" fill="var(--accent)" opacity=".55"/>
+        <rect x="46" y="7.3"  width="30" height="44.7" fill="var(--accent)" opacity=".55"/>
+        <rect x="86" y="12.5" width="30" height="39.5" fill="var(--accent)" opacity=".55"/>
+        <rect x="126" y="4"   width="30" height="48"   fill="var(--accent)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">14.7</text>
+      </svg>
+      <div class="delta pos">+21%, but flat per student</div>
+    </div>
+
+    <div class="spark">
+      <h4>Uncharted Learning</h4><div class="sub">FY22 → FY25 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="Uncharted Learning revenue 2.15, 2.09, 2.35, 2.81 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="15.3" width="30" height="36.7" fill="var(--pos)" opacity=".5"/>
+        <rect x="46" y="16.3" width="30" height="35.7" fill="var(--pos)" opacity=".5"/>
+        <rect x="86" y="11.8" width="30" height="40.2" fill="var(--pos)" opacity=".5"/>
+        <rect x="126" y="4"   width="30" height="48"   fill="var(--pos)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">22</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">25</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">2.81</text>
+      </svg>
+      <div class="delta pos">+31%, surplus every year</div>
+    </div>
+
+    <div class="spark">
+      <h4>DECA chapter network</h4><div class="sub">FY23 → FY25 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="DECA chapter network revenue 31.1, 39.3, 44.2 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="12" y="18.2" width="38" height="33.8" fill="var(--pos)" opacity=".5"/>
+        <rect x="61" y="9.3"  width="38" height="42.7" fill="var(--pos)" opacity=".5"/>
+        <rect x="110" y="4"   width="38" height="48"   fill="var(--pos)"/>
+        <text x="12" y="60" font-size="7" fill="var(--faint)" font-family="monospace">23</text>
+        <text x="110" y="60" font-size="7" fill="var(--faint)" font-family="monospace">25</text>
+        <text x="145" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">44.2</text>
+      </svg>
+      <div class="delta pos">+42% on student fees</div>
+    </div>
+
+    <div class="spark">
+      <h4>Virtual Enterprises Int'l</h4><div class="sub">FY21 → FY24 · $M</div>
+      <svg viewBox="0 0 160 62" role="img" aria-label="VEI revenue 3.28, 3.03, 3.24, 3.93 million">
+        <line x1="0" y1="52" x2="160" y2="52" stroke="var(--rule)" stroke-width="1"/>
+        <rect x="6"  y="12"   width="30" height="40"   fill="var(--accent)" opacity=".55"/>
+        <rect x="46" y="15.0" width="30" height="37.0" fill="var(--accent)" opacity=".55"/>
+        <rect x="86" y="12.4" width="30" height="39.6" fill="var(--accent)" opacity=".55"/>
+        <rect x="126" y="4"   width="30" height="48"   fill="var(--accent)"/>
+        <text x="6" y="60" font-size="7" fill="var(--faint)" font-family="monospace">21</text>
+        <text x="126" y="60" font-size="7" fill="var(--faint)" font-family="monospace">24</text>
+        <text x="121" y="22" font-size="8" fill="var(--ink)" font-family="monospace" text-anchor="end">3.93</text>
+      </svg>
+      <div class="delta">+20%, still loss-making</div>
+    </div>
+
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>The ten, in detail</h2>
+  <p class="dek">Ordered by how much they should change your plan, not by size.</p>
+
+  <!-- 1 EVERFI -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">01</span>
+      <h3 class="co-name">EVERFI</h3>
+      <span class="tag t-fp">For-profit</span>
+      <div class="co-meta">Washington DC · founded 2008 · the most important case in this report</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Sponsor-pays. A corporation — typically a bank or insurer — funds a digital course, and schools receive it free with the sponsor's branding attached. MassMutual Foundation's <em>FutureSmart</em> is the flagship middle-school product. Schools never see an invoice.</dd></div>
+      <div class="f"><dt>Financials</dt><dd>Raised <b>$251M</b> of venture capital. Acquired by Blackbaud 31 Dec 2021 at a total purchase price of <b>$743.8M</b> per Blackbaud's 10-K. Blackbaud guided to roughly <b>$100M</b> revenue for FY2021 and called it profitable.</dd></div>
+      <div class="f"><dt>What then happened</dt><dd>EVERFI segment revenue fell about <b>26%</b> year over year in Q3 2024. Blackbaud took a noncash impairment of roughly <b>$415M</b> on the asset group, then sold EVERFI on 31 Dec 2024 to an undisclosed private investment firm for a price it described as <b>nominal</b>.</dd></div>
+      <div class="f"><dt>Target market</dt><dd>K–12 nationally plus higher ed compliance; claimed reach into roughly 90% of UK schools alongside its US base. Breadth, not depth.</dd></div>
+      <div class="f"><dt>Sponsors</dt><dd>MassMutual Foundation, and a long roster of banks, insurers and utilities buying brand presence in classrooms.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>Sponsor-funded <em>software</em> has no retention. When the sponsor's marketing priorities move, the revenue goes with them, and the school — which never paid — has no switching cost and no reason to fight for it.</dd></div>
+    </dl>
+    <div class="verdict warnbar"><b>Read this one twice.</b> $743.8M to nominal in 36 months. The lesson is not that sponsor-pays is wrong — it is the fastest money in this category — but that sponsor-pays <em>plus a product nobody at the school is accountable for</em> is a business with no floor. Whatever you sell, somebody inside the building has to need it to keep their job easy.</div>
+  </article>
+
+  <!-- 2 NGPF -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">02</span>
+      <h3 class="co-name">Next Gen Personal Finance</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">Burlingame CA · founded 2014 · EIN 82-3648278 · sets the price of curriculum at zero</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>There isn't one, deliberately. Co-founder Tim Ranzetta sold a student-lending analytics business and endowed NGPF so that its complete personal finance curriculum and all teacher professional development are free, and the organisation states they always will be.</dd></div>
+      <div class="f"><dt>Financials (FY2024)</dt><dd>Revenue <b>$15.20M</b>, expenses <b>$5.53M</b>, net assets <b>$39.85M</b>. Prior years: FY23 revenue $2.68M on $7.13M of expenses; FY22 $1.74M on $5.43M. Revenue is endowment gift timing, not trading.</dd></div>
+      <div class="f"><dt>Deployed capital</dt><dd>Over <b>$25M</b> committed to teacher professional development; over <b>$5M</b> to help districts hire dedicated personal finance specialists.</dd></div>
+      <div class="f"><dt>Target market</dt><dd>High school teachers nationally, direct. Also the category's advocacy engine — its state-by-state dashboard is the number everyone quotes.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>NGPF supplies content and teacher training. It does not supply <em>people to stand in front of middle-school students</em>, and it does not run programmes. It is a library, not a service.</dd></div>
+    </dl>
+    <div class="verdict"><b>Do not compete with this. Build on top of it.</b> Any plan whose core asset is "our curriculum" is competing with a permanently endowed free alternative that already has the teachers' attention. Use NGPF's materials as your content layer — it is free, it is credible, and it removes your single largest build cost. Sell the delivery, the staffing and the compliance evidence instead.</div>
+  </article>
+
+  <!-- 3 Junior Achievement -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">03</span>
+      <h3 class="co-name">Junior Achievement</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">National office Colorado Springs · founded 1919 · EIN 84-1267604 · the incumbent</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Federated. A national office licenses brand, curriculum and purpose-built facilities to nearly 100 independently-incorporated local JA areas, which raise their own corporate money and deliver through volunteers from sponsor companies. Labour cost is pushed onto the sponsor.</dd></div>
+      <div class="f"><dt>Financials — national (FY2024)</dt><dd>Revenue <b>$35.84M</b>, expenses <b>$38.61M</b>, result <b>−$2.77M</b>, net assets <b>$57.03M</b>. Contributions $19.00M; program service revenue $15.04M (42%) — largely area service fees and facility programmes. Officer compensation totalled <b>$4.53M</b>.</dd></div>
+      <div class="f"><dt>Financials — related entities</dt><dd>JA Worldwide (FY2024): revenue <b>$22.14M</b>, essentially breakeven. JA of New York (FY2024): revenue <b>$3.30M</b>, expenses <b>$4.46M</b>, result <b>−$1.16M</b>, zero program revenue.</dd></div>
+      <div class="f"><dt>Reach</dt><dd><b>4.8M+</b> students, <b>22,000+</b> schools, <b>185,000+</b> volunteers, 50 states, ~100 areas.</dd></div>
+      <div class="f"><dt>Programmes</dt><dd>JA BizTown and JA Finance Park (physical simulation centres — the first opened in Pinellas County in 1988), JA Dream Accelerator, and 3DE, a separate whole-school model launched 2015.</dd></div>
+      <div class="f"><dt>Sponsors</dt><dd>Roughly 57 named national partners, heavily financial: Bank of America, Citi Foundation, JPMorgan Chase, Wells Fargo, Capital One, Charles Schwab Foundation, Ally Financial, American Express, Fidelity Investments, HSBC, Voya, Corebridge, Citizens Bank, CIBC Foundation, plus Accenture, EY, KPMG, PwC, Delta, FedEx, UPS, Toyota, Starbucks Foundation, Taco Bell Foundation.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>Volunteer delivery means a sponsor employee teaches a one-off session. It produces enormous reach and shallow contact. The model cannot deliver a sequenced, assessed, multi-week course that satisfies a state instructional mandate, because a rotating cast of bank employees cannot be held to a scope and sequence.</dd></div>
+    </dl>
+    <div class="verdict"><b>Your real competitor is JA's corporate relationships, not JA's programme.</b> Every bank on that partner list is the same bank you will approach. The opening is that a mandate requires <em>instruction</em>, and JA supplies <em>exposure</em>. When a district has to evidence that grades 5–8 received personal finance instruction, a volunteer day does not satisfy the requirement.</div>
+  </article>
+
+  <!-- 4 DECA -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">04</span>
+      <h3 class="co-name">DECA</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">Reston VA · founded 1946 · EIN 53-0215806 (HQ), 23-7079474 (chapter group return)</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Membership and competition. Students pay dues through their school chapter; chapters pay state and national affiliation; everyone pays again to attend conferences. Teachers run the chapters as part of their existing CTE load, so DECA's marginal delivery cost per student is close to zero.</dd></div>
+      <div class="f"><dt>Financials — HQ (FY2025)</dt><dd>Revenue <b>$14.73M</b>, expenses <b>$10.10M</b>, result <b>+$4.63M</b>, net assets <b>$15.40M</b>. Program service revenue <b>$7.79M</b> (52.9%); contributions only $1.54M.</dd></div>
+      <div class="f"><dt>Financials — chapter network (FY2025)</dt><dd>Revenue <b>$44.15M</b>, expenses <b>$41.33M</b>, result <b>+$2.82M</b>. Program service revenue <b>$40.91M</b> — <b>92.7%</b> earned. Contributions $2.23M. Revenue grew 42% in two years.</dd></div>
+      <div class="f"><dt>Target market</dt><dd>High school and collegiate CTE / business-pathway students. Funded through Perkins V career and technical education budgets at the school level.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>DECA is a high school organisation. It has no middle-grades product of consequence, and its model depends on a school already having a business teacher and a CTE pathway — which middle schools do not.</dd></div>
+    </dl>
+    <div class="verdict"><b>This is the structural model to copy.</b> Of everything in this report, DECA's chapter network is the only organisation at meaningful scale that is 93% earned-revenue, growing fast, and in surplus. It does not fundraise for its core operation. If you want a business rather than a grant cycle, the shape is recurring per-participant fees collected through the school, with the school's own staff doing the delivery you trained them for.</div>
+  </article>
+
+  <!-- 5 NFTE -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">05</span>
+      <h3 class="co-name">NFTE (Network for Teaching Entrepreneurship)</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">New York · founded 1987 · EIN 13-3408731 · the closest thing to your stated idea</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Philanthropy-funded programme delivery into districts and community organisations in under-resourced communities, plus a smaller licensing and training line sold to schools.</dd></div>
+      <div class="f"><dt>Financials (FY2024)</dt><dd>Revenue <b>$14.75M</b>, expenses <b>$13.83M</b>, result <b>+$0.92M</b>, net assets <b>$13.32M</b>. Contributions <b>$11.89M</b> (81%); program service revenue $2.28M (15.5%). CEO compensation <b>$940,832</b>.</dd></div>
+      <div class="f"><dt>Reach and unit economics</dt><dd>73,430 students completed programmes in FY2024; 72,163 projected for 2025–26 across 697 teachers and 1,155 courses. That is roughly <b>$201 of revenue per student per year</b> — the single most useful pricing benchmark in this report.</dd></div>
+      <div class="f"><dt>Demographics served</dt><dd>Latino 32%, Black 27%, Asian / other / multiple 25%, White 18%. Male 53%, female 43%, non-binary or undisclosed 4%. <b>72%</b> of partner schools have free-and-reduced-lunch rates of 50% or higher; 60% of students served qualify for FRL.</dd></div>
+      <div class="f"><dt>Grade distribution</dt><dd>Grades 11–12: <b>43%</b>. Grades 9–10: <b>41%</b>. <b>Grades 6–8: 15%.</b></dd></div>
+      <div class="f"><dt>Outcomes claimed</dt><dd>1.4M+ students since 1987; 1 in 4 alumni go on to start businesses; 50% of alumni report earning above the US median salary; 82% student satisfaction.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>Two. First, 85% of its work is high school — the middle grades are an afterthought. Second, it is 81% donation-funded after 38 years, which is why it is a $14.7M organisation and not a $100M one.</dd></div>
+    </dl>
+    <div class="verdict"><b>NFTE is your proof of demand and your warning about structure.</b> It has validated that entrepreneurship education sells into exactly your target demographic, at roughly $200 per student per year. It has also demonstrated that running it as a philanthropy means 38 years of work to reach $14.7M. Take the demand signal and the price point; reject the funding model.</div>
+  </article>
+
+  <!-- 6 Operation HOPE -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">06</span>
+      <h3 class="co-name">Operation HOPE</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">Atlanta · founded 1992 · EIN 95-4378084 · the regulatory moat</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Place financial coaches inside bank branches. The bank funds the office; the bank receives Community Reinvestment Act credit. Operation HOPE states it is the only organisation certified by the Federal Financial Institutions Examination Council to operate inside an FDIC-insured branch and generate CRA credit for the host bank.</dd></div>
+      <div class="f"><dt>Financials (FY2024)</dt><dd>Revenue <b>$57.37M</b>, expenses <b>$42.29M</b>, result <b>+$15.08M</b>, net assets <b>$56.35M</b>. Contributions <b>$57.08M</b>. Program service revenue: <b>$0</b>. Officer compensation totalled <b>$4.10M</b>.</dd></div>
+      <div class="f"><dt>Footprint</dt><dd>285 HOPE Inside locations at the end of 2023, up from 231 a year earlier.</dd></div>
+      <div class="f"><dt>Sponsors</dt><dd>Bank of America, Truist (a four-year partnership spanning 1,000 branches), U.S. Bank, JPMorgan Chase, Wells Fargo, Coca-Cola.</dd></div>
+      <div class="f"><dt>Target market</dt><dd>Adults and families in low-and-moderate-income communities, with youth programming attached. Not a schools business.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>It is not in schools at scale, and it is 100% contributed revenue with zero earned income — the most donation-dependent organisation in this report despite being the largest by revenue.</dd></div>
+    </dl>
+    <div class="verdict"><b>The product is the compliance wrapper, not the lesson.</b> Operation HOPE raises $57M a year because it converts a bank's regulatory obligation into a line item the bank's compliance team wants to buy. Nothing about its curriculum is special. If your offer to a bank includes a CRA-eligible memo and clean documentation of low-and-moderate-income students served, you are selling something a bank already has budget for.</div>
+  </article>
+
+  <!-- 7 Banzai -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">07</span>
+      <h3 class="co-name">Banzai</h3>
+      <span class="tag t-fp">For-profit</span>
+      <div class="co-meta">Utah · banzai.org · the sponsor-pays model that is still working</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Local banks and credit unions sponsor the schools in their own zip codes; those schools get the full platform free, with no licensing or curriculum fee. Banzai guarantees the sponsor <em>exclusivity</em> at each school it funds, which turns a donation into a marketing territory.</dd></div>
+      <div class="f"><dt>Pricing</dt><dd>Quote-based, priced on the sponsoring institution's <b>asset size</b> — not per school and not per student. No public rate card.</dd></div>
+      <div class="f"><dt>Reach (company and partner claims, unverified)</dt><dd>Banzai's own site claims 160,000+ teachers across "over 70% of U.S. public schools" and 2,500+ partners. A partner credit union's page says 10,000+ schools and 750+ financial-institution partners. These figures are inconsistent; treat all of them as marketing.</dd></div>
+      <div class="f"><dt>Deal sizes observed</dt><dd>Dane County Credit Union sponsors 68 schools. Seaboard FCU covers 17 schools across three Maine counties. Andigo Credit Union covers seven Illinois high schools. Wichita FCU covers 11 high schools and one middle school.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>Software only. No instructor ever enters the building, so nothing in the Banzai model helps a principal who has a state instructional requirement and nobody qualified to teach it.</dd></div>
+    </dl>
+    <div class="verdict"><b>Banzai proves the sponsorship motion is live and repeatable at the community-bank level, which is where it is easiest to sell.</b> A regional credit union will fund 10–70 schools at a stroke. The exclusivity mechanic is the thing to copy: a sponsor is not buying goodwill, it is buying the only branded presence in a defined set of schools.</div>
+  </article>
+
+  <!-- 8 BUILD -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">08</span>
+      <h3 class="co-name">BUILD</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">Redwood City CA · founded 1999 · EIN 94-3386695 · the cautionary tale</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Entrepreneurship programming for under-resourced high school students, delivered in partner schools, with a small curriculum licensing line alongside it.</dd></div>
+      <div class="f"><dt>Pricing</dt><dd>Curriculum licence <b>$2,500 per year</b>; advanced social entrepreneurship licence <b>$5,000 per year</b>.</dd></div>
+      <div class="f"><dt>Financials</dt><dd>FY2021 revenue <b>$16.42M</b> → FY2022 $14.98M → FY2023 $8.33M → FY2024 <b>$5.88M</b>. A <b>64% decline in three years</b>. FY2024 expenses were <b>$11.83M</b> against that $5.88M — a <b>−$5.96M</b> result, funded out of net assets, which fell from $18.88M to $8.80M.</dd></div>
+      <div class="f"><dt>Revenue mix (FY2024)</dt><dd>Contributions $5.38M (92%); program service revenue <b>$359,615</b> (6.1%).</dd></div>
+      <div class="f"><dt>Target market</dt><dd>Low-income high school students across the Bay Area, Los Angeles, Greater Boston, New York, Metro DC and Pittsburgh.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>After 25 years, earned revenue was still only 6% of the total. When the philanthropic cycle turned, there was nothing underneath.</dd></div>
+    </dl>
+    <div class="verdict warnbar"><b>This is what the downside looks like.</b> A respected, well-connected, 25-year-old organisation in exactly your space lost two-thirds of its revenue in three years and is now spending twice what it raises. Nothing about its programme failed. Its funding structure failed. Put this slide in front of anyone who tells you to "just raise grants."</div>
+  </article>
+
+  <!-- 9 VEI -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">09</span>
+      <h3 class="co-name">Virtual Enterprises International</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">New York · EIN 27-3362452 · your closest pricing comparable</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Students run a simulated firm for a full year inside a credit-bearing CTE course. The school buys a site licence; the teacher of record delivers. VEI supplies the simulation, the trade-show network and the assessment.</dd></div>
+      <div class="f"><dt>Pricing</dt><dd><b>$3,500 per school per year</b>, unlimited class sections, plus a <b>$1,500 first-year implementation fee</b>. Students sitting the NOCTI industry exam pay a separate per-student fee.</dd></div>
+      <div class="f"><dt>Financials (FY2024)</dt><dd>Revenue <b>$3.93M</b>, expenses <b>$4.14M</b>, result <b>−$0.21M</b>, net assets $1.65M. Contributions $2.06M (53%); program service revenue $1.88M (48%) — one of the healthier mixes in the set, and still a loss.</dd></div>
+      <div class="f"><dt>Target market</dt><dd>High school CTE programmes, originating in NYC. Perkins V eligible, which is how most schools pay.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>Requires a full-year course slot and a business teacher. That is an enormous ask, and it caps the addressable school count — which is why a 60-year-old New York institution is a $3.9M organisation.</dd></div>
+    </dl>
+    <div class="verdict"><b>Use the price, avoid the format.</b> $3,500 per school per year is the number a New York school has already demonstrated it will pay for business-education programming, and it is Perkins-fundable. But a full-year course requiring a specialist teacher is the hardest possible sell. Price like VEI; package in units a school can actually slot in.</div>
+  </article>
+
+  <!-- 10 Uncharted -->
+  <article class="co">
+    <div class="co-head">
+      <span class="co-rank">10</span>
+      <h3 class="co-name">Uncharted Learning</h3>
+      <span class="tag t-np">501(c)(3)</span>
+      <div class="co-meta">Barrington IL · EIN 47-1404089 · the most capital-efficient operator in the set</div>
+    </div>
+    <dl class="fields">
+      <div class="f"><dt>Business model</dt><dd>Sells school memberships, explicitly <em>by school, not by student</em>. The licence buys curriculum, year-one teacher and administrator training, ongoing professional learning community access, lesson plans and assessments. Local volunteers support the school's own trained teacher.</dd></div>
+      <div class="f"><dt>Product ladder</dt><dd>freshINCedu (elementary) → <b>mxINCedu (middle grades, semester-long)</b> → INCubatoredu (high school, full year, grades 10–12) → ACCELeratoredu (year two) → entreINCedu → MobileMakersEdu. Plus a paid educator workshop.</dd></div>
+      <div class="f"><dt>Financials (FY2025)</dt><dd>Revenue <b>$2.81M</b>, expenses <b>$2.68M</b>, result <b>+$0.13M</b>, net assets $2.02M. Program service revenue <b>$2.67M — 94.9%</b>. Total contributions for the year: <b>$97,384</b>.</dd></div>
+      <div class="f"><dt>Reach</dt><dd>Roughly 230 member schools listed for INCubatoredu across Texas, Illinois, Tennessee, Florida and California. Pricing is not published; the site directs schools to Perkins grants to pay for it.</dd></div>
+      <div class="f"><dt>Where the gap is</dt><dd>It works, it is profitable, and after more than a decade it is a $2.8M organisation. Per-school licensing without a delivery service has a low ceiling, because the school still has to find the teacher.</dd></div>
+    </dl>
+    <div class="verdict"><b>The only organisation here that is genuinely self-funding — and the only one with a real middle-grades product.</b> mxINCedu is the nearest competitor to the programme you are describing. Note what it proves and what it doesn't: schools will pay a licence fee for middle-grades entrepreneurship, but a licence alone grows at roughly 10% a year. The growth is in licence <em>plus staffing</em>.</div>
+  </article>
+
+</section>
+
+<section class="wrap">
+  <h2>Supporting cast</h2>
+  <p class="dek">Six more worth knowing, each for one specific reason.</p>
+
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Organisation</th><th>Type</th><th class="num">Scale</th><th>Model</th><th>Why it matters to you</th></tr></thead>
+      <tbody>
+        <tr><td class="org">Council for Economic Education</td><td>501(c)(3)</td><td class="num">$6.92M<br><span style="font-size:.7rem;color:var(--muted)">FY2024</span></td><td style="white-space:normal">86% contributions, financial-sector funded; teacher PD and standards</td><td style="white-space:normal">Publishes <em>Survey of the States</em> — the 39-state number everyone cites. Your advocacy data comes free from them.</td></tr>
+        <tr><td class="org">Girls Who Code</td><td>501(c)(3)</td><td class="num">$29.43M<br><span style="font-size:.7rem;color:var(--muted)">FY2024</span></td><td style="white-space:normal">100% contributed, $82.41M net assets, zero earned revenue</td><td style="white-space:normal">Proof that a single-issue equity-in-education brand can raise $29M/yr from corporate philanthropy — and that it builds no earned-revenue engine while doing it.</td></tr>
+        <tr><td class="org">Young Entrepreneurs Academy</td><td>501(c)(3)</td><td class="num">$0.25M<br><span style="font-size:.7rem;color:var(--muted)">FY2024</span></td><td style="white-space:normal">Licenses a programme to local Chambers of Commerce, who run it</td><td style="white-space:normal">The franchise model that did not scale. Twenty years in, national HQ runs $250K/yr on $66K of net assets. Licensing to volunteers is not a business.</td></tr>
+        <tr><td class="org">Goalsetter</td><td>For-profit</td><td class="num">~$31–40M<br><span style="font-size:.7rem;color:var(--muted)">raised</span></td><td style="white-space:normal">White-label youth banking for banks and credit unions; schools in 10 states; $5.95/mo consumer tier</td><td style="white-space:normal">Black-founded (Tanya Van Court), explicitly aimed at closing the racial wealth gap, funded by Edward Jones, MassMutual Ventures, Fiserv and Webster Bank. The clearest template for a mission-aligned for-profit raise. Revenue undisclosed.</td></tr>
+        <tr><td class="org">Greenlight</td><td>For-profit</td><td class="num">$2.3B<br><span style="font-size:.7rem;color:var(--muted)">valuation, 2021</span></td><td style="white-space:normal">$4.99–$14.98/mo consumer subscription; 150+ bank, credit union and employer distribution partners</td><td style="white-space:normal">Shows where the real money is — consumer subscriptions, not schools. Third-party estimates put 2024 revenue near $228M. Education is the wrapper; the card is the product.</td></tr>
+        <tr><td class="org">LaunchX</td><td>For-profit</td><td class="num">Bootstrapped<br><span style="font-size:.7rem;color:var(--muted)">no disclosed VC</span></td><td style="white-space:normal">High-ticket summer entrepreneurship intensives sold direct to families</td><td style="white-space:normal">The profitable end of youth entrepreneurship — and it serves affluent families, not the demographic you are targeting. Different business entirely.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Six gaps nobody is filling</h2>
+  <p class="dek">These are the only defensible places to enter. Each one is stated with the evidence that supports it.</p>
+
+  <div class="gap">
+    <div class="gap-n">GAP 01</div>
+    <h3>Middle school is structurally orphaned</h3>
+    <p>Every mandate in the country is a <em>high school graduation</em> requirement, so every vendor sells to grades 9–12. New York is the exception and the phase-in starts in 2026–27 for grades 5–8. There is no incumbent built for that cohort and no time for one to be built.</p>
+    <p class="evidence">Evidence: NFTE's own FY26 fact sheet puts grades 6–8 at <b>15%</b> of its student population against 84% in grades 9–12. DECA, VEI and LaunchX are high-school-only. Uncharted Learning's mxINCedu is the sole purpose-built middle-grades product in the entire set, from a <b>$2.81M</b> organisation with no New York presence.</p>
+  </div>
+
+  <div class="gap">
+    <div class="gap-n">GAP 02</div>
+    <h3>Content is free, so content cannot be the product</h3>
+    <p>A permanently endowed nonprofit gives away a complete curriculum and all the teacher training that goes with it. Any plan that monetises lesson plans is pricing against zero.</p>
+    <p class="evidence">Evidence: NGPF holds <b>$39.85M</b> in net assets and states its curriculum is free and always will be. It has committed <b>$25M+</b> to free teacher PD. EVERFI gave content away sponsor-funded and still went from a <b>$743.8M</b> acquisition to a nominal sale in three years.</p>
+  </div>
+
+  <div class="gap">
+    <div class="gap-n">GAP 03</div>
+    <h3>Nobody sells the person who teaches it</h3>
+    <p>A state can mandate instruction. It cannot conjure a middle-school teacher qualified to deliver personal finance. Every organisation in this report either supplies materials, supplies a volunteer for a day, or trains a teacher the school must already employ. None supplies a trained instructor who walks in and runs the course.</p>
+    <p class="evidence">Evidence: NGPF funds districts to hire their own specialists (<b>$5M+</b> committed) rather than supplying staff. NYC's own Financial Literacy for Youth initiative is placing financial educators into districts — the city is buying exactly this and has no vendor shaped to sell it. Uncharted Learning's licence explicitly assumes "your teacher is trained to lead this course."</p>
+  </div>
+
+  <div class="gap">
+    <div class="gap-n">GAP 04</div>
+    <h3>Earned revenue is the only thing that survives, and almost nobody has it</h3>
+    <p>The organisations in surplus with growing revenue are the ones schools and students pay directly. The organisations in deficit are the ones that raise.</p>
+    <p class="evidence">Evidence: DECA's chapter network at <b>92.7% earned</b> grew revenue <b>42%</b> in two years and ran a surplus. Uncharted Learning at <b>94.9% earned</b> has run a surplus every year on <b>$97,384</b> of annual contributions. Against that: BUILD at 6.1% earned is <b>−$5.96M</b>; JA USA at 42% earned is <b>−$2.77M</b>; JA New York at 0% earned is <b>−$1.16M</b>.</p>
+  </div>
+
+  <div class="gap">
+    <div class="gap-n">GAP 05</div>
+    <h3>The bank money is bought as compliance, not charity — and it is sold badly</h3>
+    <p>Banks fund financial education because the Community Reinvestment Act gives them a reason to. The organisation that packaged that insight most explicitly raises more than anyone else in the category, on zero earned revenue, with no special curriculum.</p>
+    <p class="evidence">Evidence: Operation HOPE raised <b>$57.08M</b> in contributions in FY2024 with <b>$0</b> program revenue, and attributes its position to being the only body FFIEC-certified to operate inside an FDIC-insured branch for CRA credit. Banzai monetises the same instinct at community scale, pricing by the sponsor's asset size and selling school-level exclusivity. No one is selling a CRA-documented, outcome-evidenced middle-school programme in New York.</p>
+  </div>
+
+  <div class="gap">
+    <div class="gap-n">GAP 06</div>
+    <h3>No venture pipeline reaches the students you want to serve</h3>
+    <p>Programmes that let young people build real revenue-generating businesses with mentors and capital exist, but they are sold to affluent families at high ticket prices. The organisations serving low-income students stop at a pitch competition, and the businesses stop with them.</p>
+    <p class="evidence">Evidence: NFTE's model culminates in a pitch; JA's Company Program liquidates the student company at the end of the term by design; LaunchX sells intensives direct to families. NFTE reports <b>1 in 4</b> alumni eventually start businesses, with no structured capital or multi-year support behind that number. Nobody runs a 2–4 year venture track for students who started in middle school.</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>What this means for the entry plan</h2>
+  <p>The teardown points at one wedge rather than several. Content is free, so take it free. Delivery is unstaffed, so staff it. The mandate is arriving in middle grades in New York in 2026–27, so sell into that specific deadline. The money already exists in four separate budgets — Perkins V career and technical education, Title IV-A student support, 21st Century Community Learning Centers and city after-school contracts, and bank CRA and foundation dollars — and none of them is a general charitable appeal.</p>
+  <p>The structural lesson from the financials is harder: the philanthropy-funded path in this category tops out somewhere between $3M and $15M after two to four decades, and it is volatile enough to halve. The earned-revenue path is smaller today but it is in surplus and compounding. Build the earned-revenue engine first and let the grants ride on top of it, not the other way round.</p>
+</section>
+
+<section class="wrap">
+  <h2>Sources and method</h2>
+  <p class="dek">All nonprofit financials are as filed with the IRS on Form 990 and retrieved through ProPublica Nonprofit Explorer. Fiscal years vary — each row states its own. "Earned %" is total program service revenue divided by total revenue, both as filed. Commercial figures come from SEC filings where available and are otherwise labelled as estimates or company claims.</p>
+  <ul class="src">
+    <li><b>IRS Form 990 data</b> — <a href="https://projects.propublica.org/nonprofits/">ProPublica Nonprofit Explorer</a>, organisation records for EINs 84-1267604, 27-3666259, 13-3031828, 13-3408731, 82-3648278, 95-4378084, 53-0215806, 23-7079474, 13-1623848, 94-3386695, 27-3362452, 47-1404089, 30-0513715, 30-0728021.</li>
+    <li><b>EVERFI acquisition and disposal</b> — <a href="https://www.sec.gov/Archives/edgar/data/1280058/000128005822000010/blkb-20211231.htm">Blackbaud FY2021 Form 10-K</a> (purchase price); <a href="https://www.blackbaud.com/newsroom/article/blackbaud-announces-sale-of-everfi">Blackbaud, "Blackbaud Announces Sale of EVERFI"</a>; <a href="https://uk.investing.com/news/company-news/blackbaud-sells-everfi-unit-to-private-firm-93CH-3857256">Investing.com on the segment decline and impairment</a>.</li>
+    <li><b>State mandate counts</b> — <a href="https://www.councilforeconed.org/wp-content/uploads/2026-Survey-of-the-States-printable.pdf">Council for Economic Education, 2026 Survey of the States</a>; <a href="https://www.ngpf.org/blog/advocacy/how-many-states-require-students-to-take-a-personal-finance-course-for-high-school-graduation/">NGPF state tracker</a>.</li>
+    <li><b>New York requirement and NYC initiatives</b> — <a href="https://www.nysed.gov/standards-instruction/personal-finance-education">NYSED Personal Finance Education</a>; <a href="https://www.nyc.gov/fly">NYC Financial Literacy for Youth</a>; <a href="https://www.nyc.gov/assets/dycd/downloads/pdf/FOR_IMMEDIATE_RELEASE_May_4-2026.pdf">NYC DYCD on After-School for All</a>.</li>
+    <li><b>NFTE reach and demographics</b> — <a href="https://nfte.com/wp-content/uploads/2025/10/NFTE-Fact-Sheet-FY26.pdf">NFTE Fact Sheet FY26</a>.</li>
+    <li><b>Junior Achievement reach and partners</b> — <a href="https://jausa.ja.org/about/index">JA USA</a> and its <a href="https://jausa.ja.org/about/financial-reports">financial reports page</a>.</li>
+    <li><b>Pricing</b> — <a href="https://www.unchartedlearning.org/student-programs/incubatoredu-high-school-entrepreneurship">Uncharted Learning INCubatoredu</a> (fee by school, Perkins-eligible); BUILD and Virtual Enterprises published school fees; <a href="https://banzai.org/sponsors">Banzai sponsor page</a> (priced on institution asset size).</li>
+    <li><b>Operation HOPE</b> — <a href="https://operationhope.org/about">Operation HOPE</a> partner and FFIEC certification claims; <a href="https://operationhope.org/wp-content/uploads/2025/04/National-Impact-Report-YTD-2023.pdf">2023 National Impact Report</a> for location counts.</li>
+    <li><b>Goalsetter and Greenlight</b> — funding history from <a href="https://techcrunch.com/2021/12/01/goalsetter-raises-15-million-to-go-b2b-with-childrens-financial-literacy-app">TechCrunch</a> and <a href="https://www.financial-planning.com/news/goalsetter-raises-9-6m-to-expand-money-app-for-children">Financial Planning</a>; Greenlight revenue estimates from <a href="https://sacra.com/c/greenlight/">Sacra</a>, which are third-party estimates and not company figures.</li>
+  </ul>
+  <p class="note">Figures labelled as company or partner claims — Banzai's school counts, Operation HOPE's client totals, NFTE's alumni outcomes, Greenlight's revenue — are not independently verified and are presented as what those organisations say about themselves.</p>
+</section>
+
+</main>
+
+<footer class="wrap">
+  Compiled 2 December 2026 from IRS Form 990 filings, SEC filings and primary organisational sources.
+</footer>
