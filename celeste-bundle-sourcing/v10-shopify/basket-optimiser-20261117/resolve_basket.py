@@ -137,14 +137,32 @@ def describe(colours, size):
 
 
 def build_book(path):
+    """Every basket the planner can be asked for, including PARTIAL bundles.
+
+    A tier does not guarantee its garment count. #1256 was a B1G1F whose order
+    carried ONE legging - the paid pair, no free one, alongside a sports-bra
+    pack and two other products - and the book had no row for a single garment,
+    so a paid order sat refused for nine days buying nothing. A bundle can also
+    come up short after a partial refund.
+
+    So each tier now emits every garment count from 1 up to its own, not just
+    its nominal one. The optimiser already handled short bundles (describe()
+    takes any colour list and available_blocks() skips packs larger than the
+    count); it was only the book that could not describe them, and the book is
+    the authority the planner cross-checks against.
+
+    Revenue is left blank for a partial: the tier's list price is what a FULL
+    bundle sells for, and quoting it for a short one would be a made-up number.
+    """
     rows = []
     for tier, pairs in PAIRS.items():
-        for combo in itertools.combinations_with_replacement(C.COLOURS, pairs):
+        for count in range(1, pairs + 1):
+          for combo in itertools.combinations_with_replacement(C.COLOURS, count):
             for size in C.SIZES:
                 r = describe(list(combo), size)
                 ctr = collections.Counter(combo)
                 rows.append(dict(
-                    Tier=TIER_NAME[tier], Pairs=pairs, Size=size,
+                    Tier=TIER_NAME[tier], Pairs=count, Size=size,
                     ColourSet=" + ".join("%dx %s" % (ctr[c], c) for c in C.COLOURS if ctr[c]),
                     Basket=" | ".join("%dx %s [%s]" % (b["qty"], b["item"], b["asin"])
                                       for b in r["basket"]) if r else "UNFILLABLE",
@@ -159,7 +177,7 @@ def build_book(path):
                     GarmentsSubstituted=r["substituted"] if r else "",
                     SizeSubstituted="; ".join(r["sizeSubstituted"]) if r else "",
                     OnHoldASINs=",".join(r["onHold"]) if r else "",
-                    Revenue="%.2f" % REVENUE[tier]))
+                    Revenue=("%.2f" % REVENUE[tier]) if count == pairs else ""))
     with io.open(path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
