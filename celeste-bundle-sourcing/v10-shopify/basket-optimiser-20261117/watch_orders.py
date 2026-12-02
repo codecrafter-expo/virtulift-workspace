@@ -185,7 +185,12 @@ ORDERS_Q = """query ($q: String!) {
   orders(first: 25, query: $q, sortKey: CREATED_AT, reverse: true) {
     nodes {
       id name createdAt tags cancelledAt displayFinancialStatus
-      shippingAddress { firstName lastName address1 address2 city provinceCode countryCodeV2 zip phone }
+      # No customer fields here, deliberately. From 2026-12-01 this store is
+      # not on a plan that lets a custom app read the Customer object, and
+      # asking for PII fails the WHOLE query with ACCESS_DENIED - so a single
+      # unused shippingAddress block stopped every pass for hours and nothing
+      # was rewritten. The rewrite never needed a name or an address: it works
+      # on line items, variants and money. Do not add customer fields back.
       lineItems(first: 50) {
         nodes {
           id quantity currentQuantity
@@ -315,7 +320,7 @@ def set_line_discount(calc_id, line_id, amount):
                        ["shopMoney"]["amount"]), 2), None
 
 
-def balance_lines(calc_id, units, baseline, say):
+def balance_lines(calc_id, units, baseline, say, owed_now=None):
     """Discount the added lines until Shopify says nothing is outstanding.
 
     `units` is [(sku, calculated line id, unit price)], one entry per UNIT.
@@ -339,6 +344,20 @@ def balance_lines(calc_id, units, baseline, say):
     """
     if not units:
         return None
+
+    # The basket can cost exactly what the customer paid, in which case the
+    # right discount is NO discount. Shopify will not accept one of $0.00
+    # ("must be greater than 0"), so a solver that always applies at least a
+    # cent cannot express this and lands a cent light - #1266 staged at -$0.01
+    # and was refused by the guard, correctly but uselessly. Check first.
+    if owed_now is not None and abs(owed_now) < 0.005:
+        say("   the added lines already match what was paid - no discount needed")
+        return 0.0
+    if owed_now is not None and owed_now < -0.004:
+        say("   the basket costs LESS than the lines it replaces ($%.2f short); "
+            "a discount cannot add value - refusing" % owed_now)
+        return owed_now
+
     LOW = 0.01            # Shopify rejects 0.00: "must be greater than 0"
     caps = [u[2] for u in units]
     n = len(units)
@@ -479,7 +498,8 @@ def rewrite(order, plan):
         log("   nothing was added - refusing to commit a half-made edit")
         return False
 
-    owed = balance_lines(calc_id, [(u[0], u[1], u[2]) for u in units], baseline, log)
+    owed = balance_lines(calc_id, [(u[0], u[1], u[2]) for u in units], baseline, log,
+                         outstanding(units[-1][3]) - baseline)
     if owed is None:
         return False
 
