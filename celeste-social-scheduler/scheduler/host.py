@@ -52,10 +52,24 @@ FILE_STATUS = """
 query fileStatus($id: ID!) {
   node(id: $id) {
     ... on GenericFile { id fileStatus url mimeType originalFileSize }
-    ... on Video { id fileStatus sources { url format mimeType } }
+    ... on Video {
+      id
+      fileStatus
+      sources { url format mimeType width height fileSize }
+    }
   }
 }
 """
+
+# Shopify serves a generic file back byte-for-byte, which is what we want: the
+# renders have been checked frame by frame and nothing should re-encode them.
+# But a staged GenericFile upload is capped, and past the cap the S3 policy
+# rejects the POST with EntityTooLarge. Anything bigger has to go up as a
+# VIDEO, which Shopify transcodes. That is acceptable for the copy Instagram
+# fetches -- a transcode cannot reintroduce a mark that is not in the source,
+# and Facebook still uploads the untouched local file.
+GENERIC_FILE_MAX_BYTES = 20 * 1024 * 1024
+VIDEO_POLL_SECONDS = 900
 
 
 class HostError(RuntimeError):
@@ -133,19 +147,42 @@ def verify_public(url: str) -> tuple[bool, str]:
     return True, ctype
 
 
+def _best_mp4(sources: list[dict]) -> str | None:
+    """Pick the largest progressive MP4 a transcoded Video exposes.
+
+    Shopify returns several renditions, and some are HLS/DASH manifests that
+    Instagram cannot fetch. Take the biggest real MP4 so the reel keeps the
+    resolution it was rendered at.
+    """
+    mp4s = [
+        s for s in sources
+        if (s.get("mimeType") == "video/mp4"
+            or str(s.get("format", "")).lower() == "mp4")
+        and s.get("url")
+    ]
+    if not mp4s:
+        return None
+    mp4s.sort(key=lambda s: (s.get("height") or 0) * (s.get("width") or 0),
+              reverse=True)
+    return mp4s[0]["url"]
+
+
 def upload_one(path: Path, alt: str | None = None, poll_seconds: int = 180) -> str:
     """Upload one local file to Shopify Files and return its public CDN URL."""
     if not path.is_file():
         raise HostError(f"no such file: {path}")
     size = path.stat().st_size
     mime = mimetypes.guess_type(path.name)[0] or "video/mp4"
+    as_video = size > GENERIC_FILE_MAX_BYTES
+    if as_video:
+        poll_seconds = max(poll_seconds, VIDEO_POLL_SECONDS)
 
     data = _admin(
         STAGED_UPLOAD,
         {
             "input": [
                 {
-                    "resource": "FILE",
+                    "resource": "VIDEO" if as_video else "FILE",
                     "filename": path.name,
                     "mimeType": mime,
                     "httpMethod": "POST",
@@ -165,7 +202,14 @@ def upload_one(path: Path, alt: str | None = None, poll_seconds: int = 180) -> s
         form.append(("file", (path.name, fh, mime)))
         put = requests.post(target["url"], files=form, timeout=900)
     if put.status_code not in (200, 201, 204):
-        raise HostError(f"staged upload rejected: HTTP {put.status_code} {put.text[:300]}")
+        detail = put.text[:300]
+        if "EntityTooLarge" in detail:
+            detail = (
+                f"{path.name} is {size / 1e6:.1f} MB and Shopify's staged upload "
+                f"policy refused it (limit is about "
+                f"{GENERIC_FILE_MAX_BYTES / 1e6:.0f} MB for a generic file)"
+            )
+        raise HostError(f"staged upload rejected: HTTP {put.status_code} {detail}")
 
     data = _admin(
         FILE_CREATE,
@@ -173,7 +217,7 @@ def upload_one(path: Path, alt: str | None = None, poll_seconds: int = 180) -> s
             "files": [
                 {
                     "originalSource": target["resourceUrl"],
-                    "contentType": "FILE",
+                    "contentType": "VIDEO" if as_video else "FILE",
                     "alt": alt or path.stem,
                 }
             ]
@@ -192,8 +236,7 @@ def upload_one(path: Path, alt: str | None = None, poll_seconds: int = 180) -> s
         last_status = node.get("fileStatus")
         url = node.get("url")
         if not url:
-            sources = node.get("sources") or []
-            url = sources[0].get("url") if sources else None
+            url = _best_mp4(node.get("sources") or [])
         if last_status == "READY" and url:
             return url
         if last_status == "FAILED":

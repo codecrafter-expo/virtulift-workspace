@@ -334,8 +334,20 @@ def cmd_cancel(args) -> int:
         return 1
 
     queue = planner.load()
-    targets = [s for s in queue["slots"]
-               if s["status"] in ("scheduled", "armed", "retry", "pending")]
+    live = ("scheduled", "armed", "retry", "pending")
+    if args.slot:
+        wanted = {s.strip() for s in args.slot.split(",") if s.strip()}
+        targets = [s for s in queue["slots"]
+                   if s["slot_id"] in wanted and s["status"] in live]
+        unknown = wanted - {s["slot_id"] for s in queue["slots"]}
+        if unknown:
+            print(f"No such slot: {', '.join(sorted(unknown))}")
+            return 1
+        if not targets:
+            print("Those slots are not live (already posted, or cancelled).")
+            return 0
+    else:
+        targets = [s for s in queue["slots"] if s["status"] in live]
     if not targets:
         print("Nothing to cancel.")
         return 0
@@ -377,13 +389,24 @@ def cmd_install_task(args) -> int:
         print(r"    C:\Users\keita\OneDrive\Desktop\celeste-social-scheduler")
         return 1
 
-    python = sys.executable
-    cmd = (
-        f'"{python}" -m scheduler.runner'
-    )
+    # Run windowless. The task fires every few minutes, so a console-attached
+    # command would flash a window at the user hundreds of times a day;
+    # pythonw.exe opens none, and the runner already writes every action to
+    # state/runner.log. run_task.pyw puts the project on sys.path, and paths
+    # come from the package location rather than the working directory, so no
+    # "cd" wrapper is needed either.
+    launcher = project / "run_task.pyw"
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if pythonw.is_file() and launcher.is_file():
+        cmd = f'"{pythonw}" "{launcher}"'
+    else:
+        missing = "pythonw.exe" if not pythonw.is_file() else launcher.name
+        print(f"note: {missing} not found -- falling back to a console command, "
+              "which will flash a window on every run.")
+        cmd = f'cmd /c cd /d "{project}" && "{sys.executable}" -m scheduler.runner'
     schtasks = [
         "schtasks", "/Create", "/TN", TASK_NAME,
-        "/TR", f'cmd /c cd /d "{project}" && {cmd}',
+        "/TR", cmd,
         "/SC", "MINUTE", "/MO", str(args.every),
         "/F",
     ]
@@ -478,6 +501,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--post", metavar="ID",
                    help="remove one Meta post by id instead of the whole queue "
                         "(for a test-post left scheduled)")
+    c.add_argument("--slot", metavar="IDS",
+                   help="cancel only these slot ids, comma separated "
+                        "(e.g. 007-ig,007-fb) instead of the whole queue")
 
     r = sub.add_parser("run-due", help="publish Instagram slots that are due now")
     r.add_argument("--dry-run", action="store_true")

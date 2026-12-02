@@ -198,3 +198,71 @@ It uploads to the CDN, pushes a scheduled reel to Facebook and deletes it
 again, and takes the Instagram container to FINISHED without calling
 `media_publish`. Adding `--publish` is the only thing that makes either post
 live.
+
+## Running unattended
+
+**Where it runs:** `C:\Users\keita\OneDrive\Desktop\celeste-social-scheduler-live`
+
+Not this worktree -- worktrees get removed, and the task would break mid-campaign.
+Not the Desktop checkout either: `main` is 10 commits ahead of this branch and
+its working tree has uncommitted work from other sessions, so merging there was
+not something to do unattended. The runtime is a plain copy outside version
+control; this branch stays the source of truth for the code.
+
+Keep the two in step by copying `scheduler/`, `run_task.pyw` and `captions.csv`
+over after any change here. `state/` and `videos/normalised/` live only in the
+runtime.
+
+**The task:** `CelesteSocialScheduler`, every 5 minutes, started by
+`run_task.pyw` under `pythonw.exe` so it has no console -- otherwise it would
+flash a window a few hundred times a day. Everything it does is appended to
+`state/runner.log`.
+
+**The two surfaces behave differently, and this matters:**
+
+| | who publishes | needs this PC awake |
+|---|---|---|
+| Facebook | Meta, server-side, from the scheduled reel uploaded at arm time | no |
+| Instagram | this machine, via the 5-minute task | **yes** |
+
+Instagram's API has no native scheduling -- a container is published the moment
+you call `media_publish` -- so the local runner has to be alive at the slot
+time. A missed slot is not lost: the runner publishes anything up to
+`--max-late` (12h) behind, and retries three times before giving up.
+
+**Sleep is the live risk.** This machine sleeps after 45 minutes idle, and
+wake timers are disabled system-wide (AC and DC), so a task cannot wake it. The
+task is registered with `WakeToRun` and `StartWhenAvailable` so it will wake
+the machine *once wake timers are enabled* -- until then, Instagram slots that
+fall while it is asleep publish late rather than on time. Enabling wake timers
+is a system power setting and was left for the owner:
+
+```
+powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1
+powercfg /setactive SCHEME_CURRENT
+```
+
+**Hosting:** Instagram fetches each video from the Shopify Files CDN. Files at
+or under 20 MB go up as a generic file and are served back byte-for-byte. Six
+clips are larger than that and Shopify's staged upload refuses them, so those
+go up as a `VIDEO` and Shopify transcodes its own copy. Facebook always
+uploads the untouched local file, and a transcode cannot reintroduce a mark
+that is not in the source.
+
+**To stop it:**
+
+```
+python -m scheduler.cli remove-task          # unregister the 5-minute task
+python -m scheduler.cli cancel --yes         # withdraw every slot not yet posted
+```
+
+Removing the task stops Instagram only. The Facebook reels are already held by
+Meta at that point and have to be cancelled separately.
+
+**Video 7 is queued twice.** It was published by hand on 2026-12-01 and its
+slot still stands at 2026-12-03 16:20, so it posts a second time. Left in
+place deliberately. To drop just that one:
+
+```
+python -m scheduler.cli cancel --slot 007-ig,007-fb --yes
+```
