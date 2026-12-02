@@ -109,8 +109,40 @@ def build():
     return doc
 
 
+def write_csv(doc, path):
+    """A work sheet for mapping this product in AutoDS, in the tab's own order.
+
+    AutoDS connects one supplier product at a time, and its mapping UI has
+    silently committed selections to the WRONG ROW before - 6 wrong and 10
+    empty out of 30 on 2026-11-18, while reporting success throughout. So the
+    mapping is done against this sheet and then READ BACK against it, never
+    trusted because the UI said so.
+
+    Note there are 52 distinct ASINs here, not 13: every size of every trio is
+    its own Amazon child item.
+    """
+    import csv as _csv
+    rows = []
+    for asin, p in doc["packs"].items():
+        rows.append({"ColourPack": p["trio"], "Size": p["size"], "ASIN": asin,
+                     "ShopifyVariantId": p["variantId"], "SellPrice": p["price"]})
+    rows.sort(key=lambda r: (r["ColourPack"], ["Small", "Medium", "Large", "X-Large"]
+                             .index(r["Size"]) if r["Size"] in
+                             ("Small", "Medium", "Large", "X-Large") else 9))
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader(); w.writerows(rows)
+    return rows
+
+
 def main():
     doc = build()
+    if "--csv" in sys.argv:
+        out = os.path.join(HERE, "BRA-AUTODS-MAPPING.csv")
+        rows = write_csv(doc, out)
+        print("")
+        print("wrote %s  (%d variant -> ASIN rows)" % (os.path.basename(out), len(rows)))
+        return 0
     if "--check" in sys.argv:
         have = json.load(open(OUT, encoding="utf-8")) if os.path.exists(OUT) else {}
         same = have.get("byPackAndSize") == doc["byPackAndSize"]
