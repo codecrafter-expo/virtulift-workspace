@@ -58,6 +58,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `johnmalek-memes` | Meme format pipeline |
 | `clip-playbook` | Streamer clip accounts |
 | `atkins-doc` | Health-content doc |
+| `ai-career-plan` | Three-page build-and-own plan: the AI solutions architect seat, then the service-to-SaaS arc (PDF + Word) |
 
 ## Tooling
 
