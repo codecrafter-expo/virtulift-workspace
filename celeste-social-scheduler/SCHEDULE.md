@@ -365,3 +365,74 @@ Video 09's file went out twice 90 seconds apart on 3 December
 A slot left `publishing` by a crash is reported and never retried: Meta was
 contacted and the answer never came back, so retrying could double-post. That
 one needs a human to look at the account.
+
+## The Shop went live, and the eligibility flag lied (2026-12-11, later)
+
+The owner checked Instagram on mobile and saw products. They were right, and
+this project was the thing still blocking tags.
+
+What Meta actually returns now:
+
+| probe | answer |
+|---|---|
+| `shopping_product_tag_eligibility` | **`false`** |
+| `/{ig-user-id}/available_catalogs` | 1 catalog, `shop_name: "celestelamourr"`, 2068 products |
+| `catalog_product_search` for the V10.0 legging | 1 hit, `product_id 27666062959758159`, **`review_status: "approved"`** |
+| `is_checkout_flow` on that hit | `false` |
+
+The flag disagrees with every other signal. `shop.eligible()` was a hard gate
+in `product_ids()`, so tagging stayed off on an account that was ready. The
+gate is gone: an approved hit from `catalog_product_search` is now the
+authority, and the flag is only reported. Do not re-gate on it.
+
+`is_checkout_flow: false` also settles the worry recorded above: tagging is
+approved here *despite* checkout living on Shopify, so Meta's 2023 notice
+about non-checkout Shops losing tags does not bite this account.
+
+Verified by staging a real container, not by reading docs:
+
+```
+resolved product ids: ['27666062959758159']
+product_tags payload: [{"product_id": "27666062959758159"}]
+container created: 18234916228334954
+  [03] FINISHED  Media has been uploaded and it is ready to be published.
+```
+
+It was left unpublished and expired on its own.
+
+### A FINISHED container is not proof the tag renders
+
+Meta accepts a container carrying a tag it will then drop, silently, on
+publish. So `shop.tag_landed()` reads `product_tags` back off the published
+media and the runner logs which of three things happened --
+`tagged=`, `TAG DROPPED BY META`, or `tag sent, could not be confirmed`.
+`None` (the call failed) is never reported as a missing tag.
+
+### Links: the cap is the real constraint, not the API
+
+There is still no link parameter -- endpoint introspection via `?metadata=1`
+is disabled on these edges, so there is nothing hidden to find. But the
+binding limit turns out to be the plan, not the API: Meta One Advanced allows
+roughly **4 linked posts and 4 linked reels a month**, added by hand in the
+app. Against a cadence of 25 reels a month, a link can never be the mechanism
+that reaches every post.
+
+So the division of labour is:
+
+- **product tag** -- tappable, every reel, automatic, no cap. The answer to
+  "put a link on each post".
+- **Meta One link** -- 4 a month, by hand, spent on the best performers.
+  `cli.py link-candidates` ranks live reels by engagement (a comment counts
+  as three likes) so that choice is made on evidence.
+- **caption URL** -- plain text on Instagram, a real link on Facebook.
+
+### The 25 live reels can be tagged retroactively
+
+`/{ig-media-id}/product_tags` exists and accepts `updated_tags`, so the reels
+from the Dec 2-8 run do not have to be re-posted to become shoppable.
+`cli.py tag-live` does this. It **prints a plan and writes nothing** unless
+given `--yes`, because these are public posts with real engagement on them.
+Dry run on 2026-12-11 found all 25 untagged.
+
+Captions on `023-ig` and `025-ig` were still the pre-rewrite text promising a
+bio link; they now carry the URL beside its CTA, so a retry points somewhere.

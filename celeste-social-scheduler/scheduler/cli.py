@@ -339,7 +339,8 @@ def cmd_shop_status(args) -> int:
     for acct in rows:
         print(f"@{acct['ig_username']}  (ig id {acct['ig_id']})")
         st = shop.status(g, acct["ig_id"], query, acct.get("page_token"))
-        print(f"  approved Instagram Shop : {'yes' if st['eligible'] else 'NO'}")
+        flag = "true" if st["eligible"] else "false (unreliable -- see below)"
+        print(f"  eligibility flag Meta   : {flag}")
         print(f"  catalogs available      : {len(st['catalogs'])}")
         for cat in st["catalogs"]:
             print(f"      {cat.get('catalog_id') or cat.get('id')}  "
@@ -348,6 +349,10 @@ def cmd_shop_status(args) -> int:
         if st["product_ids"]:
             print(f"  taggable product ids    : {', '.join(st['product_ids'])}")
             print("  -> new reels will go out with a tappable product tag.")
+            if not st["eligible"]:
+                print("     The flag above says false; the tag still works. An")
+                print("     approved hit from catalog_product_search is the")
+                print("     evidence, not that field. Do not re-gate on it.")
         else:
             rc = 1
             print(f"  taggable product ids    : none -- {st['blocked_because']}")
@@ -357,9 +362,165 @@ def cmd_shop_status(args) -> int:
             print("     sales channel, then wait for review).")
         print()
         print(f"  caption link (text only): {config.product_url()}")
-        print("  There is no API parameter for a clickable link on a reel, so")
-        print("  a Meta One link cannot be attached by this scheduler -- it is")
-        print("  added in the Instagram app when posting by hand.")
+        print("  No API parameter puts a clickable link on a reel, so a Meta One")
+        print("  link cannot come from this scheduler -- it is added by hand in")
+        print("  the Instagram app, and Advanced allows only 4 linked reels a")
+        print("  month. The product tag is the tappable route that scales.")
+    return rc
+
+
+def cmd_link_candidates(args) -> int:
+    """Rank live reels so the scarce Meta One links go where they pay.
+
+    The Advanced tier allows roughly 4 linked reels a month, added by hand in
+    the app. Spreading them over whatever posted most recently wastes them;
+    this sorts what is already live by engagement so the choice is made on
+    evidence. Cadence is 25 reels a month against 4 links, so this is a
+    ranking problem, not a scheduling one.
+    """
+    g = Graph(config.publish_token())
+    accounts = discover.load() or discover.run(config.get("META_PAGE_ID"))
+    rows = [a for a in accounts if a.get("ig_id")]
+    if not rows:
+        print("No Instagram business account is reachable. Run 'discover'.")
+        return 1
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=args.days)
+    rc = 0
+
+    for acct in rows:
+        try:
+            media = g.paged(
+                f"{acct['ig_id']}/media",
+                {"fields": "id,permalink,caption,timestamp,media_type,"
+                           "like_count,comments_count"},
+                token=acct.get("page_token"),
+                cap=200,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"@{acct['ig_username']}: could not list media -- {exc}")
+            rc = 1
+            continue
+
+        reels = []
+        for m in media:
+            ts = (m.get("timestamp") or "").replace("+0000", "+00:00")
+            try:
+                when = dt.datetime.fromisoformat(ts)
+            except ValueError:
+                continue
+            if when < cutoff:
+                continue
+            if (m.get("media_type") or "") not in ("VIDEO", "REELS"):
+                continue
+            likes = m.get("like_count") or 0
+            comments = m.get("comments_count") or 0
+            reels.append((likes + comments * 3, likes, comments, when, m))
+
+        if not reels:
+            print(f"@{acct['ig_username']}: no reels in the last "
+                  f"{args.days} days")
+            continue
+
+        reels.sort(key=lambda r: -r[0])
+        print(f"@{acct['ig_username']} -- {len(reels)} reel(s) in the last "
+              f"{args.days} days, best {min(args.top, len(reels))} first")
+        print("  (score counts a comment as three likes)")
+        print()
+        for i, (score, likes, comments, when, m) in enumerate(reels[:args.top], 1):
+            first = (m.get("caption") or "").splitlines()[0] if m.get("caption") else ""
+            print(f"  {i}. {m.get('permalink')}")
+            print(f"     {likes} likes, {comments} comments  "
+                  f"(score {score})  {when:%Y-%m-%d}")
+            print(f"     {first[:70]}")
+        print()
+        print(f"  Add the link to these by hand in the Instagram app:")
+        print(f"     {config.product_url()}")
+        print("  Every reel already carries that URL as caption text, and a")
+        print("  product tag when the catalog resolves -- this is only about")
+        print("  where to spend the handful of tappable caption links.")
+    return rc
+
+
+def cmd_tag_live(args) -> int:
+    """Tag reels that are already on the account.
+
+    The 25 reels from the Dec 2-8 run went out before the Shop was approved,
+    so they are live and untagged. The product_tags edge on published media
+    can fix that without re-posting anything.
+
+    Default is a plan, not a write. These are public posts with real
+    engagement on them, so the write only happens on an explicit --yes.
+    """
+    g = Graph(config.publish_token())
+    accounts = discover.load() or discover.run(config.get("META_PAGE_ID"))
+    rows = [a for a in accounts if a.get("ig_id")]
+    if not rows:
+        print("No Instagram business account is reachable. Run 'discover'.")
+        return 1
+
+    query = args.query or config.product_query()
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=args.days)
+    rc = 0
+
+    for acct in rows:
+        ig_id, token = acct["ig_id"], acct.get("page_token")
+        ids, reason = shop.product_ids(g, ig_id, query, token)
+        if not ids:
+            print(f"@{acct['ig_username']}: nothing to tag with -- {reason}")
+            rc = 1
+            continue
+
+        try:
+            media = g.paged(
+                f"{ig_id}/media",
+                {"fields": "id,permalink,timestamp,media_type"},
+                token=token, cap=200,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"@{acct['ig_username']}: could not list media -- {exc}")
+            rc = 1
+            continue
+
+        todo = []
+        for m in media:
+            ts = (m.get("timestamp") or "").replace("+0000", "+00:00")
+            try:
+                when = dt.datetime.fromisoformat(ts)
+            except ValueError:
+                continue
+            if when < cutoff or (m.get("media_type") or "") not in ("VIDEO", "REELS"):
+                continue
+            if shop.tag_landed(g, m["id"], token):
+                continue  # already tagged; leave it alone
+            todo.append(m)
+
+        print(f"@{acct['ig_username']}: {len(todo)} untagged reel(s) in the "
+              f"last {args.days} days; would tag with {', '.join(ids)}")
+        if not args.yes:
+            for m in todo:
+                print(f"   would tag  {m.get('permalink')}")
+            print()
+            print("  This is a plan. These are live posts, so nothing was")
+            print("  changed. Re-run with --yes to write the tags.")
+            continue
+
+        ok = bad = 0
+        for m in todo:
+            try:
+                shop.tag_existing(g, m["id"], ids, token)
+            except Exception as exc:  # noqa: BLE001
+                bad += 1
+                rc = 1
+                print(f"   FAILED  {m.get('permalink')} -- {exc}")
+                continue
+            if shop.tag_landed(g, m["id"], token):
+                ok += 1
+                print(f"   tagged  {m.get('permalink')}")
+            else:
+                bad += 1
+                rc = 1
+                print(f"   accepted but tag did not stick  {m.get('permalink')}")
+        print(f"  {ok} tagged, {bad} not.")
     return rc
 
 
@@ -662,6 +823,24 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--query", help="product to search the catalog for "
                                     "(default: the configured product)")
 
+    lc = sub.add_parser("link-candidates",
+                        help="rank live reels by engagement, to spend the "
+                             "few Meta One links where they pay")
+    lc.add_argument("--top", type=int, default=4,
+                    help="how many to show (default 4, the Advanced "
+                         "per-month allowance for reels)")
+    lc.add_argument("--days", type=int, default=30,
+                    help="only reels posted in the last N days (default 30)")
+
+    tl = sub.add_parser("tag-live",
+                        help="add the product tag to reels ALREADY posted "
+                             "(prints a plan unless --yes)")
+    tl.add_argument("--days", type=int, default=30,
+                    help="only reels posted in the last N days (default 30)")
+    tl.add_argument("--query", help="product to search the catalog for")
+    tl.add_argument("--yes", action="store_true",
+                    help="actually write the tags to live posts")
+
     c = sub.add_parser("cancel", help="unschedule everything not yet posted")
     c.add_argument("--yes", action="store_true")
     c.add_argument("--post", metavar="ID",
@@ -720,6 +899,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_status(args)
     if cmd == "shop-status":
         return cmd_shop_status(args)
+    if cmd == "link-candidates":
+        return cmd_link_candidates(args)
+    if cmd == "tag-live":
+        return cmd_tag_live(args)
     if cmd == "cancel":
         return cmd_cancel(args)
     if cmd == "run-due":

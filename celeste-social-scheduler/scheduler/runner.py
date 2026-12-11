@@ -204,7 +204,21 @@ def publish_slot(
     slot["posted_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     slot["product_ids"] = result.get("product_ids") or []
     slot["last_error"] = None
-    tagged = f" tagged={','.join(slot['product_ids'])}" if slot["product_ids"] else ""
+
+    # Read the tag back rather than trusting that sending it was enough.
+    # Meta drops a tag it will not render without reporting anything, so a
+    # reel can post 'tagged' and be untagged on the account.
+    tagged = ""
+    if slot["product_ids"]:
+        landed = shop.tag_landed(g, result["media_id"])
+        slot["tag_landed"] = landed
+        if landed:
+            tagged = f" tagged={','.join(slot['product_ids'])}"
+        elif landed is False:
+            tagged = " TAG DROPPED BY META (reel is live, untagged)"
+        else:
+            tagged = " tag sent, could not be confirmed"
+
     log(f"{slot['slot_id']} POSTED -- {result['media_id']} "
         f"{result.get('permalink') or ''}{tagged}")
 

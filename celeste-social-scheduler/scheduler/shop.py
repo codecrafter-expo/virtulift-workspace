@@ -40,10 +40,18 @@ APPROVED = "approved"
 
 
 def eligible(g: Graph, ig_id: str, token: str | None = None) -> bool:
-    """True once the account is attached to an approved Instagram Shop.
+    """What Meta reports for shopping_product_tag_eligibility.
 
-    This is the single gate. It is not a permissions signal: a token with every
-    publishing scope still gets false until the Shop exists.
+    Report this; do NOT gate on it. On 2026-12-11 the Shop for @celestelamourr
+    was live -- /available_catalogs returned the catalog with shop_name set,
+    and catalog_product_search returned the V10.0 legging with
+    review_status 'approved' -- while this field still answered false. It was
+    false for the whole of the Dec 2-8 run too, so it is not merely slow to
+    flip; it cannot be read as "tagging is off".
+
+    The authority is an approved product coming back from
+    catalog_product_search, because those are the very ids product_tags takes.
+    See product_ids() below.
     """
     try:
         payload = g.get(
@@ -105,13 +113,16 @@ def product_ids(
     max_tags defaults to 1: Meta's reel limit is 30 but the IG User Media
     reference says 5, and one product per reel is what these posts want in any
     case. Over-tagging a single-product reel buys nothing.
+
+    This deliberately does NOT consult shopping_product_tag_eligibility.
+    That field read false on 2026-12-11 while the search returned an approved
+    product, so gating on it kept tagging switched off on an account that was
+    ready. An approved hit here is the evidence; the flag is only reported.
     """
-    if not eligible(g, ig_id, token):
-        return [], ("account has no approved Instagram Shop "
-                    "(shopping_product_tag_eligibility is false)")
     cats = catalogs(g, ig_id, token)
     if not cats:
-        return [], "no catalog is available to this Instagram account"
+        return [], ("no catalog is available to this Instagram account "
+                    "(the Shop is not attached yet)")
     for cat in cats:
         hits = search(g, ig_id, cat.get("catalog_id") or cat.get("id"), query, token)
         approved = [h for h in hits if (h.get("review_status") or "").lower() == APPROVED]
@@ -129,6 +140,53 @@ def tags_param(ids: list[str]) -> str:
     Reels take product_id only -- x/y coordinates are for feed images.
     """
     return json.dumps([{"product_id": str(i)} for i in ids])
+
+
+def tag_landed(g: Graph, media_id: str, token: str | None = None) -> bool | None:
+    """Did the tag survive publication? True / False / None if unanswerable.
+
+    Sending product_tags is not the same as the reel carrying them. Meta
+    accepts a container with a tag it will not render -- an unapproved or
+    withdrawn product is dropped on publish without an error anywhere -- so
+    the only honest confirmation is reading the field back off the live media.
+
+    None means the question could not be answered (the field was refused or
+    the call failed), which must not be reported as a missing tag.
+    """
+    try:
+        payload = g.get(media_id, {"fields": "product_tags"}, token=token)
+    except (GraphError, RuntimeError):
+        return None
+    tags = payload.get("product_tags")
+    if tags is None:
+        return False
+    if isinstance(tags, dict):
+        tags = tags.get("data")
+    return bool(tags)
+
+
+def tag_existing(
+    g: Graph,
+    media_id: str,
+    ids: list[str],
+    token: str | None = None,
+) -> None:
+    """Add a product tag to a reel that is ALREADY PUBLISHED.
+
+    This edits live public content: the tag appears on the account the moment
+    it succeeds, and the reel's viewers see it. Nothing here is a dry run --
+    callers must have the owner's go-ahead before reaching this. The caller,
+    not this function, is responsible for that.
+
+    The edge accepts the same {product_id} shape the container takes.
+    """
+    if not ids:
+        raise ValueError("refusing to post an empty product_tags edit")
+    g.post(
+        f"{media_id}/product_tags",
+        {"updated_tags": tags_param(ids)},
+        token=token,
+    )
 
 
 def status(g: Graph, ig_id: str, query: str, token: str | None = None) -> dict:
