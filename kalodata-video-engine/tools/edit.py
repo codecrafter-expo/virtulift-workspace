@@ -224,8 +224,14 @@ def edit_one(vid, src, dst, det):
         if af:
             cmd += ['-af', af]
         cmd += ['-c:a', 'aac', '-b:a', '128k']
-    cmd += ['-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast',
-            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', dst]
+    if fc:
+        cmd += ['-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast',
+                '-pix_fmt', 'yuv420p']
+    else:
+        # audio-only edit (mutes, no blur boxes): re-encoding the video here threw away
+        # a generation of quality and ~20x the wall time for no picture change at all.
+        cmd += ['-c:v', 'copy']
+    cmd += ['-movflags', '+faststart', dst]
 
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     # ffmpeg can exit non-zero AND leave a 0-byte file behind; that empty file would then be
@@ -259,6 +265,9 @@ def main():
     ap.add_argument('--out', default=os.path.join(HERE, 'edited'))
     ap.add_argument('--limit', type=int, default=250)
     ap.add_argument('--workers', type=int, default=6)
+    # the report used to be pinned to the engine's own data/ dir, so a run against
+    # another corpus merged into (and buried) the previous run's record.
+    ap.add_argument('--report', default=os.path.join(HERE, 'data', 'edit_report.json'))
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -284,12 +293,13 @@ def main():
                          res.get('boxes_blurred'), res.get('spans_muted'),
                          res.get('hook_touched')), flush=True)
 
-    rp = os.path.join(HERE, 'data', 'edit_report.json')
+    rp = a.report
+    os.makedirs(os.path.dirname(os.path.abspath(rp)), exist_ok=True)
     old = json.load(open(rp, encoding='utf-8')) if os.path.exists(rp) else []
     seen = {r['video_id'] for r in results}
     merged = results + [r for r in old if r['video_id'] not in seen]
     json.dump(merged, open(rp, 'w', encoding='utf-8'), indent=1)
-    print('edit_report.json ->', len(merged))
+    print('%s -> %d' % (os.path.basename(rp), len(merged)))
 
 
 if __name__ == '__main__':
