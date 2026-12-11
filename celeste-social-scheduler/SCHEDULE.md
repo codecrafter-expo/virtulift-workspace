@@ -284,3 +284,84 @@ place deliberately. To drop just that one:
 ```
 python -m scheduler.cli cancel --slot 007-ig,007-fb --yes
 ```
+
+---
+
+## Links and product tags (2026-12-11)
+
+### A scheduled reel cannot carry a clickable link
+
+Meta One's Advanced tier sells "links in organic posts and reels", and that is
+a real feature — but it is attached in the Instagram app's composer. The
+Content Publishing API's reel container has **no link parameter**. Checked
+against the full documented parameter list for `POST /{ig-user-id}/media`:
+`media_type`, `video_url`, `caption`, `share_to_feed`, `collaborators`,
+`cover_url`, `audio_name`, `user_tags`, `location_id`, `thumb_offset`,
+`trial_params`, `product_tags`, `branded_content_sponsor_ids`,
+`is_paid_partnership`, `is_ai_generated`, `poll_attachment`,
+`is_poll_duration_extended`, `is_comment_prompt_used`, `alt_text`,
+`access_token`. Nothing there takes a URL. The only mention of "link" in the
+whole publishing guide is the note that link stickers are unsupported.
+
+So the subscription does not reach this scheduler, however many links a month
+it allows. Three things are available instead, and all three are now wired:
+
+1. **The URL in the caption.** Every row of `captions.csv` now carries
+   `https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0`
+   on both platforms, and `planner.with_link()` appends it to any caption that
+   somehow has no URL, so a new batch cannot go out pointing at nothing. On
+   Instagram this is plain text — readable and copyable, not tappable. In a
+   Facebook description it is a real link.
+2. **The bio link**, which the Instagram CTA still names.
+3. **A product tag**, below — the only tappable route to the product that an
+   API publisher can create.
+
+A clickable link on an Instagram reel therefore means posting that reel by
+hand from the phone, within the subscription's monthly allowance. Meta's own
+announcement gives no per-month number for it; the 4-per-month figure going
+around comes from third-party blogs, not from Meta.
+
+### Product tagging is built, and blocked on Meta's side
+
+`scheduler/shop.py` resolves the product and `instagram.create_container()`
+sends `product_tags`. The runner looks the product up once per run and posts
+untagged, with the reason logged, if it cannot.
+
+Today it cannot. `python -m scheduler.cli shop-status` reports:
+
+```
+@celestelamourr  (ig id 17841410048617145)
+  approved Instagram Shop : NO
+  catalogs available      : 0
+  taggable product ids    : none -- account has no approved Instagram Shop
+                            (shopping_product_tag_eligibility is false)
+```
+
+Which is the answer to "are products showing on Instagram?" — they are not.
+The Shopify half is complete: the V10.0 legging is published to the
+**Facebook & Instagram** channel, and the Meta catalog
+`25301044682895076` ("Shopify Product Catalog (5k20rb-1r.myshopify.com)",
+2,068 items) holds all 96 of its variants, published and in stock at $64.95,
+under product group `1462644158833425`. What is missing is on Meta's side:
+commerce account `724240030734599` has no approved Instagram sales channel, so
+Meta hands back an empty `available_catalogs` and refuses tagging. That is a
+Commerce Manager step plus Meta's review, not something a token can do.
+
+Re-run `shop-status` after the Shop is approved. Nothing else needs changing:
+the moment it returns ids, new reels go out tagged.
+
+### The runner could post the same reel twice — fixed
+
+Video 09's file went out twice 90 seconds apart on 3 December
+(`reel/Dgf_d5NsYAN`, `reel/Dgf_mUfy3GL`). Two causes, both now closed:
+
+- `Lock` was a check-then-write, which is not exclusive. It now creates the
+  lock file with `O_CREAT|O_EXCL`, so the kernel picks the winner.
+- A slot was only marked `posted` **after** `publish_now` returned, which takes
+  a minute or more. A second run that loaded the queue inside that window
+  found the slot still `armed` and published it again. The slot is now claimed
+  as `publishing` and written to disk *before* Meta is contacted.
+
+A slot left `publishing` by a crash is reported and never retried: Meta was
+contacted and the answer never came back, so retrying could double-post. That
+one needs a human to look at the account.

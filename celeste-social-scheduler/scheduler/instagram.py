@@ -31,7 +31,16 @@ def create_container(
     caption: str,
     placement: str = "reels",
     token: str | None = None,
+    product_ids: list[str] | None = None,
 ) -> str:
+    """Build a container. `product_ids` makes the reel shoppable.
+
+    There is no link parameter here -- see scheduler/shop.py for why a URL in
+    the caption is the most a scheduled reel can carry, and why a product tag
+    is the only tappable route to the product. Pass product_ids only when
+    shop.product_ids() returned some: a tag for an account with no approved
+    Shop is rejected and would cost the post.
+    """
     data = {
         "video_url": video_url,
         "caption": caption or "",
@@ -41,6 +50,9 @@ def create_container(
         data["share_to_feed"] = "true"
     else:
         data["media_type"] = "VIDEO"
+    if product_ids:
+        from . import shop
+        data["product_tags"] = shop.tags_param(product_ids)
     payload = g.post(f"{ig_id}/media", data=data, token=token)
     container = payload.get("id")
     if not container:
@@ -118,16 +130,20 @@ def publish_now(
     caption: str,
     placement: str = "reels",
     token: str | None = None,
+    product_ids: list[str] | None = None,
 ) -> dict:
     """Full create-wait-publish cycle. Raises on anything that is not a success."""
     used, total = quota(g, ig_id, token)
     if used >= total:
         raise RuntimeError(f"Instagram publishing quota exhausted ({used}/{total} in 24h)")
-    container = create_container(g, ig_id, video_url, caption, placement, token)
+    container = create_container(
+        g, ig_id, video_url, caption, placement, token, product_ids
+    )
     wait_container(g, container, token)
     media_id = publish(g, ig_id, container, token)
     return {
         "media_id": media_id,
         "container_id": container,
         "permalink": permalink(g, media_id, token),
+        "product_ids": list(product_ids or []),
     }

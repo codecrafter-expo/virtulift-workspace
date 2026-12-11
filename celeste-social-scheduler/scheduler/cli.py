@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from . import (config, discover, doctor, facebook, host, instagram, normalise,
-               planner, runner, testpost)
+               planner, runner, shop, testpost)
 from .graph import Graph, GraphError
 
 TASK_NAME = "CelesteSocialScheduler"
@@ -319,6 +319,49 @@ def cmd_status(args) -> int:
 
 
 # ---------------------------------------------------------------- cancel ----
+
+def cmd_shop_status(args) -> int:
+    """Can these reels carry a tappable product yet, and if not, why not?
+
+    Worth a command of its own because the answer changes outside this project
+    -- it flips the day the Instagram Shop is approved in Commerce Manager --
+    and because 'is the product showing on Instagram?' is otherwise guesswork.
+    """
+    g = Graph(config.publish_token())
+    accounts = discover.load() or discover.run(config.get("META_PAGE_ID"))
+    rows = [a for a in accounts if a.get("ig_id")]
+    if not rows:
+        print("No Instagram business account is reachable. Run 'discover'.")
+        return 1
+
+    query = args.query or config.product_query()
+    rc = 0
+    for acct in rows:
+        print(f"@{acct['ig_username']}  (ig id {acct['ig_id']})")
+        st = shop.status(g, acct["ig_id"], query, acct.get("page_token"))
+        print(f"  approved Instagram Shop : {'yes' if st['eligible'] else 'NO'}")
+        print(f"  catalogs available      : {len(st['catalogs'])}")
+        for cat in st["catalogs"]:
+            print(f"      {cat.get('catalog_id') or cat.get('id')}  "
+                  f"{cat.get('catalog_name') or cat.get('name') or ''}")
+        print(f"  searched for            : {query!r}")
+        if st["product_ids"]:
+            print(f"  taggable product ids    : {', '.join(st['product_ids'])}")
+            print("  -> new reels will go out with a tappable product tag.")
+        else:
+            rc = 1
+            print(f"  taggable product ids    : none -- {st['blocked_because']}")
+            print("  -> new reels will go out untagged. Nothing is broken in")
+            print("     this project; the Shop has to be approved on Meta's")
+            print("     side first (Commerce Manager -> add Instagram as a")
+            print("     sales channel, then wait for review).")
+        print()
+        print(f"  caption link (text only): {config.product_url()}")
+        print("  There is no API parameter for a clickable link on a reel, so")
+        print("  a Meta One link cannot be attached by this scheduler -- it is")
+        print("  added in the Instagram app when posting by hand.")
+    return rc
+
 
 def cmd_cancel(args) -> int:
     if args.post:
@@ -614,6 +657,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("status", help="queue state, optionally checked against Meta")
     s.add_argument("--remote", action="store_true", help="query Meta too")
 
+    sh = sub.add_parser("shop-status",
+                        help="can reels carry a product tag yet, and if not why")
+    sh.add_argument("--query", help="product to search the catalog for "
+                                    "(default: the configured product)")
+
     c = sub.add_parser("cancel", help="unschedule everything not yet posted")
     c.add_argument("--yes", action="store_true")
     c.add_argument("--post", metavar="ID",
@@ -670,6 +718,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_arm(args)
     if cmd == "status":
         return cmd_status(args)
+    if cmd == "shop-status":
+        return cmd_shop_status(args)
     if cmd == "cancel":
         return cmd_cancel(args)
     if cmd == "run-due":

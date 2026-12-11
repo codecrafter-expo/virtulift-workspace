@@ -32,6 +32,22 @@ FALLBACK_ENVS = [
 DEFAULT_GRAPH_VERSION = "v23.0"
 DEFAULT_TZ = "America/New_York"
 
+# The product every post in this project points at.
+#
+# PRODUCT_URL goes into the caption as text. It is NOT a clickable link and
+# cannot be made one from here: the reel container has no link parameter, so
+# Meta One's "links in organic posts and reels" is unreachable from an API
+# publisher and has to be added in the Instagram app. See scheduler/shop.py.
+#
+# PRODUCT_QUERY is what catalog_product_search is asked for when attaching a
+# product tag, which IS tappable -- once the account has an approved
+# Instagram Shop.
+DEFAULT_PRODUCT_URL = (
+    "https://celestelamour.com/products/"
+    "ultrasculpt-high-waisted-tummy-control-leggings-v10-0"
+)
+DEFAULT_PRODUCT_QUERY = "UltraSculpt High-Waisted Tummy Control Leggings V10.0"
+
 # Scopes a token must carry to publish organically.
 REQUIRED_SCOPES = {
     "pages_show_list": "list the pages the token can reach",
@@ -110,6 +126,14 @@ def graph_version() -> str:
     # The workspace .env pins v21.0 for the ads scripts; publishing uses a current
     # version unless one is pinned for this project specifically.
     return get("CELESTE_GRAPH_VERSION") or DEFAULT_GRAPH_VERSION
+
+
+def product_url() -> str:
+    return get("CELESTE_PRODUCT_URL") or DEFAULT_PRODUCT_URL
+
+
+def product_query() -> str:
+    return get("CELESTE_PRODUCT_QUERY") or DEFAULT_PRODUCT_QUERY
 
 
 def tz() -> ZoneInfo:

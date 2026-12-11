@@ -175,6 +175,25 @@ def load_captions(project_dir: Path) -> dict:
     return {}
 
 
+def with_link(caption: str, url: str) -> str:
+    """Guarantee the product URL is in the caption.
+
+    The CTA wording lives in captions.csv, but relying on 25 hand-written rows
+    all remembering the URL is how a batch goes out pointing at nothing. If a
+    caption already carries a link it is left exactly as written; only a
+    caption with no URL at all gets one appended.
+
+    On Instagram this is plain text -- readable and copyable, not tappable.
+    Nothing available to an API publisher makes a reel caption clickable.
+    """
+    if not url:
+        return caption
+    if "http://" in caption or "https://" in caption or "celestelamour.com" in caption:
+        return caption
+    caption = (caption or "").rstrip()
+    return f"{caption}\n\n{url}" if caption else url
+
+
 def caption_for(captions: dict, filename: str, platform: str) -> str:
     entry = captions.get(filename) or {}
     return entry.get(platform) or entry.get("default") or ""
@@ -329,7 +348,10 @@ def build(
                     "video_name": path.name,
                     "platform": platform,
                     "placement": placement,
-                    "caption": caption_for(captions, path.name, platform),
+                    "caption": with_link(
+                        caption_for(captions, path.name, platform),
+                        config.product_url(),
+                    ),
                     "page_id": account.get("page_id"),
                     "page_name": account.get("page_name"),
                     "ig_id": account.get("ig_id"),

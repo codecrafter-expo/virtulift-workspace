@@ -5,11 +5,18 @@ defensive:
 
   - it refuses to do anything unless the queue has been armed
   - a lock file stops two copies from publishing the same slot
-  - a slot is marked posted before anything else happens, so a crash cannot
-    double-post it
+  - a slot is claimed ('publishing') and written to disk BEFORE Meta is
+    contacted, so a second run that starts mid-upload no longer sees it as due
   - a slot more than --max-late hours overdue is marked missed rather than
     posted, so a laptop that was asleep for two days does not wake up and dump
     a week of content at once
+
+On 2026-12-03 video 7 went out twice (reels Dgf_d5NsYAN and Dgf_mUfy3GL,
+90 seconds apart) because neither of the first two guarantees held: the
+status was only set to 'posted' after publish_now returned, which takes a
+minute or more, and a second run that loaded the queue inside that window
+found the slot still 'armed'. Both of those are fixed here. Do not move the
+claim back below the publish call.
 """
 from __future__ import annotations
 
@@ -24,7 +31,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scheduler import config, instagram, planner  # noqa: E402
+from scheduler import config, instagram, planner, shop  # noqa: E402
 from scheduler.graph import Graph, GraphError  # noqa: E402
 
 MAX_ATTEMPTS = 3
@@ -42,17 +49,35 @@ def log(message: str) -> None:
 
 
 class Lock:
+    """Exclusive, via O_EXCL rather than 'is it there? then write it'.
+
+    The old check-then-write left a window in which two runs could both decide
+    the lock was free. O_CREAT|O_EXCL makes creation itself the test, so the
+    kernel picks a winner.
+    """
+
     def __enter__(self):
         path = config.LOCK_PATH
         config.ensure_state()
-        if path.is_file():
-            age = time.time() - path.stat().st_mtime
-            if age < LOCK_STALE_SECONDS:
-                log(f"another run holds the lock ({age:.0f}s old); exiting")
-                raise SystemExit(0)
-            log(f"clearing stale lock ({age:.0f}s old)")
-        path.write_text(str(os.getpid()), encoding="utf-8")
-        return self
+        for _ in range(2):
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                try:
+                    age = time.time() - path.stat().st_mtime
+                except OSError:
+                    continue  # it vanished between the two calls; try again
+                if age < LOCK_STALE_SECONDS:
+                    log(f"another run holds the lock ({age:.0f}s old); exiting")
+                    raise SystemExit(0)
+                log(f"clearing stale lock ({age:.0f}s old)")
+                path.unlink(missing_ok=True)
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(str(os.getpid()))
+            return self
+        log("could not take the lock; exiting")
+        raise SystemExit(0)
 
     def __exit__(self, *exc):
         try:
@@ -85,6 +110,40 @@ def due_slots(queue: dict, now: dt.datetime, max_late_hours: int) -> list[dict]:
     return out
 
 
+def report_in_flight(queue: dict) -> list[dict]:
+    """Log any slot a previous run claimed and never finished.
+
+    These are NOT retried. 'publishing' means Meta was contacted and the
+    answer never came back, so the reel may or may not be live; retrying could
+    double-post it. A human has to look at the account and then either mark it
+    posted or re-arm it.
+    """
+    stuck = [s for s in queue["slots"] if s.get("status") == "publishing"]
+    for slot in stuck:
+        log(f"{slot['slot_id']} IN FLIGHT from an earlier run -- not retried. "
+            f"Check @{slot.get('ig_username')} for {slot.get('video_name')}, "
+            "then re-arm or cancel the slot by hand")
+    return stuck
+
+
+def resolve_product_ids(g: Graph, ig_id: str) -> list[str]:
+    """Product ids to tag on this run's reels, or [] with the reason logged.
+
+    Looked up once per run, not per slot: the answer is the same for every
+    slot and the lookup is three API calls. A failure here never stops a post
+    -- an untagged reel beats no reel.
+    """
+    query = config.product_query()
+    try:
+        ids, reason = shop.product_ids(g, ig_id, query)
+    except Exception as exc:  # noqa: BLE001 -- tagging must never cost a post
+        log(f"product tag lookup failed ({exc}); posting untagged")
+        return []
+    if not ids:
+        log(f"no product tag: {reason}")
+    return ids
+
+
 def flag_unhosted(slots: list[dict]) -> list[dict]:
     """Fail any due slot with no public URL, and return the ones still postable.
 
@@ -102,8 +161,18 @@ def flag_unhosted(slots: list[dict]) -> list[dict]:
     return postable
 
 
-def publish_slot(g: Graph, slot: dict) -> None:
+def publish_slot(
+    g: Graph,
+    slot: dict,
+    save=None,
+    product_ids: list[str] | None = None,
+) -> None:
     slot["attempts"] = slot.get("attempts", 0) + 1
+    # Claim it on disk first. Publishing a reel takes a minute or more, and
+    # until this is written another run sees the slot as still due.
+    slot["status"] = "publishing"
+    if save:
+        save()
     try:
         result = instagram.publish_now(
             g,
@@ -111,6 +180,7 @@ def publish_slot(g: Graph, slot: dict) -> None:
             slot["public_url"],
             slot["caption"],
             slot.get("placement", "reels"),
+            product_ids=product_ids,
         )
     except instagram.NotReady as exc:
         slot["status"] = "retry"
@@ -132,8 +202,11 @@ def publish_slot(g: Graph, slot: dict) -> None:
     slot["remote_id"] = result["media_id"]
     slot["permalink"] = result.get("permalink")
     slot["posted_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    slot["product_ids"] = result.get("product_ids") or []
     slot["last_error"] = None
-    log(f"{slot['slot_id']} POSTED -- {result['media_id']} {result.get('permalink') or ''}")
+    tagged = f" tagged={','.join(slot['product_ids'])}" if slot["product_ids"] else ""
+    log(f"{slot['slot_id']} POSTED -- {result['media_id']} "
+        f"{result.get('permalink') or ''}{tagged}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -155,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     now = dt.datetime.now(dt.timezone.utc)
+    report_in_flight(queue)
 
     if args.dry_run:
         # Report against a throwaway copy so a dry run cannot change the queue.
@@ -189,8 +263,14 @@ def main(argv: list[str] | None = None) -> int:
             log(f"cannot publish: {exc}")
             return 1
 
+        product_ids = resolve_product_ids(g, postable[0]["ig_id"])
+
         for slot in postable:
-            publish_slot(g, slot)
+            publish_slot(
+                g, slot,
+                save=lambda: planner.save_atomic(queue),
+                product_ids=product_ids,
+            )
             planner.save_atomic(queue)
     return 0
 
