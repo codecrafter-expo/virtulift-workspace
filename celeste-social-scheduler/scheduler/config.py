@@ -48,6 +48,16 @@ DEFAULT_PRODUCT_URL = (
 )
 DEFAULT_PRODUCT_QUERY = "UltraSculpt High-Waisted Tummy Control Leggings V10.0"
 
+# The exact catalog id to tag: "Black, 7/8 Length, XS" (Shopify variant
+# 45292178112563). Searching by name instead would resolve to the catalog's
+# PARENT item, 27666062959758159, whose retailer_id is 45292181028915 --
+# "Evening Red / 7/8 Length / 4XL". A name search therefore puts a RED
+# legging on the tag. The colourway only exists at variant level: all 96
+# variants are colour x length x size, so naming black means naming a size
+# too, and XS is the product's own first variant, which is where the PDP
+# opens anyway.
+DEFAULT_PRODUCT_TAG_ID = "29931114303152894"
+
 # Scopes a token must carry to publish organically.
 REQUIRED_SCOPES = {
     "pages_show_list": "list the pages the token can reach",
@@ -134,6 +144,17 @@ def product_url() -> str:
 
 def product_query() -> str:
     return get("CELESTE_PRODUCT_QUERY") or DEFAULT_PRODUCT_QUERY
+
+
+def product_tag_id() -> str:
+    """The catalog id new reels should be tagged with.
+
+    Set CELESTE_PRODUCT_TAG_ID to "" to fall back to searching by name --
+    but see DEFAULT_PRODUCT_TAG_ID above: the search resolves to the parent
+    item, which images Evening Red, not Black.
+    """
+    val = get("CELESTE_PRODUCT_TAG_ID")
+    return DEFAULT_PRODUCT_TAG_ID if val is None else val
 
 
 def tz() -> ZoneInfo:

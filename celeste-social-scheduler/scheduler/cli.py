@@ -464,7 +464,22 @@ def cmd_tag_live(args) -> int:
 
     for acct in rows:
         ig_id, token = acct["ig_id"], acct.get("page_token")
-        ids, reason = shop.product_ids(g, ig_id, query, token)
+        pinned = args.product_id or (
+            [config.product_tag_id()] if config.product_tag_id() else [])
+        if pinned:
+            # An explicit id is trusted as given. review_status reads blank on
+            # variant items here even though the parent group is approved, so
+            # the search's approved-only filter would reject a perfectly
+            # taggable colourway. Whether it really sticks is settled by the
+            # readback after the write, not by a guess beforehand.
+            #
+            # Defaulting to the configured id matters: falling through to the
+            # name search would resolve the PARENT item and tag a red legging.
+            ids, reason = list(pinned), None
+            src = "given" if args.product_id else "configured"
+            print(f"using {src} product id(s): {', '.join(ids)}")
+        else:
+            ids, reason = shop.product_ids(g, ig_id, query, token)
         if not ids:
             print(f"@{acct['ig_username']}: nothing to tag with -- {reason}")
             rc = 1
@@ -490,6 +505,9 @@ def cmd_tag_live(args) -> int:
                 continue
             if when < cutoff or (m.get("media_type") or "") not in ("VIDEO", "REELS"):
                 continue
+            if args.only and args.only not in (m.get("permalink") or "") \
+                    and args.only != m["id"]:
+                continue
             if shop.tag_landed(g, m["id"], token):
                 continue  # already tagged; leave it alone
             todo.append(m)
@@ -507,15 +525,25 @@ def cmd_tag_live(args) -> int:
         ok = bad = 0
         for m in todo:
             try:
-                shop.tag_existing(g, m["id"], ids, token)
+                shop.tag_existing_verified(g, m["id"], ids, token)
             except Exception as exc:  # noqa: BLE001
                 bad += 1
                 rc = 1
                 print(f"   FAILED  {m.get('permalink')} -- {exc}")
                 continue
-            if shop.tag_landed(g, m["id"], token):
+            landed = shop.read_tags(g, m["id"], token)
+            got = {str(t.get("product_id")) for t in landed}
+            if got and got >= set(ids):
                 ok += 1
-                print(f"   tagged  {m.get('permalink')}")
+                names = ", ".join(sorted(
+                    f"{t.get('name') or t.get('product_id')}"
+                    for t in landed))
+                print(f"   tagged  {m.get('permalink')}  -> {names}")
+            elif landed:
+                bad += 1
+                rc = 1
+                print(f"   WRONG TAG on {m.get('permalink')}: sent "
+                      f"{','.join(ids)}, got {','.join(sorted(got))}")
             else:
                 bad += 1
                 rc = 1
@@ -838,6 +866,15 @@ def build_parser() -> argparse.ArgumentParser:
     tl.add_argument("--days", type=int, default=30,
                     help="only reels posted in the last N days (default 30)")
     tl.add_argument("--query", help="product to search the catalog for")
+    tl.add_argument("--product-id", action="append", metavar="ID",
+                    help="tag this exact product id instead of searching. "
+                         "Needed for a specific colourway: the catalog's "
+                         "parent item images Evening Red, so Black has to be "
+                         "named by its own variant id. Repeatable.")
+    tl.add_argument("--only", metavar="PERMALINK_OR_ID",
+                    help="act on this one reel only (substring match on the "
+                         "permalink, or an exact media id) -- use it to prove "
+                         "a tag sticks before touching the rest")
     tl.add_argument("--yes", action="store_true",
                     help="actually write the tags to live posts")
 

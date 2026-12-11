@@ -30,6 +30,7 @@ Docs: developers.facebook.com/docs/instagram-platform/instagram-api-with-faceboo
 from __future__ import annotations
 
 import json
+import time
 
 from .graph import Graph, GraphError
 
@@ -165,6 +166,20 @@ def tag_landed(g: Graph, media_id: str, token: str | None = None) -> bool | None
     return bool(tags)
 
 
+def read_tags(g: Graph, media_id: str, token: str | None = None) -> list[dict]:
+    """The product tags actually on a live post, as Meta reports them.
+
+    tag_landed() answers yes/no; this is for when the question is *which*
+    product is showing -- a colourway tag is only right if the variant that
+    came back is the one that was sent.
+    """
+    try:
+        payload = g.get(f"{media_id}/product_tags", token=token)
+    except (GraphError, RuntimeError):
+        return []
+    return payload.get("data") or []
+
+
 def tag_existing(
     g: Graph,
     media_id: str,
@@ -187,6 +202,46 @@ def tag_existing(
         {"updated_tags": tags_param(ids)},
         token=token,
     )
+
+
+def tag_existing_verified(
+    g: Graph,
+    media_id: str,
+    ids: list[str],
+    token: str | None = None,
+    attempts: int = 4,
+) -> bool:
+    """Tag a live reel and confirm it took, retrying the transient refusals.
+
+    Two things observed tagging 25 live reels on 2026-12-11, both of which
+    look permanent and are not:
+
+    - subcode 2207037 "Cannot Tag Product ... may not have permission" came
+      back for 3 of 25 and every one of them succeeded on a later attempt
+      with the identical product id. It is throttling wearing a permissions
+      error's clothes.
+    - the write succeeds and the tag reads back empty for a few seconds, so
+      checking immediately reports a drop that did not happen.
+
+    Hence: sleep before reading, and treat a refusal as worth retrying.
+    Returns True only on a confirmed readback.
+    """
+    last = None
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(6 * attempt)
+        try:
+            tag_existing(g, media_id, ids, token)
+        except (GraphError, RuntimeError) as exc:
+            last = exc
+            continue
+        time.sleep(4)
+        got = {str(t.get("product_id")) for t in read_tags(g, media_id, token)}
+        if got >= set(ids):
+            return True
+    if last is not None:
+        raise last
+    return False
 
 
 def status(g: Graph, ig_id: str, query: str, token: str | None = None) -> dict:

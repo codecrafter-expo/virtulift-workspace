@@ -436,3 +436,46 @@ Dry run on 2026-12-11 found all 25 untagged.
 
 Captions on `023-ig` and `025-ig` were still the pre-rewrite text promising a
 bio link; they now carry the URL beside its CTA, so a retry points somewhere.
+
+## All 25 live reels tagged, Black (2026-12-11, later still)
+
+25/25 confirmed by reading `product_tags` back off each post.
+
+### Tagging the product by name would have shown a RED legging
+
+The catalog has exactly one searchable product, `27666062959758159`, with 96
+variants. Its `retailer_id` is `45292181028915`, which Shopify resolves to
+**"Evening Red / 7/8 Length / 4XL"** -- so the tag a name search produces
+images a red legging. The colourway only exists at variant level.
+
+Black is `29931114303152894` -> retailer_id `45292178112563` ->
+Shopify **"Black / 7/8 Length / XS"**. Its image is the black hero shot,
+verified by eye, not by filename.
+
+Every variant is colour x length x size, so there is no size-free way to say
+"black". XS is the right one to pin because it is the product's own first
+variant -- the PDP opens there for everyone anyway -- and `is_checkout` is
+false, so a tap leaves for the website regardless.
+
+`config.DEFAULT_PRODUCT_TAG_ID` now pins this, and both the runner and
+`tag-live` default to it. Do not let either fall back to the name search.
+
+### review_status is blank on a variant and approved on the live tag
+
+The catalog item reads `review_status: ""`, which looks like "not approved
+for tagging" and is why `shop.product_ids()` (approved-only) would reject it.
+Read the same tag back off a published reel and it says
+`review_status: "approved"`. The field is simply not populated at variant
+level. Blank is not a refusal.
+
+### Two failure modes that both look permanent and are not
+
+- **subcode 2207037**, "Cannot Tag Product ... may not have permission":
+  hit 3 of 25, and every one succeeded on a later attempt with the same id.
+  Throttling dressed as a permissions error.
+- **empty readback straight after a successful write**: the tag needs a few
+  seconds to appear. Checking immediately reported 4 drops; 1 was real and
+  the rest were already there on the next pass.
+
+`shop.tag_existing_verified()` now handles both -- sleep, retry, and confirm
+by readback -- so a repeat run does not need hand-driven retries.

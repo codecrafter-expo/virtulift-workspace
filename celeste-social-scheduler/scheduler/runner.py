@@ -132,7 +132,15 @@ def resolve_product_ids(g: Graph, ig_id: str) -> list[str]:
     Looked up once per run, not per slot: the answer is the same for every
     slot and the lookup is three API calls. A failure here never stops a post
     -- an untagged reel beats no reel.
+
+    A configured id wins over the name search, and must: the search resolves
+    to the catalog's parent item, which images Evening Red. Tagging by name
+    would quietly put a red legging on reels of black ones.
     """
+    pinned = config.product_tag_id()
+    if pinned:
+        return [pinned]
+
     query = config.product_query()
     try:
         ids, reason = shop.product_ids(g, ig_id, query)
