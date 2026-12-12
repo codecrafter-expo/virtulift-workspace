@@ -135,12 +135,33 @@ def product_ids(
     return [], f"no product in any available catalog matched {query!r}"
 
 
-def tags_param(ids: list[str]) -> str:
+def tags_param(ids: list[str], positioned: bool = False) -> str:
     """product_tags as the API wants it: a JSON array of {product_id}.
 
-    Reels take product_id only -- x/y coordinates are for feed images.
+    A reel takes product_id alone. A FEED IMAGE additionally requires x and y,
+    and Instagram does not warn about it -- it refuses the container outright
+    with "Missing Product Tag Positions for Media: Product tag positions are
+    required for photo media" (code 100, subcode 2207036), and the slot burns
+    an attempt on a post that was never going to work.
+
+    That is not theory. On 2026-12-12 the image run reused the reel shape for
+    photos, and slots 098-ig, 099-ig and 100-ig each spent all three attempts
+    on this error and were retired before a single image went out. Every
+    Instagram image slot in the queue would have gone the same way.
+
+    x and y are fractions of the image measured from its top-left corner,
+    0.0-1.0. Two tags must not share a point, so several are spread across the
+    middle band rather than all pinned to the centre.
     """
-    return json.dumps([{"product_id": str(i)} for i in ids])
+    ids = [str(i) for i in ids]
+    if not positioned:
+        return json.dumps([{"product_id": i} for i in ids])
+    n = len(ids)
+    out = []
+    for k, pid in enumerate(ids):
+        x = 0.5 if n == 1 else round(0.25 + 0.5 * k / (n - 1), 4)
+        out.append({"product_id": pid, "x": x, "y": 0.5})
+    return json.dumps(out)
 
 
 def tag_landed(g: Graph, media_id: str, token: str | None = None) -> bool | None:

@@ -179,6 +179,68 @@ def schedule_photo(
     return pid
 
 
+def publish_now(
+    g: Graph,
+    slot: dict,
+    page_token: str,
+    media_url: str | None = None,
+) -> str:
+    """Publish a Facebook slot immediately, with no scheduled_publish_time.
+
+    The fallback for a slot Meta would not accept as scheduled. On 2026-12-12
+    the page earned a spam block -- code 368, subcode 1390008, "We limit how
+    often you can post ... to help protect the community" -- after 121 video
+    posts were scheduled back to back, and it refused the last 25 outright.
+    It is not an endpoint quirk: /videos and /video_reels were both refused in
+    the same minute while /photos kept taking posts without a single failure,
+    so what is blocked is posting VIDEO to this page, and the only cure is
+    time.
+
+    That left the 25 slots with no route, because arming is the only moment
+    the Facebook half of this scheduler ever talks to Meta. This gives it a
+    second one: the runner can publish a Facebook slot at its own slot time,
+    exactly as it already does for Instagram, so a block during arming costs
+    the native schedule and not the post.
+
+    Native scheduling is still the better route and is still tried first --
+    Meta holds the post and nothing here has to be awake. This is what
+    happens when Meta will not hold it.
+    """
+    url = media_url or slot.get("public_url")
+    if slot.get("asset_kind") == "image":
+        payload = g.post(
+            f"{slot['page_id']}/photos",
+            data={"url": url, "caption": slot.get("caption") or ""},
+            token=page_token,
+        )
+        pid = payload.get("id") or payload.get("post_id")
+        if not pid:
+            raise RuntimeError(f"photo post returned no id: {payload}")
+        return pid
+
+    data = {"description": slot.get("caption") or ""}
+    product_ids = slot.get("product_ids_intended")
+    if product_ids:
+        # Sent, and thrown away by Facebook -- see schedule_feed_video.
+        data["product_items"] = json.dumps([str(i) for i in product_ids])
+    if url:
+        data["file_url"] = url
+        payload = g.post(f"{slot['page_id']}/videos", data=data, token=page_token)
+    else:
+        path = Path(slot["video"])
+        with path.open("rb") as fh:
+            payload = g.post(
+                f"{slot['page_id']}/videos",
+                data=data,
+                files={"source": (path.name, fh, "video/mp4")},
+                token=page_token,
+            )
+    vid = payload.get("id")
+    if not vid:
+        raise RuntimeError(f"video post returned no id: {payload}")
+    return vid
+
+
 def schedule_asset(
     g: Graph,
     page_id: str,

@@ -31,7 +31,9 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scheduler import adlib, config, engage, instagram, planner, shop  # noqa: E402
+from scheduler import (  # noqa: E402
+    adlib, config, engage, facebook, instagram, planner, shop,
+)
 from scheduler.graph import Graph, GraphError  # noqa: E402
 
 MAX_ATTEMPTS = 3
@@ -54,6 +56,20 @@ TRANSIENT_CODES = {4, 17, 32, 341, 613}
 # longer restriction. Treated as transient here, and the arming tool pauses
 # far longer for it than for a plain throttle.
 SPAM_BLOCK_CODES = {368}
+
+# Code 100 is "invalid parameter" and is normally a real defect that retrying
+# cannot fix, so it must not be transient as a whole. Two of its subcodes on
+# the commerce path are the exception -- the tagging and media services wobble:
+#   2207037 Cannot Tag Product ("the product ID may be incorrect, the product
+#           may have been deleted, or the app user may not have permission")
+#   2207027 Media ID is not available (the container is still processing)
+# Both read like permanent faults and are not. On 2026-12-12 099-ig was
+# refused 2207037 twice, and minutes later the SAME image with the SAME
+# product id built a container that reached FINISHED -- while 098-ig and
+# 100-ig, posted either side of it, both landed their tag. Counting those
+# against MAX_ATTEMPTS retires a slot over a few bad minutes at Meta, so they
+# are matched on the subcode and spend no attempt.
+TRANSIENT_SUBCODES = {2207037, 2207027}
 DEFAULT_MAX_LATE_HOURS = 12
 LOCK_STALE_SECONDS = 1800
 # How long after a Facebook slot's scheduled time to wait before trying to
@@ -288,6 +304,7 @@ def publish_slot(
             getattr(exc, "is_transient", False)
             or _code in TRANSIENT_CODES
             or _code in SPAM_BLOCK_CODES
+            or getattr(exc, "subcode", None) in TRANSIENT_SUBCODES
         )
         if transient:
             slot["attempts"] = max(0, slot.get("attempts", 1) - 1)
@@ -374,6 +391,118 @@ def add_comment(g: Graph, slot: dict, token: str | None = None) -> bool:
     slot["comment_pinned"] = False
     log(f"{slot['slot_id']} commented -- {cid}")
     return True
+
+
+def facebook_due_slots(
+    queue: dict, now: dt.datetime, max_late_hours: int
+) -> list[dict]:
+    """Facebook slots this machine has to publish itself.
+
+    Normally there are none: a Facebook slot is handed to Meta at arming time
+    with a scheduled_publish_time, and Meta publishes it. A slot is only left
+    'armed' when Meta refused to hold it -- the page spam block on 2026-12-12
+    being the case this was written for. Those slots have no other route, so
+    the runner treats them the way it treats Instagram.
+
+    Kept separate from due_slots() on purpose. due_slots() is Instagram-only
+    and is publishing all day; this must not be able to change what it does.
+    """
+    out = []
+    for slot in queue["slots"]:
+        if slot.get("platform") != "facebook":
+            continue
+        if slot.get("status") not in ("armed", "retry"):
+            continue
+        when = dt.datetime.fromisoformat(slot["publish_at_utc"].replace("Z", "+00:00"))
+        if when > now:
+            continue
+        late_hours = (now - when).total_seconds() / 3600
+        if late_hours > max_late_hours:
+            slot["status"] = "missed"
+            slot["last_error"] = (
+                f"{late_hours:.1f}h overdue, past the {max_late_hours}h cutoff; "
+                "not posted"
+            )
+            log(f"{slot['slot_id']} MISSED -- {slot['last_error']}")
+            continue
+        out.append(slot)
+    return out
+
+
+def publish_facebook_slot(g: Graph, slot: dict, page_token: str, save=None) -> None:
+    """Publish one Facebook slot now. Claims it on disk first, as Instagram does."""
+    slot["attempts"] = slot.get("attempts", 0) + 1
+    slot["status"] = "publishing"
+    if save:
+        save()
+    try:
+        media_url = None
+        if slot.get("asset_kind") and not slot.get("public_url"):
+            # An ad asset's CDN link is signed and short-lived, so it is
+            # resolved here rather than at plan time.
+            media_url = adlib.resolve(g, slot, config.get("META_AD_ACCOUNT_ID"),
+                                      page_token)
+        remote_id = facebook.publish_now(g, slot, page_token, media_url)
+    except adlib.AssetGone as exc:
+        slot["status"] = "failed"
+        slot["last_error"] = str(exc)
+        log(f"{slot['slot_id']} FAILED -- {exc}")
+        return
+    except (GraphError, RuntimeError) as exc:
+        code = getattr(exc, "code", None)
+        transient = (
+            getattr(exc, "is_transient", False)
+            or code in TRANSIENT_CODES
+            or code in SPAM_BLOCK_CODES
+            or getattr(exc, "subcode", None) in TRANSIENT_SUBCODES
+        )
+        if transient and slot["attempts"] < MAX_ATTEMPTS:
+            slot["status"] = "retry"
+            slot["last_error"] = str(exc)
+            log(f"{slot['slot_id']} attempt {slot['attempts']} failed -- {exc}")
+        else:
+            slot["status"] = "failed"
+            slot["last_error"] = str(exc)
+            log(f"{slot['slot_id']} FAILED -- {exc}")
+        return
+    slot["remote_id"] = remote_id
+    slot["status"] = "posted"
+    slot["last_error"] = None
+    log(f"{slot['slot_id']} POSTED -- {remote_id} (published by the runner, "
+        "not scheduled by Meta)")
+    if save:
+        save()
+
+
+def run_facebook_publishes(queue: dict, max_late_hours: int, save=None) -> int:
+    """Publish any Facebook slot Meta never agreed to hold."""
+    now = dt.datetime.now(dt.timezone.utc)
+    due = facebook_due_slots(queue, now, max_late_hours)
+    if save:
+        save()
+    if not due:
+        return 0
+    log(f"{len(due)} Facebook slot(s) to publish here")
+    try:
+        g = Graph(config.publish_token())
+    except SystemExit as exc:
+        log(f"cannot publish Facebook slots: {exc}")
+        return 0
+    done = 0
+    for slot in due:
+        try:
+            token = g.get(slot["page_id"], {"fields": "access_token"})["access_token"]
+        except (GraphError, KeyError, RuntimeError) as exc:
+            slot["status"] = "retry"
+            slot["last_error"] = f"could not get the page token: {exc}"
+            log(f"{slot['slot_id']} deferred -- {slot['last_error']}")
+            continue
+        publish_facebook_slot(g, slot, token, save=save)
+        if save:
+            save()
+        if slot.get("status") == "posted":
+            done += 1
+    return done
 
 
 def facebook_comments_due(queue: dict, now: dt.datetime) -> list[dict]:
@@ -464,6 +593,9 @@ def main(argv: list[str] | None = None) -> int:
             log(f"would post {slot['slot_id']} -> @{slot['ig_username']}")
             if (slot.get("comment") or "").strip():
                 log(f"  then comment on {slot['slot_id']}")
+        for slot in facebook_due_slots(preview, now, args.max_late):
+            log(f"would publish {slot['slot_id']} here -> {slot.get('page_name')} "
+                "(Meta never agreed to hold it)")
         for slot in facebook_comments_due(preview, now):
             log(f"would comment on {slot['slot_id']} (Facebook reel "
                 f"{slot.get('remote_id')})")
@@ -477,7 +609,12 @@ def main(argv: list[str] | None = None) -> int:
 
         # Facebook first, and outside the "is any Instagram slot due" test:
         # Facebook reels publish themselves, so their comments come due on
-        # runs where there is nothing to publish at all.
+        # runs where there is nothing to publish at all. A Facebook slot Meta
+        # refused to hold has to be published from here too, before its
+        # comment can come due at all.
+        run_facebook_publishes(
+            queue, args.max_late, save=lambda: planner.save_atomic(queue)
+        )
         run_facebook_comments(queue, save=lambda: planner.save_atomic(queue))
 
         if not slots:

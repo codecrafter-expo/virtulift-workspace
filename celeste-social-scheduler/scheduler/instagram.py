@@ -63,7 +63,12 @@ def create_container(
             data["media_type"] = "VIDEO"
     if product_ids:
         from . import shop
-        data["product_tags"] = shop.tags_param(product_ids)
+        # The tag shape follows the media, not the caller: a photo's tags are
+        # refused without x/y positions, and a reel's take the product id
+        # alone. See shop.tags_param.
+        data["product_tags"] = shop.tags_param(
+            product_ids, positioned=(kind == "image")
+        )
     payload = g.post(f"{ig_id}/media", data=data, token=token)
     container = payload.get("id")
     if not container:

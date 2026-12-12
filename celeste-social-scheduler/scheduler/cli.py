@@ -724,11 +724,16 @@ def cmd_install_task(args) -> int:
     return out.returncode
 
 
+# How often the wake task gets the machine up while slots are due.
+WAKE_EVERY_MIN = 30
+
 WAKE_TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Wakes this machine at each Instagram slot time and publishes \
-it. Facebook is scheduled server-side by Meta and needs no wake.</Description>
+    <Description>Wakes this machine while slots are due and publishes them. \
+Instagram always needs this. Facebook normally does not -- Meta holds a \
+scheduled post -- except for a slot Meta refused to hold, which the runner \
+publishes itself.</Description>
   </RegistrationInfo>
   <Triggers>
 {triggers}
@@ -774,22 +779,57 @@ def cmd_install_wake_task(args) -> int:
 
     queue = planner.load()
     now = dt.datetime.now(dt.timezone.utc)
+    def needs_this_machine_awake(slot: dict) -> bool:
+        """Does publishing this slot depend on this machine being up?
+
+        Instagram always does: there is no server-side schedule for a reel, so
+        the runner publishes every one of them.
+
+        Facebook normally does not -- Meta is handed a scheduled_publish_time
+        at arming and holds the post. The exception is a slot left 'armed',
+        which means Meta refused to hold it (the page spam block of
+        2026-12-12), so the runner has to publish that one too. Those were
+        missing from this list, and 8 of the 25 it refused fall between
+        midnight and 7am, which is exactly when a laptop is asleep.
+        """
+        if slot["platform"] == "instagram":
+            return slot["status"] in ("armed", "retry", "pending", "scheduled")
+        return slot["status"] in ("armed", "retry")
+
     times = sorted(
         dt.datetime.fromisoformat(s["publish_at_utc"].replace("Z", "+00:00"))
         for s in queue["slots"]
-        if s["platform"] == "instagram"
-        and s["status"] in ("armed", "retry", "pending", "scheduled")
+        if needs_this_machine_awake(s)
     )
     times = [t for t in times if t > now]
     if not times:
         print("No Instagram slots still ahead; nothing to wake for.")
         return 0
 
-    triggers = "\n".join(
-        "    <TimeTrigger><StartBoundary>"
-        f"{t.astimezone().strftime('%Y-%m-%dT%H:%M:%S')}"
-        "</StartBoundary><Enabled>true</Enabled></TimeTrigger>"
-        for t in times
+    # ONE repeating trigger, not one per slot. Task Scheduler refuses more
+    # than 48 triggers of the same type in a single task -- "The task XML
+    # contains too many nodes of the same type" -- so a trigger per slot
+    # stopped registering the moment the queue grew past 48 upcoming slots.
+    # That is not hypothetical: this task sat Ready with no next run at all
+    # from 2026-12-08 while 963 slots were queued behind it, because the
+    # registration had been failing and the failure looked like a task that
+    # simply had nothing to do. A repetition covers any number of slots in
+    # one node, so it cannot break again at a particular queue size.
+    #
+    # The cost is granularity: a slot publishes at the first wake at or after
+    # its time, so up to WAKE_EVERY_MIN minutes late. Slots are an hour apart
+    # and the runner's late cutoff is hours, so that is harmless.
+    first = max(now + dt.timedelta(minutes=2),
+                times[0] - dt.timedelta(minutes=WAKE_EVERY_MIN))
+    last = times[-1] + dt.timedelta(minutes=WAKE_EVERY_MIN + 5)
+    triggers = (
+        "    <TimeTrigger>\n"
+        f"      <StartBoundary>{first.astimezone().strftime('%Y-%m-%dT%H:%M:%S')}"
+        "</StartBoundary>\n"
+        f"      <EndBoundary>{last.astimezone().strftime('%Y-%m-%dT%H:%M:%S')}"
+        "</EndBoundary>\n"
+        f"      <Repetition><Interval>PT{WAKE_EVERY_MIN}M</Interval></Repetition>\n"
+        "    </TimeTrigger>"
     )
     xml = WAKE_TASK_XML.format(
         triggers=triggers,
@@ -798,8 +838,11 @@ def cmd_install_wake_task(args) -> int:
     )
 
     print(f"Wake task to register: {WAKE_TASK_NAME}")
-    print(f"  {len(times)} trigger(s), first {times[0].astimezone():%Y-%m-%d %H:%M}, "
-          f"last {times[-1].astimezone():%Y-%m-%d %H:%M} (local)")
+    print(f"  {len(times)} slot(s) need this machine awake, first "
+          f"{times[0].astimezone():%Y-%m-%d %H:%M}, last "
+          f"{times[-1].astimezone():%Y-%m-%d %H:%M} (local)")
+    print(f"  one trigger repeating every {WAKE_EVERY_MIN} min across that span, "
+          f"so a slot can publish up to {WAKE_EVERY_MIN} min late")
     print("  Wake timers must also be enabled in Windows power settings, or the")
     print("  machine will not actually wake:")
     print("    powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1")
