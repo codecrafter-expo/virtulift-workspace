@@ -52,6 +52,34 @@ def log(message: str) -> None:
         fh.write(line + "\n")
 
 
+def log_quiet(message: str, within_seconds: int = 3600) -> None:
+    """Log, but not the same line over and over.
+
+    The 5-minute task reaches the "nothing to do" branch 288 times a day. The
+    design of this log is that silence means healthy, so 288 identical lines a
+    day is worse than useless -- it buries the lines that matter when someone
+    opens the file to find out whether the weekend posted. Repeats of the same
+    message inside the window are dropped.
+    """
+    try:
+        tail = config.LOG_PATH.read_text(encoding="utf-8").rstrip().rsplit("\n", 1)[-1]
+    except (OSError, ValueError):
+        tail = ""
+    if tail.endswith(message):
+        stamp = tail.split("  ", 1)[0].strip()
+        try:
+            when = dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            when = None
+        if when is not None:
+            age = (dt.datetime.now(dt.timezone.utc) - when).total_seconds()
+            if 0 <= age < within_seconds:
+                print(message)
+                return
+    log(message)
+
+
 class Lock:
     """Exclusive, via O_EXCL rather than 'is it there? then write it'.
 
@@ -350,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not queue.get("armed"):
-        log("queue is not armed; nothing will be published")
+        log_quiet("queue is not armed; nothing will be published")
         return 0
 
     now = dt.datetime.now(dt.timezone.utc)
