@@ -43,6 +43,17 @@ MAX_ATTEMPTS = 3
 #   341 application limit reached
 #   613 calls to this api have exceeded the rate limit
 TRANSIENT_CODES = {4, 17, 32, 341, 613}
+
+# Code 368 subcode 1390008 is a different animal: not an API quota but
+# Facebook's own anti-spam block on the PAGE -- "We limit how often you can
+# post ... to help protect the community". It arrived on 2026-12-12 against
+# 853846817822457/videos after 121 video posts were scheduled back to back,
+# and it blocked the last 25 outright while /photos kept working. It clears on
+# its own, so it must not retire a slot; but it means back off hard, not retry
+# in a tight loop, because hammering through a 368 is how a page earns a
+# longer restriction. Treated as transient here, and the arming tool pauses
+# far longer for it than for a plain throttle.
+SPAM_BLOCK_CODES = {368}
 DEFAULT_MAX_LATE_HOURS = 12
 LOCK_STALE_SECONDS = 1800
 # How long after a Facebook slot's scheduled time to wait before trying to
@@ -272,7 +283,12 @@ def publish_slot(
         # retired both slots in ten minutes over a condition that cures itself.
         # So transient errors retry forever and spend no attempt; the slot only
         # stops when its publish time is far enough past to be pointless.
-        transient = getattr(exc, "is_transient", False) or getattr(exc, "code", None) in TRANSIENT_CODES
+        _code = getattr(exc, "code", None)
+        transient = (
+            getattr(exc, "is_transient", False)
+            or _code in TRANSIENT_CODES
+            or _code in SPAM_BLOCK_CODES
+        )
         if transient:
             slot["attempts"] = max(0, slot.get("attempts", 1) - 1)
             slot["status"] = "retry"
