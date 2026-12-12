@@ -243,3 +243,49 @@ is now `median luminance >= card + 4`, with a 0.5-of-card ceiling as a sanity gu
 
 After this the mask grew from 1443 to 2198 px at frame 329 and the card reads blank
 on both frames, with its edges intact.
+
+## The garment glyph: why removal is seeded by eye, not by a score
+
+The mark printed on the leggings is a four-pointed figure above wave lines -- the same
+device the green swing tag carries above the word Halara. It is about 20-30 px wide and
+sits on the hip or seat.
+
+**No detector here can decide where it is.** Three were built and all three failed to
+separate it from ordinary bright specks:
+
+| detector | keyed on | why it failed |
+|---|---|---|
+| `sparkle_scan.py` | template NCC + dark smooth surround | lowest positive 0.845 < highest negative 0.906 |
+| `glyph_track.py` score | motion-stable bright blob | lowest positive 0.546 < highest negative 0.691 |
+| `fabric_frac` prior | large evenly-coloured surround | a wall, a wood floor and a locker door are uniform too |
+
+The ranking is not merely weak, it inverts: across 30 videos the **lowest**-scoring one
+(0.375) carried a plainly legible logo, while the **highest** (0.806) was a padlock.
+
+So `glyph_track.py` is used only to PROPOSE candidates, which it does well -- it surfaced
+the mark as the top-ranked candidate in every video that had one. A human accepts the
+spans. `glyph_remove.py --survey` prints one crop per confirmed run for exactly this, and
+`--runs 0,1` erases only the accepted ones. Judging per video rather than per span is not
+enough: one video held a true span on the leggings AND a false one on a trainer.
+
+### Four defects the remover had, in the order they surfaced
+1. **Feather ate the centre.** Blurring the mask disc leaves its middle below 1.0, so
+   original pixels bleed back and the logo survives as a readable ghost. Grow the disc by
+   the feather width BEFORE blurring.
+2. **Tracking by brightness** followed a knuckle and a trainer once the mark left frame.
+   A template gate fixed it.
+3. **That gate then skipped motion-blurred frames**, leaving the logo fully legible on
+   exactly the frames where the fabric folds. Confirm anchors, then INTERPOLATE between
+   them -- a mark seen at f10 and f26 was on the garment at f18.
+4. **TELEA dragged lightness inward** from a nearby bright edge, leaving a pale smudge on
+   dark leggings. Shift the patch onto the surrounding ring's mean.
+
+### Gotchas
+- Seed a span, never a single frame: on `7706927397483875597` the eye-confirmed frame
+  f502 scores `fabric=0.045` because hair crosses the mark; f500 scores `0.841`.
+- A leash (`--leash 150`) is required. Unleashed, the track walks to the strongest
+  straight bright edge in the room -- a skirting board or a shoe.
+- Erase radius must adapt: a swinging mark smears wider than a still one, and a fixed
+  radius leaves a crescent behind.
+- Judge the result at viewing scale. A 3x crop exaggerates residue that is invisible at
+  the size anyone watches.

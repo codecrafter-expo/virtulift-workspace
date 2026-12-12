@@ -1,0 +1,383 @@
+"""Erase the garment glyph frame by frame, and leave no trace that anything was erased.
+
+Two things give a patch away on video. The first is a smooth fill: stretch fabric under
+phone compression carries grain, and an inpainted disc that carries none reads as a
+plastic smear even when the colour is perfect. So the fill gets noise matched to a ring
+of real fabric around it, re-rolled every frame, because real grain changes every frame.
+The second is flicker: a patch that jumps or pulses draws the eye straight to it. So the
+mark is tracked in EVERY frame -- in a small search window around where it was last --
+rather than sampled and interpolated, and the mask is feathered so no edge appears.
+
+Audio is copied untouched. Video is re-encoded because a picture edit must be, at a
+quality high enough that the re-encode is not itself the visible change.
+"""
+import cv2, numpy as np, os, sys, json, argparse, subprocess, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _fabric_feat import fabric_frac
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TPL = np.load(os.path.join(HERE, 'sparkle_template.npy'))
+TG = cv2.cvtColor(TPL, cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+SEARCH = 46        # px around the last position to look in
+MASK_R = 18        # erase radius
+FEATHER = 7        # px of soft edge
+COAST = 10         # frames the track may be lost before it is dropped
+MIN_PEAK = 20.0
+
+
+NCC_ACQUIRE = 0.40     # to START following a mark (only at a reviewed track position)
+NCC_KEEP = 0.32        # to keep following one already being followed
+MAX_INTERP = 45        # frames a confirmed mark may be interpolated across
+EDGE_COAST = 6         # frames to keep erasing past the last confirmation
+FABRIC_MIN = 0.40      # the mark is printed ON the garment, so its surround must BE garment
+
+
+def find_in_window(img, cx, cy, keep=NCC_KEEP):
+    """Best glyph candidate near (cx,cy). Returns (x,y,score) or None.
+
+    Brightness alone is not enough to follow: when the mark leaves frame the window
+    still contains SOMETHING bright, and the first render duly inpainted a knuckle and
+    a trainer. So a candidate has to match the glyph template to be followed at all --
+    otherwise it counts as a miss and the track is allowed to die.
+    """
+    H, W = img.shape[:2]
+    x0, y0 = max(0, cx - SEARCH), max(0, cy - SEARCH)
+    x1, y1 = min(W, cx + SEARCH), min(H, cy + SEARCH)
+    if x1 - x0 < 16 or y1 - y0 < 16:
+        return None
+    win = img[y0:y1, x0:x1]
+    g = cv2.cvtColor(win, cv2.COLOR_BGR2GRAY)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    th = cv2.GaussianBlur(cv2.morphologyEx(g, cv2.MORPH_TOPHAT, k), (0, 0), 1.0)
+    _, mv, _, ml = cv2.minMaxLoc(th)
+    if mv < MIN_PEAK:
+        return None
+    px, py = x0 + ml[0], y0 + ml[1]
+    R = 22
+    pa = cv2.cvtColor(img[max(0, py - R):py + R, max(0, px - R):px + R],
+                      cv2.COLOR_BGR2GRAY).astype(np.float32)
+    best = 0.0
+    for s in (0.6, 0.8, 1.0, 1.3, 1.7):
+        kk = int(TG.shape[0] * s)
+        if kk < 7 or kk >= min(pa.shape[:2]):
+            continue
+        r = cv2.matchTemplate(pa, cv2.resize(TG, (kk, kk)), cv2.TM_CCOEFF_NORMED)
+        best = max(best, float(r.max()))
+    if best < keep:
+        return None
+    # Template score alone put the patch on fingernails, a thumb and a trainer: a bright
+    # specular blob scores like a small bright glyph. The mark is PRINTED on the garment,
+    # so whatever surrounds it has to be garment -- one large, evenly coloured surface.
+    frac, _ = fabric_frac(img, px, py)
+    if frac < FABRIC_MIN:
+        return None
+    return (px, py, best)
+
+
+def blob_radius(img, x, y):
+    """How big the bright mark actually is here, so the disc covers all of it.
+
+    A fixed radius is wrong: when the fabric swings the mark smears across more pixels
+    than when it is still, and the first renders left a crescent of it behind on exactly
+    those frames."""
+    H, W = img.shape[:2]
+    R = 34
+    y0, y1 = max(0, y - R), min(H, y + R)
+    x0, x1 = max(0, x - R), min(W, x + R)
+    g = cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+    if g.size == 0:
+        return MASK_R
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, k)
+    pk = float(th.max())
+    if pk < 8:
+        return MASK_R
+    ys, xs = np.where(th >= pk * 0.38)
+    if len(xs) < 3:
+        return MASK_R
+    d = np.sqrt((xs - (x - x0)) ** 2.0 + (ys - (y - y0)) ** 2.0)
+    r = float(np.percentile(d, 92)) + 5.0
+    return int(np.clip(r, MASK_R, 32))
+
+
+def erase(img, x, y, rng):
+    """Inpaint a feathered disc and give it the grain of the fabric around it."""
+    H, W = img.shape[:2]
+    MASK_R = blob_radius(img, x, y)
+    mask = np.zeros((H, W), np.uint8)
+    cv2.circle(mask, (x, y), MASK_R + FEATHER, 255, -1)
+    filled = cv2.inpaint(img, mask, 9, cv2.INPAINT_TELEA)
+
+    # noise of the real fabric in a ring just outside the mask
+    R2 = MASK_R + 16
+    y0, y1 = max(0, y - R2), min(H, y + R2)
+    x0, x1 = max(0, x - R2), min(W, x + R2)
+    ring = img[y0:y1, x0:x1].astype(np.float32)
+    rmask = np.zeros(ring.shape[:2], np.uint8)
+    cv2.circle(rmask, (x - x0, y - y0), R2, 255, -1)
+    cv2.circle(rmask, (x - x0, y - y0), MASK_R + 4, 0, -1)
+    if rmask.sum() > 0:
+        base = cv2.GaussianBlur(ring, (0, 0), 2.0)
+        resid = (ring - base)[rmask > 0]
+        sigma = float(np.std(resid)) if resid.size else 2.0
+    else:
+        sigma = 2.0
+
+    # Colour-match the fill to the fabric around it. TELEA pulls its colour from the
+    # mask boundary, and when the mark sits near a bright edge -- a waistband, a sleeve --
+    # it drags that lightness inward and leaves a pale smudge on dark leggings. Shifting
+    # the patch onto the ring's own mean removes the smudge without touching texture.
+    full_ring = np.zeros((H, W), np.uint8)
+    cv2.circle(full_ring, (x, y), R2, 255, -1)
+    cv2.circle(full_ring, (x, y), MASK_R + 4, 0, -1)
+    inner = np.zeros((H, W), np.uint8)
+    cv2.circle(inner, (x, y), MASK_R, 255, -1)
+    if full_ring.sum() > 0 and inner.sum() > 0:
+        rm = np.array(cv2.mean(img, mask=full_ring)[:3], np.float32)
+        fm = np.array(cv2.mean(filled, mask=inner)[:3], np.float32)
+        filled = np.clip(filled.astype(np.float32) + (rm - fm), 0, 255).astype(np.uint8)
+
+    sigma = float(np.clip(sigma * 0.75, 0.6, 4.5))
+    noise = rng.normal(0.0, sigma, filled.shape).astype(np.float32)
+
+    # Blurring the disc itself leaves the CENTRE below 1.0, so the original pixels
+    # bleed back through and the logo survives as a faint ghost -- which is exactly
+    # what the first render did. Grow the disc by the feather width first, so after
+    # the blur everything inside the real radius is a hard 1.0 and only the rim ramps.
+    grown = np.zeros((H, W), np.uint8)
+    cv2.circle(grown, (x, y), MASK_R + FEATHER, 255, -1)
+    soft = cv2.GaussianBlur(grown.astype(np.float32) / 255.0, (0, 0), FEATHER * 0.6)
+    soft = np.clip(soft / max(soft.max(), 1e-6), 0.0, 1.0)[:, :, None]
+    out = img.astype(np.float32) * (1 - soft) + (filled.astype(np.float32) + noise) * soft
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def anchors(src, seeds, window=None, leash=None):
+    """Pass 1: every frame where the mark is CONFIRMED by template match.
+
+    Deliberately strict. A frame it cannot confirm is not evidence the mark is gone --
+    it is usually motion blur or the fabric folding -- so pass 2 fills those in. Getting
+    this wrong in the other direction is worse: a loose gate followed a knuckle.
+    """
+    cap = cv2.VideoCapture(src)
+    if not cap.isOpened():
+        return {}, 0
+    seed_at = {}
+    for s in seeds:
+        for f in range(int(s['f0']), int(s['f1']) + 1):
+            seed_at.setdefault(f, (int(s['x']), int(s['y'])))
+    w0, w1 = (window if window else (0, 10 ** 9))
+    home = (seeds[0]['x'], seeds[0]['y']) if (leash and seeds) else None
+    found, last, miss, fi = {}, None, 0, 0
+    while True:
+        ok, img = cap.read()
+        if not ok:
+            break
+        hit = None
+        if fi < w0 or fi > w1:
+            fi += 1
+            continue
+        if last is not None:
+            hit = find_in_window(img, last[0], last[1], NCC_KEEP)
+        if hit is None and fi in seed_at:
+            sx, sy = seed_at[fi]
+            hit = find_in_window(img, sx, sy, NCC_ACQUIRE)
+        # A leash keeps the track near where the mark was SEEN. Without one it walked
+        # off onto a skirting board and a trainer, which are the strongest straight
+        # bright edges in a room and pass every surround test a flat garment does.
+        if hit and home is not None:
+            if math.hypot(hit[0] - home[0], hit[1] - home[1]) > leash:
+                hit = None
+        if hit:
+            found[fi] = (hit[0], hit[1])
+            last, miss = (hit[0], hit[1]), 0
+        elif last is not None:
+            miss += 1
+            if miss > MAX_INTERP:
+                last, miss = None, 0
+        fi += 1
+    cap.release()
+    return found, fi
+
+
+def runs_of(found, max_gap=20):
+    """Group confirmed frames into spans, so each can be judged on its own.
+
+    One video can hold a true span and a false one -- the mark on the leggings early,
+    a trainer's bright edge late -- and no score I have separates them reliably. So the
+    spans get shown and accepted by eye rather than guessed at.
+    """
+    if not found:
+        return []
+    ks = sorted(found)
+    out, cur = [], [ks[0]]
+    for a, b in zip(ks, ks[1:]):
+        if b - a <= max_gap:
+            cur.append(b)
+        else:
+            out.append(cur); cur = [b]
+    out.append(cur)
+    return [{'f0': r[0], 'f1': r[-1], 'n': len(r)} for r in out]
+
+
+def fill(found, total):
+    """Pass 2 plan: a position for every frame the mark is physically present in.
+
+    If it is confirmed at f10 and again at f26 it was on the garment at f18 too, however
+    blurred -- so interpolate between confirmations instead of skipping. The first render
+    skipped them and left the logo legible on exactly those frames.
+    """
+    if not found:
+        return {}
+    ks = sorted(found)
+    plan = dict(found)
+    for a, b in zip(ks, ks[1:]):
+        gap = b - a
+        if gap <= 1 or gap > MAX_INTERP:
+            continue
+        (xa, ya), (xb, yb) = found[a], found[b]
+        for i in range(1, gap):
+            t = i / float(gap)
+            plan[a + i] = (int(round(xa + (xb - xa) * t)), int(round(ya + (yb - ya) * t)))
+    for e in range(1, EDGE_COAST + 1):                     # a few frames either side
+        if ks[0] - e >= 0:
+            plan.setdefault(ks[0] - e, found[ks[0]])
+        if ks[-1] + e < total:
+            plan.setdefault(ks[-1] + e, found[ks[-1]])
+    return plan
+
+
+def process(src, dst, seeds, crf=16, preview=None, keep_runs=None, window=None, leash=None):
+    found, total = anchors(src, seeds, window, leash)
+    if keep_runs is not None:
+        rs = runs_of(found)
+        ok_f = set()
+        for i, r in enumerate(rs):
+            if i in keep_runs:
+                ok_f.update(f for f in found if r['f0'] <= f <= r['f1'])
+        found = {f: found[f] for f in ok_f}
+    plan = fill(found, total)
+    if not plan:
+        return {'frames': total, 'edited': 0, 'confirmed': 0, 'note': 'nothing confirmed'}
+
+    cap = cv2.VideoCapture(src)
+    W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    tmp = dst + '.video.mp4'
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24',
+           '-s', '%dx%d' % (W, H), '-r', '%.5f' % fps, '-i', '-',
+           '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', str(crf),
+           '-pix_fmt', 'yuv420p', tmp]
+    pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    rng = np.random.default_rng(1234)
+    edited, fi, shots = 0, 0, []
+    want = sorted(plan)
+    pick = set(want[::max(1, len(want) // 6)][:6])
+    while True:
+        ok, img = cap.read()
+        if not ok:
+            break
+        if fi in plan:
+            x, y = plan[fi]
+            if preview and fi in pick:
+                shots.append((fi, img.copy(), x, y))
+            img = erase(img, x, y, rng)
+            edited += 1
+        pipe.stdin.write(img.tobytes())
+        fi += 1
+    cap.release()
+    pipe.stdin.close()
+    pipe.wait()
+
+    mux = ['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-i', src,
+           '-map', '0:v:0', '-map', '1:a:0?', '-c:v', 'copy', '-c:a', 'copy',
+           '-shortest', dst]
+    subprocess.run(mux, check=False)
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    if preview and shots:
+        tiles = []
+        cap2 = cv2.VideoCapture(dst)
+        for f, before, x, y in shots:
+            cap2.set(cv2.CAP_PROP_POS_FRAMES, f)
+            ok, after = cap2.read()
+            if not ok:
+                continue
+            R = 60
+            b = before[max(0, y - R):y + R, max(0, x - R):x + R]
+            a = after[max(0, y - R):y + R, max(0, x - R):x + R]
+            if b.size == 0 or a.size == 0:
+                continue
+            b = cv2.resize(b, (200, 200), interpolation=cv2.INTER_NEAREST)
+            a = cv2.resize(a, (200, 200), interpolation=cv2.INTER_NEAREST)
+            tag = 'f%d%s' % (f, '' if f in found else ' interp')
+            cv2.putText(b, tag, (4, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1)
+            cv2.putText(a, 'after', (4, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 0), 1)
+            tiles.append(np.vstack([b, a]))
+        cap2.release()
+        if tiles:
+            cv2.imwrite(preview, np.hstack(tiles))
+    return {'frames': total, 'edited': edited, 'confirmed': len(found)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--video', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--tracks', required=True, help='glyph_track.json')
+    ap.add_argument('--crf', type=int, default=16)
+    ap.add_argument('--preview')
+    ap.add_argument('--mask-r', type=int, default=15)
+    ap.add_argument('--survey', help='write a sheet of one crop per confirmed run and stop')
+    ap.add_argument('--runs', help='comma-separated run indices to erase (from --survey)')
+    ap.add_argument('--window', help='f0:f1 -- only look inside this frame range')
+    ap.add_argument('--leash', type=float, help='px the track may stray from the seed')
+    a = ap.parse_args()
+    vid = os.path.splitext(os.path.basename(a.video))[0]
+    d = {r['video_id']: r for r in json.load(open(a.tracks))}
+    r = d.get(vid) or {}
+    seeds = [t for t in (r.get('tracks') or [])]
+    if not seeds:
+        print('no track for', vid)
+        return
+    globals()['MASK_R'] = a.mask_r
+    win = None
+    if a.window:
+        p = a.window.split(':'); win = (int(p[0]), int(p[1]))
+    if a.survey:
+        found, total = anchors(a.video, seeds, win, a.leash)
+        rs = runs_of(found)
+        cap = cv2.VideoCapture(a.video)
+        tiles = []
+        for i, r in enumerate(rs):
+            mid = (r['f0'] + r['f1']) // 2
+            fr = min(sorted(found), key=lambda f: abs(f - mid))
+            x, y = found[fr]
+            cap.set(cv2.CAP_PROP_POS_FRAMES, fr)
+            ok, img = cap.read()
+            if not ok:
+                continue
+            R = 52
+            c = cv2.resize(img[max(0, y - R):y + R, max(0, x - R):x + R], (170, 170),
+                           interpolation=cv2.INTER_NEAREST)
+            cv2.putText(c, '#%d f%d-%d' % (i, r['f0'], r['f1']), (3, 14),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1)
+            cv2.putText(c, 'n=%d' % r['n'], (3, 164), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
+                        (0, 255, 255), 1)
+            tiles.append(c)
+        cap.release()
+        if tiles:
+            cv2.imwrite(a.survey, np.hstack(tiles))
+        print(json.dumps({'video': vid, 'runs': rs}))
+        return
+    keep = None
+    if a.runs:
+        keep = set(int(z) for z in a.runs.split(',') if z.strip() != '')
+    res = process(a.video, a.out, seeds, a.crf, a.preview, keep_runs=keep)
+    print(vid, res)
+
+
+if __name__ == '__main__':
+    main()
