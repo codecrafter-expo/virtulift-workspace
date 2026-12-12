@@ -9,6 +9,8 @@ Reels and feed videos use different endpoints. Reels is the default because
 """
 from __future__ import annotations
 
+import json
+
 import datetime as dt
 from pathlib import Path
 
@@ -88,13 +90,47 @@ def schedule_feed_video(
     caption: str,
     publish_at_utc: str,
     file_url: str | None = None,
+    product_ids: list[str] | None = None,
 ) -> str:
-    """Scheduled feed video. Uses a hosted URL when one exists, else the bytes."""
+    """Scheduled feed video. Uses a hosted URL when one exists, else the bytes.
+
+    `product_ids` is sent, and Facebook throws it away. That is established,
+    not suspected. Three independent checks on 2026-12-12, against a page whose
+    commerce account is ENABLED on the same catalog Instagram tags from:
+
+      1. The parameter is not validated at all. `/{page}/videos` accepts
+         product_items=["not_a_product"], =["1"], and even a wrong-shaped
+         {"a":"b"} -- every one reaches the video-fetch stage without a
+         complaint. A parameter Facebook actually stored would reject a
+         nonsense id. Contrast call_to_action on the same edge, which answers
+         'call_to_action[type] must be one of the following values: SHOP_NOW,
+         ...' -- that is what a parsed parameter looks like.
+      2. A real post published with it shows no product card, signed in.
+         No field or edge reads a tag back either: product_tags,
+         product_items, tagged_products and attachments are all
+         "nonexisting field" on a page video.
+      3. Meta's own composer offers none. Business Suite's reel composer has
+         "Tags" (discovery keywords) and "Tag brand" (branded content), and
+         the post composer has no product control at all.
+
+    The cause is that Facebook now turns every page video into a Reel -- its
+    own composer says "All videos you post on Facebook are now reels" -- and a
+    Facebook Reel carries neither a product tag nor a call-to-action button. A
+    SHOP_NOW call_to_action is accepted by the API and renders nothing.
+
+    So product tagging is Instagram-only, and the Facebook caption must not
+    promise a tag. It is still sent here because it costs nothing and would
+    begin working if Meta restored the surface -- never because it works.
+    Before trusting it, repeat check 1: if a nonsense product id is refused,
+    something changed.
+    """
     data = {
         "description": caption or "",
         "published": "false",
         "scheduled_publish_time": str(_unix(publish_at_utc)),
     }
+    if product_ids:
+        data["product_items"] = json.dumps([str(p) for p in product_ids])
     if file_url:
         data["file_url"] = file_url
         payload = g.post(f"{page_id}/videos", data=data, token=page_token)
@@ -165,6 +201,7 @@ def schedule_asset(
     return schedule_feed_video(
         g, page_id, page_token, None, slot["caption"],
         slot["publish_at_utc"], file_url=media_url,
+        product_ids=slot.get("product_ids_intended"),
     )
 
 
@@ -185,6 +222,7 @@ def schedule(
         return schedule_feed_video(
             g, slot["page_id"], page_token, path, slot["caption"],
             slot["publish_at_utc"], slot.get("public_url"),
+            product_ids=slot.get("product_ids_intended"),
         )
     return schedule_reel(
         g, slot["page_id"], page_token, path, slot["caption"], slot["publish_at_utc"]

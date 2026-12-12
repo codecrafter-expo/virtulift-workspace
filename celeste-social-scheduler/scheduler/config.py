@@ -102,14 +102,20 @@ DEFAULT_BIO_CTA = "Link in bio."
 # Facebook comment must not tell anyone to tap a tag that is not there. The
 # upside on Facebook is that a URL in a comment is a live link, which on
 # Instagram it is not.
+# The caption carries no link. The owner had the product URL taken out of
+# every caption on 2026-12-12 -- an Instagram caption is not clickable, so a
+# URL there is text the shopper has to retype. That makes the COMMENT the only
+# tappable link on Instagram, and these templates say so. They used to open
+# with "Link's in the caption", which now points at nothing: if a caption ever
+# carries a URL again, change these two strings back in the same commit.
 DEFAULT_COMMENT_TEMPLATE_IG = (
-    "Link's in the caption, and the leggings are tagged on this reel -- "
-    "tap the tag to shop them.\n"
-    "{offer} on UltraSculpt.\n"
-    "{url}"
+    "The leggings are tagged on this reel -- tap the tag to shop them.\n"
+    "Here is the direct link too:\n"
+    "{url}\n"
+    "{offer} on UltraSculpt."
 )
 DEFAULT_COMMENT_TEMPLATE_FB = (
-    "Link's in the caption -- and here it is again:\n"
+    "Here is the direct link:\n"
     "{url}\n"
     "{offer} on UltraSculpt."
 )
