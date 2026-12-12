@@ -197,6 +197,48 @@ def scan_mangled(text, ctx, exclude_spans=()):
     return hits
 
 
+# OCR mangles the brand in ways the ASR matcher cannot reach, and differently. Measured
+# on 24 videos whose captions are known to carry it: 64 of 559 brand fragments -- 11% --
+# were spelled so that an exact match could not see them. Real examples, all from this
+# corpus: HALARALEGGING, HALARASULTRASCULPT, "HALARAS BUTTERY SOFT", "Halera drop ped the
+# price", "HALRA TUMMY CONTROL", Jalara, Halar.
+#
+# Rendered text carries far more signal than a phonetic guess, so this can be stricter
+# than the ASR path AND reach further: the brand glued to the next word is still the
+# brand, which is why a substring test on the letters-only form is the first check.
+OCR_MIN_RATIO = 0.80
+OCR_LETTERS = re.compile(r'[^a-z]+')
+
+
+def _squash(text):
+    return OCR_LETTERS.sub('', (text or '').lower())
+
+
+def scan_ocr(text, ctx, targets=('halara',)):
+    """Brand names as OCR renders them. Returns hits shaped like scan()."""
+    import difflib
+    raw = text or ''
+    hits = []
+    flat = _squash(raw)
+    for t in targets:
+        # 1. embedded or split across tokens: HALARALEGGING, "HALA RA"
+        if t in flat:
+            hits.append({'kind': 'wordmark_ocr', 'label': t,
+                         'span': [0, len(raw)], 'text': raw})
+            return hits
+    # 2. a single token misread: Jalara, Halera, HALRA, Halar
+    for m in re.finditer(r'[A-Za-z]{4,12}', raw):
+        word = m.group(0).lower()
+        for t in targets:
+            if t in word:
+                continue                       # check 1 already owns this
+            if difflib.SequenceMatcher(None, word, t).ratio() >= OCR_MIN_RATIO:
+                hits.append({'kind': 'wordmark_ocr', 'label': t,
+                             'span': [m.start(), m.end()], 'text': m.group(0)})
+                break
+    return hits
+
+
 def scan_fuzzy_brands(text, ctx, exclude_spans=()):
     """Catch ASR-mangled brand names. Returns hits shaped like scan()."""
     import difflib

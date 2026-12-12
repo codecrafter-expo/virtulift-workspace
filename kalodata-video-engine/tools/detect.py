@@ -114,7 +114,10 @@ def visual_pass(path, ctx, dur, fps=OCR_FPS):
             res = None
         for item in (res or []):
             quad, text, conf = item[0], item[1], (item[2] if len(item) > 2 else 0.0)
+            # exact only used to be the whole of it, so a caption OCR'd as
+            # "HALARASULTRASCULPT" or "Jalara" was invisible to the picture pass.
             hits = R.scan(text, ctx)
+            hits += R.scan_ocr(text, ctx)
             if not hits:
                 continue
             xs = [p[0] / scale for p in quad]

@@ -38,7 +38,8 @@ FADE = 0.04      # audio ramp, seconds
 # What the brief actually asks to strip: other people's brands, and offers that contradict
 # our landing page. These are removed everywhere, hook included - a wordmark is never the
 # reason a hook works.
-ALWAYS_REMOVE = {'wordmark', 'wordmark_fuzzy', 'product_line', 'handle',
+ALWAYS_REMOVE = {'wordmark', 'wordmark_fuzzy', 'wordmark_mangled', 'wordmark_ocr',
+                 'product_line', 'handle',
                  'price', 'discount', 'code', 'cta', 'promo', 'policy'}
 
 # Compliance claims ("BBL", "snatched") are a different animal: they are frequently the hook
