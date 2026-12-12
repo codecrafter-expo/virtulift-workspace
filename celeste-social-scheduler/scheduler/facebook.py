@@ -217,6 +217,13 @@ def schedule(
             g, slot, _config.get("META_AD_ACCOUNT_ID"), page_token
         )
         return schedule_asset(g, slot["page_id"], page_token, slot, media_url)
+    # An image slot carries no local file at all -- `video` is None -- so it
+    # must be dispatched before anything touches Path(slot["video"]).
+    if slot.get("asset_kind") == "image":
+        return schedule_photo(
+            g, slot["page_id"], page_token, slot["public_url"],
+            slot["caption"], slot["publish_at_utc"],
+        )
     path = Path(slot["video"])
     if slot.get("placement") == "feed":
         return schedule_feed_video(
