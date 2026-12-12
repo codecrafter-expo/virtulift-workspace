@@ -80,7 +80,22 @@ def cmd_plan(args) -> int:
              else dt.datetime.now(tz).date() + dt.timedelta(days=1))
     captions = planner.load_captions(config.PROJECT_DIR)
 
-    if args.days:
+    if getattr(args, "dates", None):
+        # Named dates with their own counts. --days walks forward one day at a
+        # time, so it cannot say "Saturday and Sunday but not the Friday
+        # between them"; this can.
+        window = planner.parse_window(args.window)
+        pairs = planner.parse_dated_counts(args.dates)
+        wanted = sum(c for _, c in pairs)
+        if wanted != len(videos):
+            print(f"--dates asks for {wanted} post(s) but {len(videos)} video(s) "
+                  f"were found. Add --limit {wanted}, or fix the counts.")
+            return 1
+        when_list = planner.build_slot_times_dated(pairs, window, tz)
+        shape = ", ".join(f"{d} x{c} ({d.strftime('%a')})" for d, c in pairs)
+        print(f"{len(videos)} video(s) on named dates: {shape}")
+        print(f"within {args.window} local\n")
+    elif args.days:
         # Spread the videos evenly over exactly N days, and evenly within each
         # day's window -- "an equal batch per day, throughout the day".
         window = planner.parse_window(args.window)
@@ -834,6 +849,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int,
                    help="spread the videos evenly over exactly N days; times "
                         "are then derived from --window instead of --times")
+    p.add_argument("--dates",
+                   help="explicit dates and counts, YYYY-MM-DD:N,YYYY-MM-DD:N "
+                        "-- for a run with gaps, e.g. 2026-12-12:19,2026-12-13:20. "
+                        "Each day's posts spread evenly across --window. "
+                        "Overrides --days, --times and --start")
     p.add_argument("--window", default="09:00-20:00",
                    help="with --days: the local span each day's posts spread "
                         "across, e.g. 09:00-20:00")

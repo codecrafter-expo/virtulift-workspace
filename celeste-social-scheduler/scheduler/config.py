@@ -58,6 +58,61 @@ DEFAULT_PRODUCT_QUERY = "UltraSculpt High-Waisted Tummy Control Leggings V10.0"
 # opens anyway.
 DEFAULT_PRODUCT_TAG_ID = "29931114303152894"
 
+# The offer named in the caption and in the comment under each post.
+#
+# It is "Buy 2, Get 1 Free", NOT "Buy 1, Get 1 Free", and that is checked
+# against the store rather than assumed. On 2026-12-12 a full scan of all 837
+# discount nodes found two ACTIVE Buy-1-Get-1-Free discounts and the V10.0
+# legging is on NEITHER of them:
+#
+#   "UltraSculpt Pocket Legging - Buy 1, Get 1 Free"  (1470042931251)
+#        lists 5 products: the two High-Rise Pocket Leggings, V2.0, and two
+#        older Tummy Control leggings. No V10.0.
+#   "UltraSculpt V5 BOGO - Buy 1 Get 1 Free"          (1472142082099)
+#        lists exactly one product, the V5.0 BOGO listing. No V10.0.
+#
+# What the V10.0 product itself carries is b2g1f, in three places that agree:
+#   tag                            "promo: Buy 2 Get 1 Free"
+#   custom.offer_family            b2g1f
+#   custom.offer_primary_label     ["Buy 2 Get 1 free"]
+#
+# So a post promising buy-one-get-one on this product would send a shopper to
+# a page where adding two pairs costs $99.95 and nothing is free. That is a
+# false offer, not a wording choice. Fix it in the discount if the offer is
+# meant to change -- see the memory note celeste-offer-string-sync, which
+# records that this string lives in four places and drifts.
+#
+# CELESTE_OFFER_LABEL overrides it in one line once the discount really does
+# cover this product.
+DEFAULT_OFFER_LABEL = "Buy 2, Get 1 Free"
+
+# Appended as the last line of every caption, because that is where the eye
+# lands after the text. Plain ASCII on purpose: this string is printed by the
+# unattended runner, and a Windows console defaulting to cp1252 raises
+# UnicodeEncodeError on an emoji and would take the whole run down with it.
+DEFAULT_BIO_CTA = "Link in bio."
+
+# The comment posted under each reel once it is live. {url} and {offer} are
+# filled in; nothing else is substituted.
+#
+# The two platforms get different words because they are not the same post.
+# A product tag is an Instagram-only feature -- a Facebook page reel has no
+# product_tags field and no product_items edge, verified 2026-12-12 -- so the
+# Facebook comment must not tell anyone to tap a tag that is not there. The
+# upside on Facebook is that a URL in a comment is a live link, which on
+# Instagram it is not.
+DEFAULT_COMMENT_TEMPLATE_IG = (
+    "Link's in the caption, and the leggings are tagged on this reel -- "
+    "tap the tag to shop them.\n"
+    "{offer} on UltraSculpt.\n"
+    "{url}"
+)
+DEFAULT_COMMENT_TEMPLATE_FB = (
+    "Link's in the caption -- and here it is again:\n"
+    "{url}\n"
+    "{offer} on UltraSculpt."
+)
+
 # Scopes a token must carry to publish organically.
 REQUIRED_SCOPES = {
     "pages_show_list": "list the pages the token can reach",
@@ -155,6 +210,29 @@ def product_tag_id() -> str:
     """
     val = get("CELESTE_PRODUCT_TAG_ID")
     return DEFAULT_PRODUCT_TAG_ID if val is None else val
+
+
+def offer_label() -> str:
+    """The offer wording. See DEFAULT_OFFER_LABEL for why it is not B1G1F."""
+    return get("CELESTE_OFFER_LABEL") or DEFAULT_OFFER_LABEL
+
+
+def bio_cta() -> str:
+    return get("CELESTE_BIO_CTA") or DEFAULT_BIO_CTA
+
+
+def comment_template(platform: str) -> str:
+    """The raw template for one platform, before substitution."""
+    if platform == "facebook":
+        return get("CELESTE_COMMENT_TEMPLATE_FB") or DEFAULT_COMMENT_TEMPLATE_FB
+    return get("CELESTE_COMMENT_TEMPLATE_IG") or DEFAULT_COMMENT_TEMPLATE_IG
+
+
+def comment_text(platform: str) -> str:
+    """The comment to post under a reel on this platform, fully rendered."""
+    return comment_template(platform).format(
+        url=product_url(), offer=offer_label()
+    )
 
 
 def tz() -> ZoneInfo:

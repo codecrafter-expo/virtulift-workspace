@@ -538,3 +538,139 @@ introspection is disabled on these edges.
 (its link field is greyed out when Instagram is selected). It cannot be
 automated from here, and `link-candidates` therefore prints a ranked phone
 worklist instead of pretending otherwise.
+
+---
+
+# The 39-video weekend run: built, not armed (2026-12-12)
+
+Asked for: 19 posts on Saturday 12 Dec and 20 on Sunday 13 Dec, drawn from
+the videos that were never queued, every one product-tagged, each with its own
+caption ending in a link-in-bio line, a pinned comment under each post naming
+the link, the tag and Buy 1 Get 1 Free, Facebook and Instagram both as reels,
+evenly spaced, and nothing left to do by hand.
+
+Everything buildable is built and the queue is sitting in `state/queue.json`
+unarmed. Three parts of the brief could not be delivered as written, and all
+three are facts about the platform or the store, not preferences:
+
+| asked for | state |
+|---|---|
+| 19 Sat / 20 Sun, evenly spaced | **done** -- `plan --dates`, 36-37 min apart |
+| a custom caption each | **done** -- 39 written, all distinct |
+| "link in bio" at the end of the caption | **done** -- last line of all 78 |
+| product tag on Instagram | **done** -- Black variant, as the live 25 |
+| a comment under every post | **done** -- posted after the reel goes live |
+| product tag on **Facebook** | **impossible** -- no such field on a page reel |
+| **pinning** that comment | **impossible** -- no endpoint on either platform |
+| "Buy 1, Get 1 Free" | **wrong offer** -- this product is Buy 2, Get 1 Free |
+| videos "100% ready to go" | **blocked** -- none of the 39 is logo-cleared |
+
+## Buy 1 Get 1 Free is not this product's offer
+
+A full scan of all 837 discount nodes (paginated -- `first:20` has hidden a
+live discount here before) found two ACTIVE B1G1F discounts and the V10.0
+legging is on neither:
+
+- `1470042931251` "UltraSculpt Pocket Legging - Buy 1, Get 1 Free" lists five
+  products: both High-Rise Pocket Leggings, V2.0, and two older Tummy Control
+  leggings.
+- `1472142082099` "UltraSculpt V5 BOGO - Buy 1 Get 1 Free" lists one product,
+  the V5.0 BOGO listing.
+
+The V10.0's own data says b2g1f in three places that agree: the tag
+`promo: Buy 2 Get 1 Free`, `custom.offer_family = b2g1f`, and
+`custom.offer_primary_label = ["Buy 2 Get 1 free"]`.
+
+So a post promising buy-one-get-one would land a shopper on a page where two
+pairs cost $99.95 and nothing is free. The comment therefore says **Buy 2, Get
+1 Free**, which is true today. `CELESTE_OFFER_LABEL` changes it in one line if
+the discount is extended to cover this product.
+
+(Noted in passing, not acted on: the V10.0's compare-at price is $59.95 while
+its price is $64.95 -- compare-at below price. That is backwards and will
+suppress any strikethrough.)
+
+## Pinning, and Facebook product tags
+
+Both were probed against the live account rather than read off a blog, and
+both answers came from Meta itself.
+
+**Instagram pinning.** POST to a comment id enumerates its one parameter:
+
+    (#100) The parameter hide is required.
+
+No `/pin` edge ("Tried accessing nonexisting field (pin)"), no
+`pinned_comment` field on IG Media.
+
+**Facebook pinning** looks worse than a refusal because it looks like a
+success: POST to a page comment id answers `{"success": true}` for
+`is_pinned`, for `pinned`, for `pin` -- and for a parameter named `zzz` that
+does not exist. It rubber-stamps anything, and `is_pinned` is not readable
+back, so a pin can never be confirmed. Treating that as working would be the
+dropped-product-tag mistake again.
+
+**Facebook product tags.** A page reel has no `product_tags`, `product_items`
+or `tagged_products` field or edge. Meta's own docs put product tagging under
+the Instagram Graph API only, and say the `video_reels` edge cannot be read at
+all. Instagram keeps its tag; Facebook gets a comment with a live link
+instead, which is the closest equivalent that surface has.
+
+Both remaining jobs are about five seconds each in the app, per post:
+long-press the comment -> Pin comment.
+
+## The real blocker: not one of the 39 is cleared to post
+
+The 39 never-queued videos are exactly the 39 `*_clean.mp4` renders with no
+remediated `*_quality*` render. Reading the review data per video rather than
+in aggregate splits them cleanly, and the split lands on 19 / 20 by accident:
+
+| group | n | state |
+|---|---|---|
+| **a-unverified** | **19** | no confirmed mark, but every sighting still `UNVERIFIED` |
+| **b-confirmed-marks** | **20** | a Halara mark confirmed by a verifier agent |
+
+- **Confirmed marks (20):** ranks 29, 30, 37, 41, 44, 45, 46, 48, 49, 52, 53,
+  55, 56, 57, 58, 61, 62, 63, 64, 65 -- between 1 and 12 confirmed sightings
+  each, 143 in total. These need re-rendering, not re-reviewing.
+- **Unverified (19):** ranks 1, 3, 10-20 carry 112 batch-1 sightings that no
+  verifier ever judged (review run `wf_92d307a4-947` died on a usage limit
+  with its verify agents still queued), and ranks 47, 50, 51, 54, 59, 60 were
+  never looked at at all. Unverified is not clean: the standing rule is verify
+  every frame, and a detector reporting nothing is not evidence.
+
+The queue is ordered so this is actionable: **Saturday draws only from the 19
+unverified, Sunday only from the 20 confirmed.** Finishing the verification
+run unblocks Saturday on its own, without touching Sunday.
+
+## Where the files are now
+
+All 64 renders were untracked (`.gitignore:170  **/renders/`) and existed only
+inside the temporary worktree `remove-halara-videos-934527`. One worktree
+cleanup would have deleted every copy. The 39 in this run are now copied into
+the project, SHA-256 verified byte-for-byte, in folders named for their logo
+status so the status is visible on disk:
+
+    videos/batch39/a-unverified/        19 files, 366 MB
+    videos/batch39/b-confirmed-marks/   20 files, 284 MB
+
+The other 25 already had copies in `videos/normalised/`. **The remaining
+batch-1/batch-2 renders in that worktree are still the only copies.**
+
+`find_videos` now resolves to absolute paths. A relative path survived every
+interactive command and would have broken in the scheduled task, which
+deliberately sets no working directory and so runs from `C:\Windows\System32`.
+
+## To go live, once the renders are cleared
+
+    python -m scheduler.cli normalise          # 13 of 39 carry HE-AACv2 audio
+    python -m scheduler.cli host               # public URLs for Instagram
+    python -m scheduler.cli arm --i-approve-posting
+    python -m scheduler.cli install-wake-task --yes   # re-arm the wake timers
+
+`normalise` copies the video stream bit-for-bit (`-c:v copy`), so a render
+that has been frame-checked stays the render that was checked. The wake task
+must be re-registered after arming: it writes one timer per Instagram slot
+from the current queue, and the ones on it now are for the finished Dec 2-8
+run.
+
+The previous queue is archived at `state/queue-2026-12-02-to-12-08.json`.

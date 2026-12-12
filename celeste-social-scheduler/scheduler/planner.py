@@ -34,7 +34,12 @@ def find_videos(sources: Path | list[Path]) -> list[Path]:
     found: list[Path] = []
     seen: set[str] = set()
     for source in sources:
-        source = Path(source)
+        # Absolute from here on. A relative path survives the interactive
+        # commands, which run from the project directory, and then breaks in
+        # the scheduled task: run_task.pyw deliberately sets no working
+        # directory, so Task Scheduler hands the runner C:\Windows\System32
+        # and a path like videos/batch39/x.mp4 resolves to nothing.
+        source = Path(source).resolve()
         if source.is_file():
             candidates = [source]
         elif source.is_dir():
@@ -194,6 +199,31 @@ def with_link(caption: str, url: str) -> str:
     return f"{caption}\n\n{url}" if caption else url
 
 
+def with_bio_cta(caption: str, cta: str) -> str:
+    """Make `cta` the last line of the caption.
+
+    The CTA goes last because that is the line a reader is left on, and
+    because hashtags above it keep the tail of the caption readable. A caption
+    that already ends with the CTA is returned untouched, so re-planning the
+    same queue never stacks it twice.
+    """
+    if not cta:
+        return caption
+    body = (caption or "").rstrip()
+    if body.endswith(cta):
+        return body
+    # A hand-written caption may already end with its own wording for this --
+    # "Link in our bio too." -- and appending the canonical line on top of it
+    # gave every Facebook caption two link-in-bio lines in a row. Treat any
+    # closing line that already says it as the CTA.
+    lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    if lines:
+        last = lines[-1].lower()
+        if "link" in last and "bio" in last:
+            return body
+    return f"{body}\n\n{cta}" if body else cta
+
+
 def caption_for(captions: dict, filename: str, platform: str) -> str:
     entry = captions.get(filename) or {}
     return entry.get(platform) or entry.get("default") or ""
@@ -288,6 +318,49 @@ def build_slot_times_even(
     return out
 
 
+def parse_dated_counts(spec: str) -> list[tuple[dt.date, int]]:
+    """"DATE:N,DATE:N" -> [(date, count)], in the order given.
+
+    For a run that is not a consecutive block -- "19 on Friday and 20 on
+    Sunday" is two dates with a gap, which --days cannot express because it
+    only ever walks forward one day at a time.
+    """
+    out: list[tuple[dt.date, int]] = []
+    for chunk in spec.split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        date_s, _, count_s = chunk.partition(":")
+        try:
+            day = dt.date.fromisoformat(date_s.strip())
+            count = int(count_s)
+        except ValueError as exc:
+            raise SystemExit(
+                f"Bad --dates entry {chunk!r}; use YYYY-MM-DD:COUNT, "
+                "e.g. 2026-12-12:19,2026-12-14:20"
+            ) from exc
+        if count < 1:
+            raise SystemExit(f"--dates count for {date_s} must be at least 1")
+        out.append((day, count))
+    if not out:
+        raise SystemExit("--dates was empty; use YYYY-MM-DD:COUNT,...")
+    seen = [d for d, _ in out]
+    if len(set(seen)) != len(seen):
+        raise SystemExit(f"--dates lists the same date twice: {seen}")
+    return out
+
+
+def build_slot_times_dated(
+    pairs: list[tuple[dt.date, int]], window: tuple[dt.time, dt.time], tz
+) -> list[dt.datetime]:
+    """Each date gets its own count, spread evenly across the window."""
+    out: list[dt.datetime] = []
+    for day, count in pairs:
+        for t in spread_times(window, count):
+            out.append(dt.datetime.combine(day, t, tzinfo=tz))
+    return out
+
+
 def validate_window(slots: list[dict], now: dt.datetime) -> list[str]:
     problems = []
     for s in slots:
@@ -348,10 +421,18 @@ def build(
                     "video_name": path.name,
                     "platform": platform,
                     "placement": placement,
-                    "caption": with_link(
-                        caption_for(captions, path.name, platform),
-                        config.product_url(),
+                    "caption": with_bio_cta(
+                        with_link(
+                            caption_for(captions, path.name, platform),
+                            config.product_url(),
+                        ),
+                        config.bio_cta(),
                     ),
+                    # Posted under the reel once it is live, never before:
+                    # a comment needs a published object to hang off.
+                    "comment": config.comment_text(platform),
+                    "comment_id": None,
+                    "comment_status": "pending",
                     "page_id": account.get("page_id"),
                     "page_name": account.get("page_name"),
                     "ig_id": account.get("ig_id"),

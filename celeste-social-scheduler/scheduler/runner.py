@@ -31,12 +31,16 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scheduler import config, instagram, planner, shop  # noqa: E402
+from scheduler import config, engage, instagram, planner, shop  # noqa: E402
 from scheduler.graph import Graph, GraphError  # noqa: E402
 
 MAX_ATTEMPTS = 3
 DEFAULT_MAX_LATE_HOURS = 12
 LOCK_STALE_SECONDS = 1800
+# How long after a Facebook slot's scheduled time to wait before trying to
+# comment on it. Meta publishes a scheduled reel at the minute, but the object
+# is not commentable the instant the clock ticks over.
+FB_COMMENT_GRACE_SECONDS = 180
 
 
 def log(message: str) -> None:
@@ -230,6 +234,106 @@ def publish_slot(
     log(f"{slot['slot_id']} POSTED -- {result['media_id']} "
         f"{result.get('permalink') or ''}{tagged}")
 
+    # The comment goes on now, not at plan time: a comment needs a published
+    # object to hang off. It is deliberately AFTER the slot is recorded as
+    # posted, so a comment failure can never make a live reel look unposted.
+    add_comment(g, slot)
+
+
+def add_comment(g: Graph, slot: dict, token: str | None = None) -> bool:
+    """Put the slot's comment under its live post. Never raises.
+
+    A missing or failed comment is a smaller problem than a half-recorded
+    post, so every failure here is logged and recorded on the slot and
+    nothing else is disturbed. comment_status is one of:
+
+        pending    not attempted yet
+        posted     written and read back
+        skipped    nothing to say, or no post to say it under
+        failed     attempted and refused; left for the next run to retry
+    """
+    message = (slot.get("comment") or "").strip()
+    target = slot.get("remote_id")
+    if not message:
+        slot["comment_status"] = "skipped"
+        return False
+    if not target:
+        slot["comment_status"] = "skipped"
+        slot["comment_error"] = "no remote_id; the post is not live yet"
+        return False
+    if slot.get("comment_id"):
+        return True  # already done; never comment twice
+    try:
+        cid = engage.post_comment_verified(
+            g, slot["platform"], target, message, token
+        )
+    except (GraphError, RuntimeError) as exc:
+        slot["comment_status"] = "failed"
+        slot["comment_error"] = str(exc)
+        log(f"{slot['slot_id']} comment FAILED -- {exc}")
+        return False
+    slot["comment_id"] = cid
+    slot["comment_status"] = "posted"
+    slot["comment_error"] = None
+    # Pinning is not in the API on either platform -- see scheduler/engage.py.
+    slot["comment_pinned"] = False
+    log(f"{slot['slot_id']} commented -- {cid}")
+    return True
+
+
+def facebook_comments_due(queue: dict, now: dt.datetime) -> list[dict]:
+    """Facebook slots whose reel should be live and still has no comment.
+
+    Facebook publishes its own scheduled reels, so nothing on this machine
+    hears about it. The comment therefore cannot ride along with the post the
+    way Instagram's does: the runner has to come back afterwards and find the
+    reels that have since gone live. A slot is only picked up once its
+    scheduled time has passed, with a grace margin, because a comment on a
+    reel Meta has not released yet is refused.
+    """
+    out = []
+    for slot in queue["slots"]:
+        if slot["platform"] != "facebook":
+            continue
+        if slot.get("comment_id") or slot.get("comment_status") in ("skipped",):
+            continue
+        if not (slot.get("comment") or "").strip():
+            continue
+        if not slot.get("remote_id"):
+            continue
+        when = dt.datetime.fromisoformat(slot["publish_at_utc"].replace("Z", "+00:00"))
+        if now < when + dt.timedelta(seconds=FB_COMMENT_GRACE_SECONDS):
+            continue
+        out.append(slot)
+    return out
+
+
+def run_facebook_comments(queue: dict, save=None) -> int:
+    """Comment under every Facebook reel that has gone live since last time."""
+    now = dt.datetime.now(dt.timezone.utc)
+    due = facebook_comments_due(queue, now)
+    if not due:
+        return 0
+    log(f"{len(due)} Facebook reel(s) due a comment")
+    try:
+        g = Graph(config.publish_token())
+    except SystemExit as exc:
+        log(f"cannot comment on Facebook: {exc}")
+        return 0
+    page_id = due[0].get("page_id")
+    token = None
+    try:
+        token = g.get(page_id, {"fields": "access_token"}).get("access_token")
+    except (GraphError, RuntimeError) as exc:
+        log(f"could not read the page token ({exc}); trying the user token")
+    done = 0
+    for slot in due:
+        if add_comment(g, slot, token):
+            done += 1
+        if save:
+            save()
+    return done
+
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="publish due Instagram slots")
@@ -263,6 +367,11 @@ def main(argv: list[str] | None = None) -> int:
             log(f"would FAIL {slot['slot_id']} -- no public_url; run 'host'")
         for slot in postable:
             log(f"would post {slot['slot_id']} -> @{slot['ig_username']}")
+            if (slot.get("comment") or "").strip():
+                log(f"  then comment on {slot['slot_id']}")
+        for slot in facebook_comments_due(preview, now):
+            log(f"would comment on {slot['slot_id']} (Facebook reel "
+                f"{slot.get('remote_id')})")
         return 0
 
     with Lock():
@@ -270,6 +379,12 @@ def main(argv: list[str] | None = None) -> int:
         # due_slots marks overdue slots missed, so persist before anything
         # that can raise -- otherwise that decision is lost and re-logged.
         planner.save_atomic(queue)
+
+        # Facebook first, and outside the "is any Instagram slot due" test:
+        # Facebook reels publish themselves, so their comments come due on
+        # runs where there is nothing to publish at all.
+        run_facebook_comments(queue, save=lambda: planner.save_atomic(queue))
+
         if not slots:
             return 0
         log(f"{len(slots)} slot(s) due")

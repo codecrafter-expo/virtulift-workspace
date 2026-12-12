@@ -35,6 +35,24 @@ are worth one more run, not a re-render.
 
 ### Never queued -- not cleared to post
 
+**2026-12-12 update.** Reading the review data per video instead of in
+aggregate splits these 39 in two, and the split happens to land on 19/20:
+
+- **20 have a CONFIRMED mark** (ranks 29, 30, 37, 41, 44, 45, 46, 48, 49, 52,
+  53, 55, 56, 57, 58, 61, 62, 63, 64, 65), 1 to 12 sightings each. These need
+  re-rendering.
+- **19 are merely UNVERIFIED** (ranks 1, 3, 10-20, 47, 50, 51, 54, 59, 60).
+  Ranks 1 and 3 and 10-20 carry 112 batch-1 sightings that no verifier agent
+  ever judged, because review run `wf_92d307a4-947` died on a usage limit with
+  its verify agents still queued; 47, 50, 51, 54, 59 and 60 were never looked
+  at at all. Finishing that run is what would clear them -- unverified is not
+  clean.
+
+Both groups are now copied into the scheduler project under
+`videos/batch39/`, in folders named for that status. See SCHEDULE.md,
+"The 39-video weekend run".
+
+
 These are the `*_clean.mp4` files in `renders/top20` and `renders/batch2`.
 They are **not** simply unscheduled: they are the earlier de-branding pass,
 and the review runs recorded in `halara-logo-removal/RESUME.md` found marks
