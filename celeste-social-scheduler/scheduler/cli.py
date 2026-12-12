@@ -339,13 +339,24 @@ def cmd_shop_status(args) -> int:
     for acct in rows:
         print(f"@{acct['ig_username']}  (ig id {acct['ig_id']})")
         st = shop.status(g, acct["ig_id"], query, acct.get("page_token"))
+        # Report what will ACTUALLY be tagged. The name search resolves to the
+        # catalog parent, which images Evening Red; the runner and tag-live
+        # both use the pinned id, so this must show the same thing or it
+        # reports a colourway nothing is going to post.
+        if config.product_tag_id() and not args.query:
+            st["product_ids"] = [config.product_tag_id()]
+            st["blocked_because"] = None
         flag = "true" if st["eligible"] else "false (unreliable -- see below)"
         print(f"  eligibility flag Meta   : {flag}")
         print(f"  catalogs available      : {len(st['catalogs'])}")
         for cat in st["catalogs"]:
             print(f"      {cat.get('catalog_id') or cat.get('id')}  "
                   f"{cat.get('catalog_name') or cat.get('name') or ''}")
-        print(f"  searched for            : {query!r}")
+        if config.product_tag_id() and not args.query:
+            print(f"  pinned tag id           : {config.product_tag_id()} "
+                  f"(Black, 7/8 Length, XS)")
+        else:
+            print(f"  searched for            : {query!r}")
         if st["product_ids"]:
             print(f"  taggable product ids    : {', '.join(st['product_ids'])}")
             print("  -> new reels will go out with a tappable product tag.")
@@ -362,21 +373,30 @@ def cmd_shop_status(args) -> int:
             print("     sales channel, then wait for review).")
         print()
         print(f"  caption link (text only): {config.product_url()}")
-        print("  No API parameter puts a clickable link on a reel, so a Meta One")
-        print("  link cannot come from this scheduler -- it is added by hand in")
-        print("  the Instagram app, and Advanced allows only 4 linked reels a")
-        print("  month. The product tag is the tappable route that scales.")
+        if st["product_ids"]:
+            print("  That tag IS the clickable link, and it is uncapped. Meta's")
+            print("  own help page exempts 'product links that are part of a")
+            print("  business's existing commerce catalog' from the Meta One")
+            print("  monthly limit, and the tag resolves to exactly this URL.")
+        print("  Meta One's separate 'Add link' (8/month on Advanced, 16 Expert,")
+        print("  24 Max) is Instagram-app-only -- no API, no desktop, no")
+        print("  scheduler. It works on already-posted reels too.")
     return rc
 
 
 def cmd_link_candidates(args) -> int:
     """Rank live reels so the scarce Meta One links go where they pay.
 
-    The Advanced tier allows roughly 4 linked reels a month, added by hand in
-    the app. Spreading them over whatever posted most recently wastes them;
-    this sorts what is already live by engagement so the choice is made on
-    evidence. Cadence is 25 reels a month against 4 links, so this is a
-    ranking problem, not a scheduling one.
+    Note what this is NOT for. Every reel already carries a tappable link to
+    the product via its catalog product tag, and Meta exempts catalog product
+    links from the Meta One monthly limit entirely -- so "a link on each post"
+    is already solved, without a cap.
+
+    This ranks reels for the *separate* 'Add link' feature, which puts a raw
+    URL on a post and is limited (8/month on Advanced, 16 Expert, 24 Max).
+    It is Instagram-app-only: no API, no desktop, no scheduler. Against a
+    cadence of 25 reels a month that is a ranking problem, so this sorts what
+    is live by engagement and hands back a worklist to do on the phone.
     """
     g = Graph(config.publish_token())
     accounts = discover.load() or discover.run(config.get("META_PAGE_ID"))
@@ -433,11 +453,15 @@ def cmd_link_candidates(args) -> int:
                   f"(score {score})  {when:%Y-%m-%d}")
             print(f"     {first[:70]}")
         print()
-        print(f"  Add the link to these by hand in the Instagram app:")
-        print(f"     {config.product_url()}")
-        print("  Every reel already carries that URL as caption text, and a")
-        print("  product tag when the catalog resolves -- this is only about")
-        print("  where to spend the handful of tappable caption links.")
+        print("  Every reel above ALREADY links to the product through its")
+        print("  catalog tag, which Meta exempts from the monthly limit.")
+        print("  Only do the following if you want the raw URL on the post as")
+        print("  well -- it spends one of the capped 'Add link' credits each.")
+        print()
+        print(f"  URL: {config.product_url()}")
+        print("  On the phone, per reel: Options -> Edit -> Add link ->")
+        print("  paste -> Done -> Done. (Instagram app only; there is no API")
+        print("  and no desktop route. Works on already-posted reels.)")
     return rc
 
 
@@ -854,9 +878,9 @@ def build_parser() -> argparse.ArgumentParser:
     lc = sub.add_parser("link-candidates",
                         help="rank live reels by engagement, to spend the "
                              "few Meta One links where they pay")
-    lc.add_argument("--top", type=int, default=4,
-                    help="how many to show (default 4, the Advanced "
-                         "per-month allowance for reels)")
+    lc.add_argument("--top", type=int, default=8,
+                    help="how many to show (default 8, the Meta One Advanced "
+                         "monthly 'Add link' allowance; Expert 16, Max 24)")
     lc.add_argument("--days", type=int, default=30,
                     help="only reels posted in the last N days (default 30)")
 

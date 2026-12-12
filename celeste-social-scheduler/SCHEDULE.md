@@ -479,3 +479,62 @@ level. Blank is not a refusal.
 
 `shop.tag_existing_verified()` now handles both -- sleep, retry, and confirm
 by readback -- so a repeat run does not need hand-driven retries.
+
+## The link question, settled from Meta's own help page (2026-12-11, final)
+
+Two earlier claims in this file were wrong and are corrected here.
+
+**Wrong: "roughly 4 linked posts and 4 linked reels a month".** That came from
+third-party blogs. Meta's help page, *How to add links to your media on
+Instagram with Meta One*, updated 2026-12-09, gives one combined allowance:
+**Advanced 8, Expert 16, Max 24** links in posts and reels per month, resetting
+on the subscription renewal date, no carry-over.
+
+**Wrong: "links cannot be added to posts already shared".** Meta documents
+exactly that: *Add a link to an existing Instagram post or reel* --
+Options -> Edit -> Add link -> URL -> Done. An existing link can also be
+edited within one hour of sharing without spending another credit.
+
+### What actually solves "a link on every post"
+
+Meta's page lists what does NOT count toward the monthly limit:
+
+> Product links (including affiliate links) that are part of a business's
+> existing commerce catalog on Meta
+
+and separately:
+
+> Products and affiliate product links are added through Add products and
+> don't count toward your monthly Add link limit.
+
+So the catalog product tag **is** a link in Meta's own terms, and it is
+**uncapped**. All 25 live reels already carry it, and its destination was
+checked against the catalog:
+
+```
+tag destination : https://celestelamour.com/products/ultrasculpt-high-waisted-tummy-control-leggings-v10-0
+                  (+ ?utm_source=facebook&utm_content=Facebook_UA&variant=45292178112563)
+```
+
+-- the exact product URL, with the Black variant preselected and UTM tracking
+attached, which a hand-typed Add link would not carry.
+
+### The API cannot do 'Add link', and this is now proven, not assumed
+
+Posting every plausible parameter to a published post makes Meta enumerate
+the editable set:
+
+```
+(#100) Requires one of the params:
+       associated_clip_ids, caption, comment_enabled, location_id, status
+```
+
+No link field, under any spelling (`link`, `website_url`, `cta_link`,
+`link_url`, `external_url`, `call_to_action`, `story_cta_link`,
+`product_link`). Container creation has none either, and `?metadata=1`
+introspection is disabled on these edges.
+
+'Add link' is **Instagram-app-only**: no API, no desktop, no Business Suite
+(its link field is greyed out when Instagram is selected). It cannot be
+automated from here, and `link-candidates` therefore prints a ranked phone
+worklist instead of pretending otherwise.
