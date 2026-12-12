@@ -621,26 +621,52 @@ long-press the comment -> Pin comment.
 ## The real blocker: not one of the 39 is cleared to post
 
 The 39 never-queued videos are exactly the 39 `*_clean.mp4` renders with no
-remediated `*_quality*` render. Reading the review data per video rather than
-in aggregate splits them cleanly, and the split lands on 19 / 20 by accident:
+remediated `*_quality*` render. Reading `review/_items.json` per video rather
+than in aggregate puts each one in one of three states:
 
-| group | n | state |
+| group | n | what the record says |
 |---|---|---|
-| **a-unverified** | **19** | no confirmed mark, but every sighting still `UNVERIFIED` |
-| **b-confirmed-marks** | **20** | a Halara mark confirmed by a verifier agent |
+| `a-unverified` | **11** | sightings exist, no verifier ever judged them |
+| `b-no-review-data` | **6** | never looked at, in any band |
+| `c-confirmed-marks` | **22** | a verifier confirmed a Halara mark |
 
-- **Confirmed marks (20):** ranks 29, 30, 37, 41, 44, 45, 46, 48, 49, 52, 53,
-  55, 56, 57, 58, 61, 62, 63, 64, 65 -- between 1 and 12 confirmed sightings
-  each, 143 in total. These need re-rendering, not re-reviewing.
-- **Unverified (19):** ranks 1, 3, 10-20 carry 112 batch-1 sightings that no
-  verifier ever judged (review run `wf_92d307a4-947` died on a usage limit
-  with its verify agents still queued), and ranks 47, 50, 51, 54, 59, 60 were
-  never looked at at all. Unverified is not clean: the standing rule is verify
-  every frame, and a detector reporting nothing is not evidence.
+- **Confirmed (22):** ranks 1, 3, 29, 30, 37, 41, 44, 45, 46, 48, 49, 52, 53,
+  55, 56, 57, 58, 61, 62, 63, 64, 65. Twenty are batch-2 garment-band
+  confirmations, 1 to 12 sightings each. **Ranks 1 and 3 are batch-1 and carry
+  three `SHIPPED` sightings each** -- that status means confirmed on a render
+  already delivered, and rank 1's is logged `sure`, described as the
+  butterfly-over-bar glyph below the waistband. These need re-rendering.
+- **Unverified (11):** ranks 10-20, 54 sightings between them, all still
+  `UNVERIFIED`. Review run `wf_92d307a4-947` died on a usage limit with its
+  verify agents still queued behind 251 look agents.
+- **Never reviewed (6):** ranks 47, 50, 51, 54, 59, 60 appear nowhere in the
+  review record.
 
-The queue is ordered so this is actionable: **Saturday draws only from the 19
-unverified, Sunday only from the 20 confirmed.** Finishing the verification
-run unblocks Saturday on its own, without touching Sunday.
+Unverified is not clean. The standing rule is verify every frame, and a
+detector reporting nothing is not evidence.
+
+The schedule keeps the 19/20 shape asked for and orders the videos least-bad
+first, so Saturday is the 11 unverified plus the 6 never-reviewed plus 2
+confirmed, and Sunday is the remaining 20 confirmed.
+
+## The gate that makes this safe
+
+`plan` now records a `logo_status` on every slot, read from the folder the
+render sits in, and **`arm` refuses any slot that is not `cleared`** -- before
+the credential checks and before `--i-approve-posting`, because an approval is
+approval to post a schedule, never approval to put a competitor's logo on the
+account. An unrecognised folder reads `unknown` and is refused too; defaulting
+to cleared would mean a file dropped anywhere could post.
+
+    $ python -m scheduler.cli arm --i-approve-posting
+    Refusing to arm: 78 slot(s) are not cleared to post.
+      confirmed-mark    44 slot(s)  e.g. 018-ig, 018-fb, 019-ig, 019-fb
+      never-reviewed    12 slot(s)  e.g. 012-ig, 012-fb, 013-ig, 013-fb
+      unverified        22 slot(s)  e.g. 001-ig, 001-fb, 002-ig, 002-fb
+
+A render earns `cleared` by moving into `videos/<batch>/cleared/` after a
+verifier has looked at its frames -- not from being re-rendered, and not from
+a detector coming back empty.
 
 ## Where the files are now
 
@@ -650,8 +676,9 @@ cleanup would have deleted every copy. The 39 in this run are now copied into
 the project, SHA-256 verified byte-for-byte, in folders named for their logo
 status so the status is visible on disk:
 
-    videos/batch39/a-unverified/        19 files, 366 MB
-    videos/batch39/b-confirmed-marks/   20 files, 284 MB
+    videos/batch39/a-unverified/        11 files, 177 MB
+    videos/batch39/b-no-review-data/     6 files,  94 MB
+    videos/batch39/c-confirmed-marks/   22 files, 378 MB
 
 The other 25 already had copies in `videos/normalised/`. **The remaining
 batch-1/batch-2 renders in that worktree are still the only copies.**

@@ -230,6 +230,26 @@ def cmd_arm(args) -> int:
         print("Nothing pending to arm.")
         return 0
 
+    # The de-branding gate. This is deliberately before the credential checks
+    # and before --i-approve-posting: an approval is approval to post the
+    # schedule, never approval to put a competitor's logo on the account.
+    not_cleared = {}
+    for slot in pending:
+        status = slot.get("logo_status", "unknown")
+        if status != "cleared":
+            not_cleared.setdefault(status, []).append(slot["slot_id"])
+    if not_cleared:
+        total = sum(len(v) for v in not_cleared.values())
+        print(f"Refusing to arm: {total} slot(s) are not cleared to post.")
+        for status, ids in sorted(not_cleared.items()):
+            print(f"  {status:16s} {len(ids):3d} slot(s)  e.g. {', '.join(ids[:4])}")
+        print()
+        print("Only logo_status 'cleared' may be armed. A render earns that from")
+        print("a verifier that looked at its frames -- not from a detector")
+        print("reporting nothing, and not from being re-rendered. Move the file")
+        print("into videos/<batch>/cleared/ and re-run plan once it is verified.")
+        return 1
+
     ig_missing = [s["slot_id"] for s in pending
                   if s["platform"] == "instagram" and not s["public_url"]]
     if ig_missing:

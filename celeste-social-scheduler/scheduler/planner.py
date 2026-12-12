@@ -142,6 +142,30 @@ def video_warnings(path: Path, meta: dict, platforms: list[str]) -> list[str]:
 
 # -------------------------------------------------------------- captions ----
 
+# A render's de-branding status, taken from the folder it sits in. Posting a
+# competitor's logo on the Celeste account is the one unrecoverable mistake
+# this project can make, so the status travels with the slot rather than
+# living in someone's memory of which folder was which.
+#
+# "cleared" is the only value arm will accept. Nothing earns it from a
+# detector reporting nothing: it takes a verifier that looked at the frames.
+LOGO_STATUS_BY_FOLDER = {
+    "cleared": "cleared",
+    "a-unverified": "unverified",
+    "b-no-review-data": "never-reviewed",
+    "c-confirmed-marks": "confirmed-mark",
+}
+
+
+def logo_status(path: Path) -> str:
+    """What the review record says about this file, via its parent folder.
+
+    An unrecognised folder is "unknown", which arm also refuses. Defaulting to
+    cleared would mean a file dropped anywhere at all could post.
+    """
+    return LOGO_STATUS_BY_FOLDER.get(path.parent.name, "unknown")
+
+
 def load_captions(project_dir: Path) -> dict:
     """Captions keyed by filename, each a {platform: text} mapping.
 
@@ -445,6 +469,7 @@ def build(
                     "attempts": 0,
                     "last_error": None,
                     "video_meta": meta,
+                    "logo_status": logo_status(path),
                     "warnings": video_warnings(path, meta, platforms),
                 }
             )

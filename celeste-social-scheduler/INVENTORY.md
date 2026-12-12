@@ -35,21 +35,23 @@ are worth one more run, not a re-render.
 
 ### Never queued -- not cleared to post
 
-**2026-12-12 update.** Reading the review data per video instead of in
-aggregate splits these 39 in two, and the split happens to land on 19/20:
+**2026-12-12 update.** Reading `review/_items.json` per video instead of in
+aggregate puts these 39 in three states, not two:
 
-- **20 have a CONFIRMED mark** (ranks 29, 30, 37, 41, 44, 45, 46, 48, 49, 52,
-  53, 55, 56, 57, 58, 61, 62, 63, 64, 65), 1 to 12 sightings each. These need
-  re-rendering.
-- **19 are merely UNVERIFIED** (ranks 1, 3, 10-20, 47, 50, 51, 54, 59, 60).
-  Ranks 1 and 3 and 10-20 carry 112 batch-1 sightings that no verifier agent
-  ever judged, because review run `wf_92d307a4-947` died on a usage limit with
-  its verify agents still queued; 47, 50, 51, 54, 59 and 60 were never looked
-  at at all. Finishing that run is what would clear them -- unverified is not
-  clean.
+- **22 have a CONFIRMED mark:** ranks 1, 3, 29, 30, 37, 41, 44, 45, 46, 48,
+  49, 52, 53, 55, 56, 57, 58, 61, 62, 63, 64, 65. Ranks 1 and 3 are batch-1
+  and carry three `SHIPPED` sightings each -- confirmed on a render already
+  delivered, rank 1's logged `sure` as the butterfly-over-bar glyph. These
+  need re-rendering.
+- **11 are UNVERIFIED:** ranks 10-20, 54 sightings, none ever judged, because
+  review run `wf_92d307a4-947` died on a usage limit with its verify agents
+  still queued. Finishing that run is what would clear them.
+- **6 were NEVER REVIEWED:** ranks 47, 50, 51, 54, 59, 60 appear nowhere in
+  the review record.
 
-Both groups are now copied into the scheduler project under
-`videos/batch39/`, in folders named for that status. See SCHEDULE.md,
+Unverified is not clean. All 39 are now copied into the scheduler project
+under `videos/batch39/`, in folders named for that status, and `arm` refuses
+any slot whose `logo_status` is not `cleared`. See SCHEDULE.md,
 "The 39-video weekend run".
 
 
