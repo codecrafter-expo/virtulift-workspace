@@ -5,6 +5,7 @@ the subcode is usually the only thing that says what is actually wrong.
 """
 from __future__ import annotations
 
+import sys
 import time
 from typing import Any
 
@@ -129,8 +130,22 @@ class Graph:
         )
         return payload.get("data", {})
 
-    def paged(self, path: str, params: dict | None = None, token: str | None = None, cap: int = 20):
-        """Yield every item across paged edges, bounded by `cap` pages."""
+    def paged(self, path: str, params: dict | None = None, token: str | None = None,
+              cap: int = 400):
+        """Yield every item across paged edges, bounded by `cap` pages.
+
+        The cap used to be 20. Meta's default page is 25 items, so any edge
+        with more than 500 rows was silently cut off at exactly 500 -- and a
+        round number like that reads as a limit at Meta's end rather than
+        ours. On 2026-12-12 that made `{page}/scheduled_posts` report 500 held
+        posts out of 574, which looked exactly like 74 scheduled posts having
+        been lost. Nothing was lost; the listing was truncated here.
+
+        So the cap is high enough not to bite in practice, and hitting it is
+        no longer silent -- truncation is the one outcome a caller must never
+        mistake for "that is all of them". Pass a small cap deliberately if
+        you only want the first few pages.
+        """
         payload = self.get(path, params=params, token=token)
         pages = 0
         while True:
@@ -138,7 +153,13 @@ class Graph:
                 yield item
             nxt = (payload.get("paging") or {}).get("next")
             pages += 1
-            if not nxt or pages >= cap:
+            if not nxt:
+                return
+            if pages >= cap:
+                sys.stderr.write(
+                    f"graph.paged: TRUNCATED {path} after {cap} pages -- there is "
+                    f"another page. The result is incomplete; raise cap.\n"
+                )
                 return
             resp = self.session.get(nxt, timeout=TIMEOUT)
             try:
