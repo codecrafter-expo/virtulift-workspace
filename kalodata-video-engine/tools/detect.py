@@ -165,7 +165,9 @@ def audio_pass(path, ctx):
 
     exact = R.scan(transcript, ctx)
     fuzzy = R.scan_fuzzy_brands(transcript, ctx, exclude_spans=[h['span'] for h in exact])
-    for hit in exact + fuzzy:
+    mang = R.scan_mangled(transcript, ctx,
+                          exclude_spans=[h['span'] for h in exact + fuzzy])
+    for hit in exact + fuzzy + mang:
         a, b = hit['span']
         hit_words = [w for (s, e, w) in offsets if not (e <= a or s >= b)]
         if not hit_words:

@@ -154,6 +154,49 @@ FUZZY_BRANDS = [b for b in BRANDS if len(b) >= 5 and ' ' not in b]
 FUZZY_MIN_RATIO = 0.82
 
 
+# Whisper manglings that difflib cannot reach. "Laura" against "halara" scores 0.73,
+# under FUZZY_MIN_RATIO, and "Lara" is four letters so scan_fuzzy_brands never even
+# looks at it -- its regex needs five. Both are also ordinary English words, so they
+# are only read as the brand when a product noun or the word "brand" sits beside them.
+# Measured in this corpus: "wearing my Laura leggings, 17 inch", "it's from the brand
+# Lara", "They are from Marca Lara" (marca is Spanish for brand).
+MANGLED = {
+    'laura': 'halara', 'lara': 'halara', 'halaura': 'halara',
+    'ultraskull': 'ultra sculpt', 'ultrascult': 'ultra sculpt',
+}
+MANGLE_CONTEXT = re.compile(
+    r"\b(?:leggings?|tights?|pants?|sets?|shorts?|brand|marca|wearing|from|by)\b", re.I)
+MANGLE_WINDOW = 45
+
+
+def scan_mangled(text, ctx, exclude_spans=()):
+    """Brand manglings that need a nearby product noun before they count."""
+    hits = []
+    for m in re.finditer(r"[A-Za-z][A-Za-z'\u2019]{2,20}", text or ''):
+        word = m.group(0).lower().strip("'\u2019")
+        label = MANGLED.get(word)
+        if not label:
+            continue
+        if any(not (m.end() <= a or m.start() >= b) for a, b in exclude_spans):
+            continue
+        lo = max(0, m.start() - MANGLE_WINDOW)
+        around = (text[lo:m.start()] + ' ' + text[m.end():m.end() + MANGLE_WINDOW])
+        if not MANGLE_CONTEXT.search(around):
+            continue
+        hits.append({'kind': 'wordmark_mangled', 'label': label,
+                     'span': [m.start(), m.end()], 'text': m.group(0)})
+    # "ultra sculptural" -- the product line with an ASR suffix. A word-boundary match
+    # on "ultra sculpt" cannot see it.
+    for m in re.finditer(r"\bultra[\s-]*sculpt[a-z]*\b", text or '', re.I):
+        if any(not (m.end() <= a or m.start() >= b) for a, b in exclude_spans):
+            continue
+        if m.group(0).lower().replace(' ', '').replace('-', '') == 'ultrasculpt':
+            continue                      # scan() already has this one
+        hits.append({'kind': 'wordmark_mangled', 'label': 'ultra sculpt',
+                     'span': [m.start(), m.end()], 'text': m.group(0)})
+    return hits
+
+
 def scan_fuzzy_brands(text, ctx, exclude_spans=()):
     """Catch ASR-mangled brand names. Returns hits shaped like scan()."""
     import difflib
