@@ -289,3 +289,45 @@ enough: one video held a true span on the leggings AND a false one on a trainer.
   radius leaves a crescent behind.
 - Judge the result at viewing scale. A 3x crop exaggerates residue that is invisible at
   the size anyone watches.
+
+## CORRECTION: the above shipped a logo. What was actually wrong.
+
+The owner found the Halara glyph still on screen in two delivered files. A re-audit with
+gate-free detection then found it in **9 of the 20**, six of which had been handed over as
+clean. Everything in the section above about surveying and accepting spans by eye is
+still right; the detector feeding that survey was not.
+
+**Three bugs, all mine, all of the same kind: a filter deciding before a human looked.**
+
+1. **The fabric gate rejected the real glyph.** On `7695552246242626830` the mark scored
+   `ncc=0.784` and was thrown out for `fabric=0.291` against a 0.35 floor. That floor came
+   from four positives where the mark sat mid-seat surrounded by fabric. This one sits at
+   the **waistband**, so the window around it holds a seam, a top and skin. One gate tuned
+   on four examples hid an entire placement. There is now NO appearance gate.
+
+2. **Tracks were ranked by length, not match.** A coffee machine bolted to a worktop
+   persists through every frame; the glyph comes and goes as the body turns. Length-first
+   ranking buried the real mark below ten pieces of furniture. On frames where the mark is
+   visible it ranks **#0 or #1 of 60** by match quality. Sort by `ncc_max`, never by `n`.
+
+3. **The frame window that stopped the tracker wandering also stopped it looking.**
+   `7706927397483875597` has the glyph at f60, f205 AND f515; the window covered 440-580.
+   `glyph_erase.py` has no window: accepted tracks are covered wherever they occur.
+
+Plus one bug found by verifying the render: merging several accepted tracks into ONE
+anchor timeline and interpolating across it walks the patch through the empty space
+between two different marks and paints neither. Plan **per track**; a frame covered by two
+tracks gets two erasures.
+
+### The rule this corpus keeps teaching
+Reviewing a filtered candidate list by eye is not verification -- it just moves your
+confidence onto a filter you have not tested. Detect with recall, rank by match, and let
+a human reject. A false positive costs a glance; a false negative ships the logo.
+
+### Verification that actually catches this
+`verify_glyph.py` re-runs the finder on the RENDER at the exact points the mark occupied
+and compares before/after. It flagged four files; looking at those frames showed three
+were fabric texture and one was a genuine surviving logo. Neither the number nor the
+eyeball alone would have separated them.
+
+Audio: mux WITHOUT `-shortest`, or it clips ~20 ms off the end of the original track.
