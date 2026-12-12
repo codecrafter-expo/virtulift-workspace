@@ -112,11 +112,74 @@ def schedule_feed_video(
     return vid
 
 
+def schedule_photo(
+    g: Graph,
+    page_id: str,
+    page_token: str,
+    image_url: str,
+    caption: str,
+    publish_at_utc: str,
+) -> str:
+    """Scheduled photo post from a public URL.
+
+    Facebook schedules this itself, exactly as it does a feed video, so nothing
+    on this machine has to be awake at slot time. The caption goes in `caption`
+    -- a photo has no `description`, and sending one silently posts an image
+    with no words under it.
+    """
+    payload = g.post(
+        f"{page_id}/photos",
+        data={
+            "url": image_url,
+            "caption": caption or "",
+            "published": "false",
+            "scheduled_publish_time": str(_unix(publish_at_utc)),
+        },
+        token=page_token,
+    )
+    pid = payload.get("id") or payload.get("post_id")
+    if not pid:
+        raise RuntimeError(f"photo post returned no id: {payload}")
+    return pid
+
+
+def schedule_asset(
+    g: Graph,
+    page_id: str,
+    page_token: str,
+    slot: dict,
+    media_url: str,
+) -> str:
+    """Schedule a slot whose media is an ad-account asset, by URL.
+
+    Nothing is downloaded. A video goes up as a scheduled FEED video rather
+    than a reel: the reels edge wants the bytes pushed through its own upload
+    phases, and these assets live on a URL, so a feed video is the shape that
+    can actually be scheduled from one.
+    """
+    if slot.get("asset_kind") == "image":
+        return schedule_photo(
+            g, page_id, page_token, media_url, slot["caption"],
+            slot["publish_at_utc"],
+        )
+    return schedule_feed_video(
+        g, page_id, page_token, None, slot["caption"],
+        slot["publish_at_utc"], file_url=media_url,
+    )
+
+
 def schedule(
     g: Graph,
     slot: dict,
     page_token: str,
 ) -> str:
+    # An ad-library slot has no file on this disk at all.
+    if slot.get("asset_kind") and not slot.get("public_url"):
+        from . import adlib, config as _config
+        media_url = adlib.resolve(
+            g, slot, _config.get("META_AD_ACCOUNT_ID"), page_token
+        )
+        return schedule_asset(g, slot["page_id"], page_token, slot, media_url)
     path = Path(slot["video"])
     if slot.get("placement") == "feed":
         return schedule_feed_video(

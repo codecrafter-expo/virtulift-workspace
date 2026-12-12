@@ -60,31 +60,32 @@ DEFAULT_PRODUCT_TAG_ID = "29931114303152894"
 
 # The offer named in the caption and in the comment under each post.
 #
-# It is "Buy 2, Get 1 Free", NOT "Buy 1, Get 1 Free", and that is checked
-# against the store rather than assumed. On 2026-12-12 a full scan of all 837
-# discount nodes found two ACTIVE Buy-1-Get-1-Free discounts and the V10.0
-# legging is on NEITHER of them:
+# It is "Buy 1, Get 1 Free", and that is checked against what Shopify actually
+# CHARGES, not against what the product's own data claims. On 2026-12-12 a real
+# cart on the myshopify origin (CelesteQAbot UA), two pairs added the way the
+# PDP adds them -- two lines of quantity 1 carrying _clx_v10_slot 0 and 1 --
+# came back:
 #
-#   "UltraSculpt Pocket Legging - Buy 1, Get 1 Free"  (1470042931251)
-#        lists 5 products: the two High-Rise Pocket Leggings, V2.0, and two
-#        older Tummy Control leggings. No V10.0.
-#   "UltraSculpt V5 BOGO - Buy 1 Get 1 Free"          (1472142082099)
-#        lists exactly one product, the V5.0 BOGO listing. No V10.0.
+#   slot 0   original 64.95   final 64.95   --
+#   slot 1   original 64.95   final  0.00   "Buy 1, Get 1 Free"
+#   cart total_price $64.95 for two pairs.
 #
-# What the V10.0 product itself carries is b2g1f, in three places that agree:
+# An earlier pass here concluded the opposite and was wrong. It scanned all 837
+# discount nodes for a BXGY that LISTS this product and found none, so it
+# recorded the offer as b2g1f. The real discount is a Shopify FUNCTION
+# (DiscountAutomaticApp), which has no buys/gets product list to find -- it
+# prices lines at runtime. Lesson that belongs next to the number: a discount
+# that is not in the listing is not absent, and the product's own fields are
+# not the offer. The product still carries stale values that say otherwise:
 #   tag                            "promo: Buy 2 Get 1 Free"
 #   custom.offer_family            b2g1f
 #   custom.offer_primary_label     ["Buy 2 Get 1 free"]
+# Those are the ones that are wrong, and the live PDP ignores them: its tier
+# strip reads Buy 1 Get 1 Free / Buy 2 Get 2 Free / Buy 3 Get 3 Free, priced
+# [6495, 9995, 12995] against a struck 6495*n*2.
 #
-# So a post promising buy-one-get-one on this product would send a shopper to
-# a page where adding two pairs costs $99.95 and nothing is free. That is a
-# false offer, not a wording choice. Fix it in the discount if the offer is
-# meant to change -- see the memory note celeste-offer-string-sync, which
-# records that this string lives in four places and drifts.
-#
-# CELESTE_OFFER_LABEL overrides it in one line once the discount really does
-# cover this product.
-DEFAULT_OFFER_LABEL = "Buy 2, Get 1 Free"
+# Re-check with a cart before changing this string, never from a metafield.
+DEFAULT_OFFER_LABEL = "Buy 1, Get 1 Free"
 
 # Appended as the last line of every caption, because that is where the eye
 # lands after the text. Plain ASCII on purpose: this string is printed by the

@@ -32,6 +32,7 @@ def create_container(
     placement: str = "reels",
     token: str | None = None,
     product_ids: list[str] | None = None,
+    kind: str = "video",
 ) -> str:
     """Build a container. `product_ids` makes the reel shoppable.
 
@@ -41,15 +42,25 @@ def create_container(
     shop.product_ids() returned some: a tag for an account with no approved
     Shop is rejected and would cost the post.
     """
-    data = {
-        "video_url": video_url,
-        "caption": caption or "",
-    }
-    if placement == "reels":
-        data["media_type"] = "REELS"
-        data["share_to_feed"] = "true"
+    if kind == "image":
+        # A feed image takes image_url and NO media_type. Sending media_type
+        # IMAGE is rejected, and sending REELS on an image container is
+        # accepted and then fails at processing time -- the worst shape,
+        # because the slot looks fine until the post is already lost.
+        data = {
+            "image_url": video_url,
+            "caption": caption or "",
+        }
     else:
-        data["media_type"] = "VIDEO"
+        data = {
+            "video_url": video_url,
+            "caption": caption or "",
+        }
+        if placement == "reels":
+            data["media_type"] = "REELS"
+            data["share_to_feed"] = "true"
+        else:
+            data["media_type"] = "VIDEO"
     if product_ids:
         from . import shop
         data["product_tags"] = shop.tags_param(product_ids)
@@ -82,7 +93,7 @@ def wait_container(
         if last == "FINISHED":
             return
         if last == "ERROR":
-            raise RuntimeError(f"Meta could not process the video: {info.get('status')}")
+            raise RuntimeError(f"Meta could not process the media: {info.get('status')}")
         if last == "EXPIRED":
             raise RuntimeError("container expired before it was published")
         time.sleep(CONTAINER_POLL_SECONDS)
@@ -131,13 +142,14 @@ def publish_now(
     placement: str = "reels",
     token: str | None = None,
     product_ids: list[str] | None = None,
+    kind: str = "video",
 ) -> dict:
     """Full create-wait-publish cycle. Raises on anything that is not a success."""
     used, total = quota(g, ig_id, token)
     if used >= total:
         raise RuntimeError(f"Instagram publishing quota exhausted ({used}/{total} in 24h)")
     container = create_container(
-        g, ig_id, video_url, caption, placement, token, product_ids
+        g, ig_id, video_url, caption, placement, token, product_ids, kind
     )
     wait_container(g, container, token)
     media_id = publish(g, ig_id, container, token)

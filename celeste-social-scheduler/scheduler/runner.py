@@ -31,7 +31,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scheduler import config, engage, instagram, planner, shop  # noqa: E402
+from scheduler import adlib, config, engage, instagram, planner, shop  # noqa: E402
 from scheduler.graph import Graph, GraphError  # noqa: E402
 
 MAX_ATTEMPTS = 3
@@ -192,7 +192,7 @@ def flag_unhosted(slots: list[dict]) -> list[dict]:
     """
     postable = []
     for slot in slots:
-        if slot.get("public_url"):
+        if slot.get("asset_kind") or slot.get("public_url"):
             postable.append(slot)
             continue
         slot["status"] = "failed"
@@ -214,14 +214,41 @@ def publish_slot(
     if save:
         save()
     try:
+        # An ad-library slot carries no hosted file. Its URL is fetched now,
+        # seconds before the container is built, because an ad asset's CDN
+        # link is signed and short-lived -- one resolved at plan time would
+        # already be dead.
+        # A hosted copy always wins. Meta's ad CDN serves these creatives with
+        # HE-AAC audio, which Instagram's publishing API rejects at processing
+        # time with error 2207076 -- so an ad asset has to be normalised and
+        # hosted before it can be posted, and once it is, public_url is the
+        # only URL that works. Resolving the asset is the fallback for a slot
+        # whose media Instagram can take as-is.
+        if slot.get("asset_kind") and not slot.get("public_url"):
+            media_url = adlib.resolve(g, slot, config.get("META_AD_ACCOUNT_ID"))
+            kind = slot["asset_kind"]
+            placement = "feed" if kind == "image" else slot.get("placement", "reels")
+        else:
+            media_url = slot["public_url"]
+            kind = slot.get("asset_kind") or "video"
+            placement = ("feed" if kind == "image"
+                         else slot.get("placement", "reels"))
         result = instagram.publish_now(
             g,
             slot["ig_id"],
-            slot["public_url"],
+            media_url,
             slot["caption"],
-            slot.get("placement", "reels"),
+            placement,
             product_ids=product_ids,
+            kind=kind,
         )
+    except adlib.AssetGone as exc:
+        # The asset itself is gone. Retrying cannot bring it back, so this
+        # fails outright rather than burning MAX_ATTEMPTS on a dead id.
+        slot["status"] = "failed"
+        slot["last_error"] = str(exc)
+        log(f"{slot['slot_id']} FAILED -- {exc}")
+        return
     except instagram.NotReady as exc:
         slot["status"] = "retry"
         slot["last_error"] = str(exc)
@@ -388,8 +415,8 @@ def main(argv: list[str] | None = None) -> int:
         # Report against a throwaway copy so a dry run cannot change the queue.
         preview = copy.deepcopy(queue)
         slots = due_slots(preview, now, args.max_late)
-        postable = [s for s in slots if s.get("public_url")]
-        unhosted = [s for s in slots if not s.get("public_url")]
+        postable = [s for s in slots if s.get("public_url") or s.get("asset_kind")]
+        unhosted = [s for s in slots if not (s.get("public_url") or s.get("asset_kind"))]
         log(f"{len(slots)} slot(s) due")
         for slot in unhosted:
             log(f"would FAIL {slot['slot_id']} -- no public_url; run 'host'")
