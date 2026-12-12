@@ -35,6 +35,14 @@ from scheduler import adlib, config, engage, instagram, planner, shop  # noqa: E
 from scheduler.graph import Graph, GraphError  # noqa: E402
 
 MAX_ATTEMPTS = 3
+
+# Graph errors that mean "ask again later", never "this slot is bad":
+#   4   application request limit reached
+#   17  user request limit reached
+#   32  page request limit reached
+#   341 application limit reached
+#   613 calls to this api have exceeded the rate limit
+TRANSIENT_CODES = {4, 17, 32, 341, 613}
 DEFAULT_MAX_LATE_HOURS = 12
 LOCK_STALE_SECONDS = 1800
 # How long after a Facebook slot's scheduled time to wait before trying to
@@ -255,6 +263,22 @@ def publish_slot(
         log(f"{slot['slot_id']} not ready yet -- {exc}; will retry next run")
         return
     except (GraphError, RuntimeError) as exc:
+        # A throttle is not a failure of this slot. Meta's app-level request
+        # budget is shared by everything touching the account, so a bulk edit
+        # elsewhere can starve the publisher for minutes at a time -- which is
+        # exactly what happened on 2026-12-12, when rewriting 70 captions used
+        # the budget up and the next two reels came back "(#4) Application
+        # request limit reached". Counting that against MAX_ATTEMPTS would have
+        # retired both slots in ten minutes over a condition that cures itself.
+        # So transient errors retry forever and spend no attempt; the slot only
+        # stops when its publish time is far enough past to be pointless.
+        transient = getattr(exc, "is_transient", False) or getattr(exc, "code", None) in TRANSIENT_CODES
+        if transient:
+            slot["attempts"] = max(0, slot.get("attempts", 1) - 1)
+            slot["status"] = "retry"
+            slot["last_error"] = f"{exc} [transient; attempt not counted]"
+            log_quiet(f"{slot['slot_id']} throttled by Meta -- {exc}; retrying, no attempt spent")
+            return
         if slot["attempts"] >= MAX_ATTEMPTS:
             slot["status"] = "failed"
             slot["last_error"] = f"{exc} (gave up after {slot['attempts']} attempts)"

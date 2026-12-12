@@ -29,6 +29,10 @@ class GraphError(RuntimeError):
         self.user_title = err.get("error_user_title")
         self.user_msg = err.get("error_user_msg")
         self.trace = err.get("fbtrace_id")
+        # Meta's own word for "this will work again shortly". Worth keeping,
+        # because a caller that counts a throttle as a failure throws away a
+        # slot that nothing was wrong with.
+        self.is_transient = bool(err.get("is_transient"))
         self.status = status
         self.endpoint = endpoint
         parts = [f"{self.message} (code {self.code}"]
