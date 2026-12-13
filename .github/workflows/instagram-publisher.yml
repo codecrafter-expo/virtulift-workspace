@@ -1,0 +1,137 @@
+# Publishes the Instagram half of celeste-social-scheduler from GitHub's
+# runners, so the queue does not depend on the laptop being awake.
+#
+# WHY THIS EXISTS
+# Facebook can be scheduled: the Graph API takes published=false plus a
+# scheduled_publish_time, Meta holds the post, and it goes out whether or not
+# anything of ours is running. Instagram cannot. /{ig-user}/media_publish
+# accepts a creation_id and nothing else -- no time parameter anywhere in the
+# API -- and an unpublished container expires after 24 hours. So an Instagram
+# post is made by whatever process is awake at the minute it falls due. That
+# was a Windows scheduled task, which meant a reel only went out if the laptop
+# was on, logged in and not shut down.
+#
+# WHAT IT NEEDS
+# One secret: META_PUBLISH_TOKEN. Nothing else. Every pending slot already
+# carries a public_url on the Shopify Files CDN, so no media is read from
+# disk; the Facebook page token is fetched through the publish token at run
+# time; and the product tag is a pinned catalog id in scheduler/config.py, so
+# tagging costs no Shopify call either.
+name: Instagram publisher
+
+on:
+  schedule:
+    # Every 30 minutes, around the clock -- the queue has slots in all 24 UTC
+    # hours, so there is no window to narrow this to. 48 runs a day bills
+    # about 1,490 minutes a month, inside the 2,000 a private repo gets free.
+    #
+    # Half-hourly means a reel can land up to 30 minutes after its slot, plus
+    # whatever GitHub's own scheduler adds under load. That is deliberate:
+    # runner.DEFAULT_MAX_LATE_HOURS is 12, so lateness on this scale is
+    # absorbed rather than dropped, and no organic reel cares about the
+    # difference between 18:26 and 18:50.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report what would post and contact Meta for nothing
+        type: boolean
+        default: false
+
+# One publisher at a time. Two overlapping runs would each load the queue,
+# each find the same slot armed, and each post it.
+concurrency:
+  group: instagram-publisher
+  cancel-in-progress: false
+
+env:
+  STATE_BRANCH: scheduler-state
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the scheduler
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: celeste-social-scheduler
+
+      # The queue lives on its own orphan branch, not on main. It is rewritten
+      # every time something publishes, and those commits have no business in
+      # the history of the workspace -- nor should a run of this workflow ever
+      # race a human push to main.
+      - name: Check out the queue
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.STATE_BRANCH }}
+          path: .queue
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install --disable-pip-version-check --quiet "requests>=2.31"
+
+      - name: Put the queue where the scheduler looks for it
+        run: |
+          mkdir -p celeste-social-scheduler/state
+          cp .queue/queue.json celeste-social-scheduler/state/queue.json
+
+      - name: Publish whatever is due
+        working-directory: celeste-social-scheduler
+        env:
+          META_PUBLISH_TOKEN: ${{ secrets.META_PUBLISH_TOKEN }}
+          # Stamped into the queue by tools_remote_cutover.py. The laptop's
+          # runner compares its own id against this and stands down, which is
+          # what stops both machines publishing the same reel.
+          CELESTE_RUNNER_ID: github-actions
+          CELESTE_TZ: America/New_York
+          PYTHONUTF8: '1'
+        run: |
+          args=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args="--dry-run"; fi
+          python -m scheduler.runner $args
+          echo "::group::runner.log (tail)"
+          tail -n 60 state/runner.log 2>/dev/null || echo "(no log written)"
+          echo "::endgroup::"
+
+      # Always, including after a failure. The runner writes the queue as it
+      # goes and marks a slot "publishing" before it contacts Meta, so a run
+      # that died halfway has already recorded what it did. Losing that write
+      # is what makes the next run post the same reel again.
+      - name: Save the queue back
+        if: always()
+        run: |
+          cp celeste-social-scheduler/state/queue.json .queue/queue.json
+          cd .queue
+          if git diff --quiet -- queue.json; then
+            echo "queue unchanged -- nothing published this run"
+            exit 0
+          fi
+          git config user.name  "celeste-scheduler"
+          git config user.email "celeste-scheduler@users.noreply.github.com"
+          git add queue.json
+          git commit -m "scheduler state $(date -u '+%Y-%m-%d %H:%MZ')"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:${{ env.STATE_BRANCH }}; then exit 0; fi
+            echo "push rejected (attempt $attempt); rebasing onto the branch tip"
+            git pull --rebase --autostash origin ${{ env.STATE_BRANCH }} || exit 1
+          done
+          echo "could not push the queue back after three attempts"
+          exit 1
+
+      - name: Keep the log when something went wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-log-${{ github.run_id }}
+          path: celeste-social-scheduler/state/runner.log
+          retention-days: 14
+          if-no-files-found: ignore
