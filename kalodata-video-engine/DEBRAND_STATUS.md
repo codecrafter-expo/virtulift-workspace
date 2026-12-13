@@ -1,8 +1,8 @@
 # Kalodata de-brand — delivery status
 
-Updated 2026-12-12. Delivered files: `C:\\Users\\keita\\kalodata-pulls\\1730356078947897636\\debrand\\clean\\`
+Updated 2026-12-13. Delivered files: `C:\\Users\\keita\\kalodata-pulls\\1730356078947897636\\debrand\\clean\\`
 
-**40 delivered.** 14 carry the Halara garment glyph and were edited; 26 ship byte-identical
+**60 delivered.** 25 carry the Halara garment glyph and were edited; 35 ship byte-identical
 to their source files (no re-encode, no quality loss).
 
 | # | video | batch | glyph | status |
@@ -47,30 +47,64 @@ to their source files (no re-encode, no quality loss).
 | 38 | `7664509981424667917` | 2 | yes (2 tracks) | edited, verified |
 | 39 | `7695488249761942797` | 2 | yes (2 tracks) | edited, verified |
 | 40 | `7675834576794586381` | 2 | no | untouched original |
+| 41 | `7706545115417955598` | 3 | yes (2 tracks) | edited, verified |
+| 42 | `7610275107746991390` | 3 | no | untouched original |
+| 43 | `7676023396894805262` | 3 | yes (1 tracks) | edited, verified |
+| 44 | `7609535488042470686` | 3 | no | untouched original |
+| 45 | `7628346326073347359` | 3 | no | untouched original |
+| 46 | `7608255724036066590` | 3 | no | untouched original |
+| 47 | `7687389810197024031` | 3 | yes (2 tracks) | edited, verified |
+| 48 | `7608222412915625247` | 3 | yes (3 tracks) | edited, verified |
+| 49 | `7600556088789880094` | 3 | no | untouched original |
+| 50 | `7674182441006845197` | 3 | yes (2 tracks) | edited, verified |
+| 51 | `7710804744872267021` | 3 | yes (3 tracks) | edited, verified |
+| 52 | `7680724255134240031` | 3 | yes (2 tracks) | edited, verified |
+| 53 | `7607289978447514893` | 3 | yes (4 tracks) | edited, verified |
+| 54 | `7674176431320091917` | 3 | yes (3 tracks) | edited, verified |
+| 55 | `7600168647008587038` | 3 | yes (2 tracks) | edited, verified |
+| 56 | `7617583371413196062` | 3 | yes (2 tracks) | edited, verified |
+| 57 | `7686879177290648845` | 3 | no | untouched original |
+| 58 | `7666555737295916319` | 3 | no | untouched original |
+| 59 | `7565393876622658847` | 3 | no | untouched original |
+| 60 | `7618577343136697631` | 3 | no | untouched original |
 
 ## Verification run on the delivered files
 
 | check | result |
 |---|---|
-| glyph match at every former mark position (tight window, sequential decode) | **0 of 14 flagged**, peak 0.444 |
-| gate-free rescan of all 40 renders, top-3 reviewed by eye | no garment mark found |
-| spoken Halara (ASR + fuzzy) | 40/40 clean |
-| on-screen Halara (OCR @ 4 fps) | 40/40 clean |
-| audio vs source (14 edited) | byte-identical |
-| file vs source (26 untouched) | byte-identical |
+| glyph match at every former mark position (tight window, sequential decode) | **0 surviving marks**, every flag confirmed fabric by eye |
+| gate-free rescan of all 60 renders, top candidates reviewed by eye | no garment mark found |
+| spoken Halara (ASR + fuzzy) | 60/60 clean |
+| on-screen Halara (OCR @ 4 fps) | 60/60 clean |
+| audio vs source (edited files) | byte-identical |
+| file vs source (untouched files) | byte-identical |
 
-## What the detector still surfaces, and why it is not a logo
+## Review depth is not optional
+
+In batch 3 the glyph sat at rank **10 and 13** on one video and **15 and 17** on another.
+A top-10 review would have shipped both. Review all 30 candidate tracks, every time.
+
+## What the detector surfaces that is NOT a logo
 
 Locker latches and screws, a coffee machine, a ceiling fan, drawer handles, hanger hooks,
-a chair wheel, a cross necklace, a clover pendant, a star-print blanket, a hoodie
-drawstring, a wall fixture, lens bloom on teal fabric, bokeh through trees, shoes, a hair
-clip, pavement specks. All reviewed by eye and left alone.
+a chair wheel, a doorknob, a wall outlet, a cable on the floor, a jeans button, a bolt,
+cross and clover necklaces, a star-print blanket, a hoodie drawstring, lens bloom on teal
+fabric, bokeh through trees, sunglasses glint, emoji overlays, burned-in letterforms,
+shoes, a hair clip, pavement specks. All reviewed by eye and left alone.
+
+## Rate
+
+| batch | carry the glyph | clean |
+|---|---|---|
+| 1 + 2 (40 videos) | 14 | 26 |
+| 3 (20 videos) | 11 | 9 |
+| **total (60)** | **25 (42%)** | **35** |
 
 ## Next
 
-- 207 videos remain in the easy (tier-0) pool; 1,225 of the 1,265 corpus unexamined.
-- Rate so far: **14 of 40 carry the mark (~35%)**.
+- 187 videos remain in the easy (tier-0) pool; 1,205 of the 1,265 corpus unexamined.
+- At ~42%% carrying the mark, expect roughly 500 edits across the full corpus.
 - Tiers 2/3 still need re-detection under `scan_ocr`; 418 tier-1 videos were classified
   by the old exact-match OCR and should be re-run.
 - The tag detector still reports 0 everywhere and has never been validated against a
-  known-positive — it should not be trusted until it is.
+  known positive — it should not be trusted until it is.
