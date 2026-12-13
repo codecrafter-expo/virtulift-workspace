@@ -52,7 +52,7 @@ def plan_for(path, tracks):
         f1 = min(tot - 1, t['f1'] + PAD)
         for fi in range(f0, f1 + 1):
             if fi in anc:
-                pos = anc[fi]
+                pos = anc[fi] + (True,)
             else:
                 prev = [k for k in ks if k <= fi]
                 nxt = [k for k in ks if k >= fi]
@@ -60,9 +60,9 @@ def plan_for(path, tracks):
                     a0, b0 = prev[-1], nxt[0]
                     r = (fi - a0) / float(b0 - a0)
                     (xa, ya), (xb, yb) = anc[a0], anc[b0]
-                    pos = (int(xa + (xb - xa) * r), int(ya + (yb - ya) * r))
+                    pos = (int(xa + (xb - xa) * r), int(ya + (yb - ya) * r), False)
                 else:
-                    pos = anc[prev[-1]] if prev else anc[nxt[0]]
+                    pos = (anc[prev[-1]] if prev else anc[nxt[0]]) + (False,)
             plan.setdefault(fi, []).append(pos)
     return plan, tot
 
@@ -98,10 +98,18 @@ def main():
         ok, img = cap.read()
         if not ok:
             break
-        for (px, py) in plan.get(fi, []):
-            hit = locate(img, px, py)
-            if hit:
-                px, py = hit[0], hit[1]; relocated += 1
+        for (px, py, anchor) in plan.get(fi, []):
+            # An ANCHOR frame is one the detector actually matched the mark on, so its
+            # position is known. Re-searching a 120 px window there is not a refinement,
+            # it is a chance to be wrong: at f110 of 7706927397483875597 the mark sits
+            # against bright hair, the search locked onto the hair, and the patch landed
+            # 40 px away while the logo stayed on screen. Trust the anchor; relocate only
+            # on the frames that were interpolated, where nothing was ever measured.
+            if not anchor:
+                hit = locate(img, px, py)
+                if hit:
+                    px, py = hit[0], hit[1]
+                    relocated += 1
             img = GR.erase(img, px, py, rng)
             edited += 1
         pipe.stdin.write(img.tobytes())

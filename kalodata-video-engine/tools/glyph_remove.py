@@ -98,60 +98,140 @@ def blob_radius(img, x, y):
         return MASK_R
     d = np.sqrt((xs - (x - x0)) ** 2.0 + (ys - (y - y0)) ** 2.0)
     r = float(np.percentile(d, 92)) + 5.0
-    return int(np.clip(r, MASK_R, 32))
+    # 32 was far too generous: on a ~12 px mark it produced a 32 px disc that swallowed
+    # the waistband, which both enlarged the visible patch and poisoned the ring stats.
+    return int(np.clip(r, MASK_R, 22))
 
 
 def erase(img, x, y, rng):
-    """Inpaint a feathered disc and give it the grain of the fabric around it."""
+    """Replace the mark with fabric synthesised from the fabric touching it.
+
+    Three things had to be true at once, and each was learned from a render that failed:
+
+    1. Nothing may be propagated inward. TELEA pulls structure from the mask boundary,
+       so near a waistband it paints a bright wedge into the leggings: the logo goes and
+       an obvious pale cone takes its place.
+    2. Only the mark may be painted. A blind disc at the edge of the garment spills onto
+       the wall behind her and fills it with fabric colour, so the leggings grow a bulge.
+    3. The fabric must be sampled NEXT TO the mark, not from a wide ring. At a garment
+       edge a wide ring is half black leggings and half white wall; fit a colour to that
+       and you get a grey disc painted over her hip -- which is what the wide ring did.
+
+    So: find the blob that actually deviates from its local background, take the fabric
+    in a narrow collar around THAT blob, fit a gradient through it, and lay it down only
+    where the blob is.
+    """
     H, W = img.shape[:2]
-    MASK_R = blob_radius(img, x, y)
-    mask = np.zeros((H, W), np.uint8)
-    cv2.circle(mask, (x, y), MASK_R + FEATHER, 255, -1)
-    filled = cv2.inpaint(img, mask, 9, cv2.INPAINT_TELEA)
+    P = 34
+    y0, y1 = max(0, y - P), min(H, y + P)
+    x0, x1 = max(0, x - P), min(W, x + P)
+    win = img[y0:y1, x0:x1].astype(np.float32)
+    if win.size == 0 or min(win.shape[:2]) < 12:
+        return img
+    wh, ww = win.shape[:2]
+    cy, cx = y - y0, x - x0
+    yy, xx = np.mgrid[0:wh, 0:ww].astype(np.float32)
+    dy, dx = yy - cy, xx - cx
+    rad = np.sqrt(dy * dy + dx * dx)
+    W3 = np.array([0.114, 0.587, 0.299], np.float32)
+    gray = win @ W3
 
-    # noise of the real fabric in a ring just outside the mask
-    R2 = MASK_R + 16
-    y0, y1 = max(0, y - R2), min(H, y + R2)
-    x0, x1 = max(0, x - R2), min(W, x + R2)
-    ring = img[y0:y1, x0:x1].astype(np.float32)
-    rmask = np.zeros(ring.shape[:2], np.uint8)
-    cv2.circle(rmask, (x - x0, y - y0), R2, 255, -1)
-    cv2.circle(rmask, (x - x0, y - y0), MASK_R + 4, 0, -1)
-    if rmask.sum() > 0:
-        base = cv2.GaussianBlur(ring, (0, 0), 2.0)
-        resid = (ring - base)[rmask > 0]
-        sigma = float(np.std(resid)) if resid.size else 2.0
-    else:
-        sigma = 2.0
+    # the mark stands out from the fabric it sits on; a median over ~19 px is that fabric
+    bg = cv2.medianBlur(gray.astype(np.uint8), 19).astype(np.float32)
+    diff = np.abs(gray - bg)
+    out_r = rad > 18
+    noise_lvl = float(np.median(diff[out_r])) if out_r.any() else 4.0
+    tol = max(3.0 * (noise_lvl + 1e-6), 10.0)
+    # 17 px was too tight. Held up to camera, or caught mid-turn, the mark smears to
+    # 30 px across; a search that stops at 17 clips it and leaves the ends on screen.
+    # Escalate the threshold until the mark separates from whatever it is touching.
+    # At one frame the mark sits against bright hair and the two fuse into a single
+    # 663 px blob that reaches the rim; the rule "touches the rim means background"
+    # then threw the MARK away and the patch landed on a stray pixel, leaving the logo
+    # on screen. The mark is brighter than the clutter, so raising the bar splits them.
+    rim = rad >= 25.0
+    sel = np.zeros((wh, ww), np.uint8)
+    for mult in (1.0, 1.5, 2.1, 2.9, 3.8):
+        dv = ((diff > tol * mult) & (rad <= 26)).astype(np.uint8)
+        dv = cv2.morphologyEx(dv, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        n, lab = cv2.connectedComponents(dv)
+        if n <= 1:
+            break
+        best, bestd = 0, 1e9
+        for k in range(1, n):
+            comp = lab == k
+            if (comp & rim).any():
+                continue
+            cys, cxs = np.where(comp)
+            dd = float(np.sqrt(((cys - cy) ** 2 + (cxs - cx) ** 2).min()))
+            if dd < bestd:
+                bestd, best = dd, k
+        if best and bestd <= 11.0 and (lab == best).sum() >= 6:
+            sel = (lab == best).astype(np.uint8)
+            break
+    if sel.sum() == 0:
+        # still fused: take the part of the centre blob that is near the centre, so the
+        # mark is covered without painting over the hair it is lying against
+        dv = ((diff > tol * 2.1) & (rad <= 18)).astype(np.uint8)
+        n, lab = cv2.connectedComponents(dv)
+        hit = lab[int(round(cy)), int(round(cx))]
+        if hit == 0:
+            ys_, xs_ = np.where(dv > 0)
+            if len(ys_):
+                j = int(np.argmin((ys_ - cy) ** 2 + (xs_ - cx) ** 2))
+                hit = lab[ys_[j], xs_[j]]
+        if hit:
+            sel = ((lab == hit) & (rad <= 15.0)).astype(np.uint8)
+    if sel.sum() == 0:
+        sel = (rad <= 9.0).astype(np.uint8)
 
-    # Colour-match the fill to the fabric around it. TELEA pulls its colour from the
-    # mask boundary, and when the mark sits near a bright edge -- a waistband, a sleeve --
-    # it drags that lightness inward and leaves a pale smudge on dark leggings. Shifting
-    # the patch onto the ring's own mean removes the smudge without touching texture.
-    full_ring = np.zeros((H, W), np.uint8)
-    cv2.circle(full_ring, (x, y), R2, 255, -1)
-    cv2.circle(full_ring, (x, y), MASK_R + 4, 0, -1)
-    inner = np.zeros((H, W), np.uint8)
-    cv2.circle(inner, (x, y), MASK_R, 255, -1)
-    if full_ring.sum() > 0 and inner.sum() > 0:
-        rm = np.array(cv2.mean(img, mask=full_ring)[:3], np.float32)
-        fm = np.array(cv2.mean(filled, mask=inner)[:3], np.float32)
-        filled = np.clip(filled.astype(np.float32) + (rm - fm), 0, 255).astype(np.uint8)
+    sel = cv2.dilate(sel, np.ones((3, 3), np.uint8), iterations=2)
+    # Always cover the core. On two frames the search latched onto a 6 px speck and the
+    # patch came to 44 px where neighbouring frames needed 400, so the mark stayed on
+    # screen at the exact position the detector had reported it. A small guaranteed disc
+    # costs nothing on fabric and closes that gap.
+    sel = ((sel > 0) | (rad <= 7.0)).astype(np.uint8)
+    sb = sel > 0
+    rb = float(np.sqrt(((np.where(sb)[0] - cy) ** 2 + (np.where(sb)[1] - cx) ** 2).max())) + 1.0
 
-    sigma = float(np.clip(sigma * 0.75, 0.6, 4.5))
-    noise = rng.normal(0.0, sigma, filled.shape).astype(np.float32)
+    # fabric in a narrow collar around the blob -- same material, same lighting
+    collar = (rad > rb + 1.5) & (rad <= rb + 11.0)
+    if collar.sum() < 40:
+        collar = (rad > rb + 1.0) & (rad <= rb + 16.0)
+    cp = win[collar]
+    clum = cp @ W3
+    med = float(np.median(clum))
+    mad = float(np.median(np.abs(clum - med))) + 1e-6
+    keep = np.abs(clum - med) <= 2.5 * mad
+    if keep.sum() < 25:
+        keep = np.ones(len(clum), bool)
 
-    # Blurring the disc itself leaves the CENTRE below 1.0, so the original pixels
-    # bleed back through and the logo survives as a faint ghost -- which is exactly
-    # what the first render did. Grow the disc by the feather width first, so after
-    # the blur everything inside the real radius is a hard 1.0 and only the rim ramps.
-    grown = np.zeros((H, W), np.uint8)
-    cv2.circle(grown, (x, y), MASK_R + FEATHER, 255, -1)
-    soft = cv2.GaussianBlur(grown.astype(np.float32) / 255.0, (0, 0), FEATHER * 0.6)
-    soft = np.clip(soft / max(soft.max(), 1e-6), 0.0, 1.0)[:, :, None]
-    out = img.astype(np.float32) * (1 - soft) + (filled.astype(np.float32) + noise) * soft
-    return np.clip(out, 0, 255).astype(np.uint8)
+    ry = dy[collar][keep]
+    rx = dx[collar][keep]
+    vals = cp[keep]
+    A = np.stack([np.ones_like(rx), rx, ry], 1)
+    try:
+        coef, *_ = np.linalg.lstsq(A, vals, rcond=None)
+    except np.linalg.LinAlgError:
+        coef = np.stack([vals.mean(0), np.zeros(3, np.float32), np.zeros(3, np.float32)])
+    plane = np.stack([np.ones_like(dx), dx, dy], -1) @ coef
+    # never let the fit run away from the fabric it was measured on
+    lo, hi = vals.min(0) - 12.0, vals.max(0) + 12.0
+    plane = np.clip(plane, lo, hi)
 
+    base = cv2.GaussianBlur(win, (0, 0), 2.0)
+    resid = (win - base)[collar][keep]
+    sigma = float(np.clip((float(np.std(resid)) if resid.size else 2.0) * 0.7, 0.5, 3.2))
+    plane = plane + rng.normal(0.0, sigma, plane.shape).astype(np.float32)
+
+    soft = cv2.GaussianBlur(sb.astype(np.float32), (0, 0), 1.8)
+    if soft[sb].size:
+        soft = np.clip(soft / max(float(soft[sb].min()), 1e-6), 0.0, 1.0)
+    soft = soft[..., None]
+
+    out = img.copy()
+    out[y0:y1, x0:x1] = np.clip(win * (1.0 - soft) + plane * soft, 0, 255).astype(np.uint8)
+    return out
 
 def anchors(src, seeds, window=None, leash=None):
     """Pass 1: every frame where the mark is CONFIRMED by template match.

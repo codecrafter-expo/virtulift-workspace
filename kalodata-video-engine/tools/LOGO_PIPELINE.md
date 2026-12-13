@@ -331,3 +331,48 @@ were fabric texture and one was a genuine surviving logo. Neither the number nor
 eyeball alone would have separated them.
 
 Audio: mux WITHOUT `-shortest`, or it clips ~20 ms off the end of the original track.
+
+## CORRECTION 2: the detector and the eraser disagreed about which frame was which
+
+Found while verifying the second batch of 20. Everything in CORRECTION 1 still holds; this
+sits underneath it and explains several symptoms that looked like separate bugs.
+
+**`glyph_find` seeked (`cap.set(POS_FRAMES, n)`); `glyph_erase` counted frames as it
+decoded.** On H.264 those do not always agree -- on `7700669894278352142` the picture at
+a sought f300 and f430 is NOT the picture at the decoded f300 and f430. So a mark measured
+at "f430, (166,812)" was erased at f430 at a position 84 px away, and the logo stayed on
+screen. Both now decode sequentially. The per-frame relocation step that had been added
+earlier was papering over this mismatch, not fixing it.
+
+### Everything else that had to be fixed in the fill, each found by LOOKING at a render
+1. **TELEA propagates structure inward.** Near a waistband it paints a bright wedge into
+   the leggings. Shifting its mean onto the fabric colour does not remove the wedge --
+   the logo goes and an obvious pale cone takes its place. Replaced with a gradient fit.
+2. **The ring MEAN is not the fabric.** At a waistband the ring reads luminance 68 where
+   the leggings are 36. Trim ring pixels more than 2 MAD off the median luminance.
+3. **A blind disc spills off the garment** onto the wall behind her and fills it with
+   fabric colour. Paint the deviating blob, not a disc; a blob touching the rim is
+   background and is left alone.
+4. **A WIDE ring at a garment edge is half leggings and half wall**, and a fit through
+   that is grey -- which painted a grey disc on a hip. Sample the collar touching the mark.
+5. **A mark fused with bright clutter** (hair) forms one blob that reaches the rim, so
+   rule 3 then discards the MARK. Escalate the threshold until they separate.
+6. **`blob_radius` returned 32 px for a 12 px mark.** Capped at 22.
+7. **The blob search stopped at 17 px.** Held up to camera the mark smears to 30. Now 26.
+8. **A 6 px speck can win the blob search**, giving a 44 px patch where neighbours need
+   400. A guaranteed 7 px core closes that.
+9. **Anchors are measurements; do not re-search them.** A 120 px re-search at an anchor
+   locked onto hair 40 px away. Relocate only on interpolated frames.
+10. **Verify in a TIGHT window.** A 68 px window reports the best match anywhere nearby,
+    so a seam two centimetres away reads as a surviving logo.
+
+### What the re-review found, and the cost of a loose accept
+Re-reviewing all 40 against corrected detections, THREE videos had no Halara mark at all.
+What had been "removed" from them was a round lens bloom on teal fabric, a dresser in the
+background, and a hoodie drawstring plus a wall fixture. An over-erase is not free: it
+puts a visible patch on clean fabric. Of 40 videos, 14 carry the mark and 26 ship as
+untouched originals, byte-identical to source.
+
+**A stationary track is probably a fixture.** A mark on a garment moves with the body; a
+light switch holds the same screen position while she moves. Useful as a review hint --
+never as a gate, since three confirmed marks were stationary because she was holding still.

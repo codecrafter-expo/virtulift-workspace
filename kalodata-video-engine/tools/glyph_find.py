@@ -53,16 +53,23 @@ def scan(path, step, max_frames, thresh=THRESH, topn=TOPN):
     if not cap.isOpened():
         return [], 0
     tot = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    # DECODE SEQUENTIALLY. cap.set(POS_FRAMES) does not reliably land on the frame you
+    # ask for in H.264 -- on 7700669894278352142 it is a different picture at f300 and
+    # f430 -- while glyph_erase counts frames as it decodes. The two then disagree about
+    # which frame is which, so an anchor measured here is applied 80 px away there and
+    # the mark stays on screen. Decoding every frame costs time and buys correctness;
+    # the matching, not the decode, is what is slow.
     hits, n, fi = [], 0, 0
-    while fi < tot and n < max_frames:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, fi)
+    while n < max_frames:
         ok, img = cap.read()
         if not ok:
             break
-        for c in dense(img, thresh, topn):
-            c['f'] = fi
-            hits.append(c)
-        fi += step; n += 1
+        if fi % step == 0:
+            for c in dense(img, thresh, topn):
+                c['f'] = fi
+                hits.append(c)
+            n += 1
+        fi += 1
     cap.release()
     return hits, tot
 
