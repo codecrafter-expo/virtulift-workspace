@@ -44,6 +44,9 @@ concurrency:
   group: instagram-publisher
   cancel-in-progress: false
 
+env:
+  STATE_BRANCH: scheduler-state
+
 permissions:
   contents: write
 
@@ -65,7 +68,7 @@ jobs:
       - name: Check out the queue
         uses: actions/checkout@v4
         with:
-          ref: scheduler-state
+          ref: ${{ env.STATE_BRANCH }}
           path: .queue
           fetch-depth: 1
 
@@ -117,9 +120,9 @@ jobs:
           git add queue.json
           git commit -m "scheduler state $(date -u '+%Y-%m-%d %H:%MZ')"
           for attempt in 1 2 3; do
-            if git push; then exit 0; fi
+            if git push origin HEAD:${{ env.STATE_BRANCH }}; then exit 0; fi
             echo "push rejected (attempt $attempt); rebasing onto the branch tip"
-            git pull --rebase --autostash || exit 1
+            git pull --rebase --autostash origin ${{ env.STATE_BRANCH }} || exit 1
           done
           echo "could not push the queue back after three attempts"
           exit 1
