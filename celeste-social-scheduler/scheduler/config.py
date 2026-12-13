@@ -7,6 +7,7 @@ Nothing here ever prints a secret.
 from __future__ import annotations
 
 import os
+import socket
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -266,6 +267,25 @@ def app_access_token() -> str | None:
     if app_id and secret:
         return f"{app_id}|{secret}"
     return None
+
+
+def runner_id() -> str:
+    """Which machine this process claims to be, for the publisher check.
+
+    A queue names the publisher allowed to post it, and a runner whose id does
+    not match stands down. That check exists because state/runner.lock is a
+    file on one disk: it serialises two runs on the same machine and says
+    nothing whatsoever about a second machine on the other side of the
+    internet. Instagram cannot be scheduled -- a reel is published by whatever
+    process happens to be awake when it comes due -- so if the laptop task and
+    a hosted runner ever point at the same queue, every reel goes out twice,
+    publicly, with no way to tell which copy to delete.
+
+    The default is the hostname, so an existing checkout keeps working without
+    configuration. A hosted runner sets CELESTE_RUNNER_ID to the name stamped
+    into the queue.
+    """
+    return get("CELESTE_RUNNER_ID") or socket.gethostname()
 
 
 def publish_token() -> str:

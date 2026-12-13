@@ -577,6 +577,27 @@ def main(argv: list[str] | None = None) -> int:
         log_quiet("queue is not armed; nothing will be published")
         return 0
 
+    # Only one machine may publish a given queue.
+    #
+    # Facebook holds a scheduled post itself, so nothing has to be awake for
+    # it. Instagram has no scheduling at all: /media_publish takes a
+    # creation_id and no time, and a container dies after 24 hours, so a reel
+    # is published by whichever process is running when it falls due. Point
+    # two runners at one queue and both of them find the same slot armed and
+    # both post it -- and a duplicate reel is public, on the brand account,
+    # with engagement split across two copies.
+    #
+    # state/runner.lock does not help: it is a file, and the two runners are
+    # on different disks. So the queue carries the name of its publisher and
+    # everyone else stands down. An unstamped queue has no publisher and runs
+    # anywhere, which is what every queue built before this did.
+    owner = (queue.get("publisher") or "").strip()
+    me = config.runner_id()
+    if owner and owner != me:
+        log_quiet(f"queue is published by {owner!r}, not {me!r}; standing down")
+        if not args.dry_run:
+            return 0
+
     now = dt.datetime.now(dt.timezone.utc)
     report_in_flight(queue)
 
