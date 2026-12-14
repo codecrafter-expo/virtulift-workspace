@@ -161,6 +161,23 @@ def due_slots(queue: dict, now: dt.datetime, max_late_hours: int) -> list[dict]:
             continue
         if slot["status"] not in ("armed", "retry"):
             continue
+        # Never publish a rendition. Meta's /{video_id}?fields=source returns
+        # whatever copy it kept, which for most of the December ad batch was
+        # 360x640 -- and 25 reels went out looking like that before anyone
+        # checked. source_height is stamped when the slot is built; a slot
+        # without it predates the check and is left alone rather than blocked.
+        floor = config.min_source_height()
+        height = slot.get("source_height")
+        if floor and height and height < floor:
+            slot["status"] = "held_low_res"
+            slot.setdefault("held_from", "armed")
+            slot["last_error"] = (
+                f"source is {height}p, below the {floor}p floor; held rather "
+                "than published. Re-source from a local master, or set "
+                "CELESTE_MIN_SOURCE_HEIGHT=0 to publish it as-is."
+            )
+            log(f"{slot['slot_id']} HELD -- {slot['last_error']}")
+            continue
         when = dt.datetime.fromisoformat(slot["publish_at_utc"].replace("Z", "+00:00"))
         if when > now:
             continue

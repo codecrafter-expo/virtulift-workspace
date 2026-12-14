@@ -137,6 +137,21 @@ FB_MAX_LEAD_SECONDS = 180 * 24 * 60 * 60
 # Instagram publishes at most this many posts per rolling 24h per account.
 IG_DAILY_LIMIT = 50
 
+# The shortest side-to-side height an Instagram video may be published at.
+#
+# Every ad-library video is fetched with GET /{video_id}?fields=source, and
+# that field does not hand back the upload -- it hands back whatever
+# rendition Meta chose to keep. For 134 of the 191 videos in the December
+# batch that was 360x640 at a median 392 kbps, which on a phone screen looks
+# like a thumbnail stretched to fill the frame. Twenty-five reels went out
+# that way before anyone noticed, because nothing in the pipeline ever looked
+# at the dimensions of what it was about to publish.
+#
+# 720 is the floor rather than 1080 so that a genuinely 720p source still
+# ships; anything below it is a rendition, not a master, and is held for a
+# human instead of posted. Set CELESTE_MIN_SOURCE_HEIGHT=0 to disable.
+MIN_SOURCE_HEIGHT = 720
+
 # Instagram Reels constraints worth checking before a slot is queued.
 IG_REEL_MIN_SECONDS = 3
 IG_REEL_MAX_SECONDS = 15 * 60
@@ -267,6 +282,22 @@ def app_access_token() -> str | None:
     if app_id and secret:
         return f"{app_id}|{secret}"
     return None
+
+
+def min_source_height() -> int:
+    """The height below which a video is a rendition rather than a master.
+
+    Returns MIN_SOURCE_HEIGHT unless CELESTE_MIN_SOURCE_HEIGHT overrides it.
+    0 disables the check, which is the escape hatch for a batch where a low
+    source really is the best that exists and posting it is the decision.
+    """
+    raw = get("CELESTE_MIN_SOURCE_HEIGHT")
+    if raw is None or str(raw).strip() == "":
+        return MIN_SOURCE_HEIGHT
+    try:
+        return max(0, int(str(raw).strip()))
+    except ValueError:
+        return MIN_SOURCE_HEIGHT
 
 
 def runner_id() -> str:
