@@ -137,20 +137,37 @@ FB_MAX_LEAD_SECONDS = 180 * 24 * 60 * 60
 # Instagram publishes at most this many posts per rolling 24h per account.
 IG_DAILY_LIMIT = 50
 
-# The shortest side-to-side height an Instagram video may be published at.
+# What counts as a publishable source, and why both halves are needed.
 #
 # Every ad-library video is fetched with GET /{video_id}?fields=source, and
-# that field does not hand back the upload -- it hands back whatever
-# rendition Meta chose to keep. For 134 of the 191 videos in the December
-# batch that was 360x640 at a median 392 kbps, which on a phone screen looks
-# like a thumbnail stretched to fill the frame. Twenty-five reels went out
-# that way before anyone noticed, because nothing in the pipeline ever looked
-# at the dimensions of what it was about to publish.
+# that field does not hand back the upload -- it hands back whatever rendition
+# Meta chose to keep. For 134 of the 191 videos in the December batch that was
+# 360x640 at a median 392 kbps, which on a phone looks like a thumbnail
+# stretched to fill the frame. Twenty-five reels went out that way before
+# anyone noticed, because nothing in the pipeline ever looked at what it was
+# about to publish.
 #
-# 720 is the floor rather than 1080 so that a genuinely 720p source still
-# ships; anything below it is a rendition, not a master, and is held for a
-# human instead of posted. Set CELESTE_MIN_SOURCE_HEIGHT=0 to disable.
-MIN_SOURCE_HEIGHT = 720
+# SHORT SIDE, not height. These are portrait videos, so the short side is the
+# width, and that is the number that reads as 360p / 576p / 720p. Gating on
+# height would call a 540x960 rendition "960p" and wave it through -- which it
+# did: six slots sat armed at a 540 or 576 short side until this was fixed.
+#
+# BITRATE as well, because resolution alone never was the signal. The grain
+# that prompted this was 390 kbps. A 540x960 file at 368 kbps is just as bad
+# as a 360x640 one, and re-encoding it larger would not add back detail that
+# was never stored. Every master recovered from disk clears 788 kbps.
+#
+# 600 rather than 800 because the floor has to sit below the worst master
+# that is genuinely the best copy in existence. 705-ig's only source is a
+# logo-removal render at 720x1280 and 788 kbps -- four times the pixels and
+# twice the bitrate of the rendition it replaced. An 800 floor held the very
+# slot the re-source had just fixed, which is the one thing a hold must
+# never do: a slot that flaps between armed and held is worse than either.
+#
+# A slot has to fail only one of the two to be held. Set
+# CELESTE_MIN_SOURCE_SHORT_SIDE=0 and CELESTE_MIN_SOURCE_BITRATE=0 to disable.
+MIN_SOURCE_SHORT_SIDE = 540
+MIN_SOURCE_BITRATE_KBPS = 600
 
 # Instagram Reels constraints worth checking before a slot is queued.
 IG_REEL_MIN_SECONDS = 3
@@ -284,20 +301,28 @@ def app_access_token() -> str | None:
     return None
 
 
-def min_source_height() -> int:
-    """The height below which a video is a rendition rather than a master.
-
-    Returns MIN_SOURCE_HEIGHT unless CELESTE_MIN_SOURCE_HEIGHT overrides it.
-    0 disables the check, which is the escape hatch for a batch where a low
-    source really is the best that exists and posting it is the decision.
-    """
-    raw = get("CELESTE_MIN_SOURCE_HEIGHT")
+def _int_env(key: str, fallback: int) -> int:
+    raw = get(key)
     if raw is None or str(raw).strip() == "":
-        return MIN_SOURCE_HEIGHT
+        return fallback
     try:
         return max(0, int(str(raw).strip()))
     except ValueError:
-        return MIN_SOURCE_HEIGHT
+        return fallback
+
+
+def min_source_short_side() -> int:
+    """Short side below which a video is a rendition rather than a master.
+
+    0 disables the check -- the escape hatch for a batch where a low source
+    really is the best that exists and posting it is the decision.
+    """
+    return _int_env("CELESTE_MIN_SOURCE_SHORT_SIDE", MIN_SOURCE_SHORT_SIDE)
+
+
+def min_source_bitrate_kbps() -> int:
+    """Bitrate below which a video looks like a rendition however big it is."""
+    return _int_env("CELESTE_MIN_SOURCE_BITRATE", MIN_SOURCE_BITRATE_KBPS)
 
 
 def runner_id() -> str:

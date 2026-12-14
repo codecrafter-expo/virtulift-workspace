@@ -163,18 +163,27 @@ def due_slots(queue: dict, now: dt.datetime, max_late_hours: int) -> list[dict]:
             continue
         # Never publish a rendition. Meta's /{video_id}?fields=source returns
         # whatever copy it kept, which for most of the December ad batch was
-        # 360x640 -- and 25 reels went out looking like that before anyone
-        # checked. source_height is stamped when the slot is built; a slot
-        # without it predates the check and is left alone rather than blocked.
-        floor = config.min_source_height()
-        height = slot.get("source_height")
-        if floor and height and height < floor:
+        # 360x640 at ~390 kbps -- and 25 reels went out looking like that
+        # before anyone checked. The stamps are written when the slot is
+        # built; a slot missing them predates the check and is left alone
+        # rather than blocked, so this cannot retroactively stop an old queue.
+        width, height = slot.get("source_width"), slot.get("source_height")
+        shortest = min(width, height) if width and height else None
+        kbps = slot.get("source_bitrate_kbps")
+        side_floor = config.min_source_short_side()
+        rate_floor = config.min_source_bitrate_kbps()
+        why = None
+        if side_floor and shortest and shortest < side_floor:
+            why = f"short side is {shortest}px, under the {side_floor}px floor"
+        elif rate_floor and kbps and kbps < rate_floor:
+            why = f"bitrate is {kbps} kbps, under the {rate_floor} kbps floor"
+        if why:
             slot["status"] = "held_low_res"
             slot.setdefault("held_from", "armed")
             slot["last_error"] = (
-                f"source is {height}p, below the {floor}p floor; held rather "
-                "than published. Re-source from a local master, or set "
-                "CELESTE_MIN_SOURCE_HEIGHT=0 to publish it as-is."
+                f"{why}; held rather than published. Re-source from a local "
+                "master, or set CELESTE_MIN_SOURCE_SHORT_SIDE=0 / "
+                "CELESTE_MIN_SOURCE_BITRATE=0 to publish it as-is."
             )
             log(f"{slot['slot_id']} HELD -- {slot['last_error']}")
             continue
