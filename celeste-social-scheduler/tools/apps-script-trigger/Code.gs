@@ -38,6 +38,12 @@ var REF = 'main';
 // two never disagree about what "stale" means.
 var STALE_MINUTES = 45;
 
+// Every number handed to Logger.log below is wrapped in String() on purpose.
+// Apps Script formats a %s number through its own coercion, which renders a
+// run id in exponential form: the first live run logged
+// "run 4.9231564437E10 finished 38.0 min ago", and 4.9231564437E10 cannot be
+// pasted into a GitHub URL or searched for. Do not unwrap these.
+
 function token_() {
   var t = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
   if (!t) {
@@ -93,7 +99,7 @@ function checkPublisher() {
   if (live.length) {
     // Dispatching alongside a live run risks publishing the same reel twice.
     Logger.log('healthy - run %s is %s, standing down',
-               live[0].id, live[0].status);
+               String(live[0].id), live[0].status);
     return;
   }
 
@@ -110,12 +116,13 @@ function checkPublisher() {
     if (ageMin <= STALE_MINUTES) {
       Logger.log('healthy - run %s finished %s min ago (%s); %s/%s recent ' +
                  'runs came from cron',
-                 newest.id, Math.round(ageMin), newest.conclusion,
-                 fromCron, runs.length);
+                 String(newest.id), String(Math.round(ageMin)),
+                 newest.conclusion, String(fromCron), String(runs.length));
       return;
     }
     Logger.log('STALE - run %s finished %s min ago, over the %s min threshold',
-               newest.id, Math.round(ageMin), STALE_MINUTES);
+               String(newest.id), String(Math.round(ageMin)),
+               String(STALE_MINUTES));
   } else {
     Logger.log('no completed run on record - dispatching');
   }
@@ -142,7 +149,7 @@ function testConnection() {
                   '/runs?per_page=5');
   var runs = data.workflow_runs || [];
   Logger.log('token works. %s recent runs; newest: %s %s/%s at %s',
-             runs.length,
+             String(runs.length),
              runs.length ? runs[0].event : '-',
              runs.length ? runs[0].status : '-',
              runs.length ? runs[0].conclusion : '-',
