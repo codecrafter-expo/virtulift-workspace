@@ -285,6 +285,54 @@ Control Leggings", $15.70. A bag still showing $31.40 and the long raw title the
 running `sb-cart.js` from before the per-product name table went live; a hard reload
 clears it.
 
+## Everyday legging, 2026-12-14 (product 7844806492211)
+
+$54.95 -> **$24.95** on all variants, **2XL/3XL/4XL added** (100 -> 160), renamed
+*Everyday High-Waisted Tummy Control Pocket Leggings*, brand line set to
+**Celeste L'Amour UltraSculpt(tm)** via `custom.pdp_brand_name` (the same string the V10 and
+the scrunch legging already carry - per-product, so `vendor` is left alone), and its own
+delivery profile `98508275763`: **Standard $7.99 / Expedited $12.99**, flat, no free tier.
+It is deliberately NOT in `threshold_product_ids`: with no free tier there is nothing to
+count down to, and the bag correctly shows no shipping bar for it.
+
+**The size buttons needed no theme work.** The two-line tile - letter above the US numbers -
+already exists and reads `custom.pdp_us_size_map` + `custom.pdp_size_order`. Both were simply
+unset on these two products. Set now from the V10's own map, so all three pickers read alike:
+`XS(0/2) S(4/6) M(8/10) L(12/14) XL(16) 2XL(18) 3XL(20/22) 4XL(24/26)`.
+
+### The badge is generated, not typed
+
+`snippets/cl-offer.liquid` says in its own header that it is the single source of truth for a
+product's offer label and that every surface **including the bag** must render it, because the
+original bug was five surfaces each deriving the string their own way. The hand-typed
+`offer_labels` table would have been a sixth, so it is no longer where the wording comes from.
+
+`sections/sb-cart.liquid` now takes a list of product **handles** (`offer_handles`), renders
+`cl-offer` for each, and publishes `offerTiers`. cl-offer separates a tiered family's labels
+with a pipe - `volume` returns `"Buy 2, 10% Off | Buy 3, 20% Off"` - so splitting on it yields
+the tiers in order and the bag picks between them without inventing any wording. Capped at 20
+handles, because `all_products` is capped per render.
+
+The tier is chosen on **how many of that product the whole bag holds**, not the line's own
+quantity: a Buy-X offer splits into two cart lines the moment it fires, so a line's quantity
+is not how many the shopper has.
+
+### Proven against real carts before the badge went up
+
+| cart | Shopify says | the bag says |
+|---|---|---|
+| 1 x $24.95 | $24.95, no discount | chip **"Buy 2, 10% Off"**, no Qty label |
+| 2 x $24.95 | **$44.92**, -$4.98, "Buy 2, Save 10%" | chip **"Buy 3, 20% Off"**, **Qty 2**, $44.92 |
+| 3 x $24.95 | **$59.88**, -$14.97, "Buy 3, Save 20%" | chip **"Buy 3, 20% Off"**, **Qty 3**, $59.88 |
+
+Both discounts are live automatics on collection `offer-volume-break`
+(`1466768490547` min 2 / 10%, `1466768523315` min 3 / 20%), which this product is in. The
+badge is a promise the bag makes on the line, so it was checked before it was made.
+
+The full title is 50 characters and bottomed the auto-fit out at its 9.5px floor, so the bag
+shows the short name **UltraSculpt(tm) Everyday Leggings** (`line_names`), 14px and unclipped -
+the same treatment the other two leggings already get.
+
 ### Confirmed live, in a real tagged browser
 
 | check | result |
