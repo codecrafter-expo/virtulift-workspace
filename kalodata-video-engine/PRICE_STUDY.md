@@ -1,0 +1,140 @@
+# Price-mention study: does a winning video say the price, and how?
+
+For one Kalodata product, download the top-N videos by GMV and find every moment a price is
+**spoken** or **written on screen**, with timestamps. Then sort the videos into four buckets:
+
+| bucket | meaning |
+|---|---|
+| `none` | no price anywhere |
+| `audio_only` | price spoken, never written |
+| `screen_only` | price written, never spoken |
+| `both` | spoken and written (a burned-in caption of the spoken price counts as written, flagged `caption`) |
+
+First run: product `1729619861328990466` (unbranded "lulu dupe" high-waisted legging, US),
+2025-12-13 to 2026-12-13, top 700 playable videos. Results are in `data/price_study_1729619861328990466/`.
+
+## Run it
+
+```
+# 0. in a logged-in kalodata.com tab (Claude in Chrome -> javascript_tool), edit + run:
+tools/kalo_list.js                      # -> Downloads/kalo_<product>_rows.json
+
+# 1-9. everything else, resumable:
+bash tools/price_study.sh ~/Downloads/kalo_<product>_rows.json C:/Users/keita/kalodata-media/p<product> 700
+
+# review the low-confidence on-screen numbers (report/review_sheets/*.jpg), write
+# <media>/review.json, then re-run only the classifier:
+bash tools/price_study.sh <rows> <media> 700 classify
+```
+
+Media stays **outside OneDrive and outside the repo** (several GB of other creators' videos;
+reference use only, see `PRODUCT_PULL.md` > Provenance).
+
+## What counts as a price
+
+A **money amount**: `$25`, `25 dollars`, `twenty bucks`, `10 dollas`, `$19.99`, `19.99`,
+`nineteen ninety-nine`. `price_rules.py` holds the rules and a self-test (`python price_rules.py`).
+
+Not counted (each is reported in its own column instead):
+- percentages: `70% off`, `100% recommend`
+- shipping thresholds: "free shipping on orders over $45" (a screenshot of a store page)
+- **price talk with no number**: "a fraction of the price", "way more affordable", "look at the
+  price rn", "5 of these for the price of one", "hundreds of dollars", "$$$", "muy buen precio".
+  Many "no price" videos still sell on price this way.
+- money that is not about the product: a reviewer vetoes it ("$10 back" at a restaurant in a vlog).
+
+Also counted: `100 $` (sign after the number, which Whisper writes for Hindi/Nepali speech; low on
+screen), "100 y pico de dólares" / "100 and something dollars" (= $100), and OCR text with the
+space dropped (`Inder$12`, `$9.76$24.29`). Two prefix-related amounts on screen ("$10" vs "$100")
+are only treated as a misread of each other when they never appear in the same frame.
+
+Every amount is typed: `own` (under $60, the dupe's price), `comparison` ($60+, the name-brand
+price, e.g. "stop buying the $100 ones"), `discount` ("$10 off").
+
+Confidence: a currency marker or an x.99 decimal = **high**, counts automatically. These are
+**low** and count only after review:
+- OCR `S25` (a misread `$`)
+- a bare number on screen next to price words: OCR reads a struck-through "$79 $99" as "579 609"
+- a spoken `$1`-`$4` with no cents (Whisper's rendering of "a dollar")
+- a number after a price word with no currency ("they were only 20")
+
+Review decisions go in `<media>/review.json`, keyed `<video id>|<audio|screen>|$<amount as read>`:
+`"yes"`, `"yes:79"` (real price, amount corrected), or `"no"`. A `"no"` also vetoes a high hit
+(a price in song lyrics, say).
+
+## Results: first run (lulu-dupe legging `1729619861328990466`, 700 videos)
+
+Kalodata listed 2,136 videos. 1,215 unique by id, 1,166 downloaded (250 from Kalodata's CDN, 916
+from TikTok; 34 removed from TikTok, 15 photo posts). The top 700 playable videos span Kalodata
+ranks 1-727 and $873,132 of GMV. "Rank" below is the position among the 700 playable videos.
+
+| tier | none | audio only | screen only | both |
+|---|---|---|---|---|
+| top 100 (videos) | 72 | 11 | 11 | 6 |
+| top 100 (% of GMV) | 40.2% | 20.5% | 32.2% | 7.1% |
+| top 400 (videos) | 313 | 38 | 37 | 12 |
+| top 400 (% of GMV) | 41.7% | 20.0% | 31.4% | 6.9% |
+| all 700 (videos) | 559 | 75 | 47 | 19 |
+| all 700 (% of GMV) | 42.0% | 19.9% | 31.2% | 6.8% |
+
+GMV is concentrated, so the tiers hide the head. By rank band:
+
+| ranks | % of all GMV | state a price |
+|---|---|---|
+| 1-10 | 54.8% | 8 of 10 |
+| 11-25 | 19.8% | 4 of 15 |
+| 26-50 | 13.7% | 4 of 25 |
+| 51-100 | 6.9% | 12 of 50 |
+| 101-400 | 3.9% | 59 of 300 |
+| 401-700 | 0.9% | 54 of 300 |
+
+- Rank 1 ($146k, 17% of all GMV, 8.9 s long) is on-screen "$100" from frame 0, with nothing spoken.
+- When a price appears it is early: 19 of the 28 priced top-100 videos show or say it in the
+  first 3 s.
+- Top-100 priced videos: 12 state only the dupe's price (most often $10, then $12 and $20),
+  11 only the name-brand price (mostly "$100", sometimes "$98"), 5 both.
+- 6 of the 19 "both" videos are a burned-in caption of the spoken price, not a separate on-screen
+  price.
+- 261 of the 559 "no price" videos still sell on price without a number (42 of the 72 in the top
+  100): "1/5 the price", "10 of these for the price of 1 lulu", "look for less", "muy buen precio".
+- Checks: every confident hit was read by eye or as text (none false except two off-topic vlog
+  amounts); the 559 "none" videos were swept for any `$` / dollar / bucks / dólares text, and the
+  opening frame of all 72 top-100 "none" videos was looked at, with no price found that the
+  pipeline missed. 55 low-confidence hits were settled in `review.json`.
+
+## How each side is measured
+
+**Speech**: faster-whisper `medium`, greedy, word timestamps, GPU (`price_asr.py`). No
+`initial_prompt`: biasing Whisper toward prices would make it invent the thing being measured.
+Silero VAD returns zero segments on music-over-voice clips, so an empty result on non-silent audio
+re-runs without VAD.
+
+**Screen**: RapidOCR / PP-OCRv4 on the GPU (`price_ocr.py`). Every text box of every sampled
+frame is stored, so the rules can change without re-OCRing.
+- `scan`: 1 frame/s over every video: anything up for a second or more is seen.
+- `dense`: 4 frames/s inside windows around every screen hit (exact on/off times) and every
+  spoken amount (word-by-word captions flash for well under a second).
+
+## Traps (each one cost time on the first run)
+
+- **This PyAV build cannot decode for faster-whisper** (`metadata_errors` TypeError): decode with
+  ffmpeg to 16 kHz float32 and pass the array.
+- **ctranslate2 cannot find `cublas64_12.dll`** unless torch's `lib` dir is added with
+  `os.add_dll_directory` before importing.
+- **onnxruntime-gpu from PyPI is now CUDA 13** and will not load torch's CUDA 12 DLLs. The OCR
+  venv (`~/.venvs/ocr-gpu`) pins `onnxruntime-gpu==1.22.0` and uninstalls the CPU `onnxruntime`
+  that `rapidocr_onnxruntime` drags in (both own the same module).
+- **RapidOCR's default detector upscales** every frame so its short side is 736 px
+  (`limit_type: min`). Use `det_limit_type="max"`.
+- **RapidOCR hard-codes `cudnn_conv_algo_search=EXHAUSTIVE`**, which re-benchmarks every
+  convolution for every new crop shape. `price_ocr.py` patches it to `HEURISTIC`.
+- **"Could not locate nvrtc64_120_0.dll" is harmless; do not "fix" it.** Putting torch's lib dir
+  on `PATH` makes ORT find NVRTC and JIT-compile kernels, which made OCR many times slower.
+- **CPU OCR is hopeless on this laptop while Chrome holds ~11 GB**: Windows memory compression
+  starved every process (~1 s per frame at any size or thread count). The GPU route was ~2.5 frames/s
+  while sharing the card with Whisper.
+- **Kalodata pagination is unstable over GMV ties.** Past rank ~570 every video made one sale at the
+  same price, and 85 of 1,300 rows were repeats. Dedupe by id and keep the first rank.
+- **GMV falls off a cliff.** For this product rank 100 made $568, rank 300 made $56, rank 700 made
+  $19. A "top 700" is mostly near-zero videos, so the report splits every number into the top 100,
+  top 400 and all 700, and weights by GMV, not just by video count.
