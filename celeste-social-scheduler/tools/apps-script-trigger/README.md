@@ -19,7 +19,8 @@ The gap is measurable: on 2026-12-14 nothing published between 01:59Z and
 
 ## What it does
 
-Every 30 minutes, on Google's servers, it asks GitHub how long since the
+Every 15 minutes (`TRIGGER_MINUTES` in Code.gs), on Google's servers, it
+asks GitHub how long since the
 publisher last finished. If that is over 45 minutes and nothing is currently
 running, it dispatches the workflow. That is all. The publish still happens on
 GitHub's runners, against the queue on the `scheduler-state` branch, through
@@ -66,7 +67,7 @@ Copy it once; GitHub will not show it again.
    reach api.github.com). **View → Logs** should say `token works` and list
    recent runs. If it says GitHub rejected the token, the Actions permission is
    read-only or the resource owner is wrong.
-2. Pick `installTrigger` → **Run**. Logs: `installed: checkPublisher every 30
+2. Pick `installTrigger` → **Run**. Logs: `installed: checkPublisher every 15
    minutes`. Re-running it is safe — it clears its own old trigger first.
 
 Check **Triggers** (clock icon) to see it listed, and **Executions** to watch
@@ -90,7 +91,7 @@ A run you did not start, while the laptop was off, is the proof.
 |---|---|---|---|
 | GitHub `on.schedule` | 7,37 * * * * | — | no — **but never fires** |
 | `tools/cron_watchdog.py` (Task Scheduler) | 15 min | 45 min | **yes** |
-| this Apps Script | 30 min | 45 min | **no** |
+| this Apps Script | 15 min | 45 min | **no** |
 | cloud scheduled task `trig_013Q7ikQFPha7cr34GWeLKro` | 2 h | 150 min | no — **paused, needs repo access** |
 
 Any one of them is enough. They cannot double-post: each stands down while a
@@ -160,3 +161,27 @@ bury you. No email address appears anywhere in this file or the repository:
 > new permission, so the first run after you paste shows the consent screen a
 > second time. That is expected — approve it, or alerts silently never arrive,
 > which would defeat the point.
+
+## Cadence, and why the number here is only a request
+
+Changed to 15 minutes on 2026-12-14. Set it in `TRIGGER_MINUTES` in `Code.gs`,
+then **re-run `installTrigger`** -- editing the file alone changes nothing,
+because the trigger lives in the Apps Script project, not in this repo.
+
+That distinction is not pedantic. On 2026-12-14 this file said 30 minutes and
+the real median gap between runs was **55 minutes**, with a worst gap of 238.
+The deployed trigger had drifted from the source. So after changing it, verify
+against the run history rather than this README:
+
+```
+gh run list --repo codecrafter-expo/virtulift-workspace --limit 40 \
+   --json createdAt --jq '.[].createdAt' | sort
+```
+
+**Faster costs money.** Each fire is a billable Actions run on a private repo,
+and GitHub Free grants a $12/month compute allowance rather than free minutes.
+A run is ~50s of fixed overhead plus ~25s per reel, so the bill tracks the
+number of fires: 30 min is roughly $19/month, 15 min $29, 10 min $39, against
+a ~100-post day. Buying a faster trigger buys spacing only -- `due_slots()`
+returns every due slot, so even a slow trigger drains the backlog and posts
+all 100. It just posts them in bursts.

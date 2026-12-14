@@ -246,15 +246,47 @@ function checkPublisher_() {
   Logger.log('dispatched the publisher');
 }
 
-/** Run once by hand to install the half-hourly trigger. Safe to re-run. */
+// How often the publisher is poked, in minutes. Apps Script accepts ONLY
+// 1, 5, 10, 15 or 30 here -- any other number throws at create() time.
+//
+// MEASURED 2026-12-14, and the reason this is now a named constant: the code
+// said 30 and the observed median gap between runs was 55 minutes, with a
+// worst gap of 238. So the DEPLOYED trigger did not match this file. Either
+// installTrigger() was never re-run after the value last changed, or Google
+// skipped fires. Treat the number in this file as a request, not a fact --
+// after changing it, re-run installTrigger() and then confirm against the
+// real run history, because only that history tells you what is happening:
+//   gh run list --repo codecrafter-expo/virtulift-workspace --limit 40 \
+//      --json createdAt --jq '.[].createdAt'
+//
+// COST. Every fire is a billable GitHub Actions run on a PRIVATE repo, and
+// GitHub Free grants a $12/month compute allowance, not free minutes. A run
+// costs roughly 50s of fixed overhead (two checkouts, Python, pip) plus about
+// 25s per reel it publishes, so the bill scales with the number of FIRES, not
+// the number of posts. Measured against a ~100-post day:
+//     30 min  ->  48 fires/day  ~= $19/month
+//     15 min  ->  96 fires/day  ~= $29/month
+//     10 min  -> 144 fires/day  ~= $39/month
+// Going faster buys tighter spacing and nothing else: due_slots() hands back
+// every due slot, so a slow trigger still drains the whole backlog in one
+// pass and still posts all 100. It just posts them in bursts.
+var TRIGGER_MINUTES = 15;
+
+/** Run once by hand to install the trigger. Safe to re-run. */
 function installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'checkPublisher') {
       ScriptApp.deleteTrigger(t);
     }
   });
-  ScriptApp.newTrigger('checkPublisher').timeBased().everyMinutes(30).create();
-  Logger.log('installed: checkPublisher every 30 minutes');
+  ScriptApp.newTrigger('checkPublisher').timeBased()
+           .everyMinutes(TRIGGER_MINUTES).create();
+  Logger.log('installed: checkPublisher every %s minutes',
+             String(TRIGGER_MINUTES));
+  Logger.log('Triggers now on this project: %s',
+             String(ScriptApp.getProjectTriggers().length));
+  Logger.log('This file is not the source of truth -- the deployed trigger ' +
+             'is. Confirm against the real run history before believing it.');
 }
 
 /** Run once by hand to prove the token works without dispatching anything. */
