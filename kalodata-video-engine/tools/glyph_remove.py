@@ -317,14 +317,34 @@ def erase(img, x, y, rng):
         soft = np.clip(soft / max(float(soft[sb].min()), 1e-6), 0.0, 1.0)
     soft = soft[..., None]
 
-    if arcs >= 2 and clut >= 0.30:
-        mk = cv2.dilate((sb * 255).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=3)
-        fill = cv2.inpaint(win.astype(np.uint8), mk, 5, cv2.INPAINT_NS).astype(np.float32)
-        # Inpainting fills smoothly. Under phone compression both fabric and hair carry
-        # grain, and a grainless region reads as a smear however right its colour is.
-        fill = fill + rng.normal(0.0, sigma, fill.shape).astype(np.float32)
+    # Which fill is right is a property of the frame, not of a rule about the frame.
+    # Deciding it by counting arcs of clutter got the hair frames of 7705915796551126302
+    # right at f234 and wrong at f250, where the smooth inpaint left a pale blob among
+    # the strands -- a patch that reads as an edit just as plainly as the mark did. So
+    # build both candidates and KEEP THE ONE THAT SHOWS LEAST. The test is the one the
+    # eye applies: after filling, does the patch stand out from the ring of real pixels
+    # just outside it, in level and in texture? Whichever answers no is the fill.
+    mk = cv2.dilate((sb * 255).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=3)
+    cands = [plane, cv2.inpaint(win.astype(np.uint8), mk, 5, cv2.INPAINT_NS).astype(np.float32)]
+
+    ring = (rad > rb + 1.0) & (rad <= rb + 7.0)
+    if ring.sum() >= 12 and sb.sum() >= 4:
+        rl = (ring_lum := lum[ring])
+        rmed, rstd = float(np.median(rl)), float(rl.std())
+        best, bscore = None, None
+        for cf in cands:
+            cl = (cf[..., 0] * 0.114 + cf[..., 1] * 0.587 + cf[..., 2] * 0.299)[sb]
+            # level: how far the patch sits from the surrounding level, in ring sigmas
+            # texture: how much flatter the patch is than its surroundings
+            lev = abs(float(np.median(cl)) - rmed) / max(rstd, 3.0)
+            tex = max(0.0, rstd - float(cl.std())) / max(rstd, 3.0)
+            sc = lev + 0.5 * tex
+            if bscore is None or sc < bscore:
+                best, bscore = cf, sc
+        fill = best
     else:
-        fill = plane + rng.normal(0.0, sigma, plane.shape).astype(np.float32)
+        fill = plane
+    fill = fill + rng.normal(0.0, sigma, fill.shape).astype(np.float32)
 
     out = img.copy()
     out[y0:y1, x0:x1] = np.clip(win * (1.0 - soft) + fill * soft, 0, 255).astype(np.uint8)
