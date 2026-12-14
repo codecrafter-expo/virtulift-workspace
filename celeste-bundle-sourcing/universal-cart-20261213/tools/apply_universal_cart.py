@@ -107,6 +107,29 @@ D_NEW = """{{ 'sb-pdp.css' | asset_url | stylesheet_tag }}
     {%- endcomment -%}
     {%- unless sb_page -%}{{ 'sb-cart.css' | asset_url | stylesheet_tag }}{%- endunless -%}"""
 
+# --------------------------------------------------- sections/sb-cart.liquid
+# `{% section 'sb-cart' %}` in the layout is a STATIC render: it takes the section
+# schema's DEFAULTS, not the per-template JSON settings. So the defaults are what
+# the store-wide drawer runs on, and two of them were written for one product page.
+E_OLD = '"label": "What the bag shows", "default": "offer",'
+E_NEW = '"label": "What the bag shows", "default": "cart",'
+# 'offer' paints the offer as designed and totals the lines itself; 'cart' reads
+# cart.total_price, which already carries every automatic and Function result. With
+# 58 more products and four different offer mechanics reaching this bag, the only
+# honest default is what Shopify will actually charge.
+
+# "Keep shopping" on /cart fell back to one hard-coded legging. Store-wide that is wrong
+# for 60 products out of 61. The default is REMOVED rather than blanked: Shopify refuses
+# the whole upsert with `setting with id="back_handle" default can't be blank`, and that
+# refusal arrives as userErrors on a mutation that otherwise reads like a success.
+# An absent default leaves the setting blank and the liquid already falls through to '/'.
+# NOTE the \r\n - sections/sb-cart.liquid is CRLF, unlike layout/theme.liquid.
+F_OLD = '"label": "...otherwise this product, by handle",\r\n      "default": "ultrasculpt-everyday-legging-b2g1f-49-95" },'
+F_NEW = '"label": "...otherwise this product, by handle" },'
+
+SB_EDITS = [("E pricing_mode default -> what Shopify charges", E_OLD, E_NEW),
+            ("F back_handle default -> site root", F_OLD, F_NEW)]
+
 EDITS = [("A widen sb_bag_cart to every cart view", A_OLD, A_NEW),
          ("B retire hl-bag-router, add sb-cart-router", B_OLD, B_NEW),
          ("C replace hl-drawer with the sb-cart drawer", C_OLD, C_NEW),
@@ -131,7 +154,8 @@ def main():
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
     bdir = os.path.join(HERE, "..", "backup-%s-%s" % (a.theme, stamp))
 
-    want = ["layout/theme.liquid", "sections/footer-group.json"] + TC_TEMPLATES
+    want = ["layout/theme.liquid", "sections/footer-group.json",
+            "sections/sb-cart.liquid"] + TC_TEMPLATES
     cur = M.read_files(a.theme, want)["files"]
     writes = {}
 
@@ -144,6 +168,16 @@ def main():
             sys.exit("ABORT: anchor not unique (%d) for %s" % (n, label))
         body = body.replace(old, new)
     writes["layout/theme.liquid"] = body
+
+    # ---- sections/sb-cart.liquid: the schema defaults the static render uses
+    sb = cur["sections/sb-cart.liquid"]["content"]
+    for label, old, new in SB_EDITS:
+        n = sb.count(old)
+        print("  %-46s found %d" % (label, n))
+        if n != 1:
+            sys.exit("ABORT: anchor not unique (%d) for %s" % (n, label))
+        sb = sb.replace(old, new)
+    writes["sections/sb-cart.liquid"] = sb
 
     # ---- footer-group: the three rival drawers
     raw = cur["sections/footer-group.json"]["content"]
@@ -187,9 +221,24 @@ def main():
         open(p, "w", encoding="utf-8").write(f["content"])
     print("backup -> %s" % bdir)
 
+    # CHECK userErrors. themeFilesUpsert answers HTTP 200 with an EMPTY
+    # upsertedThemeFiles list and the reason in userErrors when it refuses a file, so a
+    # caller that only prints its own byte count reports a write that never happened.
+    # That is how a schema-default edit was lost here on 2026-12-13: Shopify refused
+    # `default: ""` on a text setting and this loop still printed "wrote ... DONE".
+    failed = []
     for name, content in writes.items():
-        M.upsert_text(a.theme, name, content)
-        print("  wrote %s (%d bytes)" % (name, len(content)))
+        res = M.upsert_text(a.theme, name, content)
+        errs = res.get("userErrors") or []
+        got = [f["filename"] for f in (res.get("upsertedThemeFiles") or [])]
+        if errs or name not in got:
+            failed.append(name)
+            print("  !! REFUSED %s -> %s" % (name, json.dumps(errs)))
+        else:
+            print("  wrote %s (%d bytes)" % (name, len(content)))
+    if failed:
+        sys.exit("\nINCOMPLETE: %d file(s) refused, listed above. The theme is now PART "
+                 "WRITTEN - restore from %s, or fix and re-run." % (len(failed), bdir))
     print("\nDONE")
 
 
