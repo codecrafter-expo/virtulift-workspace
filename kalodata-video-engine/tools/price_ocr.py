@@ -57,12 +57,12 @@ def thumb(frame):
     return cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 114), interpolation=cv2.INTER_AREA)
 
 
-def ocr_video(engine, path, fps, windows=None):
+def ocr_video(engine, path, fps, windows=None, offset=0.0, reuse=True):
     """-> list of {t, reused, items:[[x0,y0,x1,y1,text,conf]]} for each sampled frame."""
     cap = cv2.VideoCapture(path)
     src_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     step = 1.0 / fps
-    next_t = windows[0][0] if windows else 0.0
+    next_t = windows[0][0] if windows else offset
     wi = 0
     frames, prev_thumb, prev_items = [], None, None
     idx = -1
@@ -87,7 +87,7 @@ def ocr_video(engine, path, fps, windows=None):
         if not ok or frame is None:
             continue
         th = thumb(frame)
-        if prev_thumb is not None and float(np.mean(cv2.absdiff(th, prev_thumb))) < SAME_FRAME_MAD:
+        if reuse and prev_thumb is not None and float(np.mean(cv2.absdiff(th, prev_thumb))) < SAME_FRAME_MAD:
             frames.append({"t": round(t, 3), "reused": True, "items": prev_items})
             continue
         try:
@@ -118,6 +118,9 @@ def main():
     ap.add_argument("--fps", type=float, default=None)
     ap.add_argument("--windows", default=None)
     ap.add_argument("--det-side", type=int, default=960)
+    ap.add_argument("--offset", type=float, default=0.0,
+                    help="scan: first sample time. 0.5 with --fps 1 samples the half-seconds a default scan skips")
+    ap.add_argument("--no-reuse", action="store_true", help="OCR every sampled frame, even near-identical ones")
     a = ap.parse_args()
     fps = a.fps or (1.0 if a.mode == "scan" else 4.0)
 
@@ -139,9 +142,11 @@ def main():
         w = None
         if a.mode == "dense":
             w = sorted([float(x), float(y)] for x, y in wins[vid])
-        frames, W, H, sfps = ocr_video(engine, os.path.join(a.videos, vid + ".mp4"), fps, w)
+        frames, W, H, sfps = ocr_video(engine, os.path.join(a.videos, vid + ".mp4"), fps, w,
+                                       offset=a.offset, reuse=not a.no_reuse)
         nfr += sum(1 for f in frames if not f["reused"])
-        rec = {"id": vid, "rank": r["rank"], "mode": a.mode, "fps": fps, "width": W, "height": H,
+        rec = {"id": vid, "rank": r["rank"], "mode": a.mode, "fps": fps, "offset": a.offset,
+               "det_side": a.det_side, "reuse": not a.no_reuse, "width": W, "height": H,
                "src_fps": round(sfps, 3), "windows": w, "frames": frames}
         tmp = os.path.join(a.out, vid + ".json.part")
         json.dump(rec, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)

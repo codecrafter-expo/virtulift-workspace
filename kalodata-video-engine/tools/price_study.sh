@@ -19,12 +19,23 @@
 #   9 price_review_sheets.py contact sheets for the low-confidence on-screen numbers
 # Then: look at the sheets, write decisions into <media>/review.json, re-run stage 8 only:
 #   bash price_study.sh <rows.json> <media dir> <N> classify
+#
+# Verification (every video must pass; see price_verify.py for the nine tests):
+#  10 second opinions, in parallel on the GPU                          (~4 h for 700 here)
+#       price_asr.py  large-v3-turbo, no VAD        -> <media>/asr2
+#       price_ocr.py  scan at t+0.5 s, no reuse     -> <media>/ocr2
+#  11 price_verify.py --tiebreak   -> report/verify/verification.xlsx, exit 1 if any video fails
+# Settle open disagreements in <media>/verify_review.json (or fix the label in review.json),
+# then re-run only the check:
+#   bash price_study.sh <rows.json> <media dir> <N> verify
 set -euo pipefail
 
 ROWS="$1"; M="$2"; TOP="${3:-700}"; ONLY="${4:-}"
 T="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VE=/c/Users/keita/.venvs/video-edit/Scripts/python.exe     # faster-whisper, openpyxl
 OG=/c/Users/keita/.venvs/ocr-gpu/Scripts/python.exe        # onnxruntime-gpu 1.22 (CUDA 12)
+# Local snapshot: this machine cannot create the hub's symlinks, so name the folder directly.
+TURBO="${TURBO:-C:/Users/keita/.cache/huggingface/hub/models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/snapshots/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf}"
 REP="$M/report"
 mkdir -p "$M" "$REP"
 
@@ -40,7 +51,12 @@ dense() {
 
 # Re-classify after a rule change or new review.json. New rules can create new hits, so densify
 # any video that has none yet (finished videos are skipped), then classify again.
+verify() {
+  "$VE" -I "$T/price_verify.py" --media "$M" --tiebreak
+}
+
 if [ "$ONLY" = "classify" ]; then classify > /dev/null; dense; classify; exit 0; fi
+if [ "$ONLY" = "verify" ]; then classify > /dev/null; dense; classify > /dev/null; verify; exit $?; fi
 
 echo "== 1 dedupe"
 python -I - "$ROWS" "$M/rows.json" <<'EOF'
@@ -92,3 +108,15 @@ classify
 echo "== 9 review sheets"
 "$VE" -I "$T/price_review_sheets.py" --candidates "$REP/review_candidates.json" --videos "$M/videos" --out "$REP/review_sheets"
 echo "done -> $REP/price_study.xlsx"
+
+echo "== 10 second opinions (parallel, GPU)"
+"$VE" "$T/price_asr.py" --manifest "$M/MANIFEST.json" --videos "$M/videos" --out "$M/asr2" --top "$TOP" \
+      --model "$TURBO" --no-vad > "$M/asr2.log" 2>&1 &
+P1=$!
+"$OG" -I "$T/price_ocr.py" scan --manifest "$M/MANIFEST.json" --videos "$M/videos" --out "$M/ocr2" --top "$TOP" \
+      --offset 0.5 --no-reuse > "$M/ocr2.log" 2>&1 &
+P2=$!
+wait $P1; wait $P2
+
+echo "== 11 verify"
+verify

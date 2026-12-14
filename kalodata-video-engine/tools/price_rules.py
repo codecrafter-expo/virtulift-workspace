@@ -42,6 +42,8 @@ RE_SUFFIX = re.compile(r"(?<![\w.])(" + NUM + r")\s?(?:(?:y\s+pico\s+de|and\s+(?
 # "100 $" / "100$": sign after the number (non-US habit, and Whisper on Hindi/Nepali speech)
 RE_SIGN_AFTER = re.compile(r"(?<![\w.$])(\d{1,4}(?:[.,]\d{2})?)\s?\$(?!\s?\d)")
 RE_USD = re.compile(r"\busd\s?(" + NUM + r")\b")
+# "an extra Benjamin" = a $100 bill. Only the singular with an article: "Benjamins" is vague.
+RE_BENJAMIN = re.compile(r"\b(?:a|an|one|extra|single)\s+(?:extra\s+)?benjamin\b(?!s)")
 RE_DECIMAL = re.compile(r"(?<![\w.$])(\d{1,3}\.(?:99|98|97|95|49))(?![\d%])")
 RE_SPELLED = re.compile(r"\b((?:" + NUM_WORD + r")(?:[\s-]+(?:" + NUM_WORD + r"))*)\s+" + CUR_WORD + r"\b")
 RE_OCR_S = re.compile(r"(?<![\w$])[sS](\d{2,3}(?:\.\d{2})?)(?![\d%a-z])")
@@ -156,6 +158,8 @@ def scan(text, source):
         add(m, 0, v, "high", "currency_word")
     for m in RE_SIGN_AFTER.finditer(t):
         add(m, 0, _val(m.group(1)), "high" if source == "audio" else "low", "dollar_sign_after")
+    for m in RE_BENJAMIN.finditer(t):
+        add(m, 0, 100.0, "high", "slang_benjamin")
     for m in RE_USD.finditer(t):
         add(m, 0, _val(m.group(1)), "high", "usd")
     for m in RE_SPELLED.finditer(t):
@@ -241,6 +245,8 @@ def _selftest():
         ("maile 100 $ samalai", "audio", [(100, "high", "comparison")]),
         ("size 12 $", "screen", [(12, "low", "own")]),
         ("5'3 155 Large", "screen", []),
+        ("who has an extra Benjamin laying around", "audio", [(100, "high", "comparison")]),
+        ("it's all about the Benjamins", "audio", []),
     ]
     bad = 0
     for text, src, want in cases:

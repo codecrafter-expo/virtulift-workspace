@@ -260,6 +260,18 @@ def main():
         sh, screen_text = screen_hits(docs)
         a_keep, a_pend = decide(vid, ah, review)
         s_keep, s_pend = decide(vid, sh, review)
+        # review.json "_add": prices the first pass missed and a reviewer confirmed (price_verify.py
+        # surfaces them from the second-opinion passes). Each carries its evidence in "note".
+        for x in (review.get("_add") or []):
+            if str(x.get("id")) != vid:
+                continue
+            v = float(x["value"])
+            h = {"src": x["src"], "value": v, "conf": "reviewed", "why": "manual_add",
+                 "kind": x.get("kind") or ("comparison" if v >= 60 else "own"),
+                 "t0": float(x["t0"]), "t1": float(x.get("t1", x["t0"])),
+                 "label": x.get("label") or fmt_money(v), "context": x.get("context", ""),
+                 "note": x.get("note", ""), "lulu_near": PR.lulu_in(x.get("context", ""))}
+            (a_keep if x["src"] == "audio" else s_keep).append(h)
         for h in s_keep:                       # written while the same amount is being said = caption
             h["caption"] = any(abs(x["value"] - h["value"]) < 0.01 and x["t0"] - 1.5 <= h["t1"] and h["t0"] <= x["t1"] + 1.5
                                for x in a_keep)

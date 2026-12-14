@@ -55,6 +55,8 @@ def main():
     ap.add_argument("--top", type=int, default=700)
     ap.add_argument("--model", default="medium")
     ap.add_argument("--beam", type=int, default=1, help="1 = greedy; medium greedy is ~3.7x realtime on the GTX 1650")
+    ap.add_argument("--no-vad", action="store_true",
+                    help="transcribe every second (second-opinion pass: nothing VAD drops is lost)")
     a = ap.parse_args()
 
     rows = [r for r in json.load(open(a.manifest, encoding="utf-8")) if r.get("have")][:a.top]
@@ -74,15 +76,16 @@ def main():
         audio = load_audio(path)
         dur = len(audio) / SR
         rms = float(np.sqrt(np.mean(audio ** 2))) if len(audio) else 0.0
-        segs, info = run(model, audio, vad=True, beam=a.beam) if dur > 0.3 else ([], None)
+        segs, info = run(model, audio, vad=not a.no_vad, beam=a.beam) if dur > 0.3 else ([], None)
         retried = False
-        if not segs and rms > 0.01:          # music over voice: VAD found nothing, audio is not silent
+        if not segs and rms > 0.01 and not a.no_vad:          # music over voice: VAD found nothing, audio is not silent
             segs, info = run(model, audio, vad=False, beam=a.beam)
             retried = True
         rec = {"id": vid, "rank": r["rank"], "audio_seconds": round(dur, 2), "rms": round(rms, 4),
                "language": getattr(info, "language", None),
                "language_prob": round(float(getattr(info, "language_probability", 0) or 0), 3),
-               "vad_retry": retried, "model": a.model, "segments": segs}
+               "vad_retry": retried, "vad": not a.no_vad, "model": a.model,
+               "segments": segs}
         tmp = os.path.join(a.out, vid + ".json.part")
         json.dump(rec, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
         os.replace(tmp, os.path.join(a.out, vid + ".json"))
