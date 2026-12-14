@@ -1,0 +1,81 @@
+{%- comment -%}
+  CELESTE:SB-CART-ROUTER
+
+  Makes the Simple-BOGO bag (sections/sb-cart.liquid + assets/sb-cart.js) the bag
+  for the WHOLE store, and replaces snippets/hl-bag-router.liquid + sections/hl-drawer.liquid.
+
+  WHY THIS IS SMALL ON PURPOSE.
+  assets/hl-drawer.js had to patch fetch AND XMLHttpRequest and then go and fetch
+  /cart?view=halara and lift [data-hl-bag-root] out of the response, because the Halara
+  bag is server-rendered markup. sb-cart is not: sections/sb-cart.liquid ships an empty
+  shell and assets/sb-cart.js paints every line from /cart.js, and it already exposes
+  window.SBCart plus the document events sb:cart:open and sb:cart:changed. So the whole
+  job here is "tell it when the cart moved" - no markup lifting, no second round trip.
+
+  WHAT IT DELIBERATELY DOES NOT DO.
+  It does not touch cart LINKS and it does not touch add-to-cart FORM submits. Both of
+  those navigate to /cart, and /cart is now the sb-cart page (layout/theme.liquid widens
+  sb_bag_cart), so a shopper who clicks the bag icon or whose theme posts a plain form
+  lands on exactly the bag in the screenshot. hl-bag-router.liquid had to capture those
+  clicks only because /cart was a DIFFERENT bag from the drawer. That is no longer true,
+  and every click handler not written is a click that cannot be broken.
+
+  So the only behaviour added is: after a successful ajax cart mutation, tell sb-cart to
+  repaint; if that mutation was an ADD, also open it.
+{%- endcomment -%}
+<script>
+(function () {
+  'use strict';
+  if (window.__sbCartRouter) return;
+  window.__sbCartRouter = 1;
+
+  function fire(name) {
+    try { document.dispatchEvent(new CustomEvent(name)); } catch (e) {}
+  }
+  /* /cart/add.js, /cart/change.js, /cart/update.js, /cart/clear.js - with or without
+     the .js, with or without a locale prefix such as /en-gb/cart/add.js. */
+  var MUTATE = /\/cart\/(add|change|update|clear)(\.js)?(\?|$)/;
+  var ADD    = /\/cart\/add(\.js)?(\?|$)/;
+
+  function settled(url, ok) {
+    if (!ok || !url || !MUTATE.test(String(url))) return;
+    fire('sb:cart:changed');
+    /* Let the page's own success handler run first: the V10 bundle page
+       (assets/clx-v10-cart.js) re-reads /cart.js after its add and REMOVES the
+       lines again if the bundle total does not check out. Opening on the next
+       tick means the bag paints what survived that guard, not what was posted. */
+    if (ADD.test(String(url))) setTimeout(function () { fire('sb:cart:open'); }, 0);
+  }
+
+  var _fetch = window.fetch;
+  if (typeof _fetch === 'function') {
+    window.fetch = function (input, init) {
+      var url = (typeof input === 'string') ? input : (input && input.url) || '';
+      var out = _fetch.apply(this, arguments);
+      try {
+        out.then(function (res) {
+          try { settled(url, res && res.ok); } catch (e) {}
+          return res;
+        }, function () {});
+      } catch (e) {}
+      return out;
+    };
+  }
+
+  var _open = XMLHttpRequest.prototype.open;
+  var _send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    try { this.__sbUrl = url; } catch (e) {}
+    return _open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    var xhr = this;
+    try {
+      xhr.addEventListener('load', function () {
+        try { settled(xhr.__sbUrl, xhr.status >= 200 && xhr.status < 300); } catch (e) {}
+      });
+    } catch (e) {}
+    return _send.apply(this, arguments);
+  };
+})();
+</script>

@@ -15,13 +15,26 @@
   WHAT IT DELIBERATELY DOES NOT DO.
   It does not touch cart LINKS and it does not touch add-to-cart FORM submits. Both of
   those navigate to /cart, and /cart is now the sb-cart page (layout/theme.liquid widens
-  sb_bag_cart), so a shopper who clicks the bag icon or whose theme posts a plain form
-  lands on exactly the bag in the screenshot. hl-bag-router.liquid had to capture those
-  clicks only because /cart was a DIFFERENT bag from the drawer. That is no longer true,
-  and every click handler not written is a click that cannot be broken.
+  sb_bag_cart), so a shopper whose theme posts a plain form lands on exactly the bag in
+  the screenshot. Every click handler not written is a click that cannot be broken.
 
-  So the only behaviour added is: after a successful ajax cart mutation, tell sb-cart to
-  repaint; if that mutation was an ADD, also open it.
+  EXCEPT THAT THE BAG ICON IS NOT A PLAIN LINK. This snippet first shipped on the
+  reasoning above and the header bag went dead the same day. assets/theme.js binds
+  [data-cart-toggle] on document, and when the theme's cart type is 'drawer' - which it
+  is - it calls preventDefault() and dispatches `cart-drawer:open` instead of letting
+  the <a href="/cart"> navigate. That event was answered by <cart-drawer> in
+  sections/footer-group.json, which this cutover DISABLED. preventDefault with nothing
+  listening is a dead icon: no drawer, no navigation, no error in the console.
+  CartStore.add() in the same file dispatches it too, so the theme's own add-to-cart
+  went quiet with it.
+
+  So rather than fight theme.js for the click, this answers the event it already
+  dispatches. Anything else on the theme that opens the cart the documented way is
+  carried along for free, and if sb-cart is somehow absent the icon falls back to
+  navigating to /cart rather than doing nothing at all.
+
+  So the behaviour added is: after a successful ajax cart mutation, tell sb-cart to
+  repaint, and if that mutation was an ADD, also open it; plus answer `cart-drawer:open`.
 {%- endcomment -%}
 <script>
 (function () {
@@ -46,6 +59,21 @@
        tick means the bag paints what survived that guard, not what was posted. */
     if (ADD.test(String(url))) setTimeout(function () { fire('sb:cart:open'); }, 0);
   }
+
+  /* THE BAG ICON. See the note at the top: theme.js has already called
+     preventDefault() by the time this runs, so navigation is no longer an option -
+     answering the event is. open() is safe to call twice and safe on /cart, where
+     the bag is the page and open() neither locks scroll nor moves focus. */
+  document.addEventListener('cart-drawer:open', function () {
+    if (window.SBCart && typeof window.SBCart.open === 'function') {
+      window.SBCart.open();
+      return;
+    }
+    /* No bag on this page. The click that got us here was cancelled, so send the
+       shopper to /cart by hand rather than leave the icon dead. */
+    var root = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+    window.location.href = String(root).replace(/\/?$/, '/') + 'cart';
+  });
 
   var _fetch = window.fetch;
   if (typeof _fetch === 'function') {

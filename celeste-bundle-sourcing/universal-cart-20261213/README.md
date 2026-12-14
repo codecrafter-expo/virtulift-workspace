@@ -157,23 +157,115 @@ an empty `--data '{}'` - or it answers **411**.)
   gift logic of its own, so this is the right owner; expect a `location.reload()` on `/cart`
   when an unearned gift is swept.
 
+## Follow-ups applied 2026-12-14
+
+Applier: `tools/apply_cart_followups.py` (same shape as the cutover script - byte-for-byte
+backup, anchors must hit exactly once, `userErrors` checked on every write). Backup:
+`backup-followups-146022301747-20261214T100134Z/`.
+
+### 1. The bag icon had gone dead, and that was this cutover's fault
+
+`assets/theme.js` binds `[data-cart-toggle]` on `document`. Because the theme's cart type
+is `drawer` it calls `preventDefault()` and dispatches **`cart-drawer:open`** instead of
+letting the `<a href="/cart">` navigate. This cutover disabled `<cart-drawer>` in
+`sections/footer-group.json`, so nothing answered the event: no drawer, no navigation, **no
+console error**. `CartStore.add()` in the same file dispatches it too, so the theme's own
+add-to-cart went quiet with it.
+
+The pre-apply note in `snippets/sb-cart-router.liquid` said cart links were safe to leave
+alone because "/cart is now the sb-cart page". That reasoning was wrong for the icon,
+because the icon never reaches `/cart` - theme.js cancels the click first. The router now
+answers `cart-drawer:open` (and falls back to navigating to `/cart` if sb-cart is absent,
+so the icon can never be dead again). **Verified in a real tagged browser: clicking the
+header bag sets `.sb-cart.is-open`, URL unchanged, zero page errors.**
+
+Worth remembering generally: a `preventDefault()` whose handler was removed elsewhere is
+silent. Nothing in the console, nothing in the network tab, nothing in a read-back.
+
+### 2-3. Per-product line name and offer badge
+
+Both were hard-coded single product ids, or absent. Two tables now, in the section schema,
+one `id|text` per line - so these are data, and `{% section %}` renders them from the
+schema defaults store-wide:
+
+| setting | default |
+|---|---|
+| `line_names` | `8057659490355|UltraSculpt™ Leggings` + `7844806524979|UltraSculpt™ Tummy Control Leggings` |
+| `offer_labels` | `7844806524979|Buy 2, Get 1 Free` |
+
+The badge gets its own chip (`.sb-line__pair--offer`, brand green) rather than the red
+`sb-line__tag`: in this bag red means "this line costs nothing", and a paid line wearing it
+would be the bag contradicting its own prices.
+
+**The badge is backed.** `automaticDiscountNodes` lists no B2G1F for this product, which is
+the listing lying exactly as `celeste-b2g1f-per-product-function` warns - the offer is the
+Shopify **Function** `DiscountAutomaticNode/1468850700339`, ACTIVE, scoped to collection
+`300378325043`, which this product is in. Proven with a real tagged cart: 3 x $15.70 →
+`total_discount 1570`, one line `final_line_price 0`, title "Buy 2, Get 1 Free".
+
+### 4. The free-shipping threshold is scoped, and visible before it is earned
+
+Previously `free_shipping_threshold` (75) was applied to every bag. That was wrong twice:
+
+- The **V10** is on the `AutoDS Free Shipping` profile - free at any amount - so a countdown
+  there invents a hurdle that does not exist.
+- The **scrunch legging** is on its own profile which, until today, had **no free tier at
+  all**, so "FREE over $75" was a promise the rate table did not keep.
+
+New setting `threshold_product_ids` (default `7844806524979`) names the products whose own
+delivery profile really has the tier. A bag with none of them is judged exactly as before.
+Those bags now also get the **countdown** - the same component as the unlocked banner, in a
+quieter palette, because the green should mark the reward and not the hurdle.
+
+The matching rate change: profile `98493464627` gained **Standard $0.00 at $75+** and its
+$7.99 Standard was conditioned to `<= $74.99`. Expedited $14.99 is unchanged.
+
+### 5. The sports bra card in every bag
+
+It was gated on the bag holding one of the two `leggings_product_ids`, so every other
+product in the store got no upsell at all. `rankedBraPacks` needs leggings only to rank by
+colour and degrades to catalogue order without them, so the gate bought nothing. The card is
+now offered whenever the pack config is enabled and the bag does not already hold bras.
+
+### Product data changed the same day
+
+- **2XL / 3XL / 4XL on the scrunch legging** - 60 new variants (20 colours x 3 sizes) at
+  $15.70 / compare $54.99, `CONTINUE`, SKUs following the existing `handle-colour-size`
+  pattern, each attached to its colour's existing media. 100 -> 160 variants. All 60 were
+  moved onto delivery profile `98493464627` - **new variants land in the default profile,
+  so a per-product profile has to be re-applied after every variant add.**
+- **The size chart** (`custom.pdp_size_chart_data`) gained the same three rows, translated
+  from the V10's chart into this product's own key scheme (`78`/`full`, US/UK/EU/AU only).
+  Rollback: `sizechart-rollback-so.json` in the session scratchpad.
+
 ## Still open
 
-- **The free-shipping claim can overstate on the SoCinched legging.**
-  `qualifiesForFreeShipping` says FREE when the bag holds an offer line or the total clears
-  `free_shipping_threshold` (75, which matches the store's general rate). That legging is
-  now on its own delivery profile at a flat $7.99 / $14.99 with **no** free tier, so a cart
-  of 5+ of them ($78.50) would read "Shipping FREE" and be charged $7.99. Narrow, and the
-  same overstatement already existed on the Halara bag's progress bar. Not patched here:
-  it is shipping copy, not cart wiring.
+- ~~The free-shipping claim can overstate on the SoCinched legging.~~ **Fixed 2026-12-14**
+  from both ends: the profile gained a free tier at $75+, and the bag now judges a bag
+  holding that product by the threshold alone.
+- **The store-wide $75 threshold is OFF at the rate card, and only the scrunch legging has
+  it.** On the `General profile` the conditioned `Standard $4.99` for $0-$74.99 is
+  **INACTIVE** and an unconditioned `Standard $0.00` is active - so almost everything in the
+  store ships free at any amount today. That is why `threshold_product_ids` lists one
+  product and not "everything except the V10": listing more would put a countdown on bags
+  that already ship free. Re-arming the General profile's conditional pair is a one-call
+  change and would start charging $4.99 under $75 on most of the catalogue - a pricing
+  decision, left for the owner.
 - **The announcement bar** still reads "Winter Sale - Buy 1, Get 1 Free + Free Shipping",
   which is not true for that product either.
 - **`fine_print` / the guarantee line** now shows "30-day money-back guarantee" store-wide.
   Worth checking against the real returns policy (see memory `celeste-no-free-exchanges`).
-- **The upsell is id-gated.** `leggings_product_ids` defaults to
-  `8057659490355,8021469331507`, so MATCH YOUR LEGGINGS does not appear on the other 59
-  products. Cosmetic, and deliberately left alone rather than guessed at.
-- Not rendered-tested with a cart on: the sports-bra pack, and a B2G1F free pair.
+- ~~The upsell is id-gated.~~ **Fixed 2026-12-14** - the bra card is offered in every bag.
+  `leggings_product_ids` still governs the clean name and the approved Black cart photo.
+- **The XL row's EU size now collides with 2XL's.** The existing XL row says EU 48; the V10
+  row copied in for 2XL also says EU 48 (the V10's own XL says 46). That is the pre-existing
+  one-size shift recorded in `celeste-size-chart-sources`, not something the new rows
+  introduced, and correcting it means changing a row the owner may have set deliberately.
+- **Rendering of the new bag states is not yet confirmed on the storefront.** The tagged
+  Cloudflare gate returned 429 / "Verifying your connection..." for cart writes and page
+  GETs during the verification window. The icon fix WAS confirmed in a real browser before
+  the gate closed; the badge, countdown and bra card are confirmed only as far as the
+  Admin-API read-back and the rendered config go.
 
 ### Corrected from the pre-apply draft
 `assets/sb-cart.js` does **not** price a free pair off the `_sb_free` label any more -
