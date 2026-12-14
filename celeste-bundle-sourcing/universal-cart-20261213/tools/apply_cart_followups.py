@@ -168,6 +168,18 @@ JS_EDITS = [
         esc(S.remove || 'Remove') + '</button>';
     }"""),
 
+("J5b the free line wears the product's own offer",
+ """    } else if (r.free) {
+      under = '<span class="sb-line__tag">' + esc(S.offer_tag || 'BUY 1, GET 1 FREE') + '</span>';""",
+ """    } else if (r.free) {
+      /* The free line says the offer the PRODUCT is on, not the panel's generic one. A
+         Buy 2 Get 1 Free product showed a free pair tagged "BUY 1, GET 1 FREE" directly
+         under a paid line reading "Buy 2, Get 1 Free" - the bag disagreeing with itself
+         about the offer the shopper had just earned. */
+      var freeOffer = OFFER_LABELS[String(it.product_id)];
+      under = '<span class="sb-line__tag">' +
+        esc(freeOffer ? freeOffer.toUpperCase() : (S.offer_tag || 'BUY 1, GET 1 FREE')) + '</span>';"""),
+
 ("J6 bra card is offered in every bag",
  """    if (BRA.enabled === true && rows.some(function (r) { return isLeggings(r.item); })) return pickBraPack(rows);""",
  """    /* The bras used to be offered only to a bag holding one of the two leggings
@@ -245,6 +257,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--theme", type=int, required=True)
     ap.add_argument("--router", required=True, help="path to the new sb-cart-router.liquid")
+    ap.add_argument("--only", default="",
+                    help="comma-separated edit-label prefixes, e.g. J5b. This script is "
+                         "one-shot - its anchors are the PRE-change text - so a later fix "
+                         "runs on its own rather than re-running the whole set.")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--i-know-this-is-live", action="store_true")
     a = ap.parse_args()
@@ -261,6 +277,8 @@ def main():
     live = M.read_files(a.theme, names)["files"]
     writes = {}
 
+    only = [x.strip() for x in a.only.split(",") if x.strip()]
+
     for name in (JS, SEC, CSS):
         raw = live[name]["content"]
         # These three files are CRLF on the theme; the anchors below are written
@@ -270,15 +288,18 @@ def main():
         crlf = "\r\n" in raw
         body = raw.replace("\r\n", "\n")
         for label, old, new_text in EDITS[name]:
+            if only and not any(label.startswith(x) for x in only):
+                continue
             n = body.count(old)
             print("  %-48s found %d" % (label, n))
             if n != 1:
                 sys.exit("ABORT: anchor not unique (%d) - %s" % (n, label))
             body = body.replace(old, new_text)
-        writes[name] = body.replace("\n", "\r\n") if crlf else body
+        if body != raw.replace("\r\n", "\n"):
+            writes[name] = body.replace("\n", "\r\n") if crlf else body
 
     router = io.open(a.router, encoding="utf-8", newline="").read()
-    if router != live[RTR]["content"]:
+    if not only and router != live[RTR]["content"]:
         writes[RTR] = router
         print("  %-48s %d -> %d bytes" % ("R1 router answers cart-drawer:open",
                                           len(live[RTR]["content"]), len(router)))
@@ -292,7 +313,7 @@ def main():
                         "backup-followups-%d-%s" % (a.theme, stamp))
     bdir = os.path.normpath(bdir)
     os.makedirs(bdir)
-    for name in names:
+    for name in writes:
         io.open(os.path.join(bdir, name.replace("/", "__")), "w",
                 encoding="utf-8", newline="").write(live[name]["content"])
     print("\nbackup -> %s" % bdir)

@@ -197,6 +197,12 @@ The badge gets its own chip (`.sb-line__pair--offer`, brand green) rather than t
 `sb-line__tag`: in this bag red means "this line costs nothing", and a paid line wearing it
 would be the bag contradicting its own prices.
 
+The **free** line reads from the same table (edit `J5b`, applied after the first live run
+caught it). It had been showing the panel's generic `offer_tag`, so a free pair earned on a
+Buy 2 Get 1 Free product was tagged **"BUY 1, GET 1 FREE"** directly under a paid line
+reading "Buy 2, Get 1 Free" - the bag disagreeing with itself about the offer the shopper
+had just earned. Both lines now say Buy 2, Get 1 Free, confirmed in a real tagged cart.
+
 **The badge is backed.** `automaticDiscountNodes` lists no B2G1F for this product, which is
 the listing lying exactly as `celeste-b2g1f-per-product-function` warns - the offer is the
 Shopify **Function** `DiscountAutomaticNode/1468850700339`, ACTIVE, scoped to collection
@@ -238,6 +244,26 @@ now offered whenever the pack config is enabled and the bag does not already hol
   from the V10's chart into this product's own key scheme (`78`/`full`, US/UK/EU/AU only).
   Rollback: `sizechart-rollback-so.json` in the session scratchpad.
 
+### Confirmed live, in a real tagged browser
+
+| check | result |
+|---|---|
+| header bag icon, empty cart | `.sb-cart.is-open`, URL unchanged, 0 page errors - twice, after each write |
+| 3 x $15.70 scrunch, server | `item_count 3`, `total_price 3140`, `total_discount 1570`, one line at `0` |
+| ...line name | "UltraSculpt™ Tummy Control Leggings" on one line |
+| ...offer chip | "Buy 2, Get 1 Free" on the paid line |
+| ...free line tag | "BUY 2, GET 1 FREE" (was "BUY 1, GET 1 FREE" before `J5b`) |
+| ...shipping bar | "You're $43.60 away from FREE SHIPPING", countdown class, track 42% |
+| ...shipping row | "Calculated at checkout" |
+| ...bra card | "UltraSculpt™ Sports Bras", 3 packs offered - on a bag holding **no** listed legging |
+| 16 pairs ($172.70 after the offer) | "You've unlocked FREE SHIPPING!", shipping row "FREE" |
+| cleanup | `/cart/clear.js` 200, `item_count 0` |
+| PDP render | theme 146022301747 main, 0 Liquid errors, sizes XS-4XL in the variant JSON, size chart carries the 2XL row |
+
+The bra card appearing on a scrunch-only bag is the "every cart" proof: that product is
+**not** in `leggingsProductIds` (`8057659490355,8021469331507`), which is exactly the case
+the old gate rejected.
+
 ## Still open
 
 - ~~The free-shipping claim can overstate on the SoCinched legging.~~ **Fixed 2026-12-14**
@@ -261,11 +287,12 @@ now offered whenever the pack config is enabled and the bag does not already hol
   row copied in for 2XL also says EU 48 (the V10's own XL says 46). That is the pre-existing
   one-size shift recorded in `celeste-size-chart-sources`, not something the new rows
   introduced, and correcting it means changing a row the owner may have set deliberately.
-- **Rendering of the new bag states is not yet confirmed on the storefront.** The tagged
-  Cloudflare gate returned 429 / "Verifying your connection..." for cart writes and page
-  GETs during the verification window. The icon fix WAS confirmed in a real browser before
-  the gate closed; the badge, countdown and bra card are confirmed only as far as the
-  Admin-API read-back and the rendered config go.
+- **One behaviour is not confirmed on the storefront: that a V10-only bag gets NO
+  countdown.** The tagged Cloudflare gate is intermittent and closed on cart writes before
+  that case ran. It follows from code that was confirmed - `thresholdApplies` returns false
+  unless a line's product id is in `thresholdProductIds`, which the rendered config shows is
+  `7844806524979` alone - but it has not been watched happen. Everything else was confirmed
+  in a real tagged browser against real carts (see below).
 
 ### Corrected from the pre-apply draft
 `assets/sb-cart.js` does **not** price a free pair off the `_sb_free` label any more -
