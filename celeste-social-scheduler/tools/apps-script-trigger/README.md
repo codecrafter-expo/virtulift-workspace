@@ -116,3 +116,36 @@ tagging by variant id, the resolution and bitrate gate, the duplicate-publish
 lock and the queue itself. The local Postiz in `C:\Users\keita\postiz` is also
 self-hosted on this laptop, so it dies with it — and its Cloudflare tunnel was
 repurposed for the creative gallery.
+
+## It now tells you when it breaks
+
+The failure that mattered was never a loud one. It was the quiet one: the token
+lapses, executions start failing in a panel nobody has open, and reels silently
+stop going out while the laptop is off. Three things close that.
+
+**Token expiry warning.** GitHub returns the token's own expiry date on every
+response, so the script reads it and emails you once a day when fewer than
+**14 days** remain — with the replacement steps in the mail, so you do not have
+to come back here. This matters because the PAT is the *only* expiring
+credential in the whole laptop-free path: the Meta publish token is a
+`SYSTEM_USER` token that reports `expires_at: NEVER` and already carries every
+scope it needs, and GitHub Actions authenticates itself.
+
+**Hard-stale alarm.** If the newest finished run is more than **180 minutes**
+old — four missed half-hourly cycles — you get an email. This catches the
+genuinely dangerous case: dispatches accepted, log cheerfully reading
+"dispatched", and nothing ever publishing.
+
+**Failure mail with the reason in it.** Time-driven triggers already email the
+owner when a run throws, but that mail is terse. The script now sends one that
+names what broke first, then rethrows so the execution is still recorded as
+failed.
+
+Every alert is capped at one per day per kind, so a persistent fault does not
+bury you. No email address appears anywhere in this file or the repository:
+`Session.getEffectiveUser()` resolves to whoever owns the script.
+
+> **Re-pasting this version asks for authorization again.** Sending mail is a
+> new permission, so the first run after you paste shows the consent screen a
+> second time. That is expected — approve it, or alerts silently never arrive,
+> which would defeat the point.

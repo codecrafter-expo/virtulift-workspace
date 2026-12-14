@@ -38,6 +38,20 @@ var REF = 'main';
 // two never disagree about what "stale" means.
 var STALE_MINUTES = 45;
 
+// A dispatch that is accepted but never produces a run is the dangerous
+// failure: the log still reads "dispatched", nothing publishes, and nobody
+// finds out. If the newest finished run is older than this, something is wrong
+// beyond ordinary lateness and it is worth an email. 180 min = four missed
+// half-hourly cycles.
+var HARD_STALE_MINUTES = 180;
+
+// The fine-grained PAT is the ONE credential here that expires. The Meta
+// publish token is a SYSTEM_USER token that never expires, and GitHub Actions
+// authenticates itself. So this is the single point of failure for the whole
+// laptop-free path, and when it lapses the only symptom is executions quietly
+// failing in a panel nobody opens. Warn by email while there is still time.
+var TOKEN_WARN_DAYS = 14;
+
 // Every number handed to Logger.log below is wrapped in String() on purpose.
 // Apps Script formats a %s number through its own coercion, which renders a
 // run id in exponential form: the first live run logged
@@ -52,6 +66,51 @@ function token_() {
       'Properties -> Add script property. See README.md.');
   }
   return t;
+}
+
+var LAST_TOKEN_EXPIRY = null;
+
+/**
+ * Email the script owner, at most once a day per key.
+ *
+ * Session.getEffectiveUser() is used deliberately so no email address is ever
+ * written into this file or into the repository: it resolves to whoever owns
+ * the script. Time-driven triggers already email the owner when a run throws,
+ * so this is for the failures that do NOT throw.
+ */
+function alert_(key, subject, body) {
+  var props = PropertiesService.getScriptProperties();
+  var k = 'alerted:' + key;
+  var last = Number(props.getProperty(k) || 0);
+  if (Date.now() - last < 24 * 60 * 60 * 1000) { return; }
+  try {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), subject, body);
+    props.setProperty(k, String(Date.now()));
+    Logger.log('alert sent: %s', subject);
+  } catch (e) {
+    Logger.log('could not send alert (%s): %s', subject, e.message);
+  }
+}
+
+/** Warn while the PAT can still be replaced calmly. */
+function checkTokenExpiry_() {
+  if (!LAST_TOKEN_EXPIRY) { return; }
+  var when = new Date(LAST_TOKEN_EXPIRY);
+  if (isNaN(when.getTime())) { return; }
+  var days = Math.floor((when - Date.now()) / 86400000);
+  if (days > TOKEN_WARN_DAYS) { return; }
+  alert_('token-expiry',
+    'Celeste publisher: GitHub token expires in ' + days + ' days',
+    'The fine-grained token this trigger uses expires on ' + when.toUTCString() +
+    ' (' + days + ' days).\n\n' +
+    'When it lapses, the Instagram publisher stops being triggered while your ' +
+    'laptop is off, and the only symptom is failing executions in the Apps ' +
+    'Script panel.\n\n' +
+    'Replace it at https://github.com/settings/personal-access-tokens ' +
+    '(fine-grained, resource owner codecrafter-expo, repository ' +
+    'virtulift-workspace only, permission Actions: Read and write), then put ' +
+    'the new value in this project under Project Settings -> Script ' +
+    'Properties -> GITHUB_TOKEN.');
 }
 
 function api_(path, method, payload) {
@@ -74,6 +133,14 @@ function api_(path, method, payload) {
   var res = UrlFetchApp.fetch('https://api.github.com/' + path, opts);
   var code = res.getResponseCode();
   var body = res.getContentText();
+  // GitHub returns the PAT's own expiry on every response. Stash it so
+  // checkPublisher can warn before it lapses rather than after.
+  try {
+    var hdrs = res.getAllHeaders() || {};
+    var exp = hdrs['github-authentication-token-expiration'] ||
+              hdrs['GitHub-Authentication-Token-Expiration'];
+    if (exp) { LAST_TOKEN_EXPIRY = String(exp); }
+  } catch (e) { /* header reading must never break the check itself */ }
   if (code === 401 || code === 403) {
     throw new Error(
       'GitHub rejected the token (HTTP ' + code + '). It is probably expired ' +
@@ -88,6 +155,22 @@ function api_(path, method, payload) {
 
 /** The function to put on a time-driven trigger. */
 function checkPublisher() {
+  try {
+    checkPublisher_();
+  } catch (e) {
+    // Time-driven triggers do email the owner on an exception, but that mail
+    // is terse and easy to ignore. Say what actually broke, then rethrow so
+    // the execution is still recorded as failed.
+    alert_('check-failed', 'Celeste publisher: trigger failed',
+           'checkPublisher threw:\n\n' + e.message +
+           '\n\nIf this says the token was rejected, it has expired or lost ' +
+           'its Actions permission. See the README next to this script.');
+    throw e;
+  }
+  checkTokenExpiry_();
+}
+
+function checkPublisher_() {
   var data = api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW +
                   '/runs?per_page=20');
   var runs = data.workflow_runs || [];
@@ -123,6 +206,17 @@ function checkPublisher() {
     Logger.log('STALE - run %s finished %s min ago, over the %s min threshold',
                String(newest.id), String(Math.round(ageMin)),
                String(STALE_MINUTES));
+    if (ageMin > HARD_STALE_MINUTES) {
+      // Dispatches are being accepted but runs are not appearing, or runs are
+      // appearing and dying. Either way this is past what lateness explains.
+      alert_('hard-stale',
+        'Celeste publisher: nothing has run for ' + Math.round(ageMin) + ' min',
+        'The newest finished run (' + String(newest.id) + ') ended ' +
+        Math.round(ageMin) + ' minutes ago, past the ' + HARD_STALE_MINUTES +
+        '-minute alarm.\n\nThis trigger is still firing, so the problem is ' +
+        'downstream: dispatches refused, runs failing, or the queue empty.\n\n' +
+        'Check https://github.com/codecrafter-expo/virtulift-workspace/actions');
+    }
   } else {
     Logger.log('no completed run on record - dispatching');
   }
