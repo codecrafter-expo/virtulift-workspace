@@ -1,7 +1,7 @@
 // V10 is an isolated fixed-price bundle. Never accept a price from line properties.
 export const V10_PRODUCT = 'gid://shopify/Product/8057659490355';
-const BASE_USD = 64.95;
-const TOTAL_USD = [64.95, 99.95, 129.95];
+const BASE_USD = 34.95;
+const TOTAL_USD = [34.95, 64.95, 99.95];
 const ZERO_DECIMAL = new Set(['BIF','CLP','DJF','GNF','JPY','KMF','KRW','MGA','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF']);
 const THREE_DECIMAL = new Set(['BHD','IQD','JOD','KWD','LYD','OMR','TND']);
 const attr = (line, key) => line[key]?.value;
@@ -58,8 +58,8 @@ export function v10Bundles(input) {
     }
     if (!valid || slots.size !== count) continue;
 
-    // Remainder minor units go to earlier paid slots: 57.48 + 57.47, or
-    // 53.32 + 53.32 + 53.31 in USD. Odd slots are genuinely free in checkout.
+    // Remainder minor units go to earlier paid slots: 32.48 + 32.47, or
+    // 33.32 + 33.32 + 33.31 in USD. Odd slots are genuinely free in checkout.
     const paidBase = Math.floor(targetTotal / tier), remainder = targetTotal % tier;
     const pending = [];
     for (let slot = 0; slot < count; slot++) {

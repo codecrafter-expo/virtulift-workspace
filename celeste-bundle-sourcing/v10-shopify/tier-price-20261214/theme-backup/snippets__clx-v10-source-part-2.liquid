@@ -1,0 +1,486 @@
+<script data-clx-pair-js>
+(function () {
+  function init(root) {
+    if (!root || root.getAttribute('data-clx-ready')) return;
+    root.setAttribute('data-clx-ready', '1');
+
+    var sid = root.getAttribute('data-section-id');
+    var section = root.closest('[data-section-id="' + sid + '"].pp-section-' + sid) ||
+                  document.querySelector('.pp-section-' + sid) || document;
+    var state = {paid:null,free:null,paid2:null,free2:null,paid3:null,free3:null};
+    var v10Count = 2;
+    var v10Roles = ['paid','free','paid2','free2','paid3','free3'];
+
+    function note(what) {
+      (window.__clxPair = window.__clxPair || []).push(what);
+      // survives the navigation to the bag, which otherwise wipes the page before a test
+      // (or a person with the console open) can read it
+      try {
+        var k = 'clxPairLog';
+        sessionStorage.setItem(k, ((sessionStorage.getItem(k) || '') + '|' + what).slice(-600));
+      } catch (e) {}
+    }
+
+    function swatchFor(colour) {
+      var all = section.querySelectorAll('.pdp-color-swatch-grid [data-option-value], ' +
+                                         '.pdp-color-swatch-grid .pdp-color-swatch');
+      for (var i = 0; i < all.length; i++) {
+        var v = all[i].getAttribute('data-option-value') ||
+                all[i].getAttribute('data-swatch') ||
+                (all[i].getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v === colour) return all[i];
+      }
+      return null;
+    }
+
+    var browse = document.querySelector('[data-clx-browse-root]');
+
+    /* Move a swatch into view WITHIN ITS OWN RAIL, horizontally, and nothing else.
+       scrollIntoView walks every scrollable ancestor it can find, the page included, so
+       tapping a colour under the gallery hauled the whole page down to the colour step
+       while the shopper was still looking at photographs. This touches one element's
+       scrollLeft or nothing at all. */
+    function nudgeIntoRail(el) {
+      var rail = el.parentElement;
+      while (rail && rail.scrollWidth <= rail.clientWidth) rail = rail.parentElement;
+      if (!rail || rail === document.body || rail === document.documentElement) return;
+      var r = el.getBoundingClientRect();
+      var b = rail.getBoundingClientRect();
+      var delta = 0;
+      if (r.left < b.left) delta = r.left - b.left;
+      else if (r.right > b.right) delta = r.right - b.right;
+      if (delta) rail.scrollBy({left: delta, behavior: 'smooth'});
+    }
+
+    function paint(role, colour, fromBrowse) {
+      state[role] = colour;
+      var label = root.querySelector('[data-clx-picked="' + role + '"]');
+      if (label) label.textContent = colour;
+      var src = null;
+      root.querySelectorAll('[data-clx-card="' + role + '"]').forEach(function (c) {
+        var on = c.getAttribute('data-clx-colour') === colour;
+        c.classList.toggle('is-on', on);
+        c.setAttribute('aria-checked', on ? 'true' : 'false');
+        if (on) {
+          src = c.getAttribute('data-clx-img');
+          // A colour chosen from the row under the thumbnails may be off the right edge
+          // of this rail; bring it in, or the card shows a name with no swatch marked.
+          nudgeIntoRail(c);
+        }
+      });
+      // the swatch rail has no picture of its own, so the step keeps one above it
+      var pv = root.querySelector('[data-clx-preview="' + role + '"] [data-clx-preview-img]');
+      if (pv && src) { pv.src = src; pv.alt = colour; }
+      if (typeof fillStrip === 'function') fillStrip(role, colour);
+
+      if (role === 'paid') {
+        document.dispatchEvent(new CustomEvent('clx:colour'));
+        if (browse) {
+          var name = browse.querySelector('[data-clx-browse-name]');
+          if (name) name.textContent = colour;
+          browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+            var on = b.getAttribute('data-clx-browse') === colour;
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+          });
+        }
+      }
+      root.dispatchEvent(new CustomEvent('clx:pair-change',{detail:{role:role,colour:colour}}));
+    }
+
+    function choose(role, colour) {
+      paint(role, colour);
+      if (role === 'paid') {
+        var sw = swatchFor(colour);
+        if (sw) sw.click();                         // let the theme do the real work
+      }
+    }
+
+    root.querySelectorAll('[data-clx-card]').forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        e.preventDefault();
+        choose(card.getAttribute('data-clx-card'), card.getAttribute('data-clx-colour'));
+      });
+    });
+
+    if (browse) {
+      browse.querySelectorAll('[data-clx-browse]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          choose('paid', b.getAttribute('data-clx-browse'));
+          // keep the chosen swatch in view on a rail that scrolls - sideways only
+          nudgeIntoRail(b);
+        });
+      });
+    }
+
+    var grid = section.querySelector('.pdp-color-swatch-grid');
+    if (grid && window.MutationObserver) {
+      new MutationObserver(function () {
+        var on = grid.querySelector('.pdp-color-swatch.active, [aria-checked="true"]');
+        if (!on) return;
+        var v = on.getAttribute('data-option-value') || on.getAttribute('data-swatch') ||
+                (on.getAttribute('aria-label') || '').replace(/^Select\s+/, '');
+        if (v && v !== state.paid) paint('paid', v);
+      }).observe(grid, {subtree: true, attributes: true,
+                        attributeFilter: ['class', 'aria-checked']});
+    }
+
+    /* ---- the swatch rail says, out loud, that it scrolls ----
+       Six colours do not fit the column. The fade and the chevron come off together the
+       moment the rail reaches its end, so the cue never points at colours that are
+       already on screen; a rail with nothing hidden is marked finished from the start. */
+    root.querySelectorAll('[data-clx-rail]').forEach(function (rail) {
+      var strip = rail.querySelector('.clx-pair__cards');
+      var more = rail.querySelector('[data-clx-railmore]');
+      var back = rail.querySelector('[data-clx-railback]');
+      if (!strip) return;
+
+      function mark() {
+        var hidden = strip.scrollWidth - strip.clientWidth - strip.scrollLeft;
+        rail.classList.toggle('is-end', hidden <= 2);
+        rail.classList.toggle('is-start', strip.scrollLeft <= 2);
+      }
+      /* ONE swatch per tap. Scrolling by most of the rail's width meant a single tap ran
+         to the end and the colours in between were never seen - the arrow behaved like
+         "go to last" rather than "show me the next one". The step is measured from a real
+         swatch and the real gap, so it stays right whatever those are set to. */
+      function step(dir) {
+        return function (e) {
+          e.preventDefault();
+          var sw = strip.querySelector('.clx-alo__sw');
+          var gap = parseFloat(getComputedStyle(strip).columnGap) || 8;
+          var delta = sw ? Math.round(sw.getBoundingClientRect().width + gap) : 40;
+          strip.scrollBy({left: dir * delta, behavior: 'smooth'});
+        };
+      }
+      strip.addEventListener('scroll', mark, {passive: true});
+      window.addEventListener('resize', mark);
+      if (more) more.addEventListener('click', step(1));
+      if (back) back.addEventListener('click', step(-1));
+      mark();
+      // the images above load late and can change the column width under us
+      setTimeout(mark, 400);
+      setTimeout(mark, 1600);
+    });
+
+    var first = root.querySelector('[data-clx-card="paid"].is-on');
+    var startColour = first ? first.getAttribute('data-clx-colour') : '';
+    paint('paid', startColour);
+    paint('free', startColour);
+    v10Roles.slice(2).forEach(function(role){paint(role,startColour);});
+
+    /* ---- the Alo card: swipe the photographs without leaving the choice ---- */
+    var colourMedia = null;
+    var mediaTag = document.querySelector('[data-clx-colour-media]');
+    if (mediaTag) {
+      try { colourMedia = JSON.parse(mediaTag.textContent); } catch (e) { colourMedia = null; }
+    }
+
+    function fillStrip(role, colour) {
+      if (!colourMedia) return;
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip) return;
+      var urls = (colourMedia[colour] || []).slice(0, 8);
+      if (window.CelesteV10PairGallery) urls = window.CelesteV10PairGallery.transformUrls(colour, urls);
+      strip.innerHTML = urls.map(function (u, i) {
+        return '<img class="clx-alo__shot" src="' + u + '" alt="' +
+               colour.replace(/"/g, '') + '" loading="' + (i ? 'lazy' : 'eager') +
+               '" decoding="async">';
+      }).join('');
+      strip.scrollLeft = 0;
+      if (dots) {
+        dots.innerHTML = urls.map(function (_, i) {
+          return '<span class="clx-alo__dot' + (i ? '' : ' is-on') + '"></span>';
+        }).join('');
+      }
+      if (window.CelesteV10PairGallery) window.CelesteV10PairGallery.mount(root, role);
+    }
+
+    function wireStrip(role) {
+      var strip = root.querySelector('[data-clx-strip="' + role + '"]');
+      var dots = root.querySelector('[data-clx-stripdots="' + role + '"]');
+      if (!strip || !dots) return;
+      strip.addEventListener('scroll', function () {
+        var w = strip.clientWidth || 1;
+        var i = Math.round(strip.scrollLeft / w);
+        Array.prototype.forEach.call(dots.children, function (d, j) {
+          d.classList.toggle('is-on', j === i);
+        });
+      }, {passive: true});
+    }
+    v10Roles.forEach(wireStrip);
+    // paint() ran before this block parsed the media, so fill the strips now that it has
+    v10Roles.forEach(function (r) { if (state[r]) fillStrip(r, state[r]); });
+
+    /* the bag's "Keep shopping" should come back HERE, not to a hard-coded product */
+    try {
+      sessionStorage.setItem('clxLastProduct', location.pathname + location.search);
+    } catch (e) {}
+
+    /* ---- the announcement bar rides under the header ---- */
+    function measureHeader() {
+      var hdr = document.querySelector(
+        '.hl-header, .shopify-section-header, header[role="banner"], #shopify-section-header, .hl-hdr');
+      var h = 0;
+      if (hdr) {
+        var cs = getComputedStyle(hdr);
+        if (cs.position === 'fixed' || cs.position === 'sticky') {
+          /* Where the header ENDS on screen, not how tall it is. On scroll the theme adds
+             `is-up` and slides the header up by 60px: the element stays 114px tall while
+             its bottom edge sits at 54. Reading the height pinned the bar at 114 and left
+             a 60px slot above it with the page scrolling through - which on a desktop
+             window reads as a green band cutting the page in half. Clamped at 0 so a
+             header scrolled fully out of view puts the bar at the top. */
+          h = Math.max(0, Math.round(hdr.getBoundingClientRect().bottom));
+        }
+      }
+      document.documentElement.style.setProperty('--clx-hdr', h + 'px');
+      var bar = document.querySelector('.clx-annc');
+      document.documentElement.style.setProperty(
+        '--clx-annc', bar ? Math.round(bar.getBoundingClientRect().height) + 'px' : '0px');
+    }
+    measureHeader();
+    addEventListener('resize', measureHeader, {passive: true});
+    addEventListener('scroll', measureHeader, {passive: true});
+
+    /* ---- the desktop gallery stops at six, and there is no way to ask for the rest ----
+       The theme marks the first six photographs of the chosen colour `is-visible` and
+       leaves the others at display:none, with no "show more" anywhere in the panel. Black
+       has eleven, so five were unreachable on a desktop window - and the column ran out
+       roughly a thousand pixels before the info panel did, which is the white void beside
+       the shipping rows.
+
+       The phone has the same cap, and that is worse: slots 7 and 8 of every colour are
+       the hand-in-pocket and rear-detail frames the owner picked out, so on a phone the
+       two photographs added on purpose were the two nobody could see. This was desktop
+       only at first, out of caution about the phone gallery being a carousel - it is
+       driven by the same `is-visible` class, so the same line of code serves both.
+
+       Only the chosen colour is revealed. Every colour's photographs are in this panel -
+       62 of them - so showing them all indiscriminately would put six colourways in one
+       gallery. */
+    function revealColour() {
+      var colour = state.paid;
+      if (!colour) return;
+      var max = {{ section.settings.sq_gallery_max | default: 8 }};
+      var mine = {};
+      var shown = 0;
+      var items = document.querySelectorAll(
+        '.pdp-media-panel .pdp-media-item[data-media-alt]');
+      Array.prototype.forEach.call(items, function (el) {
+        var alt = el.getAttribute('data-media-alt') || '';
+        if (alt.indexOf(colour + ' - ') !== 0) return;
+        /* Counted in DOM order, which is gallery order, and the theme's own six are the
+           first six - so this reveals the rest up to the limit and stops. Past it they
+           stay hidden: Black has eleven photographs and the owner wants eight. */
+        if (shown >= max) return;
+        shown++;
+        el.classList.add('is-visible');
+        var id = el.getAttribute('data-media-id');
+        if (id) mine[id] = 1;
+      });
+      /* The thumbnail rail is a separate set of buttons carrying the same cap, so
+         revealing the photographs alone left the strip showing six while the gallery
+         held ten - and the rail is how anyone on a phone knows there is more to see.
+         Matched on data-media-id rather than on position, which the colour filter
+         reorders. Only ever adds: which thumbs belong to which colour is the theme's
+         business and it is right about that. */
+      var thumbs = document.querySelectorAll('.pdp-mobile-media-thumb[data-media-id]');
+      Array.prototype.forEach.call(thumbs, function (b) {
+        if (mine[b.getAttribute('data-media-id')]) b.classList.add('is-visible');
+      });
+    }
+    // after the theme's own filter, not against it
+    document.addEventListener('clx:colour', function () { setTimeout(revealColour, 80); });
+    addEventListener('resize', revealColour, {passive: true});
+    setTimeout(revealColour, 300);
+    setTimeout(revealColour, 1500);
+
+    /* ---- the price rides on the button, and nowhere above it ---- */
+    document.documentElement.classList.add('clx-sqp-page');
+    document.body.classList.add('clx-sqp-page');
+
+    /* The struck price is what TWO pairs would have cost at the compare-at price, because
+       two pairs is what the button adds - showing one pair's compare-at next to a
+       one-pair price understated the offer. The live figure stays the single price that
+       is actually charged, which is what the cart and the checkout will say. */
+    function money(cents) {
+      if (window.Shopify && typeof Shopify.formatMoney === 'function') {
+        try { return Shopify.formatMoney(cents, Shopify.money_format); } catch (e) {}
+      }
+      return '$' + (cents / 100).toFixed(2);
+    }
+
+    function priceOnButton() {
+      var btn = section.querySelector('[data-clx-atc]');
+      if (!btn) return;
+      var amount = [6495,9995,12995][v10Count-1];
+      var expected='<span class="v10-atc-label">Add To Cart</span><span class="clx-atc-price"><del aria-label="Bundle value">'+money(6495*v10Count*2)+'</del><b>'+money(amount)+'</b></span><span class="v10-atc-arrow" aria-hidden="true">&rarr;</span>';
+      if(btn.innerHTML!==expected)btn.innerHTML=expected;
+    }
+
+    priceOnButton();
+    // the theme rewrites that price block on every variant change
+    if (window.MutationObserver) {
+      var pw = section.querySelector('.pdp-info-panel .pdp-block-price');
+      if (pw) new MutationObserver(priceOnButton)
+        .observe(pw, {childList: true, subtree: true, characterData: true});
+    }
+    // and after a colour change, because that is what moves the variant
+    document.addEventListener('clx:colour', priceOnButton);
+    document.addEventListener('clx:shipping', priceOnButton);
+
+    /* The bag router drops a "Check Your Cart" bar on screen the moment anything is
+       added - directly over an add-to-bag button that is still in view. Flag when the
+       real button has gone past, and let the CSS decide. */
+    var atcForFlag = document.querySelector('[data-clx-atc]');
+    if (atcForFlag && window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          var past = !e.isIntersecting && e.boundingClientRect.top < 0;
+          document.documentElement.classList.toggle('clx-past-atc', past);
+          document.body.classList.toggle('clx-past-atc', past);
+        });
+      }, {threshold: 0}).observe(atcForFlag);
+    }
+
+    /* ---------------------------------------------------------------- bag */
+    var variants = [];
+    try {
+      variants = JSON.parse(document.getElementById('ProductJson-' + sid).textContent) || [];
+    } catch (e) { variants = []; }
+    var colourPos = parseInt(root.getAttribute('data-colour-position'), 10) || 1;
+
+    function chosen(pos) {
+      var el = section.querySelector(
+        '.pdp-option-selector.active[data-option-position="' + pos + '"]');
+      return el ? el.getAttribute('data-option-value') : null;
+    }
+    function findVariant(colour) {
+      for (var i = 0; i < variants.length; i++) {
+        var v = variants[i], ok = true;
+        for (var p = 1; p <= 3; p++) {
+          var want = p === colourPos ? colour : chosen(String(p));
+          if (want == null) { ok = false; break; }
+          if (String(v['option' + p]) !== String(want)) { ok = false; break; }
+        }
+        if (ok) return v;
+      }
+      return null;
+    }
+
+    /* Two lines of quantity 1, not one of quantity 2: Shopify merges identical variants
+       into a single line unless their properties differ, and the bag has to be able to
+       name one of them the free pair. These property names are the ones
+       assets/sb-pdp.js already uses on the live page, so both pages read the same in the
+       bag and on the order. keepalive, because the theme navigates to the bag the moment
+       it is done and a plain fetch would be cancelled in flight. */
+    /* The add-to-bag button is a plain submit inside the theme's product form tag (a
+       Liquid tag written out here, even inside a JS comment, is still parsed - it opened
+       a form block and broke the case/when around this script). There is no
+       theme JavaScript on it at all, which is why the page used to leave for /cart: that
+       was the browser posting the form. So the form's own submit event is the honest place
+       to take over, and preventDefault there is enough. No racing, no second line, and the
+       shopper stays on the page.
+
+       Two lines of quantity 1, not one of quantity 2: Shopify merges identical variants
+       into one line unless their properties differ, and the bag has to be able to name one
+       of them the free pair. These property names are the ones assets/sb-pdp.js already
+       writes on the live page, so sections/sb-cart.liquid reads this bag the same way it
+       reads that one. */
+    /* ------------------------------------------------------------------
+       A FETCH NOBODY HAS WRAPPED.
+
+       assets/hl-drawer.js patches window.fetch store-wide and sends every successful
+       /cart/add.js to goToBag(), which calls location.assign('/cart?view=halara'). That
+       is the owner's own 2026-09-30 decision and it still stands on a phone. From 768px
+       up the owner asked for a drawer instead, and a drawer cannot open on a page that is
+       leaving - so the add goes out on a fetch taken from a blank same-origin iframe,
+       which that patch never touched. about:blank inherits this origin, so the session
+       cookie rides along exactly as it would on window.fetch.
+
+       The iframe is kept until the request settles, because removing it tears down the
+       context the request belongs to. If anything here fails we fall back to the page's
+       own fetch, which means a navigation rather than a drawer - the add still happens,
+       which is the part that matters. */
+    var DRAWER_MIN = 768;
+    function wantsDrawer() {
+      return (window.innerWidth || document.documentElement.clientWidth || 0) >= DRAWER_MIN;
+    }
+    function cleanFetch() {
+      try {
+        var f = document.createElement('iframe');
+        f.setAttribute('aria-hidden', 'true');
+        f.setAttribute('tabindex', '-1');
+        f.style.cssText = 'position:absolute;width:0;height:0;border:0;opacity:0;left:-9999px';
+        document.documentElement.appendChild(f);
+        var w = f.contentWindow;
+        if (!w || typeof w.fetch !== 'function') { f.remove(); return null; }
+        return {call: w.fetch.bind(w), drop: function () {
+          try { f.remove(); } catch (e) {}
+        }};
+      } catch (e) { return null; }
+    }
+
+    var cartPending = false;
+    function addBothPairs(e) {
+      if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (cartPending) return true;
+      if (!window.CelesteV10Cart) {
+        var error = section.querySelector('[data-v10-cart-error]');
+        if (!error) {
+          error = document.createElement('p');
+          error.setAttribute('data-v10-cart-error', '');
+          error.setAttribute('role', 'alert');
+          section.querySelector('[data-clx-atc]').insertAdjacentElement('afterend', error);
+        }
+        error.textContent = 'Your bag could not load. Please refresh the page and try again.';
+        return true;
+      }
+      var pairs = v10Roles.slice(0, v10Count * 2).map(function(role) {
+        return {role: role, colour: state[role], variant: findVariant(state[role])};
+      });
+      cartPending = true;
+      Promise.resolve(window.CelesteV10Cart.add({
+        section: section, pairs: pairs, n: v10Count,
+        selection: {length: chosen('2'), size: chosen('3')},
+        fetcher: cleanFetch()
+      })).finally(function() { cartPending = false; });
+      return true;
+    }
+
+    // Own only this V10 section. Do not fall back to the native one-variant form.
+    function atcClick(e) {
+      var hit = e.target && e.target.closest && e.target.closest('[data-clx-atc]');
+      if (!hit || !section.contains(hit)) return;
+      addBothPairs(e);
+    }
+    document.addEventListener('click', atcClick, true);
+
+
+    // the variants are parsed by now, so the button can carry its price
+    priceOnButton();
+    if(window.CelesteV10) window.CelesteV10.mount({root:root,section:section,
+      setTier:function(n){v10Count=n;priceOnButton();},
+      getColours:function(){return v10Roles.slice(0,v10Count*2).map(function(role){return state[role];});},
+      applyColours:function(colours){
+        if(!Array.isArray(colours)||colours.length!==v10Count*2)return;
+        colours.forEach(function(colour,i){choose(v10Roles[i],colour);});
+      }
+    });
+    section.addEventListener('submit',function(e){
+      if(e.target.matches('form[action*="/cart/add"]')){e.preventDefault();e.stopImmediatePropagation();addBothPairs(e);}
+    },true);
+
+  }
+
+  function boot() {
+    document.querySelectorAll('[data-clx-pair]').forEach(init);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  document.addEventListener('shopify:section:load', boot);
+})();
+</script>
