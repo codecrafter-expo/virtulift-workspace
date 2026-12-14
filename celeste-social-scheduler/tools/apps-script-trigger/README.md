@@ -1,0 +1,118 @@
+# Cloud trigger for the Instagram publisher (Google Apps Script)
+
+Publishing already happens on GitHub's servers. The **trigger** was the part
+still tied to this laptop, and that is what this fixes.
+
+## Why it is needed
+
+`instagram-publisher.yml` declares `on.schedule` with `cron: '7,37 * * * *'`.
+GitHub has never honoured it. As of 2026-12-14 the repository had 11 workflow
+runs and **every one was `event=workflow_dispatch`; zero were
+`event=schedule`** — while the schedule block sits on the default branch, the
+workflow reports `state: active`, the repo is not a fork and not archived, and
+moving the cron off the top of the hour (the documented remedy for *delayed*
+schedules) changed nothing. The problem is not delay; the scheduler simply does
+not fire here.
+
+The gap is measurable: on 2026-12-14 nothing published between 01:59Z and
+06:27Z while nine slots sat due.
+
+## What it does
+
+Every 30 minutes, on Google's servers, it asks GitHub how long since the
+publisher last finished. If that is over 45 minutes and nothing is currently
+running, it dispatches the workflow. That is all. The publish still happens on
+GitHub's runners, against the queue on the `scheduler-state` branch, through
+the same code path as always.
+
+**It costs almost nothing.** The check runs on Google and uses no Actions
+minutes. It only dispatches when the publisher has gone quiet — and while the
+laptop is awake its own watchdog gets there first, so this finds a recent run
+and does nothing. It adds Actions minutes only when the laptop is off, which is
+exactly when you want them.
+
+## Setup (about five minutes, once)
+
+### 1. Make the GitHub token
+
+<https://github.com/settings/personal-access-tokens/new> — a **fine-grained**
+token, least privilege:
+
+- **Resource owner:** `codecrafter-expo`
+- **Repository access:** Only select repositories → `virtulift-workspace`
+- **Permissions:** `Actions` → **Read and write**. Nothing else. (Read-only
+  cannot dispatch; `Contents` is not needed.)
+- **Expiration:** your call. A fine-grained token cannot be set to never
+  expire, so put the expiry date in your calendar — when it lapses the script
+  starts failing with HTTP 401 and `testConnection` will say so.
+
+Copy it once; GitHub will not show it again.
+
+### 2. Make the Apps Script project
+
+1. <https://script.google.com> → **New project**, name it
+   *Celeste publisher trigger*.
+2. Replace the contents of `Code.gs` with this folder's `Code.gs`.
+3. **Project Settings** (gear) → **Script Properties** → **Add script
+   property**: name `GITHUB_TOKEN`, value the token you just made. **Save.**
+
+> Paste the token only into Script Properties. Never into the script body —
+> and never into a chat box, which writes it to history in clear.
+
+### 3. Prove it, then arm it
+
+1. Pick `testConnection` in the function dropdown → **Run**. Approve the
+   authorization prompt the first time (it needs `script.external_request` to
+   reach api.github.com). **View → Logs** should say `token works` and list
+   recent runs. If it says GitHub rejected the token, the Actions permission is
+   read-only or the resource owner is wrong.
+2. Pick `installTrigger` → **Run**. Logs: `installed: checkPublisher every 30
+   minutes`. Re-running it is safe — it clears its own old trigger first.
+
+Check **Triggers** (clock icon) to see it listed, and **Executions** to watch
+it work. A healthy execution logs `healthy - run <id> finished N min ago`.
+
+### 4. Prove it for real
+
+Shut the laptop for an hour with slots due, then look at Executions and at the
+run list:
+
+```
+gh run list --repo codecrafter-expo/virtulift-workspace \
+  --workflow instagram-publisher.yml --limit 10
+```
+
+A run you did not start, while the laptop was off, is the proof.
+
+## Trigger layers
+
+| layer | interval | threshold | needs the laptop |
+|---|---|---|---|
+| GitHub `on.schedule` | 7,37 * * * * | — | no — **but never fires** |
+| `tools/cron_watchdog.py` (Task Scheduler) | 15 min | 45 min | **yes** |
+| this Apps Script | 30 min | 45 min | **no** |
+| cloud scheduled task `trig_013Q7ikQFPha7cr34GWeLKro` | 2 h | 150 min | no — **paused, needs repo access** |
+
+Any one of them is enough. They cannot double-post: each stands down while a
+run is in flight, and the publisher claims a slot as `publishing` on disk
+before it contacts Meta.
+
+## If you would rather not use Google
+
+The Claude cloud scheduled task above does the same job with **no new token
+anywhere** — it uses the Claude↔GitHub connection you already have. It is built
+and paused, failing only with *"GitHub access to this repository is not enabled
+for this session"*, which a run cannot grant itself. To fix: a new chat on
+claude.ai, ask it to add `codecrafter-expo/virtulift-workspace` to the cloud
+environment, then recreate the task from that chat.
+
+Cloudflare Workers Cron and Vercel Cron both work too, and both need the same
+fine-grained token in their own secret store — so they are the same five
+minutes of setup with one more account involved.
+
+**Postiz, Buffer and Metricool are not alternatives here.** They are
+publishers, not triggers. Swapping to one means giving up Instagram product
+tagging by variant id, the resolution and bitrate gate, the duplicate-publish
+lock and the queue itself. The local Postiz in `C:\Users\keita\postiz` is also
+self-hosted on this laptop, so it dies with it — and its Cloudflare tunnel was
+repurposed for the creative gallery.
