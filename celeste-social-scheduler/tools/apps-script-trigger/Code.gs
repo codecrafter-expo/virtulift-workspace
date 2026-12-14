@@ -259,18 +259,30 @@ function checkPublisher_() {
 //   gh run list --repo codecrafter-expo/virtulift-workspace --limit 40 \
 //      --json createdAt --jq '.[].createdAt'
 //
-// COST. Every fire is a billable GitHub Actions run on a PRIVATE repo, and
-// GitHub Free grants a $12/month compute allowance, not free minutes. A run
-// costs roughly 50s of fixed overhead (two checkouts, Python, pip) plus about
-// 25s per reel it publishes, so the bill scales with the number of FIRES, not
-// the number of posts. Measured against a ~100-post day:
-//     30 min  ->  48 fires/day  ~= $19/month
-//     15 min  ->  96 fires/day  ~= $29/month
-//     10 min  -> 144 fires/day  ~= $39/month
+// COST, and the counter-intuitive bit. Every fire is a billable GitHub
+// Actions run on a PRIVATE repo, and GitHub Free grants a $12/month compute
+// allowance rather than free minutes. Crucially GitHub bills each JOB ROUNDED
+// UP TO THE WHOLE MINUTE, so a 20-second run that finds nothing due still
+// costs a full minute. That rounding, not the post count, is what drives the
+// bill -- and it means a FASTER trigger can be CHEAPER than a slower one.
+//
+// Measured 2026-12-14: ~22s of fixed overhead (two checkouts, Python, pip),
+// plus ~30s per reel actually published. Over an 18-hour posting window at
+// ~100 posts/day:
+//     55 min  ->  19 fires, ~2 min each  ~= $14/month   (where it was)
+//     30 min  ->  36 fires, ~2 min each  ~= $17/month
+//     15 min  ->  72 fires, ~2 min each  ~= $35/month   <- tips over 60s
+//     10 min  -> 108 fires, ~1 min each  ~= $26/month   <- stays under
+// At 15 minutes each run carries ~1.4 posts, so ~64s, which bills as two
+// minutes. At 10 minutes it carries ~0.9, so ~49s, which bills as one. Ten is
+// therefore both tighter AND cheaper. Those two numbers straddle the 60-second
+// boundary by seconds, so treat the ordering as real but the amounts as rough,
+// and read the actual spend at https://github.com/settings/billing.
+//
 // Going faster buys tighter spacing and nothing else: due_slots() hands back
-// every due slot, so a slow trigger still drains the whole backlog in one
-// pass and still posts all 100. It just posts them in bursts.
-var TRIGGER_MINUTES = 15;
+// every due slot, so even a slow trigger drains the whole backlog in one pass
+// and still posts all 100. It just posts them in bursts.
+var TRIGGER_MINUTES = 10;
 
 /** Run once by hand to install the trigger. Safe to re-run. */
 function installTrigger() {

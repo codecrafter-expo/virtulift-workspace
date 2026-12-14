@@ -19,7 +19,7 @@ The gap is measurable: on 2026-12-14 nothing published between 01:59Z and
 
 ## What it does
 
-Every 15 minutes (`TRIGGER_MINUTES` in Code.gs), on Google's servers, it
+Every 10 minutes (`TRIGGER_MINUTES` in Code.gs), on Google's servers, it
 asks GitHub how long since the
 publisher last finished. If that is over 45 minutes and nothing is currently
 running, it dispatches the workflow. That is all. The publish still happens on
@@ -67,7 +67,7 @@ Copy it once; GitHub will not show it again.
    reach api.github.com). **View → Logs** should say `token works` and list
    recent runs. If it says GitHub rejected the token, the Actions permission is
    read-only or the resource owner is wrong.
-2. Pick `installTrigger` → **Run**. Logs: `installed: checkPublisher every 15
+2. Pick `installTrigger` → **Run**. Logs: `installed: checkPublisher every 10
    minutes`. Re-running it is safe — it clears its own old trigger first.
 
 Check **Triggers** (clock icon) to see it listed, and **Executions** to watch
@@ -91,7 +91,7 @@ A run you did not start, while the laptop was off, is the proof.
 |---|---|---|---|
 | GitHub `on.schedule` | 7,37 * * * * | — | no — **but never fires** |
 | `tools/cron_watchdog.py` (Task Scheduler) | 15 min | 45 min | **yes** |
-| this Apps Script | 15 min | 45 min | **no** |
+| this Apps Script | 10 min | 45 min | **no** |
 | cloud scheduled task `trig_013Q7ikQFPha7cr34GWeLKro` | 2 h | 150 min | no — **paused, needs repo access** |
 
 Any one of them is enough. They cannot double-post: each stands down while a
@@ -164,7 +164,7 @@ bury you. No email address appears anywhere in this file or the repository:
 
 ## Cadence, and why the number here is only a request
 
-Changed to 15 minutes on 2026-12-14. Set it in `TRIGGER_MINUTES` in `Code.gs`,
+Changed to 10 minutes on 2026-12-14. Set it in `TRIGGER_MINUTES` in `Code.gs`,
 then **re-run `installTrigger`** -- editing the file alone changes nothing,
 because the trigger lives in the Apps Script project, not in this repo.
 
@@ -178,10 +178,13 @@ gh run list --repo codecrafter-expo/virtulift-workspace --limit 40 \
    --json createdAt --jq '.[].createdAt' | sort
 ```
 
-**Faster costs money.** Each fire is a billable Actions run on a private repo,
-and GitHub Free grants a $12/month compute allowance rather than free minutes.
-A run is ~50s of fixed overhead plus ~25s per reel, so the bill tracks the
-number of fires: 30 min is roughly $19/month, 15 min $29, 10 min $39, against
-a ~100-post day. Buying a faster trigger buys spacing only -- `due_slots()`
+**Faster costs money, but not monotonically.** Each fire is a billable Actions
+run on a private repo, against a $12/month compute allowance rather than free
+minutes -- and GitHub rounds every job UP to a whole minute. A run is ~22s of
+overhead plus ~30s per reel, so over an 18-hour window at ~100 posts/day:
+55 min ~= $14, 30 min ~= $17, **15 min ~= $35**, **10 min ~= $26**. Fifteen is
+dearer than ten because its runs carry ~1.4 posts (~64s, billed as two minutes)
+while ten carries ~0.9 (~49s, billed as one). They straddle the 60-second
+boundary by seconds, so trust the ordering more than the amounts. Buying a faster trigger buys spacing only -- `due_slots()`
 returns every due slot, so even a slow trigger drains the backlog and posts
 all 100. It just posts them in bursts.
