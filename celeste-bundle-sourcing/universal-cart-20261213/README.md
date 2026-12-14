@@ -259,6 +259,15 @@ now offered whenever the pack config is enabled and the bag does not already hol
 | 16 pairs ($172.70 after the offer) | "You've unlocked FREE SHIPPING!", shipping row "FREE" |
 | cleanup | `/cart/clear.js` 200, `item_count 0` |
 | PDP render | theme 146022301747 main, 0 Liquid errors, sizes XS-4XL in the variant JSON, size chart carries the 2XL row |
+| V10-only bag, $67.94 | **no banner at all** - the exemption holds; line reads "UltraSculpt™ Leggings", no chip; bra card offered |
+| tank-only bag, $22.94 | no banner; bra card offered - a non-legging, non-bra product |
+
+The last two were measured by serving the bag a cart payload in the real response's shape
+with only the product swapped, because the Cloudflare gate had closed on cart writes again.
+The payload has to include the **$2.99 Package Protection line**: `refresh()` runs
+`reconcileProtection()` before it paints, and that WRITES to the cart when the line is
+missing - so a stub without it never paints at all and the bag reads as broken when it is
+not. That cost a detour; it is in memory now.
 
 The bra card appearing on a scrunch-only bag is the "every cart" proof: that product is
 **not** in `leggingsProductIds` (`8057659490355,8021469331507`), which is exactly the case
@@ -287,12 +296,11 @@ the old gate rejected.
   row copied in for 2XL also says EU 48 (the V10's own XL says 46). That is the pre-existing
   one-size shift recorded in `celeste-size-chart-sources`, not something the new rows
   introduced, and correcting it means changing a row the owner may have set deliberately.
-- **One behaviour is not confirmed on the storefront: that a V10-only bag gets NO
-  countdown.** The tagged Cloudflare gate is intermittent and closed on cart writes before
-  that case ran. It follows from code that was confirmed - `thresholdApplies` returns false
-  unless a line's product id is in `thresholdProductIds`, which the rendered config shows is
-  `7844806524979` alone - but it has not been watched happen. Everything else was confirmed
-  in a real tagged browser against real carts (see below).
+- **The V10 bag says "Calculated at checkout" even though the V10 ships free at any
+  amount** (profile `AutoDS Free Shipping`). Unchanged by this work and it errs safe -
+  understating shipping costs nobody - but it is a conversion cue the product has earned
+  and does not get. Saying FREE there is a one-line setting away once somebody confirms
+  that profile is the one it will keep.
 
 ### Corrected from the pre-apply draft
 `assets/sb-cart.js` does **not** price a free pair off the `_sb_free` label any more -
