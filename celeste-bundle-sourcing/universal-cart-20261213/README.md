@@ -333,6 +333,58 @@ The full title is 50 characters and bottomed the auto-fit out at its 9.5px floor
 shows the short name **UltraSculpt(tm) Everyday Leggings** (`line_names`), 14px and unclipped -
 the same treatment the other two leggings already get.
 
+## One row per pair, 2026-12-14
+
+Shopify keeps two pairs of the same variant on ONE cart line of quantity two. The bag used to
+print that line once with a "Qty 2" beside it; it now prints what a shopper counts - two
+pairs, two rows - and Remove on a row takes ONE pair off instead of the whole line
+(`data-sb-dec`, which reads the line's current quantity and steps it down by one).
+
+**Rendering only.** `expandRows()` is called at the point the lines are built and nowhere
+else. Everything that reasons about the bag - the totals, the free-shipping basis, which
+upsell to show, which offer tier the shopper has reached - still runs on the real
+unexpanded rows, because those are what Shopify holds. Splitting for arithmetic would
+double-count.
+
+A bundle, a bra pack, a tank trio and the protection line are **not** split: each is one
+thing with an internal quantity, and its Remove takes the whole set.
+
+Each split row shows that pair's own share - `effective / qty`, an exact divide, since
+`effective` is a line total. Three discounted pairs read $19.96 each against a struck
+$24.95, and the three sum to the $59.88 Shopify bills.
+
+### The shipping bar the Everyday legging was missing
+
+It had none because it was correctly not in `threshold_product_ids`: its profile was a flat
+$7.99 / $12.99 with **no free tier**, so there was nothing to count down to. A bar there
+would have promised a discount that did not exist.
+
+Fixed in the rate card first, then the bag. Profile `98508275763` now carries the same shape
+as the scrunch legging's: `Standard $7.99` conditioned `<= $73.99`, a second
+`Standard $0.00` conditioned `>= $74.00`, Expedited $12.99 unconditioned. Only then was the
+product added to `threshold_product_ids`. Read back from the Admin API before the theme was
+touched.
+
+Note for next time: `deliveryProfileUpdate` takes **`priceConditionsToCreate`** on a method
+definition, not `conditionsToCreate`, and its `criteria` is a `MoneyInput` - the
+field/operator shape the read query returns is not the shape the write takes.
+
+### Confirmed live, in a real tagged browser (split rows)
+
+| bag | rows | what each row shows |
+|---|---|---|
+| 2 x Everyday | **2** | $24.95 struck -> $22.46, chip "Buy 3, 20% Off", bar "You're $26.09 away" |
+| 3 x Everyday | **3** | $24.95 struck -> $19.96 each, total $62.87, bar "You're $11.13 away" |
+| 3 x scrunch (2 paid + 1 free) | **3** | two paid rows at $15.70 with per-pair Remove, free row keeps its BUY 2, GET 1 FREE tag |
+
+No "Qty" label survives anywhere in those bags, and every paid row's Remove is a decrement.
+
+Then the real thing, on the live store with a real cart: add 3, click one row's Remove ->
+the bag goes 3 rows to 2, $62.87 to $47.91, and `/cart.js` agrees the line is now quantity
+2. Zero page errors from our code. (A stubbed `/cart.js` makes Shopify's own analytics
+bundle log `analyticsProcessingAllowed`; the string appears nowhere in `sb-cart.js` and the
+real-cart run is clean.)
+
 ### Confirmed live, in a real tagged browser
 
 | check | result |

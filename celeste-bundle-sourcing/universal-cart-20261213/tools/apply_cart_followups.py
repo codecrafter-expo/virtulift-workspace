@@ -591,6 +591,115 @@ SEC_EDITS += [
 
 EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
 
+
+JS_EDITS += [
+("P1 one row per pair",
+ """  function qtyLabel(r) {""",
+ """  /* ONE ROW PER PAIR.
+
+     Shopify keeps two pairs of the same variant on ONE cart line of quantity two, and the
+     bag used to print that line once with a "Qty 2" beside it. The owner wants what a
+     shopper counts: two pairs, two rows. So the line is split for rendering only - each row
+     carries the same item but a quantity of one and that one pair's own price, and Remove on
+     it takes ONE pair off rather than the whole line.
+
+     Rendering only. Everything that reasons about the bag - the totals, the free-shipping
+     basis, which upsell to show, which offer tier the shopper has reached - keeps working on
+     the real, unexpanded rows, because those are what Shopify actually holds. Splitting for
+     arithmetic would double-count.
+
+     A bundle, a bra pack, a tank trio or the protection line is NOT split: those are one
+     thing with an internal quantity, and their Remove takes the whole set. */
+  function splittable(r) {
+    if (r.qty < 2 || r.addon || r.set) return false;
+    var it = r.item;
+    return !protectionLine(it) && !braInfo(it) && !braSingleLine(it) && !tankTrioLine(it);
+  }
+
+  function expandRows(rows) {
+    var out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!splittable(r)) { out.push(r); continue; }
+      for (var n = 0; n < r.qty; n++) {
+        var one = {};
+        for (var k in r) { if (Object.prototype.hasOwnProperty.call(r, k)) one[k] = r[k]; }
+        one.qty = 1;
+        // effective and compare are per-line totals; one pair's share is an exact divide.
+        one.effective = r.effective / r.qty;
+        one.compare = r.compare / r.qty;
+        one.split = true;
+        out.push(one);
+      }
+    }
+    return out;
+  }
+
+  /* Remove on a split row means "one fewer", not "none of these". */
+  function rmAttr(r, it) {
+    return (r.split ? 'data-sb-dec="' : 'data-sb-remove="') + esc(it.key) + '"';
+  }
+
+  function decrement(key) {
+    var c = CART_NOW || cart;
+    var q = 0;
+    if (c && c.items) {
+      for (var i = 0; i < c.items.length; i++) {
+        if (String(c.items[i].key) === String(key)) { q = Number(c.items[i].quantity) || 0; break; }
+      }
+    }
+    change(key, q > 1 ? q - 1 : 0);
+  }
+
+  function qtyLabel(r) {"""),
+
+("P2 render the expanded rows",
+ """    html += rows.map(lineHtml).join('');""",
+ """    html += expandRows(rows).map(lineHtml).join('');"""),
+
+("P3 pair-1 row",
+ """          : '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+              esc(S.remove || 'Remove') + '</button>') +""",
+ """          : '<button type="button" class="sb-line__rm" ' + rmAttr(r, it) + '>' +
+              esc(S.remove || 'Remove') + '</button>') +"""),
+
+("P4 offer row",
+ """        '<span class="sb-line__pair sb-line__pair--offer">' + esc(offerLabelFor(it)) + '</span>' +
+        '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+          esc(S.remove || 'Remove') + '</button></div>';""",
+ """        '<span class="sb-line__pair sb-line__pair--offer">' + esc(offerLabelFor(it)) + '</span>' +
+        '<button type="button" class="sb-line__rm" ' + rmAttr(r, it) + '>' +
+          esc(S.remove || 'Remove') + '</button></div>';"""),
+
+("P5 plain row",
+ """    } else {
+      under = '<button type="button" class="sb-line__rm" data-sb-remove="' + esc(it.key) + '">' +
+        esc(S.remove || 'Remove') + '</button>';
+    }""",
+ """    } else {
+      under = '<button type="button" class="sb-line__rm" ' + rmAttr(r, it) + '>' +
+        esc(S.remove || 'Remove') + '</button>';
+    }"""),
+
+("P6 handle the decrement click",
+ """    var rm = e.target.closest('[data-sb-remove]');
+    if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }""",
+ """    var dec = e.target.closest('[data-sb-dec]');
+    if (dec) { decrement(dec.getAttribute('data-sb-dec')); return; }
+    var rm = e.target.closest('[data-sb-remove]');
+    if (rm) { change(rm.getAttribute('data-sb-remove'), 0); return; }"""),
+]
+
+SEC_EDITS += [
+("P7 the Everyday legging gets the bar too",
+ """    { "type": "text", "id": "threshold_product_ids", "label": "Free shipping threshold applies to",
+      "default": "7844806524979",""",
+ """    { "type": "text", "id": "threshold_product_ids", "label": "Free shipping threshold applies to",
+      "default": "7844806524979,7844806492211","""),
+]
+
+EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--theme", type=int, required=True)
