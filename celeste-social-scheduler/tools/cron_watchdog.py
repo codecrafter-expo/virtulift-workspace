@@ -62,11 +62,51 @@ def log(msg: str) -> None:
         pass
 
 
-def gh(*args: str, timeout: int = 120) -> subprocess.CompletedProcess:
+# gh phones home to check for a new release on EVERY invocation, and that
+# check is what hung this watchdog. MEASURED 2026-12-14, same command, three
+# runs each, from a subprocess exactly as below:
+#     as shipped .............. 6.2s, 53.0s, 1.4s
+#     GH_NO_UPDATE_CHECKER=1 .. 1.2s,  1.3s, 2.0s
+# Under Task Scheduler the slow case blew past the old 120s timeout and the
+# watchdog logged "CANNOT REACH ACTIONS" instead of checking anything. On
+# 2026-12-14 that was 16 of 22 runs -- so for most of the day the publisher
+# had NO safety net at all, which is how a 41-minute posting gap went
+# unnoticed. The network was never the problem: the same call from an
+# interactive shell took 1-2 seconds throughout.
+#
+# Keep GH_NO_UPDATE_CHECKER set. Do not "clean up" this env dict.
+GH_ENV = {
+    "GH_NO_UPDATE_CHECKER": "1",   # the actual fix
+    "GH_PROMPT_DISABLED": "1",     # never block waiting for a terminal
+    "GH_PAGER": "cat",
+    "NO_COLOR": "1",
+}
+
+
+def gh(*args: str, timeout: int = 45, attempts: int = 3) -> subprocess.CompletedProcess:
+    """Run gh, retrying briefly rather than blocking for one long timeout.
+
+    Three 45s tries beat one 120s try: the failure mode here is an occasional
+    stalled connection, and a fresh process gets a fresh one. The total stays
+    under the 5-minute gap between watchdog runs even in the worst case.
+    """
     exe = shutil.which("gh")
     if not exe:
         raise RuntimeError("the GitHub CLI is not on PATH; cannot reach Actions")
-    return subprocess.run([exe, *args], capture_output=True, text=True, timeout=timeout)
+    env = dict(os.environ)
+    env.update(GH_ENV)
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            res = subprocess.run([exe, *args], capture_output=True, text=True,
+                                 timeout=timeout, env=env)
+            if res.returncode == 0 or i == attempts - 1:
+                return res
+            last = RuntimeError((res.stderr or "").strip()[:160])
+        except subprocess.TimeoutExpired as exc:
+            last = exc
+            log(f"gh timed out after {timeout}s (try {i + 1}/{attempts})")
+    raise last if last else RuntimeError("gh failed for an unknown reason")
 
 
 def latest_runs(limit: int = 20) -> list[dict]:
@@ -84,10 +124,15 @@ def parse(ts: str) -> dt.datetime:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--stale-minutes", type=int, default=45,
+    ap.add_argument("--stale-minutes", type=int, default=12,
                     help="dispatch if the publisher has not finished inside this "
-                         "window. Default 45: the cron is half-hourly, so 45 "
-                         "tolerates one slow run without stacking dispatches.")
+                         "window. Default 12, down from 45 on 2026-12-14. The "
+                         "old 45 was sized for a half-hourly cron, but posts "
+                         "now go out about every 11 minutes, so 45 let a slot "
+                         "sit 40+ minutes late while the watchdog called it "
+                         "healthy. This number must stay BELOW the tightest "
+                         "posting interval in the queue, or the net has a hole "
+                         "the size of the difference.")
     ap.add_argument("--allow-local-publish", action="store_true",
                     help="if dispatching fails, publish from this machine, "
                          "syncing the state branch first")

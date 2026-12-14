@@ -33,17 +33,24 @@ var WORKFLOW = 'instagram-publisher.yml';
 var REF = 'main';
 
 // Dispatch when the newest finished run is older than this.
-// 45 minutes: the cron is half-hourly, so 45 tolerates one slow or skipped
-// cycle without stacking dispatches, and matches the laptop watchdog so the
-// two never disagree about what "stale" means.
-var STALE_MINUTES = 45;
+// CUT 45 -> 12 on 2026-12-14, and the reason matters: posts now go out about
+// every 11 minutes, so a 45-minute window let a slot sit 40+ minutes late
+// while both this script and the laptop watchdog reported "healthy". The
+// number is not a tolerance for a slow cron -- it is the SIZE OF THE HOLE in
+// the safety net. Keep it BELOW the tightest posting interval in the queue.
+// If the cadence in queue.json ever drops below 12 minutes, cut this too.
+var STALE_MINUTES = 12;
 
 // A dispatch that is accepted but never produces a run is the dangerous
 // failure: the log still reads "dispatched", nothing publishes, and nobody
 // finds out. If the newest finished run is older than this, something is wrong
-// beyond ordinary lateness and it is worth an email. 180 min = four missed
-// half-hourly cycles.
-var HARD_STALE_MINUTES = 180;
+// beyond ordinary lateness and it is worth an email.
+// CUT 180 -> 40 on 2026-12-14. At 180 an outage could eat a sixth of a
+// 100-post day before the first email went out -- on 2026-12-14 a 41-minute
+// gap produced no alert at all, because 41 < 180. Forty minutes is about
+// three missed cycles: long enough not to cry at one slow run, short enough
+// that a dead trigger is caught while the day can still be recovered.
+var HARD_STALE_MINUTES = 40;
 
 // VERIFIED 2026-12-14: the PAT in use has NO expiry date. testAlert printed
 // every header GitHub returned and github-authentication-token-expiration was

@@ -178,3 +178,61 @@ These are deliberate and tested:
   `state/queue.json` by hand, or host the files elsewhere.
 - Facebook reel uploads are single-request. A very large file on a slow
   connection may time out; re-run `arm` and the failed slots retry.
+
+## The 2026-12-14 outage: why nothing posted for 41 minutes
+
+Worth reading before changing any timing in this project, because the cause
+was not the thing that looked broken.
+
+**Symptom.** Posts stopped going out. Seven slots sat overdue, the oldest 41
+minutes late. No alert fired. The Apps Script trigger had been reinstalled at
+10 minutes that morning and the run history showed one fire in 90 minutes.
+
+**What it was NOT.** Not the network -- `gh run list` from an interactive
+shell took 1-2 seconds throughout the outage. Not Apps Script erroring --
+Google sends a "Summary of failures" mail when a trigger throws, and there was
+none. Not permissions, and not GitHub cron (that has never fired here: every
+health check still reports `0/20 recent runs came from cron`).
+
+**What it was.** Two independent faults, and the second is the one that let
+the first go unnoticed for most of a day.
+
+1. **The watchdog was blind.** `cron_watchdog.py` shells out to `gh`, and
+   `gh` phones home to check for a new release on every invocation. Measured,
+   same command, three runs each:
+
+       as shipped ................ 6.2s, 53.0s, 1.4s
+       GH_NO_UPDATE_CHECKER=1 .... 1.2s,  1.3s, 2.0s
+
+   Under Task Scheduler the slow case blew past the 120-second timeout, so the
+   watchdog logged `CANNOT REACH ACTIONS` and checked nothing. On 2026-12-14
+   that was **16 of 22 runs** -- for roughly three quarters of the day the
+   publisher had no safety net whatsoever.
+
+2. **The thresholds were sized for a cadence that no longer exists.** Both
+   `STALE_MINUTES` and the watchdog's `--stale-minutes` were 45, chosen when
+   the cron was half-hourly. Posts now go out about every 11 minutes, so a
+   40-minute gap was inside tolerance: the watchdog ran at 13:02, correctly
+   computed 38 minutes, and reported *healthy*. The alert threshold was 180
+   minutes, so the outage produced no mail either.
+
+**Fixed.** `GH_NO_UPDATE_CHECKER=1` plus three short retries instead of one
+long timeout; `--stale-minutes` 45 -> 12; the scheduled task 15 -> 5 minutes
+so a 12-minute threshold can actually be enforced; `HARD_STALE_MINUTES`
+180 -> 40.
+
+**The rule this leaves behind.** A staleness threshold is not a tolerance for
+a slow trigger -- it is the size of the hole in the net. Keep it below the
+tightest posting interval in `queue.json`. If the cadence tightens, tighten
+these too, in all three places: `Code.gs`, `cron_watchdog.py`, and the
+scheduled task's repetition interval.
+
+**Still open: the laptop-free path.** The watchdog only runs when the laptop
+is on and the user is logged in (`LogonType: Interactive`), so it hardens the
+net but is not the primary. Laptop-free publishing still rests entirely on the
+Apps Script trigger, and that trigger delivers far less often than it is asked
+to -- 55-minute median when set to 30, roughly one fire in 90 minutes when set
+to 10. Google treats `everyMinutes()` as a request, not a guarantee. Until
+there is a second laptop-free trigger (the publisher dispatching its own
+successor with a PAT, or an external cron), a quiet Apps Script means a quiet
+day, and only the 40-minute alert will say so.
