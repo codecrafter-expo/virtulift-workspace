@@ -135,7 +135,13 @@ FB_MIN_LEAD_SECONDS = 10 * 60
 FB_MAX_LEAD_SECONDS = 180 * 24 * 60 * 60
 
 # Instagram publishes at most this many posts per rolling 24h per account.
-IG_DAILY_LIMIT = 50
+# 100, not the 50 that GET /{ig-user-id}/content_publishing_limit reports for
+# this account. That figure is a floor, not the truth: 58 reels published on
+# 2026-12-13 without a single quota refusal, and the owner confirms the real
+# allowance is 100 per rolling 24 hours. This value is only a fallback anyway
+# -- instagram.quota() prefers whatever Meta returns live, so raising it
+# widens planning headroom rather than overriding the API.
+IG_DAILY_LIMIT = 100
 
 # What counts as a publishable source, and why both halves are needed.
 #
