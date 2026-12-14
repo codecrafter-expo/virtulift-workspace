@@ -249,3 +249,42 @@ function testConnection() {
              runs.length ? runs[0].conclusion : '-',
              runs.length ? runs[0].updated_at : '-');
 }
+
+/**
+ * Run once by hand to prove the alerting actually works.
+ *
+ * Worth doing. The healthy path never sends mail, so a missing mail
+ * authorization stays invisible until the day something breaks -- which is the
+ * precise day you need it. alert_ swallows send failures on purpose (an
+ * un-sendable warning must never take down the check itself), so a broken mail
+ * path is silent by design. This is the only thing that flushes it out.
+ *
+ * It also prints the token's real expiry date, which is the one number worth
+ * putting in your calendar.
+ */
+function testAlert() {
+  // One real call, so the expiry header gets captured.
+  api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW + '/runs?per_page=1');
+
+  if (LAST_TOKEN_EXPIRY) {
+    var when = new Date(LAST_TOKEN_EXPIRY);
+    var days = Math.floor((when - Date.now()) / 86400000);
+    Logger.log('token expires %s (in %s days); warning fires under %s days',
+               when.toUTCString(), String(days), String(TOKEN_WARN_DAYS));
+  } else {
+    Logger.log('NO EXPIRY HEADER SEEN. Either the token never expires or ' +
+               'GitHub stopped sending the header - the expiry warning ' +
+               'cannot fire, so diarise the date yourself.');
+  }
+
+  // Clear the once-a-day guard so this always sends when run by hand.
+  PropertiesService.getScriptProperties().deleteProperty('alerted:test');
+  alert_('test', 'Celeste publisher: alert test',
+         'If you are reading this, alerting works.\n\n' +
+         'You will get mail like this when the GitHub token is within ' +
+         TOKEN_WARN_DAYS + ' days of expiry, when nothing has run for ' +
+         HARD_STALE_MINUTES + ' minutes, or when the check itself fails.\n\n' +
+         'Each kind is capped at one per day.');
+  Logger.log('if no mail arrives, the mail permission was never granted - ' +
+             're-run and approve the authorization prompt');
+}
