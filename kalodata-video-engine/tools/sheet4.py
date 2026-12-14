@@ -33,7 +33,8 @@ def build(vid, groups_file, out_prefix, crops='crops2', sweep='sweep2'):
     tr = json.load(open(os.path.join(sweep, vid + '.json')))['tracks']
     z = np.load(os.path.join(crops, vid + '.npz'))
     cr, got = z['crops'], z['got']
-    mf = json.load(open('mf2.json')).get(vid, {})
+    mfp = 'mf2.json' if crops == 'crops2' else 'mf_%s.json' % crops.split('_',1)[1]
+    mf = json.load(open(mfp)).get(vid, {})
     pages = []
     for pg in range((len(gs) + PAGE - 1) // PAGE):
         chunk = list(enumerate(gs))[pg * PAGE:(pg + 1) * PAGE]
