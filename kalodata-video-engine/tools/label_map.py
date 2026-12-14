@@ -13,6 +13,9 @@ import json
 import os
 import sys
 
+SWEEP = sys.argv[1] if len(sys.argv) > 1 else 'sweep'
+OUT = sys.argv[2] if len(sys.argv) > 2 else 'labels_pos.json'
+
 
 def pts_of(track):
     return {p['f']: (p['x'], p['y']) for p in track['pts']}
@@ -37,7 +40,7 @@ def main():
             continue
         for vid, (src, idxs) in json.load(open(af)).items():
             op = os.path.join(src, vid + '.json')
-            sp = os.path.join('sweep', vid + '.json')
+            sp = os.path.join(SWEEP, vid + '.json')
             if not (os.path.exists(op) and os.path.exists(sp)):
                 print('MISSING', vid, op, sp)
                 continue
@@ -65,7 +68,7 @@ def main():
                 else:
                     print('NOMATCH', vid, 'oldtrack', i, 'peak f', pk['f'], 'dist', round(bd, 1))
             out[vid] = sorted(pos)
-    json.dump(out, open('labels_pos.json', 'w'), indent=1)
+    json.dump(out, open(OUT, 'w'), indent=1)
     print()
     print('videos labelled:', len(out))
     print('positive chains:', sum(len(v) for v in out.values()))
