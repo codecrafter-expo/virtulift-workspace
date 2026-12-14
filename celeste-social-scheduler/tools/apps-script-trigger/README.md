@@ -123,13 +123,24 @@ The failure that mattered was never a loud one. It was the quiet one: the token
 lapses, executions start failing in a panel nobody has open, and reels silently
 stop going out while the laptop is off. Three things close that.
 
-**Token expiry warning.** GitHub returns the token's own expiry date on every
+**Token expiry warning.** GitHub returns a token's expiry date on every
 response, so the script reads it and emails you once a day when fewer than
-**14 days** remain — with the replacement steps in the mail, so you do not have
-to come back here. This matters because the PAT is the *only* expiring
-credential in the whole laptop-free path: the Meta publish token is a
-`SYSTEM_USER` token that reports `expires_at: NEVER` and already carries every
-scope it needs, and GitHub Actions authenticates itself.
+**14 days** remain, with the replacement steps in the mail.
+
+> **Verified 2026-12-14: nothing in this path expires.** `testAlert` printed
+> every header GitHub returned and `github-authentication-token-expiration`
+> was absent — the PAT in use has no expiry date. The Meta publish token is a
+> `SYSTEM_USER` token reporting `expires_at: NEVER` with every scope it needs,
+> and GitHub Actions authenticates itself. So this warning no-ops today. It is
+> kept because it is correct and free, and it starts working on its own the day
+> the token is replaced with an expiring one — the day nobody would remember to
+> re-add it.
+>
+> The trade-off worth knowing: a token that never expires also never stops
+> working if it leaks. This one is scoped to `Actions: read and write` on this
+> repository alone, so the blast radius is triggering and cancelling workflow
+> runs — not reading source. Revoke it at
+> https://github.com/settings/personal-access-tokens if it is ever exposed.
 
 **Hard-stale alarm.** If the newest finished run is more than **180 minutes**
 old — four missed half-hourly cycles — you get an email. This catches the

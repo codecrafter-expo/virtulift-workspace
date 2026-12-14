@@ -45,11 +45,20 @@ var STALE_MINUTES = 45;
 // half-hourly cycles.
 var HARD_STALE_MINUTES = 180;
 
-// The fine-grained PAT is the ONE credential here that expires. The Meta
-// publish token is a SYSTEM_USER token that never expires, and GitHub Actions
-// authenticates itself. So this is the single point of failure for the whole
-// laptop-free path, and when it lapses the only symptom is executions quietly
-// failing in a panel nobody opens. Warn by email while there is still time.
+// VERIFIED 2026-12-14: the PAT in use has NO expiry date. testAlert printed
+// every header GitHub returned and github-authentication-token-expiration was
+// not among them, which the owner confirmed. So nothing in the laptop-free
+// path can lapse: this token never expires, the Meta publish token is a
+// SYSTEM_USER token reporting expires_at NEVER, and GitHub Actions
+// authenticates itself.
+//
+// This check is kept rather than deleted because it is now CORRECT and free.
+// It no-ops today, and it starts working by itself the day the token is
+// replaced with an expiring one -- which is exactly when nobody would think to
+// re-add it. What was dangerous before was not the check but its ambiguity:
+// a broken lookup and an absent header produced identical output. That is
+// fixed, and testAlert now prints the header list so the distinction is
+// always visible.
 var TOKEN_WARN_DAYS = 14;
 
 // Every number handed to Logger.log below is wrapped in String() on purpose.
