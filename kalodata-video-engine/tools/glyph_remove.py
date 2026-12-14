@@ -315,6 +315,20 @@ def erase(img, x, y, rng):
     soft = cv2.GaussianBlur(sb.astype(np.float32), (0, 0), 1.8)
     if soft[sb].size:
         soft = np.clip(soft / max(float(soft[sb].min()), 1e-6), 0.0, 1.0)
+
+    # Never repaint a pixel that is not made of what the mark is sitting ON. Where the
+    # mark lies near a silhouette -- black leggings against a white top on
+    # 7618359682209533198 -- the soft falloff reaches across the boundary, and whatever
+    # is filled there is wrong by construction: it is a blend of two materials that do
+    # not meet in the frame. The result ate a bite out of the garment's edge and left a
+    # grey smudge, which the audit flagged before the eye did. The mark itself must still
+    # be painted wherever it lies, so it is exempt; everything else keeps its pixels
+    # unless it looks like home. The tolerance is loose on purpose, so ordinary shading
+    # across fabric is still fair game and only a real jump in material is spared.
+    home = (np.abs(lum - mode) <= max(4.0 * spread, 25.0)) | sb
+    # Blurred, not hard. A hard mask punches holes at a compressed edge and the patch
+    # comes out speckled, which reads as an edit just as surely as a smudge does.
+    soft = soft * np.clip(cv2.GaussianBlur(home.astype(np.float32), (0, 0), 1.6) * 1.6, 0.0, 1.0)
     soft = soft[..., None]
 
     # Which fill is right is a property of the frame, not of a rule about the frame.

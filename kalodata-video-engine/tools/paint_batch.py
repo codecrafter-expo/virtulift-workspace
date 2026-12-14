@@ -52,7 +52,8 @@ def one(vid):
     cmd = [sys.executable, 'glyph_paint.py', '--video', src, '--out', dst,
            '--sweep', os.path.join(SWEEP, vid + '.json'),
            '--accept', ','.join(map(str, idx)),
-           '--groups', '|'.join(','.join(map(str, g)) for g in gs)]
+           '--groups', '|'.join(','.join(map(str, g)) for g in gs),
+           '--spots-out', os.path.join('spots', vid + '.json')]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         return {'video_id': vid, 'error': r.stderr.strip()[-400:]}

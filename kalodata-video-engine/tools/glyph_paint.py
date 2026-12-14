@@ -112,6 +112,9 @@ def main():
     ap.add_argument('--sweep', required=True)
     ap.add_argument('--accept', required=True)
     ap.add_argument('--win', type=int, default=22)
+    ap.add_argument('--spots-out', default=None,
+                    help='write the painted spots, so a render can be checked where it '
+                         'was actually touched rather than where it was convenient.')
     ap.add_argument('--floor', type=float, default=0.46)
     ap.add_argument('--max-gap', type=int, default=3)
     ap.add_argument('--coast', type=int, default=12)
@@ -405,6 +408,10 @@ def main():
                     lst.remove((x, y)); stats['bridge_cut'] += 1
                 if not lst:
                     spots.pop(f, None)
+
+    if a.spots_out:
+        with open(a.spots_out, 'w') as fh:
+            json.dump({str(k): v for k, v in sorted(spots.items())}, fh)
 
     # ---- pass 2: paint ------------------------------------------------------
     cap = cv2.VideoCapture(a.video)
