@@ -69,6 +69,7 @@ function token_() {
 }
 
 var LAST_TOKEN_EXPIRY = null;
+var LAST_HEADER_NAMES = [];
 
 /**
  * Email the script owner, at most once a day per key.
@@ -137,9 +138,19 @@ function api_(path, method, payload) {
   // checkPublisher can warn before it lapses rather than after.
   try {
     var hdrs = res.getAllHeaders() || {};
-    var exp = hdrs['github-authentication-token-expiration'] ||
-              hdrs['GitHub-Authentication-Token-Expiration'];
-    if (exp) { LAST_TOKEN_EXPIRY = String(exp); }
+    LAST_HEADER_NAMES = Object.keys(hdrs);
+    // Case-insensitive on purpose. The first version looked up two fixed
+    // spellings and found neither, which is indistinguishable from a token
+    // that never expires -- so it reported "no expiry header" either way and
+    // the warning could never fire. HTTP header names are case-insensitive;
+    // never match them exactly.
+    for (var hk in hdrs) {
+      if (String(hk).toLowerCase() ===
+          'github-authentication-token-expiration') {
+        LAST_TOKEN_EXPIRY = String(hdrs[hk]);
+        break;
+      }
+    }
   } catch (e) { /* header reading must never break the check itself */ }
   if (code === 401 || code === 403) {
     throw new Error(
@@ -272,9 +283,12 @@ function testAlert() {
     Logger.log('token expires %s (in %s days); warning fires under %s days',
                when.toUTCString(), String(days), String(TOKEN_WARN_DAYS));
   } else {
-    Logger.log('NO EXPIRY HEADER SEEN. Either the token never expires or ' +
-               'GitHub stopped sending the header - the expiry warning ' +
-               'cannot fire, so diarise the date yourself.');
+    Logger.log('NO EXPIRY HEADER SEEN. Headers GitHub actually sent: %s',
+               LAST_HEADER_NAMES.join(', '));
+    Logger.log('If no github-authentication-token-expiration is in that list, ' +
+               'this token has NO expiry date and nothing can lapse -- good ' +
+               'news. If it IS in the list, the lookup is broken and the ' +
+               'expiry warning cannot fire, so say so.');
   }
 
   // Clear the once-a-day guard so this always sends when run by hand.
