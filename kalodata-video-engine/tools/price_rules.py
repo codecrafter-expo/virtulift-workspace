@@ -32,7 +32,9 @@ TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "six
 NUM_WORD = r"(?:%s)" % "|".join(sorted(list(UNITS) + list(TENS) + ["hundred", "and"], key=len, reverse=True))
 
 CUR_WORD = r"(?:dollars?|dollas?|dollaz|dolla|dollhairs?|bucks?|bones|usd|d[oó]lares|cents?)"   # "10 bones" = $10
-PRICE_CTX = r"(?:under|only|just|less\s+than|cost(?:s|ing)?|priced?|paid|pay|for\s+like|for\s+only|retail(?:s)?|was|were)"
+PRICE_CTX = (r"(?:under|only|just|less\s+than|cost(?:s|ing)?|priced?|paid|pay|for\s+like|for\s+only|retail(?:s)?|was|were|"
+             r"as\s+low\s+as|marked\s+down\s+to|"
+             r"por\s+menos\s+de|menos\s+de|por\s+solo|a\s+solo|cuestan?|costaron|valen?)")   # es: "estan por menos de 10"
 LULU = re.compile(r"\b(?:lulu\w*|lulul\w*|lululemon|lemon|aligns?|name[\s-]?brand|designer|expensive)\b")
 
 NUM = r"\d{1,4}(?:[.,]\d{2})?"
@@ -44,6 +46,17 @@ RE_SIGN_AFTER = re.compile(r"(?<![\w.$])(\d{1,4}(?:[.,]\d{2})?)\s?\$(?!\s?\d)")
 RE_USD = re.compile(r"\busd\s?(" + NUM + r")\b")
 # "an extra Benjamin" = a $100 bill. Only the singular with an article: "Benjamins" is vague.
 RE_BENJAMIN = re.compile(r"\b(?:a|an|one|extra|single)\s+(?:extra\s+)?benjamin\b(?!s)")
+# Spanish amounts spoken as words: "ciento y pico de dolares", "treinta y cinco dolares".
+ES_NUM = {"uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
+          "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15,
+          "dieciseis": 16, "dieciséis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19,
+          "veinte": 20, "veintiuno": 21, "veintidos": 22, "veintidós": 22, "veintitres": 23, "veintitrés": 23,
+          "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintiséis": 26, "veintisiete": 27,
+          "veintiocho": 28, "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
+          "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100}
+ES_WORD = r"(?:%s)" % "|".join(sorted(ES_NUM, key=len, reverse=True))
+RE_ES_SPELLED = re.compile(r"\b(" + ES_WORD + r"(?:\s+(?:y\s+)?" + ES_WORD + r")*)\s+"
+                           r"(?:y\s+(?:pico|algo)\s+(?:de\s+)?)?d[oó]lar(?:es)?\b")
 RE_DECIMAL = re.compile(r"(?<![\w.$])(\d{1,3}\.(?:99|98|97|95|49))(?![\d%])")
 RE_SPELLED = re.compile(r"\b((?:" + NUM_WORD + r")(?:[\s-]+(?:" + NUM_WORD + r"))*)\s+" + CUR_WORD + r"\b")
 RE_OCR_S = re.compile(r"(?<![\w$])[sS](\d{2,3}(?:\.\d{2})?)(?![\d%a-z])")
@@ -106,6 +119,16 @@ def spelled_to_int(phrase):
     return None
 
 
+def spanish_to_num(phrase):
+    """'ciento treinta y cinco' -> 135; 'nueve noventa y nueve' -> 9.99 (a unit, then cents)."""
+    vals = [ES_NUM[w] for w in re.split(r"\s+", phrase.strip()) if w in ES_NUM]
+    if not vals:
+        return None
+    if len(vals) >= 2 and vals[0] < 10 and vals[1] >= 10 and sum(vals[1:]) < 100:
+        return vals[0] + sum(vals[1:]) / 100.0
+    return float(sum(vals))
+
+
 def _val(s):
     s = s.replace(",", ".")
     try:
@@ -131,6 +154,8 @@ def scan(text, source):
             return
         if value <= 0 or value > 2000:
             return
+        if "cent" in t[m.start():m.end()] and re.match(r"\s*on the dollar", t[m.end():]):
+            return                             # "four cents on the dollar": a ratio idiom, not an amount
         taken.append((m.start(), m.end()))
         tail = t[m.end():m.end() + 12]
         head = t[max(0, m.start() - 28):m.start()]
@@ -170,6 +195,8 @@ def scan(text, source):
             add(m, 0, v, "low", "spelled_one")   # "a dollar", "one buck" - usually idiom
         else:
             add(m, 0, v, "high", "spelled")
+    for m in RE_ES_SPELLED.finditer(t):
+        add(m, 0, spanish_to_num(m.group(1)), "high", "spelled_es")
     for m in RE_DECIMAL.finditer(t):
         add(m, 0, _val(m.group(1)), "high", "x99_decimal")
     if source == "screen":
@@ -247,6 +274,12 @@ def _selftest():
         ("5'3 155 Large", "screen", []),
         ("who has an extra Benjamin laying around", "audio", [(100, "high", "comparison")]),
         ("it's all about the Benjamins", "audio", []),
+        ("me costaron ciento y pico de dólares", "audio", [(100, "high", "comparison")]),
+        ("estan a treinta y cinco dólares", "audio", [(35, "high", "own")]),
+        ("cuestan nueve noventa y nueve dólares", "audio", [(9.99, "high", "own")]),
+        ("I get these four cents on the dollar", "audio", []),
+        ("para el gimnasio están perfectas, están por menos de 10.", "audio", [(10, "low", "own")]),
+        ("i've seen these leggings go as low as 12 and they literally", "audio", [(12, "low", "own")]),
     ]
     bad = 0
     for text, src, want in cases:

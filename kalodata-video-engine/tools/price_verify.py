@@ -71,8 +71,39 @@ EXPLAINED = re.compile(r"\b(?:hundreds|thousands) of (?:dollars|bucks)|\b(?:a|on
                        r"tree|general|sign)s?|\$\$+")
 
 
+# Speech only: an amount with no currency word right after a price verb ("I paid 30 for these").
+NUMW = (r"(?:\d{1,3}(?:[.,]\d{2})?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|"
+        r"three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+        r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|a hundred|one hundred|diez|once|doce|"
+        r"quince|veinte|treinta|cuarenta|cincuenta|cien)")
+BARE = re.compile(r"\b(?:costs?|costing|cost me|paid|pay|paying|spent|spend|spending|priced at|price is|price was|"
+                  r"on sale for|for only|for just|only|just|under|less than|as low as|marked down to|"
+                  r"cuestan?|pagu[eé]|por solo|por menos de)"
+                  r"\s+(?:like\s+|about\s+|around\s+|maybe\s+|literally\s+|over\s+)?(" + NUMW + r")\b"
+                  r"(?!\s*(?:pairs?|colou?rs?|percent|%|times|years?|months?|days?|weeks?|hours?|minutes?|"
+                  r"seconds?|pounds?|lbs?|inch|inches|feet|ft|foot|reviews?|people|of|items?|pieces?|sets?|"
+                  r"packs?|leggings|sizes?|orders?|k\b|thousand|million|followers|views|likes|"
+                  r"o'?clock|am|pm|a\.m|p\.m|more|left|['′]))")
+
+
 def same_value(a, b):
     return abs(a - b) < 0.011 or (int(a) == int(b) and min(a, b) >= 1)
+
+
+def spoken_numbers(asr):
+    """(time, value) for every number token in a transcript, with or without a currency word.
+    Turbo often writes "these are 12 right now" where medium writes "$12": same amount, same moment."""
+    out = []
+    for s in asr.get("segments") or []:
+        for w in s.get("words") or []:
+            tok = PR.norm(w["w"]).strip(" .,!?;:")
+            m = re.fullmatch(r"\$?(\d{1,4}(?:[.,]\d{1,2})?)\$?", tok)
+            v = PR._val(m.group(1)) if m else PR.spelled_to_int(tok) if re.fullmatch(r"[a-z]+", tok or "-") else None
+            if v is None and tok in PR.ES_NUM:
+                v = float(PR.ES_NUM[tok])
+            if v:
+                out.append((w["s"], float(v)))
+    return out
 
 
 def load(path):
@@ -138,6 +169,16 @@ def net_text(text, src):
         near = m.group(0).startswith("benjamin") or bool(NUM.search(t[max(0, a - 25):b + 25]))
         if near:
             out.append((m.group(0), t[max(0, a - 70):b + 70].strip()))
+    if src == "audio":
+        for m in BARE.finditer(t):
+            a, b = m.span(1)
+            if any(x - 3 <= a and b <= y + 3 for x, y in covered):
+                continue
+            if CUR.search(t[b:b + 12]):
+                continue                      # a currency word follows: the currency net above sees it
+            if m.group(1) in ("one", "1"):
+                continue                      # "only one thing" is a count; a spoken $1 carries a currency word
+            out.append(("bare:" + m.group(1), t[max(0, a - 70):b + 70].strip()))
     return out
 
 
@@ -256,13 +297,18 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
                       if h["kind"] != "shipping"]
 
     # T5 spoken confirmed
-    conf_n = 0
+    conf_n, bare_n = 0, 0
+    b_nums = spoken_numbers(asr2) if asr2 is not None else []
     for m in (am if asr2 is not None else []):
         if m.get("conf") == "reviewed":
             conf_n += 1
             continue
         if any(same_value(h["value"], m["value"]) and abs(h["t0"] - m["t0"]) <= ASR_WIN for h in b_hits):
             conf_n += 1
+            continue
+        if any(same_value(v, m["value"]) and abs(t - m["t0"]) <= ASR_WIN for t, v in b_nums):
+            conf_n += 1                    # same amount, same moment; ASR-B just wrote no currency word
+            bare_n += 1
             continue
         c_hits, c_text = tb.hits(vid, m["t0"] - 5, m["t1"] + 5)
         tie = None
@@ -274,7 +320,9 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
     if am and asr2 is None:
         settle("T5", False, "ASR-B not run yet")
     else:
-        settle("T5", True, "%d of %d spoken mentions heard by both models" % (conf_n, len(am)) if am else "no spoken mention")
+        settle("T5", True, ("%d of %d spoken mentions heard by both models%s" % (
+            conf_n, len(am), " (%d of them written without a currency word by ASR-B)" % bare_n if bare_n else ""))
+            if am else "no spoken mention")
 
     # T6 no missed speech (only when the label says nothing priced was spoken)
     if not am and asr2 is None:

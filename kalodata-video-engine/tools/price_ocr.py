@@ -121,6 +121,7 @@ def main():
     ap.add_argument("--offset", type=float, default=0.0,
                     help="scan: first sample time. 0.5 with --fps 1 samples the half-seconds a default scan skips")
     ap.add_argument("--no-reuse", action="store_true", help="OCR every sampled frame, even near-identical ones")
+    ap.add_argument("--shard", default=None, help="k/n: this worker takes every n-th video from k (two workers: 0/2, 1/2)")
     a = ap.parse_args()
     fps = a.fps or (1.0 if a.mode == "scan" else 4.0)
 
@@ -131,6 +132,9 @@ def main():
         rows = [r for r in rows if str(r["id"]) in wins]
     os.makedirs(a.out, exist_ok=True)
     todo = [r for r in rows if not os.path.exists(os.path.join(a.out, "%s.json" % r["id"]))]
+    if a.shard:
+        k, n = (int(x) for x in a.shard.split("/"))
+        todo = todo[k::n]
     print("ocr %s: %d videos, %d to do, %.1f fps" % (a.mode, len(rows), len(todo), fps), flush=True)
 
     engine = RapidOCR(det_use_cuda=True, rec_use_cuda=True, det_limit_type="max",
@@ -139,6 +143,8 @@ def main():
     nfr = 0
     for i, r in enumerate(todo, 1):
         vid = str(r["id"])
+        if os.path.exists(os.path.join(a.out, vid + ".json")):
+            continue                                   # another worker finished it meanwhile
         w = None
         if a.mode == "dense":
             w = sorted([float(x), float(y)] for x, y in wins[vid])
