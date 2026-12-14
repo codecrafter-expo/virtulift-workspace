@@ -52,6 +52,31 @@ def local(img, cx, cy, scale, win, floor):
     return (x0 + ml[0] + kk // 2, y0 + ml[1] + kk // 2, float(mv))
 
 
+def blob_peak(img, cx, cy, win):
+    """The brightest small bright thing within `win` px of (cx, cy), and how bright.
+
+    Inside a short bridge the template score is the wrong instrument. Measured across the
+    ten frames between two accepted chains it ran 0.42-0.50 against a 0.46 floor, so half
+    the frames failed and one "match" landed 100 px away on a different object -- the
+    drawn template simply does not separate this mark from fabric, which is why the sweep
+    stopped trusting it too. What IS true in a window this small, anchored at both ends,
+    is that the mark is the brightest compact bright spot in it: the hair is dark, the
+    fabric is flat, and nothing else of that brightness is within 50 px. So look for the
+    thing, and calibrate "bright enough" against the same measurement taken at the two
+    anchor frames, where the mark is known to be.
+    """
+    H, W = img.shape[:2]
+    x0, y0 = max(0, int(cx) - win), max(0, int(cy) - win)
+    x1, y1 = min(W, int(cx) + win), min(H, int(cy) + win)
+    if x1 - x0 < 12 or y1 - y0 < 12:
+        return None
+    g = cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    th = cv2.GaussianBlur(cv2.morphologyEx(g, cv2.MORPH_TOPHAT, k), (0, 0), 1.0)
+    _, mv, _, ml = cv2.minMaxLoc(th)
+    return (x0 + ml[0], y0 + ml[1], float(mv))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--video', required=True)
@@ -62,11 +87,18 @@ def main():
     ap.add_argument('--floor', type=float, default=0.46)
     ap.add_argument('--max-gap', type=int, default=3)
     ap.add_argument('--coast', type=int, default=12)
+    ap.add_argument('--groups', help='accepted. Kept so callers that pass it still run; '
+                                     'bridging pairs chains by time and motion instead, '
+                                     'because one mark can span two groups.')
+    ap.add_argument('--bridge', type=int, default=24, help='longest gap to bridge')
+    ap.add_argument('--bridge-speed', type=float, default=45.0, help='px/frame above '
+                    'which two chains are treated as different marks, not one')
     a = ap.parse_args()
 
     d = json.load(open(a.sweep))
     idx = [int(i) for i in a.accept.split(',') if i.strip() != '']
     chains = [d['tracks'][i] for i in idx]
+    chains_by_t = sorted(chains, key=lambda c: c['pts'][0]['f'])
 
     # measured[f] -> list of (x, y, scale, certain)
     measured = {}
@@ -83,23 +115,107 @@ def main():
                 for f in range(a1['f'] + 1, b1['f']):
                     w = (f - a1['f']) / float(b1['f'] - a1['f'])
                     gaps.append((f, a1['x'] + w * (b1['x'] - a1['x']),
-                                 a1['y'] + w * (b1['y'] - a1['y']), sc))
+                                 a1['y'] + w * (b1['y'] - a1['y']), sc, a.win, True, -1))
         ends.append((pts[0]['f'], pts[0]['x'], pts[0]['y'], sc, -1))
         ends.append((pts[-1]['f'], pts[-1]['x'], pts[-1]['y'], sc, +1))
 
+    # ---- bridge the gap BETWEEN two accepted chains -------------------------
+    #
+    # The sweep fragments one mark into several chains. It links frame to frame and gives
+    # up after max_gap, so a mark that dips under the threshold for a few frames -- under
+    # hair, through motion blur, as the fabric folds -- comes back as a NEW chain.
+    # Painting the chains separately leaves every frame between them bare, and the mark
+    # is on screen in all of them. That is how the sparkle survived f244-253 of
+    # 7705915796551126302: chains f232-243 and f254-281, both accepted, both painted, ten
+    # frames of glyph in between.
+    #
+    # The end coast does not save it. A coast stops at the first frame it cannot measure,
+    # and that frame is the obstacle which broke the chain in the first place -- here,
+    # hair crossing the mark. A coast can never reach past the thing that ended the run.
+    #
+    # Nor is the GROUPING enough to find these pairs: it splits on the same continuity
+    # the sweep does, so one mark broken by a long occlusion becomes two groups, and on
+    # this video it did. The pairing is therefore over all accepted chains, with two
+    # guards so that two different marks are never joined: the gap must be short, and the
+    # implied motion must be in keeping with how fast the mark is already moving inside
+    # the chains themselves.
+    #
+    # Where the search finds nothing, the straight line is used only within `--max-gap`
+    # frames of a measured end. Further in than that, nothing is painted. A guessed
+    # position next to an anchor is worth a small patch on fabric; a guessed position in
+    # the middle of a long gap is how a patch lands somewhere it can be seen, and if the
+    # mark really is off screen there the search failing is the correct answer.
+    def step_of(ch):
+        p = ch['pts']
+        if len(p) < 2:
+            return 0.0
+        d = [((b['x'] - a1['x']) ** 2 + (b['y'] - a1['y']) ** 2) ** 0.5 / max(1, b['f'] - a1['f'])
+             for a1, b in zip(p, p[1:])]
+        return float(np.median(d))
+
+    bridges = []
+    for A, B in zip(chains_by_t, chains_by_t[1:]):
+        pa, pb = A['pts'][-1], B['pts'][0]
+        span = pb['f'] - pa['f']
+        if not (1 < span <= a.bridge + 1):
+            continue
+        dist = ((pb['x'] - pa['x']) ** 2 + (pb['y'] - pa['y']) ** 2) ** 0.5
+        own = max(step_of(A), step_of(B))
+        if dist / float(span) > min(a.bridge_speed, max(3.0 * own, 12.0)):
+            continue
+        sc = float(np.median([p['scale'] for p in A['pts'] + B['pts']]))
+        bridges.append((pa, pb, span, sc))
+        for f in range(pa['f'] + 1, pb['f']):
+            w = (f - pa['f']) / float(span)
+            anchor = min(f - pa['f'], pb['f'] - f)
+            gaps.append((f, pa['x'] + w * (pb['x'] - pa['x']),
+                         pa['y'] + w * (pb['y'] - pa['y']), sc,
+                         min(a.win + 7 * anchor, 70), anchor <= a.max_gap, len(bridges) - 1))
+
     # ---- pass 1: decide what to paint, where -------------------------------
     spots = {}
-    stats = {'measured': 0, 'gap_found': 0, 'gap_guessed': 0, 'coast_fwd': 0, 'coast_back': 0}
+    stats = {'measured': 0, 'gap_found': 0, 'gap_guessed': 0, 'gap_dropped': 0, 'bridge_cut': 0, 'coast_fwd': 0, 'coast_back': 0}
     for f, lst in measured.items():
         for (x, y, sc, _c) in lst:
             spots.setdefault(f, []).append((x, y)); stats['measured'] += 1
 
     gap_by_f = {}
-    for f, x, y, sc in gaps:
-        gap_by_f.setdefault(f, []).append((x, y, sc))
+    for f, x, y, sc, wn, gok, bi in gaps:
+        gap_by_f.setdefault(f, []).append((x, y, sc, wn, gok, bi))
+
+    # How bright the mark reads at the two frames where it is known to be. Measured on
+    # the real video rather than assumed, because brightness depends on the garment, the
+    # light and the compression, and a fixed number would be wrong on the next video.
+    bthr = {}
+    if bridges:
+        capb = cv2.VideoCapture(a.video)
+        need = {}
+        for i, (pa, pb, span, sc) in enumerate(bridges):
+            need.setdefault(pa['f'], []).append((i, pa['x'], pa['y']))
+            need.setdefault(pb['f'], []).append((i, pb['x'], pb['y']))
+        seen, fj = {}, 0
+        while need:
+            ok, img = capb.read()
+            if not ok:
+                break
+            for (i, x, y) in need.pop(fj, []):
+                hit = blob_peak(img, x, y, 12)
+                if hit:
+                    seen.setdefault(i, []).append(hit[2])
+            fj += 1
+        capb.release()
+        for i in range(len(bridges)):
+            v = seen.get(i) or [40.0]
+            bthr[i] = max(10.0, 0.45 * float(min(v)))
     starts, finishes = {}, {}
     for (f, x, y, sc, dr) in ends:
         (starts if dr < 0 else finishes).setdefault(f, []).append((x, y, sc))
+
+    # Spots a bridge put down, so they can be taken back if the bridge turns out to
+    # span a shot change.
+    from collections import defaultdict
+    by_bridge = defaultdict(list)
+    cuts, prev_small, diffs = set(), None, []
 
     from collections import deque
     buf = deque(maxlen=a.coast + 2)
@@ -110,17 +226,28 @@ def main():
         ok, img = cap.read()
         if not ok:
             break
-        for (x, y, sc) in gap_by_f.get(fi, []):
-            hit = local(img, x, y, sc, a.win, a.floor) or \
-                  local(img, x, y, sc, a.win * 2, a.floor - 0.08)
+        for (x, y, sc, wn, gok, bi) in gap_by_f.get(fi, []):
+            hit = local(img, x, y, sc, wn, a.floor)
+            if hit is None and bi >= 0:
+                b = blob_peak(img, x, y, wn)
+                if b and b[2] >= bthr.get(bi, 1e9):
+                    hit = b
+            if hit is None:
+                hit = local(img, x, y, sc, wn * 2, a.floor - 0.08) if bi < 0 else None
             if hit:
                 spots.setdefault(fi, []).append((hit[0], hit[1])); stats['gap_found'] += 1
+                if bi >= 0:
+                    by_bridge[bi].append((fi, hit[0], hit[1]))
+            elif not gok:
+                stats['gap_dropped'] += 1
             else:
-                # Erase at the straight-line position anyway. The gap is at most
-                # `--max-gap` frames, so the error is small, and the trade is not
+                # Erase at the straight-line position anyway. The gap is short and
+                # anchored at both ends, so the error is small, and the trade is not
                 # symmetric: a patch on clean fabric for two frames is invisible, a logo
                 # for two frames is the thing we are here to stop.
                 spots.setdefault(fi, []).append((int(x), int(y))); stats['gap_guessed'] += 1
+                if bi >= 0:
+                    by_bridge[bi].append((fi, int(x), int(y)))
 
         for c in fwd:
             if c[3] <= 0:
@@ -144,9 +271,47 @@ def main():
                 spots.setdefault(pf, []).append((hit[0], hit[1])); stats['coast_back'] += 1
                 cx, cy = hit[0], hit[1]
 
+        # A shot change inside a bridge makes the whole bridge meaningless: after a cut
+        # the mark is somewhere else and a different size, and a straight line between
+        # the two anchors runs through nothing. Worse than useless -- on
+        # 7701010234139217183 a bridge spanned a cut and the search, reaching 57 px for a
+        # frame far from its anchor, caught the mark in the NEW shot on two frames out of
+        # eleven. Two frames erased and nine left is a flicker, which draws the eye
+        # harder than leaving all eleven alone. Measure the change between frames now and
+        # throw those bridges away before anything is painted.
+        sm = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (64, 64))
+        if prev_small is not None:
+            dv = float(np.abs(sm.astype(np.float32) - prev_small).mean())
+            diffs.append((fi, dv))
+        prev_small = sm.astype(np.float32)
+
         buf.append((fi, img.copy()))
         fi += 1
     cap.release()
+
+    if diffs:
+        vals = np.array([d for _, d in diffs], np.float32)
+        med = float(np.median(vals))
+        mad = float(np.median(np.abs(vals - med))) + 1e-6
+        # Scaled to the video's own shake, not an absolute number. A first try used a
+        # floor of 14 on mean frame difference and missed the very cut it was written
+        # for: a hard cut between two similarly lit shots of the same room scored 8.3
+        # where the video's median was 0.93 -- unmistakable against this footage, far
+        # under any fixed bar that also survives a handheld pan.
+        # Biased toward calling a cut. A false one only cancels a bridge, which puts
+        # the painter back where it was before bridging existed; a missed one leaves a
+        # flicker. The first threshold tried missed a plain hard cut by four thousandths
+        # -- 8.3465 against a bar of 8.3511 -- which is not a margin to rely on.
+        thr = max(med + 5.0 * mad, med * 3.0, 3.0)
+        cuts = {f for f, d in diffs if d >= thr}
+    for bi, (pa, pb, span, sc) in enumerate(bridges):
+        if any(pa['f'] < c <= pb['f'] for c in cuts):
+            for (f, x, y) in by_bridge.get(bi, []):
+                lst = spots.get(f) or []
+                if (x, y) in lst:
+                    lst.remove((x, y)); stats['bridge_cut'] += 1
+                if not lst:
+                    spots.pop(f, None)
 
     # ---- pass 2: paint ------------------------------------------------------
     cap = cv2.VideoCapture(a.video)

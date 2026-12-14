@@ -22,8 +22,35 @@ for gi in acc:
     for c in grp[gi]:
         for p in tr[int(c)]['pts']:
             pts.append((p['f'], p['x'], p['y'], p['ncc']))
+# Half the panes go to the frames the chains measured best, half to the frames BETWEEN
+# them. Sampling only measured frames checks the paint where it is most likely to be
+# right and never looks where it is most likely to be wrong: on 7705915796551126302 two
+# accepted chains were both painted cleanly and ten frames of sparkle sat in the gap,
+# and a panel built from measured frames alone showed nothing amiss.
+have = {f for f, _, _, _ in pts}
+span = (min(have), max(have)) if have else (0, 0)
+missing = [f for f in range(span[0], span[1] + 1) if f not in have]
+
+def line_at(f):
+    """Where the mark should be on an unmeasured frame: between its nearest neighbours."""
+    lo = max((p for p in pts if p[0] < f), key=lambda p: p[0], default=None)
+    hi = min((p for p in pts if p[0] > f), key=lambda p: p[0], default=None)
+    if lo is None or hi is None:
+        return None
+    w = (f - lo[0]) / float(hi[0] - lo[0])
+    return (f, int(lo[1] + w * (hi[1] - lo[1])), int(lo[2] + w * (hi[2] - lo[2])), 0.0)
+
+ngap = min(len(missing), N // 2)
+gap_pick, seen = [], []
+for f in missing[:: max(1, len(missing) // max(1, ngap))] if missing else []:
+    p = line_at(f)
+    if p and not any(abs(f - g) < 6 for g in seen):
+        gap_pick.append(p); seen.append(f)
+    if len(gap_pick) >= ngap:
+        break
+
 pts.sort(key=lambda t: -t[3])          # the frames where it scored HIGHEST
-pick, seen = [], []
+pick = list(gap_pick)
 for f, x, y, s in pts:
     if any(abs(f - g) < 25 for g in seen):
         continue

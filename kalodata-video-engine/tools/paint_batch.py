@@ -24,24 +24,35 @@ grp = json.load(open(GRP))
 os.makedirs(OUT, exist_ok=True)
 
 
-def chains_for(vid):
-    """Accepted group ids -> the chain indices those groups are made of."""
+def groups_for(vid):
+    """Accepted group ids -> a list per group of the chain indices it is made of.
+
+    The grouping is passed through rather than flattened. A group is one mark, so the
+    painter may bridge the frames between two of its chains; flatten it and that fact is
+    gone, which is how ten frames of glyph survived between two painted chains.
+    """
     g = grp[vid]
     out = []
     for gi in acc[vid]:
-        out.extend(g[gi] if isinstance(g, list) else g[str(gi)])
-    return sorted(set(int(c) for c in out))
+        ids = g[gi] if isinstance(g, list) else g[str(gi)]
+        ids = sorted(set(int(c) for c in ids))
+        if ids:
+            out.append(ids)
+    return out
 
 
 def one(vid):
     src = os.path.join(SRC, vid + '.mp4')
     dst = os.path.join(OUT, vid + '.mp4')
-    idx = chains_for(vid) if acc[vid] else []
+    gs = groups_for(vid) if acc[vid] else []
+    idx = sorted({c for g in gs for c in g})
     if not idx:
         shutil.copyfile(src, dst)
         return {'video_id': vid, 'copied': True}
     cmd = [sys.executable, 'glyph_paint.py', '--video', src, '--out', dst,
-           '--sweep', os.path.join(SWEEP, vid + '.json'), '--accept', ','.join(map(str, idx))]
+           '--sweep', os.path.join(SWEEP, vid + '.json'),
+           '--accept', ','.join(map(str, idx)),
+           '--groups', '|'.join(','.join(map(str, g)) for g in gs)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         return {'video_id': vid, 'error': r.stderr.strip()[-400:]}
