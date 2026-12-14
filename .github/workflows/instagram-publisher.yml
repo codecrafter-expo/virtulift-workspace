@@ -22,8 +22,22 @@ name: Instagram publisher
 on:
   schedule:
     # Twice an hour, around the clock -- the queue has slots in all 24 UTC
-    # hours, so there is no window to narrow this to. 48 runs a day bills
-    # about 1,490 minutes a month, inside the 2,000 a private repo gets free.
+    # hours, so there is no window to narrow this to. 48 runs a day is roughly
+    # 1,490 billable minutes a month on a private repo.
+    #
+    # An earlier version of this comment called that "inside the 2,000 a
+    # private repo gets free". That figure is out of date: GitHub Free now
+    # grants a MONETARY allowance -- $12/month of included compute, expressed
+    # "as a monetary amount, not a fixed number of minutes" -- and blocks usage
+    # once it is consumed. So do not reason about headroom in minutes; read
+    # https://github.com/settings/billing, which also shows a "Usage blocked"
+    # banner if the allowance has run out.
+    #
+    # Worth knowing when this is next debugged: a billing block is NOT what
+    # stops a schedule from firing. It is not event-aware, so it cannot
+    # suppress `schedule` while admitting `workflow_dispatch`, and it produces
+    # visible runs that fail to start with an annotation rather than no run
+    # objects at all. See the note below.
     #
     # The minutes are :07 and :37 on purpose, not :00 and :30. GitHub
     # documents that scheduled runs are delayed when the platform is busy and
@@ -32,7 +46,35 @@ on:
     # and :30. It never fired at all: nine runs were due on 2026-12-13 between
     # 19:30Z and 23:49Z and GitHub started none of them, while every
     # workflow_dispatch in the same window started within seconds. Moving off
-    # the hour is the documented remedy, and it costs nothing to try.
+    # the hour is the documented remedy for a DELAYED schedule, and it cost
+    # nothing to try.
+    #
+    # IT DID NOT WORK, and the minutes are left off the hour only because
+    # there is no reason to move them back. A day later the count was still
+    # zero: 11 runs on record, all event=workflow_dispatch, none ever
+    # event=schedule. Not late runs, not failed runs -- no run objects were
+    # ever created. Verified against the live API, with the cron confirmed
+    # present on the default branch, the workflow state=active, Actions
+    # enabled, and the repo neither a fork nor archived.
+    #
+    # The cause appears to be GitHub's own scheduler, which this repository
+    # cannot fix. December 2026 carried roughly a dozen Actions incidents
+    # during the Azure migration, including events that "expired before Actions
+    # could process them and could not be replayed", and there is a community
+    # cluster running June-December 2026 with this exact signature -- schedule
+    # silent, dispatch instant, private repo, Free plan -- with no staff reply
+    # and no confirmed fix in any thread. One of them runs this identical
+    # '7,37 * * * *' cron with zero runs, which is also why moving off the hour
+    # changed nothing: it was never a :00-load problem.
+    #
+    # So DO NOT trust this block to run. The trigger comes from outside:
+    # celeste-social-scheduler/tools/cron_watchdog.py on the laptop, and
+    # tools/apps-script-trigger/ on Google's servers for when it is off. If
+    # this ever does start firing, those stand down on their own -- each
+    # checks for a recent run before dispatching.
+    #
+    # `gh workflow disable` followed by `gh workflow enable` is the one cheap
+    # unstick that cluster suggests; it was tried on 2026-12-14 at 06:58Z.
     #
     # Half-hourly means a reel can land up to 30 minutes after its slot, plus
     # whatever GitHub's own scheduler adds under load. That is deliberate:
