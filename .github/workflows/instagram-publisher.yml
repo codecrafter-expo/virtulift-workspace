@@ -21,16 +21,26 @@ name: Instagram publisher
 
 on:
   schedule:
-    # Every 30 minutes, around the clock -- the queue has slots in all 24 UTC
+    # Twice an hour, around the clock -- the queue has slots in all 24 UTC
     # hours, so there is no window to narrow this to. 48 runs a day bills
     # about 1,490 minutes a month, inside the 2,000 a private repo gets free.
+    #
+    # The minutes are :07 and :37 on purpose, not :00 and :30. GitHub
+    # documents that scheduled runs are delayed when the platform is busy and
+    # that high load times include the start of every hour -- which is exactly
+    # where the first version of this file pointed, since '*/30' fires at :00
+    # and :30. It never fired at all: nine runs were due on 2026-12-13 between
+    # 19:30Z and 23:49Z and GitHub started none of them, while every
+    # workflow_dispatch in the same window started within seconds. Moving off
+    # the hour is the documented remedy, and it costs nothing to try.
     #
     # Half-hourly means a reel can land up to 30 minutes after its slot, plus
     # whatever GitHub's own scheduler adds under load. That is deliberate:
     # runner.DEFAULT_MAX_LATE_HOURS is 12, so lateness on this scale is
     # absorbed rather than dropped, and no organic reel cares about the
-    # difference between 18:26 and 18:50.
-    - cron: '*/30 * * * *'
+    # difference between 18:26 and 18:50. due_slots() hands back every due
+    # slot, so whichever run does fire drains the whole backlog in one pass.
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
