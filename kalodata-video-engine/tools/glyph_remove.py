@@ -194,21 +194,54 @@ def erase(img, x, y, rng):
     sb = sel > 0
     rb = float(np.sqrt(((np.where(sb)[0] - cy) ** 2 + (np.where(sb)[1] - cx) ** 2).max())) + 1.0
 
-    # fabric in a narrow collar around the blob -- same material, same lighting
-    collar = (rad > rb + 1.5) & (rad <= rb + 11.0)
-    if collar.sum() < 40:
-        collar = (rad > rb + 1.0) & (rad <= rb + 16.0)
-    cp = win[collar]
-    clum = cp @ W3
-    med = float(np.median(clum))
-    mad = float(np.median(np.abs(clum - med))) + 1e-6
-    keep = np.abs(clum - med) <= 2.5 * mad
-    if keep.sum() < 25:
-        keep = np.ones(len(clum), bool)
+    # The fill has to be the fabric the mark is printed ON, and a collar median is not
+    # that. Where the mark lies against hair, a seam or a bright background the collar
+    # holds two materials, the median falls between them, and the fit lays down a colour
+    # that belongs to neither: at f234 of 7705915796551126302 the sparkle sat among dark
+    # hair strands and its patch came out a grey-brown blob on beige leggings -- the logo
+    # gone and something just as visible in its place.
+    #
+    # Two properties separate garment from clutter without naming the clutter. Fabric is
+    # the DENSEST colour in the ring immediately around the mark, because the mark is
+    # printed on it. And fabric is SMOOTH, while hair, seams, edges and background
+    # detail carry high local variance. So: seek the mode of the near collar, then keep
+    # only the pixels near that mode which are also locally flat. Mode, not median --
+    # a median is pulled by whatever shares the ring, which is the whole failure.
+    lum = win @ W3
+    m1 = cv2.GaussianBlur(lum, (0, 0), 2.0)
+    loc_sd = np.sqrt(np.clip(cv2.GaussianBlur(lum * lum, (0, 0), 2.0) - m1 * m1, 0, None))
 
-    ry = dy[collar][keep]
-    rx = dx[collar][keep]
-    vals = cp[keep]
+    near = (rad > rb + 1.0) & (rad <= rb + 6.0)
+    if near.sum() < 25:
+        near = (rad > rb + 1.0) & (rad <= rb + 10.0)
+    nv = lum[near]
+    mode = float(np.median(nv))
+    for _ in range(12):                      # mean shift: walk to the densest band
+        w = np.abs(nv - mode) <= 14.0
+        if w.sum() < 8:
+            break
+        nm = float(nv[w].mean())
+        if abs(nm - mode) < 0.25:
+            mode = nm
+            break
+        mode = nm
+    inb = np.abs(nv - mode) <= 14.0
+    spread = float(np.median(np.abs(nv[inb] - mode))) + 1.0 if inb.any() else 4.0
+
+    collar = (rad > rb + 1.0) & (rad <= rb + 13.0)
+    if collar.sum() < 40:
+        collar = (rad > rb + 1.0) & (rad <= rb + 18.0)
+    sd_ref = float(np.median(loc_sd[collar])) if collar.any() else 2.0
+    sel_c = collar & (np.abs(lum - mode) <= max(4.0 * spread, 9.0)) \
+                   & (loc_sd <= max(1.6 * sd_ref, 3.0))
+    if sel_c.sum() < 30:                     # flatness was too strict for this fabric
+        sel_c = collar & (np.abs(lum - mode) <= max(5.0 * spread, 14.0))
+    if sel_c.sum() < 20:                     # nothing agrees; fall back to the whole ring
+        sel_c = collar
+
+    vals = win[sel_c]
+    ry, rx = dy[sel_c], dx[sel_c]
+    mode_bgr = np.median(vals, 0).astype(np.float32)
     A = np.stack([np.ones_like(rx), rx, ry], 1)
     try:
         coef, *_ = np.linalg.lstsq(A, vals, rcond=None)
@@ -218,19 +251,83 @@ def erase(img, x, y, rng):
     # never let the fit run away from the fabric it was measured on
     lo, hi = vals.min(0) - 12.0, vals.max(0) + 12.0
     plane = np.clip(plane, lo, hi)
+    # Last guard. However the fit came out, what lands on the mark must read as the
+    # fabric beside it; a gradient fitted across a ring that still holds some clutter
+    # can tilt far enough to show. If the painted pixels have drifted off the mode by
+    # more than a fold's worth of shading, drop the gradient and lay down flat fabric.
+    if sb.any():
+        drift = abs(float((plane[sb] @ W3).mean()) - mode)
+        if drift > 11.0:
+            plane = np.broadcast_to(mode_bgr, plane.shape).astype(np.float32).copy()
 
     base = cv2.GaussianBlur(win, (0, 0), 2.0)
-    resid = (win - base)[collar][keep]
+    resid = (win - base)[sel_c]
     sigma = float(np.clip((float(np.std(resid)) if resid.size else 2.0) * 0.7, 0.5, 3.2))
-    plane = plane + rng.normal(0.0, sigma, plane.shape).astype(np.float32)
+
+    # A flat fill is right only when the mark sits on ONE surface. Decide which case
+    # this is by where the non-fabric lies, not by how much of it there is.
+    #
+    # At a garment edge the clutter -- a wall, a leg, the other thigh -- fills one
+    # contiguous arc of the ring, and a gradient fitted on the fabric side covers the
+    # mark with no trace. That case is common and the plane fit handles it well: in the
+    # ring around a mark at a magenta garment's edge the clutter is 42% of the pixels
+    # but a single arc, and inpainting there leaves a pale smudge the plane does not.
+    #
+    # When hair, strands, a seam or a print CROSS the mark, the clutter appears in two
+    # or more separate arcs: structure runs through the hole and carries on out the far
+    # side. No flat patch can be right there, because the eye is matching the structure
+    # across the gap, not the colour. Navier-Stokes inpainting continues that structure
+    # inward, which is exactly what is wanted and exactly what it is bad at on plain
+    # fabric. Hence the branch. On 7705915796551126302 the sparkle lay in a gap between
+    # hair strands: clutter 55%, two arcs, and the plane fit left a grey-brown blob on
+    # beige leggings -- the logo gone and something just as visible in its place.
+    #
+    # The decision is about the SCENE, so it gets its own reading of the fabric from a
+    # fixed ring, not the collar mode the fill uses. They disagree exactly where it
+    # matters: where the near collar is mostly hair, the collar mode IS hair, and then
+    # "not the mode" marks the fabric instead of the clutter and the arcs come out of
+    # the wrong set. One frame in the middle of the hair run stayed a blob that way.
+    ring = (rad > 14.0) & (rad <= 30.0)
+    arcs, clut = 0, 0.0
+    if ring.sum() > 40:
+        rv = lum[ring]
+        rm = float(np.median(rv))
+        for _ in range(12):
+            w = np.abs(rv - rm) <= 14.0
+            if w.sum() < 8:
+                break
+            nm = float(rv[w].mean())
+            if abs(nm - rm) < 0.25:
+                rm = nm
+                break
+            rm = nm
+        rinb = np.abs(rv - rm) <= 14.0
+        rsp = float(np.median(np.abs(rv[rinb] - rm))) + 1.0 if rinb.any() else 4.0
+        bad = np.abs(lum - rm) > max(4.0 * rsp, 12.0)
+        clut = float(bad[ring].mean())
+        NB = 24
+        abin = ((np.arctan2(dy, dx) + np.pi) / (2.0 * np.pi) * NB).astype(int) % NB
+        tot = np.bincount(abin[ring], minlength=NB).astype(float)
+        hit = np.bincount(abin[ring & bad], minlength=NB).astype(float)
+        occ = np.divide(hit, np.maximum(tot, 1.0)) > 0.45
+        arcs = 1 if occ.all() else int(sum(1 for i in range(NB) if occ[i] and not occ[i - 1]))
 
     soft = cv2.GaussianBlur(sb.astype(np.float32), (0, 0), 1.8)
     if soft[sb].size:
         soft = np.clip(soft / max(float(soft[sb].min()), 1e-6), 0.0, 1.0)
     soft = soft[..., None]
 
+    if arcs >= 2 and clut >= 0.30:
+        mk = cv2.dilate((sb * 255).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=3)
+        fill = cv2.inpaint(win.astype(np.uint8), mk, 5, cv2.INPAINT_NS).astype(np.float32)
+        # Inpainting fills smoothly. Under phone compression both fabric and hair carry
+        # grain, and a grainless region reads as a smear however right its colour is.
+        fill = fill + rng.normal(0.0, sigma, fill.shape).astype(np.float32)
+    else:
+        fill = plane + rng.normal(0.0, sigma, plane.shape).astype(np.float32)
+
     out = img.copy()
-    out[y0:y1, x0:x1] = np.clip(win * (1.0 - soft) + plane * soft, 0, 255).astype(np.uint8)
+    out[y0:y1, x0:x1] = np.clip(win * (1.0 - soft) + fill * soft, 0, 255).astype(np.uint8)
     return out
 
 def anchors(src, seeds, window=None, leash=None):
