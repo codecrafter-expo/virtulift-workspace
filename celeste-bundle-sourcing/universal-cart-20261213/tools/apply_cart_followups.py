@@ -252,6 +252,222 @@ CSS_EDITS = [
 
 EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
 
+# ---------------------------------------------------- 2026-12-14, second round
+
+JS_EDITS += [
+("K1 the protection line counts toward the threshold",
+ """    var freeShip = qualifiesForFreeShipping(rows, t.total - protectionCharge(cart));""",
+ """    /* WHAT THE THRESHOLD IS MEASURED AGAINST.
+
+       The $2.99 package protection used to be subtracted before the comparison, so a bag
+       could read "$1.50 away" while Shopify's own rate condition - which reads the cart
+       subtotal, and protection IS a line in it - had already cleared. The bag was the
+       pessimistic one of the two, which is the quieter way to be wrong but wrong all the
+       same: a shopper turning protection ON is moving toward free shipping, and the bag
+       told them they had not moved. Same number as the rate card now. */
+    var shipBasis = t.total;
+    var freeShip = qualifiesForFreeShipping(rows, shipBasis);"""),
+
+("K2 the bar is measured against the same number",
+ """    var html = shippingBannerHtml(freeShip, rows, t.total - protectionCharge(cart));""",
+ """    var html = shippingBannerHtml(freeShip, rows, shipBasis);"""),
+
+("K3 the line title fits on one line at any width",
+ """    el.scroll.innerHTML = html;""",
+ """    el.scroll.innerHTML = html;
+    fitLineTitles();"""),
+
+("K4 the auto-fit itself",
+ """  function lineHtml(r) {""",
+ """  /* ONE LINE, WHATEVER THE DEVICE.
+
+     "UltraSculpt(tm) Tummy Control Leggings" is 35 characters in a column that is about
+     200px wide on a phone, so it wrapped to two. No fixed font-size fixes that: the column
+     is what is left after the thumbnail and the price, so its width moves with the
+     viewport, with the price's digit count, and with whether the row is a bundle row
+     (which re-grids the whole line). So measure rather than guess - the CSS makes the
+     title nowrap and clip, and this steps the size down until the text fits the box it is
+     actually in, stopping at a floor so it can never shrink to unreadable.
+
+     Run after every paint, on open (a bag painted while closed measures 0 and cannot be
+     fitted), and on resize and rotate. */
+  var TITLE_MAX_STEPS = 48, TITLE_MIN_PX = 9.5;
+
+  function fitLineTitles() {
+    if (!el.scroll) return;
+    var titles = el.scroll.querySelectorAll('.sb-line__t');
+    for (var i = 0; i < titles.length; i++) {
+      var t = titles[i];
+      t.style.fontSize = '';
+      // Hidden, or not laid out yet: nothing to measure, and guessing would be worse.
+      if (!t.clientWidth) continue;
+      var size = parseFloat(window.getComputedStyle(t).fontSize) || 15;
+      var steps = 0;
+      while (t.scrollWidth > t.clientWidth + 1 && size > TITLE_MIN_PX && steps++ < TITLE_MAX_STEPS) {
+        size -= 0.25;
+        t.style.fontSize = size + 'px';
+      }
+    }
+  }
+
+  var fitPending = null;
+  function fitLineTitlesSoon() {
+    if (fitPending) return;
+    fitPending = requestAnimationFrame(function () {
+      fitPending = null;
+      fitLineTitles();
+    });
+  }
+  window.addEventListener('resize', fitLineTitlesSoon);
+  window.addEventListener('orientationchange', fitLineTitlesSoon);
+
+  function lineHtml(r) {"""),
+
+("K5 fit once the bag is actually on screen",
+ """    requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.add('is-in'); }); });""",
+ """    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { root.classList.add('is-in'); fitLineTitles(); });
+    });"""),
+]
+
+CSS_EDITS += [
+("K6 titles clip rather than wrap, so they can be measured",
+ """.sb-line__t { font-family: var(--sb-head); font-size: 15px; font-weight: 700; line-height: 1.25; }""",
+ """/* nowrap + hidden is what makes scrollWidth meaningful, which is what fitLineTitles()
+   measures. The ellipsis is the floor's safety net: a name too long to fit even at the
+   smallest size is cut, never wrapped. */
+.sb-line__t { font-family: var(--sb-head); font-size: 15px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"""),
+]
+
+SEC_EDITS += [
+("K7 threshold 75 -> 74",
+ """    { "type": "number", "id": "free_shipping_threshold", "label": "Free shipping over", "default": 75,""",
+ """    { "type": "number", "id": "free_shipping_threshold", "label": "Free shipping over", "default": 74,"""),
+]
+
+EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
+
+CSS_EDITS += [
+("K8 give the title room back on a small phone",
+ """.sb-line__mid { flex: 1 1 auto; min-width: 0; }""",
+ """.sb-line__mid { flex: 1 1 auto; min-width: 0; }
+/* UNDER 391px THE NAME COLUMN IS THE ONE THAT PAYS.
+   At 360px the row spends 40 on padding, 28 on gaps, 76 on the thumbnail and 55 on the
+   price, leaving 161 for the name - not enough for "UltraSculpt(tm) Tummy Control
+   Leggings" even at fitLineTitles()' floor, so it clipped. Buying back 32px here (a
+   smaller thumbnail, tighter padding and gap) lets the auto-fit land near 11px and show
+   the whole name instead of an ellipsis. The price column is left alone: a truncated
+   price would be worse than a truncated name. */
+@media (max-width: 390px) {
+  .sb-line { padding-left: 14px; padding-right: 14px; gap: 10px; }
+  .sb-line__img { width: 64px; height: 64px; }
+}"""),
+]
+
+EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
+
+
+JS_EDITS += [
+("L1 a line says how many it is",
+ """          '<p class="sb-line__v">' + variantLine(it) + '</p>' +""",
+ """          '<p class="sb-line__v">' + variantLine(it) + qtyLabel(r) + '</p>' +"""),
+
+("L2 the quantity label",
+ """  function lineHtml(r) {""",
+ """  /* HOW MANY, NOT JUST HOW MUCH.
+
+     The bag had no quantity anywhere, so a line holding two pairs looked exactly like a
+     line holding one - same photo, same name, same colour and size - and only the price
+     gave it away. That is how "$31.40" reads as a wrong price for one pair rather than
+     the right price for two. It is easy to land on: take a 3-pair bag (2 paid + 1 free)
+     and drop one pair, and Shopify un-discounts the free one and merges what is left
+     into a SINGLE line of two. Nothing was mispriced; the bag just never said two.
+
+     Only shown above one, where it is news. */
+  function qtyLabel(r) {
+    return r.qty > 1 ? ' <span class="sb-line__qty">Qty ' + esc(String(r.qty)) + '</span>' : '';
+  }
+
+  function lineHtml(r) {"""),
+]
+
+CSS_EDITS += [
+("L3 the quantity label reads as a fact, not a price",
+ """.sb-line__t { font-family: var(--sb-head); font-size: 15px;""",
+ """.sb-line__qty { font-weight: 700; color: #333; white-space: nowrap; }
+.sb-line__t { font-family: var(--sb-head); font-size: 15px;"""),
+]
+
+EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
+
+
+JS_EDITS += [
+("M1 measure the text, not the clipped box",
+ """  function fitLineTitles() {
+    if (!el.scroll) return;
+    var titles = el.scroll.querySelectorAll('.sb-line__t');
+    for (var i = 0; i < titles.length; i++) {
+      var t = titles[i];
+      t.style.fontSize = '';
+      // Hidden, or not laid out yet: nothing to measure, and guessing would be worse.
+      if (!t.clientWidth) continue;
+      var size = parseFloat(window.getComputedStyle(t).fontSize) || 15;
+      var steps = 0;
+      while (t.scrollWidth > t.clientWidth + 1 && size > TITLE_MIN_PX && steps++ < TITLE_MAX_STEPS) {
+        size -= 0.25;
+        t.style.fontSize = size + 'px';
+      }
+    }
+  }""",
+ """  /* MEASURE THE TEXT, NOT THE BOX IT WAS CUT TO FIT.
+
+     The first version compared scrollWidth with clientWidth. On an element carrying
+     text-overflow: ellipsis that comparison is unreliable - once the text is ellipsized
+     the browser can report scrollWidth as the CLIPPED width, so the two are equal and
+     the loop exits on its first pass. The title then stays at full size and simply gets
+     cut, which is the exact thing this function exists to prevent, while any check built
+     the same way agrees that it fits. It measured the symptom away.
+
+     So measure the string itself, off to one side, in the same font at the candidate
+     size, where nothing is clipping anything. */
+  var measurer = null;
+  function titleTextWidth(t, size) {
+    if (!measurer) {
+      measurer = document.createElement('span');
+      measurer.setAttribute('aria-hidden', 'true');
+      measurer.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:nowrap;visibility:hidden;padding:0;margin:0';
+      document.body.appendChild(measurer);
+    }
+    var cs = window.getComputedStyle(t);
+    measurer.style.fontFamily = cs.fontFamily;
+    measurer.style.fontWeight = cs.fontWeight;
+    measurer.style.fontStyle = cs.fontStyle;
+    measurer.style.letterSpacing = cs.letterSpacing;
+    measurer.style.fontSize = size + 'px';
+    measurer.textContent = t.textContent;
+    return measurer.getBoundingClientRect().width;
+  }
+
+  function fitLineTitles() {
+    if (!el.scroll) return;
+    var titles = el.scroll.querySelectorAll('.sb-line__t');
+    for (var i = 0; i < titles.length; i++) {
+      var t = titles[i];
+      t.style.fontSize = '';
+      // Hidden, or not laid out yet: nothing to measure, and guessing would be worse.
+      var box = t.clientWidth;
+      if (!box) continue;
+      var size = parseFloat(window.getComputedStyle(t).fontSize) || 15;
+      var steps = 0;
+      while (titleTextWidth(t, size) > box - 1 && size > TITLE_MIN_PX && steps++ < TITLE_MAX_STEPS) {
+        size -= 0.25;
+      }
+      t.style.fontSize = size + 'px';
+    }
+  }"""),
+]
+
+EDITS = {JS: JS_EDITS, SEC: SEC_EDITS, CSS: CSS_EDITS}
 
 def main():
     ap = argparse.ArgumentParser()

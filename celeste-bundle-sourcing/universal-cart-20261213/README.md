@@ -244,6 +244,47 @@ now offered whenever the pack config is enabled and the bag does not already hol
   from the V10's chart into this product's own key scheme (`78`/`full`, US/UK/EU/AU only).
   Rollback: `sizechart-rollback-so.json` in the session scratchpad.
 
+## Second round, 2026-12-14 (threshold $74, one-line names, quantity)
+
+**The threshold is $74, and package protection counts toward it.** The $2.99 was being
+subtracted before the comparison, so the bag could say "$1.50 away" when Shopify's own
+rate condition - which reads the cart subtotal, and protection IS a line in it - had
+already cleared. The bag was the pessimistic one of the two, which is the quieter way to
+be wrong but wrong all the same: a shopper switching protection on is moving toward free
+shipping, and the bag told them they had not moved. Profile `98493464627` moved with it:
+`$7.99` now conditioned to `<= 73.99`, free at `>= 74.00`.
+
+**The line name fits on one line at any width** (`fitLineTitles`). The name is 35
+characters in a column that is ~200px on a phone, and the column is whatever is left
+after the thumbnail and the price - so it moves with the viewport, with the price's digit
+count, and with whether the row is a bundle row. No fixed font-size is right everywhere,
+so it measures and steps down to a floor, on paint, on open, on resize and on rotate.
+Under 391px the row also buys the name ~32px back from the thumbnail, padding and gap,
+which is the difference between fitting at ~11px and not fitting at all.
+
+**The first version of that measured the wrong thing** and is worth remembering: it
+compared `scrollWidth` with `clientWidth` on an element carrying `text-overflow: ellipsis`,
+where once the text is ellipsized the browser can report `scrollWidth` as the CLIPPED
+width. The two come out equal, the loop exits on its first pass, the title stays full size
+and simply gets cut - and a check written the same way agrees that it fits. It measured the
+symptom away, and only a screenshot caught it. It now measures the string off to one side
+in the same font, where nothing is clipping anything.
+
+**A line says how many it is.** There was no quantity anywhere in the bag, so a line
+holding two pairs looked exactly like a line holding one - same photo, name, colour and
+size - and only the price gave it away. That is reachable in two clicks: take a 3-pair bag
+(2 paid + 1 free) and drop one pair, and Shopify un-discounts the free one and merges what
+is left into a SINGLE line of two at $31.40. Nothing was mispriced; the bag just never said
+two. Lines above one now carry `Qty N`.
+
+Worth being precise about the other half of that report: **removing a paid pair from a
+3-pair bag renders correctly** and did before this change. Driven against the real Shopify
+payloads - `/cart/change.js` with the paid line's key and quantity 0 returns one unit at
+`final_line_price 1570`, no discount - the bag paints one line, "UltraSculpt™ Tummy
+Control Leggings", $15.70. A bag still showing $31.40 and the long raw title there is
+running `sb-cart.js` from before the per-product name table went live; a hard reload
+clears it.
+
 ### Confirmed live, in a real tagged browser
 
 | check | result |
@@ -259,6 +300,10 @@ now offered whenever the pack config is enabled and the bag does not already hol
 | 16 pairs ($172.70 after the offer) | "You've unlocked FREE SHIPPING!", shipping row "FREE" |
 | cleanup | `/cart/clear.js` 200, `item_count 0` |
 | PDP render | theme 146022301747 main, 0 Liquid errors, sizes XS-4XL in the variant JSON, size chart carries the 2XL row |
+| remove the paid pair from a 3-pair bag | one line, "UltraSculpt™ Tummy Control Leggings", **$15.70**, no Qty label |
+| the merged two-pair line | **Qty 2** beside the variant, $31.40 |
+| line name at 360 / 420 / 1280 | one row, not clipped, at 10.5 / 12.25 / 13.25px |
+| bar with protection on, $34.39 bag | "You're $39.61 away" - i.e. $74.00 - $34.39, the $2.99 counted |
 | V10-only bag, $67.94 | **no banner at all** - the exemption holds; line reads "UltraSculpt™ Leggings", no chip; bra card offered |
 | tank-only bag, $22.94 | no banner; bra card offered - a non-legging, non-bra product |
 
