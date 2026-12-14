@@ -679,13 +679,31 @@ def main(argv: list[str] | None = None) -> int:
             log(f"cannot publish: {exc}")
             return 1
 
-        product_ids = resolve_product_ids(g, postable[0]["ig_id"])
+        # The run-level fallback, resolved once because the lookup is three
+        # API calls and the answer is the same for every slot that has no
+        # choice of its own.
+        fallback_ids = resolve_product_ids(g, postable[0]["ig_id"])
 
         for slot in postable:
+            # A slot's own product_ids_intended WINS over the run-level id.
+            #
+            # resolve_product_ids returns the single id pinned in config, so
+            # before this every reel in a run was tagged with the same
+            # product no matter which account or campaign it belonged to.
+            # That was harmless while one account posted one product. It
+            # stopped being harmless on 2026-12-14, when
+            # @celestelamour.official began posting SoCinched: its slots
+            # carried the right id, the runner ignored it, and every reel
+            # would have gone out tagged with the V10.0 instead -- a tag
+            # pointing at a different legging at a different price.
+            #
+            # A run can now mix accounts and products, so the id has to
+            # travel with the slot. The run-level value stays as the fallback
+            # for slots that name nothing.
             publish_slot(
                 g, slot,
                 save=lambda: planner.save_atomic(queue),
-                product_ids=product_ids,
+                product_ids=(slot.get("product_ids_intended") or fallback_ids),
             )
             planner.save_atomic(queue)
     return 0
