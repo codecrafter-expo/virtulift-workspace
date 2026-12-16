@@ -182,6 +182,10 @@ def main():
                          'instead of letting the eraser judge each frame')
     ap.add_argument('--max-miss', type=int, default=20,
                     help='frames a run may go unseen before it is closed')
+    ap.add_argument('--max-gap', type=int, default=30,
+                    help='longest hole between two runs of the same mark to bridge')
+    ap.add_argument('--max-gap-px', type=float, default=80.0,
+                    help='how far the mark may have moved across a bridged gap')
     ap.add_argument('--max-run', type=int, default=400,
                     help='frames a walk may add beyond its confirmed run')
     a = ap.parse_args()
@@ -270,7 +274,8 @@ def main():
     out = {f: list(v) for f, v in seed.items()}
     added = 0
     stats = {'run_fwd': 0, 'run_back': 0, 'stop_cut': 0, 'stop_miss': 0,
-             'stop_size': 0, 'stop_offcloth': 0, 'stop_cap': 0}
+             'stop_size': 0, 'stop_offcloth': 0, 'stop_cap': 0,
+             'gap_filled': 0, 'gap_cut': 0, 'gap_far': 0}
 
     def walk(f0, x0, y0, direction):
         """Carry the mark from a confirmed frame until the evidence runs out."""
@@ -337,6 +342,43 @@ def main():
     for (s, e) in runs:
         walk(e, seed[e][0][0], seed[e][0][1], +1)
         walk(s, seed[s][0][0], seed[s][0][1], -1)
+
+    # ---- bridge the gaps between runs of the same mark -------------------------
+    # A walk stops when the mark goes behind a leg or out of the light, and starts again
+    # when it comes back -- two runs with a hole between them. The verifier caught the
+    # hole: at f374 and f375 of 7701010234139217183 the mark is on screen and the render
+    # is untouched, sitting in a nine-frame gap between a run that ends at f366 and one
+    # that starts at f376, with no cut anywhere between them. There is no re-acquisition
+    # in this tracker on purpose -- searching the frame for a mark finds something better
+    # than the mark on most videos -- but a gap bounded by the SAME mark at both ends is
+    # not a search. Both ends are known, so interpolate across and let the eraser judge
+    # each frame, which is what it does on every other frame anyway.
+    fr = sorted(out)
+    spans = []
+    st = pv = fr[0]
+    for f in fr[1:]:
+        if f - pv > 1:
+            spans.append((st, pv)); st = f
+        pv = f
+    spans.append((st, pv))
+    for (a0, b0), (a1, b1) in zip(spans, spans[1:]):
+        gap = a1 - b0 - 1
+        if gap <= 0 or gap > a.max_gap:
+            continue
+        if any(b0 < c <= a1 for c in cuts):
+            stats['gap_cut'] += 1
+            continue
+        x0, y0 = out[b0][0]
+        x1, y1 = out[a1][0]
+        if (x1 - x0) ** 2 + (y1 - y0) ** 2 > a.max_gap_px ** 2:
+            stats['gap_far'] += 1
+            continue
+        for k in range(1, gap + 1):
+            t = k / float(gap + 1)
+            out.setdefault(b0 + k, []).append(
+                (int(round(x0 + t * (x1 - x0))), int(round(y0 + t * (y1 - y0)))))
+            added += 1
+            stats['gap_filled'] += 1
 
     json.dump({str(k): [list(p) for p in sorted(set(map(tuple, v)))]
                for k, v in sorted(out.items())}, open(a.spots_out, 'w'))
