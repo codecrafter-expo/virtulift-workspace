@@ -117,7 +117,12 @@ def main():
                          'was actually touched rather than where it was convenient.')
     ap.add_argument('--floor', type=float, default=0.46)
     ap.add_argument('--max-gap', type=int, default=3)
-    ap.add_argument('--coast', type=int, default=12)
+    # A coast is anchored at ONE end only, so every frame it travels is a frame further
+    # from its evidence. Twelve was too many: three of this round's visible failures were
+    # coasts that had walked far enough to be on something else -- a chevron-printed top
+    # twelve frames back from a chain on the leggings, a garment edge, a bracelet. Long
+    # range belongs to bridges, which are pinned at BOTH ends and cannot drift that way.
+    ap.add_argument('--coast', type=int, default=4)
     ap.add_argument('--groups', help='accepted. Kept so callers that pass it still run; '
                                      'bridging pairs chains by time and motion instead, '
                                      'because one mark can span two groups.')
@@ -156,8 +161,16 @@ def main():
         k = min(4, len(pts) - 1)
         v0 = vel(pts[k], pts[0], k) if k else (0.0, 0.0)
         v1 = vel(pts[-1 - k], pts[-1], k) if k else (0.0, 0.0)
-        ends.append((pts[0]['f'], pts[0]['x'], pts[0]['y'], sc, -1, v0))
-        ends.append((pts[-1]['f'], pts[-1]['x'], pts[-1]['y'], sc, +1, v1))
+        # A coast's own bar, taken from the chain it extends. The global floor is the bar
+        # for FINDING a mark at all; it is far too low for deciding that a coast is still
+        # on the SAME mark. Three of this round's visible failures were coasts walking
+        # off the end of a run onto something else -- a chevron-printed top twelve frames
+        # back from a chain on the leggings, a garment edge, a bracelet -- each of them
+        # scoring over the floor while scoring well under what the chain itself held.
+        med = float(np.median([q['ncc'] for q in pts]))
+        bar = max(a.floor, 0.90 * med)
+        ends.append((pts[0]['f'], pts[0]['x'], pts[0]['y'], sc, -1, v0, bar))
+        ends.append((pts[-1]['f'], pts[-1]['x'], pts[-1]['y'], sc, +1, v1, bar))
 
     # ---- bridge the gap BETWEEN two accepted chains -------------------------
     #
@@ -259,8 +272,8 @@ def main():
             # capped outright: past about 34 px it is scenery, not a mark.
             bsz[i] = min(34.0, max(2.0 * float(max(e for _, e in v)), 14.0))
     starts, finishes = {}, {}
-    for (f, x, y, sc, dr, vv) in ends:
-        (starts if dr < 0 else finishes).setdefault(f, []).append((x, y, sc, vv))
+    for (f, x, y, sc, dr, vv, bar) in ends:
+        (starts if dr < 0 else finishes).setdefault(f, []).append((x, y, sc, vv, bar))
 
     # Spots a bridge put down, so they can be taken back if the bridge turns out to
     # span a shot change.
@@ -313,7 +326,7 @@ def main():
             if c[3] <= 0:
                 continue
             px, py = c[0] + c[4], c[1] + c[5]
-            hit = local(img, px, py, c[2], a.win, a.floor)
+            hit = local(img, px, py, c[2], a.win, c[8])
             if hit is None:
                 b = blob_peak(img, px, py, 14)
                 if b and b[2] >= c[6] and b[3] <= c[7]:
@@ -326,14 +339,14 @@ def main():
                 if hit:
                     stats['coast_offmark'] += 1
                 c[3] = 0
-        for (x, y, sc, vv) in finishes.get(fi, []):
+        for (x, y, sc, vv, bar) in finishes.get(fi, []):
             cal = blob_peak(img, x, y, 12)
             bt = max(10.0, 0.45 * cal[2]) if cal else 1e9
             bs = min(34.0, max(2.0 * cal[3], 14.0)) if cal else 0.0
-            fwd.append([x, y, sc, a.coast, vv[0], vv[1], bt, bs])
+            fwd.append([x, y, sc, a.coast, vv[0], vv[1], bt, bs, bar])
 
         # look back through the buffer when a chain begins here
-        for (x, y, sc, vv) in starts.get(fi, []):
+        for (x, y, sc, vv, bar) in starts.get(fi, []):
             cx, cy = x, y
             cal = blob_peak(img, x, y, 12)
             bt = max(10.0, 0.45 * cal[2]) if cal else 1e9
@@ -341,7 +354,7 @@ def main():
             vx, vy = vv
             for (pf, pimg) in reversed(buf):
                 px, py = cx + vx, cy + vy
-                hit = local(pimg, px, py, sc, a.win, a.floor)
+                hit = local(pimg, px, py, sc, a.win, bar)
                 if hit is None:
                     b = blob_peak(pimg, px, py, 14)
                     if b and b[2] >= bt and b[3] <= bs:
