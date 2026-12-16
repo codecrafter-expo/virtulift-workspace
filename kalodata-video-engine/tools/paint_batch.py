@@ -24,6 +24,16 @@ grp = json.load(open(GRP))
 os.makedirs(OUT, exist_ok=True)
 
 
+REJECT = {}
+if os.path.exists('reject.json'):
+    REJECT = {k: set(v) for k, v in json.load(open('reject.json')).items()}
+    # Chains struck out by name, because a GROUP is the wrong unit to accept or refuse.
+    # Grouping partitions by space-time continuity, so one group can hold a chain on the
+    # mark and a chain on a bracelet in the same hand -- accepting the group accepted
+    # both, and the painter smeared the jewellery in every frame it appeared. Judging a
+    # group from a tile sheet was never the same as judging what each chain is ON.
+
+
 def groups_for(vid):
     """Accepted group ids -> a list per group of the chain indices it is made of.
 
@@ -35,7 +45,7 @@ def groups_for(vid):
     out = []
     for gi in acc[vid]:
         ids = g[gi] if isinstance(g, list) else g[str(gi)]
-        ids = sorted(set(int(c) for c in ids))
+        ids = sorted(set(int(c) for c in ids) - REJECT.get(vid, set()))
         if ids:
             out.append(ids)
     return out
