@@ -104,6 +104,60 @@ def blob_radius(img, x, y):
 
 
 def erase(img, x, y, rng):
+    """Erase the mark at (x, y), sizing the patch to the mark and refusing an outline.
+
+    Two things this used to get wrong, both of them a constant standing in for a
+    measurement.
+
+    The window was 34 px and the search inside it stopped at 26, so anything larger was
+    a component touching the rim -- which the code reads, correctly, as background -- and
+    the patch fell through to a 9 px disc. On 7625474586288721182 the mark is a printed
+    figure some 40 px across: four frames came out with most of it still on screen while
+    its neighbours were clean, because the neighbours happened to fit. So: open the
+    window wider when nothing CLOSED inside it, and keep the wider reading only if the
+    blob closes there. A thing that closes is bounded, whatever its size; a thing that
+    never closes is the background it always was, and the old refusal stands.
+
+    The second is where a spot sits rather than how big it is. A tracked chain can walk
+    off the garment onto its outline as the body turns, and the brightest thing there is
+    the room behind her. Painting it lays fabric over the wall. A mark printed on fabric
+    has fabric all round it, so the collar is one material; at an outline it is two.
+    """
+    first = None
+    for P in (34, 52, 72):
+        info = {'spills': False, 'home': 1.0}
+        out = _erase_at(img, x, y, rng, P, info)
+        if info['home'] < 0.62:
+            return img                      # on the outline, not on the garment
+        if not info['spills']:
+            return out
+        if first is None:
+            first = out
+    return first        # it never fits: it is the background it always looked like
+
+
+def _harmonic(win, sb, iters=140):
+    """Carry the fabric's shading THROUGH the hole instead of flattening it.
+
+    A plane and a Navier-Stokes inpaint both go flat over a large hole, and flat is what
+    shows: at f15 of 7625474586288721182 the printed figure covers 578 px lying across a
+    crease, and either fill leaves a smooth pale panel with the crease stopping at one
+    edge and resuming at the other. Diffusing the boundary inward, with the real pixels
+    reimposed outside the hole every step, solves for the surface the collar implies, so
+    the crease runs on through. The grain is put back afterwards with the same noise the
+    other fills get.
+    """
+    out = win.copy()
+    if (~sb).any():
+        out[sb] = win[~sb].mean(0)
+    keep = ~sb
+    for _ in range(iters):
+        out = cv2.GaussianBlur(out, (0, 0), 2.0)
+        out[keep] = win[keep]
+    return out
+
+
+def _erase_at(img, x, y, rng, P=34, info=None):
     """Replace the mark with fabric synthesised from the fabric touching it.
 
     Three things had to be true at once, and each was learned from a render that failed:
@@ -122,7 +176,6 @@ def erase(img, x, y, rng):
     where the blob is.
     """
     H, W = img.shape[:2]
-    P = 34
     y0, y1 = max(0, y - P), min(H, y + P)
     x0, x1 = max(0, x - P), min(W, x + P)
     win = img[y0:y1, x0:x1].astype(np.float32)
@@ -149,10 +202,29 @@ def erase(img, x, y, rng):
     # 663 px blob that reaches the rim; the rule "touches the rim means background"
     # then threw the MARK away and the patch landed on a stray pixel, leaving the logo
     # on screen. The mark is brighter than the clutter, so raising the bar splits them.
-    rim = rad >= 25.0
+    rim = rad >= P - 9.0
     sel = np.zeros((wh, ww), np.uint8)
+
+    # Does the mark fit in this window? Ask at the LOWEST threshold, where the mark is
+    # whole, and look at the mass nearest the centre. If it reaches the rim the window
+    # is too small and every reading taken in it is a reading of a fragment -- which is
+    # why "a component closed" is not the test: raise the bar far enough and a corner of
+    # any mark separates and closes, and the patch then covers that corner alone. On
+    # 7625474586288721182 that left three strokes of a printed figure on screen while
+    # the search reported success.
+    if info is not None:
+        d0 = cv2.morphologyEx(((diff > tol) & (rad <= P - 8.0)).astype(np.uint8),
+                              cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        n0, lab0 = cv2.connectedComponents(d0)
+        pick, pd = 0, 1e9
+        for k in range(1, n0):
+            cy_, cx_ = np.where(lab0 == k)
+            dd = float(np.sqrt(((cy_ - cy) ** 2 + (cx_ - cx) ** 2).min()))
+            if dd < pd:
+                pd, pick = dd, k
+        info['spills'] = bool(pick and pd <= 11.0 and ((lab0 == pick) & rim).any())
     for mult in (1.0, 1.5, 2.1, 2.9, 3.8):
-        dv = ((diff > tol * mult) & (rad <= 26)).astype(np.uint8)
+        dv = ((diff > tol * mult) & (rad <= P - 8.0)).astype(np.uint8)
         dv = cv2.morphologyEx(dv, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
         n, lab = cv2.connectedComponents(dv)
         if n <= 1:
@@ -168,7 +240,56 @@ def erase(img, x, y, rng):
                 bestd, best = dd, k
         if best and bestd <= 11.0 and (lab == best).sum() >= 6:
             sel = (lab == best).astype(np.uint8)
+            # A mark is not always one blob. The glyph is drawn as several strokes, and
+            # when it is large or caught mid-turn they separate: on 7625474586288721182
+            # the printed figure breaks into four pieces, the search took the piece
+            # nearest the centre -- which closes, so nothing complained -- and the other
+            # three stayed on screen for four frames while neighbouring frames, where it
+            # happened to hold together, came out clean. Accrete the rest of the cluster:
+            # any other bounded piece lying within the chosen piece's own reach, and then
+            # within the reach of whatever that pulls in, so a row of strokes comes along
+            # while a speck of noise on open fabric does not.
+            for _ in range(4):
+                sy, sx = np.where(sel > 0)
+                ext = max(float(sy.max() - sy.min()), float(sx.max() - sx.min()), 6.0)
+                reach = max(0.8 * ext, 6.0)
+                grew = False
+                for k in range(1, n):
+                    comp = lab == k
+                    if (comp & (sel > 0)).any() or (comp & rim).any() or comp.sum() < 4:
+                        continue
+                    ky, kx = np.where(comp)
+                    d2 = ((ky[:, None] - sy[None, :]) ** 2
+                          + (kx[:, None] - sx[None, :]) ** 2).min()
+                    if float(np.sqrt(d2)) <= reach:
+                        sel = ((sel > 0) | comp).astype(np.uint8)
+                        grew = True
+                if not grew:
+                    break
+            if info is not None:
+                info['closed'] = True
             break
+    # The ladder measures |gray - bg|, which cannot tell a white mark from a dark fold.
+    # Where the glyph lies across a crease the two join into one mass that reaches the
+    # rim, the mass is refused as background -- rightly, a fold IS background -- and the
+    # ladder then raises its bar until a corner of the mark breaks free and covers that
+    # corner alone. The mark is the BRIGHT part. Read the bright side on its own: if the
+    # bright mass at the mark closes inside the window, it is the whole mark, folds and
+    # all left out of it.
+    pos = cv2.morphologyEx(((gray - bg) > tol).astype(np.uint8), cv2.MORPH_CLOSE,
+                           np.ones((3, 3), np.uint8))
+    npos, lpos = cv2.connectedComponents(pos)
+    pk, pdist = 0, 1e9
+    for k in range(1, npos):
+        py_, px_ = np.where(lpos == k)
+        dd = float(np.sqrt(((py_ - cy) ** 2 + (px_ - cx) ** 2).min()))
+        if dd < pdist:
+            pdist, pk = dd, k
+    if pk and pdist <= 11.0 and not ((lpos == pk) & rim).any() and (lpos == pk).sum() >= 6:
+        sel = ((sel > 0) | (lpos == pk)).astype(np.uint8)
+        if info is not None:
+            info['spills'] = False
+
     if sel.sum() == 0:
         # still fused: take the part of the centre blob that is near the centre, so the
         # mark is covered without painting over the hair it is lying against
@@ -227,6 +348,18 @@ def erase(img, x, y, rng):
         mode = nm
     inb = np.abs(nv - mode) <= 14.0
     spread = float(np.median(np.abs(nv[inb] - mode))) + 1.0 if inb.any() else 4.0
+
+    # Is this spot ON the garment, or ON its outline? A mark printed on fabric has
+    # fabric all round it, so nearly the whole collar is the one material. A spot that
+    # has drifted onto the silhouette has fabric on one side and the room on the other,
+    # and painting it writes fabric colour out into the wall: at f156 of
+    # 7596863653081550093 that put a dark lobe on a white doorframe, sticking out of her
+    # hip. The caller refuses those; here we only measure, because the measurement is
+    # free and the window is already open.
+    hv = lum[(rad > rb + 1.0) & (rad <= rb + 13.0)]
+    if info is not None:
+        info['home'] = float((np.abs(hv - mode) <= max(4.0 * spread, 25.0)).mean()) \
+            if hv.size else 1.0
 
     collar = (rad > rb + 1.0) & (rad <= rb + 13.0)
     if collar.sum() < 40:
@@ -340,6 +473,8 @@ def erase(img, x, y, rng):
     # just outside it, in level and in texture? Whichever answers no is the fill.
     mk = cv2.dilate((sb * 255).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=3)
     cands = [plane, cv2.inpaint(win.astype(np.uint8), mk, 5, cv2.INPAINT_NS).astype(np.float32)]
+    if sb.sum() >= 150:
+        cands.append(_harmonic(win, sb))
 
     ring = (rad > rb + 1.0) & (rad <= rb + 7.0)
     if ring.sum() >= 12 and sb.sum() >= 4:
@@ -352,7 +487,12 @@ def erase(img, x, y, rng):
             # texture: how much flatter the patch is than its surroundings
             lev = abs(float(np.median(cl)) - rmed) / max(rstd, 3.0)
             tex = max(0.0, rstd - float(cl.std())) / max(rstd, 3.0)
-            sc = lev + 0.5 * tex
+            # How much flatness costs depends on how much of it there is. Over a small
+            # sparkle a flat fill is invisible; over the 578 px the printed figure at
+            # f15 of 7625474586288721182 covers, a flat disc laid across a crease reads
+            # as a pale panel even when its level is right. So weight the texture term
+            # by the area being filled, which leaves every small patch judged as before.
+            sc = lev + (0.5 + min(1.5, sb.sum() / 300.0)) * tex
             if bscore is None or sc < bscore:
                 best, bscore = cf, sc
         fill = best
