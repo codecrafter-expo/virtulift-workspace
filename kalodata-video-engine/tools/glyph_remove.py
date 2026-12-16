@@ -123,6 +123,30 @@ def erase(img, x, y, rng):
     the room behind her. Painting it lays fabric over the wall. A mark printed on fabric
     has fabric all round it, so the collar is one material; at an outline it is two.
     """
+    def _smudge(out):
+        """Is the finished patch bigger than any real mark?
+
+        The tracker is deliberately generous and the eraser is the judge, which holds
+        only while the judge recognises its own bad work. At f740 of 7674176431320091917
+        a walk ended over kitchen equipment and the erase went down as a grey blur across
+        shiny metal -- a patch far more visible than any mark.
+
+        Flatness was the first instrument tried and it is the wrong one: that fill came
+        out at 36 against a background of 46, because an inpaint over structure carries
+        structure. Size is the right one HERE, where every earlier attempt to separate a
+        mark from the room by size failed, because this measures the FINISHED PATCH, not
+        which pixels to select. Over 145 erases on confirmed marks the patch reaches 892
+        px and 52 px across at the very most; the kitchen smudge is 1948 px and 87 px
+        across. The cap sits well clear of the largest real mark.
+        """
+        ch = np.abs(out.astype(np.int16) - img.astype(np.int16)).sum(2) > 6
+        n = int(ch.sum())
+        if n < 40:
+            return False
+        ys, xs = np.where(ch)
+        w = max(int(xs.max() - xs.min()), int(ys.max() - ys.min())) + 1
+        return n > 1400 or w > 70
+
     first = None
     for P in (34, 52, 72):
         info = {'spills': False, 'of_the_wall': False}
@@ -130,9 +154,11 @@ def erase(img, x, y, rng):
         if info['of_the_wall']:
             return img          # this is the room, not a mark on her
         if not info['spills']:
-            return out
+            return img if _smudge(out) else out
         if first is None:
             first = out
+    if first is not None and _smudge(first):
+        return img
     return first            # too big to frame, but brighter than anything it touches
 
 
