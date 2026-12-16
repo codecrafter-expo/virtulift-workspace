@@ -30,6 +30,10 @@ bash tools/price_study.sh <rows> <media> 700 classify
 # <media>/verify_review.json or fix the label in review.json, then re-run only the check.
 # Exit code 0 = every video passed every test.
 bash tools/price_study.sh <rows> <media> 700 verify
+
+# browse the videos by category: <media>/by_category/<category>/<GMV rank>_<video id>.mp4
+# (hard links to <media>/videos, no extra disk space; re-run after labels change)
+python tools/price_folders.py --media <media>
 ```
 
 Media stays **outside OneDrive and outside the repo** (several GB of other creators' videos;
