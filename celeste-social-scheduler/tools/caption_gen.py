@@ -430,3 +430,54 @@ def long_caption(video_id: str, month: int, used: set[str],
         body = (f"{h}\n\n{callout}\n\n{mech}\n\n{proof}\n\n{spec}\n\n"
                 f"{offer}\n\n{cta}\n\n{tags}")
     return body
+
+
+# --------------------------------------------------------------------------
+# Facebook
+#
+# Every entry in CTA above points at the product tag, and Facebook does not
+# have one. /{page}/videos accepts product_items and throws it away -- checked
+# three ways on 2026-12-12 against a page whose commerce account is enabled on
+# the same catalog Instagram tags from. So a Facebook caption that says "tap
+# the tag" is telling the reader to tap something that is not there.
+#
+# The link goes in the first comment instead, which is what the Facebook half
+# of this scheduler has always done.
+CTA_FB = [
+    "The link is in the first comment -- the size chart is on the page, and it "
+    "is worth thirty seconds before you pick a size.",
+    "Link in the first comment. Check the measurements while you are there; the "
+    "grading runs true.",
+    "First comment has the direct link. The size range and the full fabric "
+    "breakdown are both on the page.",
+    "Direct link in the comments. Have a look at the chart before you order.",
+    "The pair in this clip is linked in the first comment, size chart and all.",
+    "Link below in the comments. The spec and the size ladder are on the page.",
+]
+
+
+def long_caption_fb(video_id: str, month: int, used: set[str],
+                    offer: str = "Buy 2, Get 1 Free.") -> str:
+    """A Facebook caption: the same body, but the CTA points at the comment.
+
+    Kept as its own function rather than a flag on long_caption so that a
+    caller cannot get the Instagram CTA onto a Facebook post by forgetting an
+    argument.
+    """
+    s = _rng("fb:" + video_id)
+    h = hook(video_id, used)
+    used.add(h)
+    callout = CALLOUTS[(s[2] << 8 | s[3]) % len(CALLOUTS)]
+    problem = PROBLEM[(s[4] << 8 | s[5]) % len(PROBLEM)]
+    mech = MECHANISM[(s[6] << 8 | s[7]) % len(MECHANISM)]
+    proof = PROOF[(s[8] << 8 | s[9]) % len(PROOF)]
+    cta = CTA_FB[(s[10] << 8 | s[11]) % len(CTA_FB)]
+    spec = SPEC[(s[12] << 8 | s[13]) % len(SPEC)]
+    closer = CLOSER[(s[14] << 8 | s[15]) % len(CLOSER)]
+    tags = " ".join(hashtags(video_id, month))
+    body = (f"{h}\n\n{callout}\n\n{problem}\n\n{mech}\n\n{proof}\n\n"
+            f"{spec}\n\n{closer}\n\n{offer}\n\n{cta}\n\n{tags}")
+    if len(body) > 2100:
+        body = (f"{h}\n\n{callout}\n\n{mech}\n\n{proof}\n\n{spec}\n\n"
+                f"{offer}\n\n{cta}\n\n{tags}")
+    return body
