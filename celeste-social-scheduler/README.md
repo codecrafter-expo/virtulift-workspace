@@ -236,3 +236,37 @@ to 10. Google treats `everyMinutes()` as a request, not a guarantee. Until
 there is a second laptop-free trigger (the publisher dispatching its own
 successor with a PAT, or an external cron), a quiet Apps Script means a quiet
 day, and only the 40-minute alert will say so.
+
+## The watchdog's Windows trigger: -Once expires, -Daily re-arms (2026-12-16)
+
+On 2026-12-14 the watchdog's schedule was tightened from 15 to 5 minutes with:
+
+    New-ScheduledTaskTrigger -Once -At <today 00:02> `
+        -RepetitionInterval 5min -RepetitionDuration (New-TimeSpan -Days 1)
+
+That looks right and is not. A `-Once` trigger with a one-day repetition
+duration stops when the day ends and **never re-arms**. The watchdog ran until
+2026-12-14 20:07 and then silently stopped: `LastRunTime` froze, `NextRunTime`
+went BLANK, `NumberOfMissedRuns` climbed to 47, and the task still reported
+State=Ready, which reads like health. Two days of publishing ran with no
+safety net, and the only visible symptom was the publisher drifting back to
+~50-minute gaps.
+
+The original was a DAILY trigger carrying a repetition, which re-arms every
+morning. Restore it that way:
+
+    $trig = New-ScheduledTaskTrigger -Daily -At "00:02"
+    $trig.Repetition = (New-ScheduledTaskTrigger -Once -At "00:02" `
+        -RepetitionInterval (New-TimeSpan -Minutes 5) `
+        -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 55)).Repetition
+    Set-ScheduledTask -TaskName "Celeste Instagram cron watchdog" -Trigger $trig
+
+**Check `NextRunTime` after any change to this task.** It is the only field
+that distinguishes a live repeating trigger from an expired one; `State` says
+Ready either way, and `Get-ScheduledTask` prints the 5-minute interval whether
+or not the trigger will ever fire again.
+
+Also worth knowing: GitHub's native `on.schedule` cron, which had never fired
+for this repo, **started firing on 2026-12-15** (12-15 03:31, 12-15 23:47,
+12-16 11:41). It is no longer dead, so it is a second trigger that can be
+leaned on rather than a known-broken one.
