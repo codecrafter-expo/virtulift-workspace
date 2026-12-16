@@ -290,6 +290,15 @@ def _erase_at(img, x, y, rng, P=34, info=None):
         if info is not None:
             info['spills'] = False
 
+    sel = cv2.dilate(sel, np.ones((3, 3), np.uint8), iterations=2)
+    # Always cover the core. On two frames the search latched onto a 6 px speck and the
+    # patch came to 44 px where neighbouring frames needed 400, so the mark stayed on
+    # screen at the exact position the detector had reported it. A small guaranteed disc
+    # costs nothing on fabric and closes that gap.
+    sel = ((sel > 0) | (rad <= 7.0)).astype(np.uint8)
+    sb = sel > 0
+    rb = float(np.sqrt(((np.where(sb)[0] - cy) ** 2 + (np.where(sb)[1] - cx) ** 2).max())) + 1.0
+
     # Is the thing we are about to erase a mark, or a corner of the room behind her?
     # Where a chain walks off the garment onto its outline the bright thing at the spot
     # IS the wall, and no threshold makes that false: raise the bar and some corner of
@@ -299,44 +308,87 @@ def _erase_at(img, x, y, rng, P=34, info=None):
     # left the glyph on screen. The two differ in level, not in geometry: a mark is
     # brighter than the wall it abuts, a corner of wall is the wall. So compare what we
     # chose against the big bright mass it is touching.
+    big = np.zeros((wh, ww), bool)
+    for k in range(1, npos):
+        c = lpos == k
+        if (c & rim).any() and c.sum() >= 150:
+            big |= c
     if info is not None and sel.sum():
-        big = np.zeros((wh, ww), bool)
-        for k in range(1, npos):
-            c = lpos == k
-            if (c & rim).any() and c.sum() >= 150:
-                big |= c
         if big.any():
             near_big = cv2.dilate(sel, np.ones((3, 3), np.uint8), 2) > 0
             if (near_big & big).any():
                 lev_sel = float(np.median(gray[sel > 0]))
                 lev_big = float(np.median(gray[big]))
-                if lev_sel <= lev_big + 8.0:
+                # Level alone is not enough. A white glyph on a white hoodie is no
+                # brighter than the hoodie, and refusing on level left the sparkle on
+                # screen for f72-f74 of 7605793583781645582. Ask the other question too,
+                # and the direct one: is there anything MARK-SHAPED here? A glyph is a
+                # small bright thing against its own surroundings, so it stands up under
+                # a top-hat; a corner of a flat doorframe does not stand up under
+                # anything. Refuse only when both say no.
+                th = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT,
+                                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+                peak = float(th[sel > 0].max())
+                if lev_sel <= lev_big + 8.0 and peak < 12.0:
                     info['of_the_wall'] = True
 
-    if sel.sum() == 0:
-        # still fused: take the part of the centre blob that is near the centre, so the
-        # mark is covered without painting over the hair it is lying against
-        dv = ((diff > tol * 2.1) & (rad <= 18)).astype(np.uint8)
-        n, lab = cv2.connectedComponents(dv)
-        hit = lab[int(round(cy)), int(round(cx))]
-        if hit == 0:
-            ys_, xs_ = np.where(dv > 0)
-            if len(ys_):
-                j = int(np.argmin((ys_ - cy) ** 2 + (xs_ - cx) ** 2))
-                hit = lab[ys_[j], xs_[j]]
-        if hit:
-            sel = ((lab == hit) & (rad <= 15.0)).astype(np.uint8)
-    if sel.sum() == 0:
-        sel = (rad <= 9.0).astype(np.uint8)
-
-    sel = cv2.dilate(sel, np.ones((3, 3), np.uint8), iterations=2)
-    # Always cover the core. On two frames the search latched onto a 6 px speck and the
-    # patch came to 44 px where neighbouring frames needed 400, so the mark stayed on
-    # screen at the exact position the detector had reported it. A small guaranteed disc
-    # costs nothing on fabric and closes that gap.
-    sel = ((sel > 0) | (rad <= 7.0)).astype(np.uint8)
-    sb = sel > 0
-    rb = float(np.sqrt(((np.where(sb)[0] - cy) ** 2 + (np.where(sb)[1] - cx) ** 2).max())) + 1.0
+    # What gets erased must be mark-shaped, whatever size it came out.
+    #
+    # Size cannot decide this. The printed figure on 7625474586288721182 runs to about
+    # 60 px with its strokes fused to a crease; the door panel that closed inside a
+    # widened window at f154 of 7596863653081550093, and came out as a black rectangle
+    # laid over the doorframe, is the same order. Nor can level: a white sparkle against
+    # a white hoodie is no brighter than the hoodie, and judging on level alone put that
+    # sparkle back on screen at f73 of 7605793583781645582.
+    #
+    # Structure decides it. A mark is small bright strokes, so it stands up under a
+    # top-hat along its whole length; a door panel and the body of a hoodie do not stand
+    # up anywhere. So cut the selection down to where the structure is -- all of it, not
+    # the piece nearest the centre, or a glyph loses its outer strokes -- and refuse the
+    # spot when no part of it stands up at all.
+    th = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT,
+                          cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    if info is not None and sel.sum():
+        inside = th[sel > 0]
+        bar = max(10.0, 0.40 * float(inside.max()))
+        strong = cv2.morphologyEx(((sel > 0) & (th >= bar)).astype(np.uint8),
+                                  cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        ns_, ls_ = cv2.connectedComponents(strong)
+        keep = np.zeros((wh, ww), bool)
+        kp, kd = 0, 1e9
+        for k in range(1, ns_):
+            ky_, kx_ = np.where(ls_ == k)
+            if len(ky_) < 5:
+                continue
+            dd = float(np.sqrt(((ky_ - cy) ** 2 + (kx_ - cx) ** 2).min()))
+            if dd < kd:
+                kd, kp = dd, k
+        if kp and kd <= 14.0:
+            keep = ls_ == kp
+            for _ in range(4):
+                ky_, kx_ = np.where(keep)
+                reach = max(0.8 * max(float(ky_.max() - ky_.min()),
+                                      float(kx_.max() - kx_.min())), 7.0)
+                grew = False
+                for k in range(1, ns_):
+                    c_ = ls_ == k
+                    if c_.sum() < 5 or (c_ & keep).any():
+                        continue
+                    cy_, cx_ = np.where(c_)
+                    d2 = ((cy_[:, None] - ky_[None, :]) ** 2
+                          + (cx_[:, None] - kx_[None, :]) ** 2).min()
+                    if float(np.sqrt(d2)) <= reach:
+                        keep |= c_
+                        grew = True
+                if not grew:
+                    break
+            sel = cv2.dilate(keep.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=2)
+            sel = ((sel > 0) | (rad <= 6.0)).astype(np.uint8)
+            sb = sel > 0
+            rb = float(np.sqrt(((np.where(sb)[0] - cy) ** 2
+                                + (np.where(sb)[1] - cx) ** 2).max())) + 1.0
+        else:
+            info['of_the_wall'] = True
 
     # The fill has to be the fabric the mark is printed ON, and a collar median is not
     # that. Where the mark lies against hair, a seam or a bright background the collar
@@ -478,7 +530,35 @@ def _erase_at(img, x, y, rng, P=34, info=None):
     # be painted wherever it lies, so it is exempt; everything else keeps its pixels
     # unless it looks like home. The tolerance is loose on purpose, so ordinary shading
     # across fabric is still fair game and only a real jump in material is spared.
-    home = (np.abs(lum - mode) <= max(4.0 * spread, 25.0)) | sb
+    # The selected blob is normally allowed through this mask whatever its colour -- it
+    # is the mark, and the mark is not made of fabric. But where a spot sits on the
+    # silhouette the blob reaches into the room behind her, and letting it through writes
+    # fabric out over the wall: a dark bump pushing off her hip into a white doorframe at
+    # f154 to f156 of 7596863653081550093. The room is already identified: it is the big
+    # bright mass that runs out of every window. Do not hand it the escape.
+    fab = np.abs(lum - mode) <= max(4.0 * spread, 25.0)
+    # The selected blob is normally allowed through this mask whatever its colour -- it
+    # is the mark, and the mark is not made of fabric. But where a spot sits on the
+    # silhouette the blob reaches into the room behind her, and letting it through writes
+    # fabric out over the wall: a dark bump pushing off her hip into a white doorframe at
+    # f154 to f156 of 7596863653081550093. A mark is an island -- not-fabric with fabric
+    # all round it. The room is not: it runs off the edge of any window you open. So let
+    # the blob through only where it is not continuous with the window's border.
+    room = np.zeros((wh, ww), bool)
+    nf, lnf = cv2.connectedComponents((~fab).astype(np.uint8))
+    edge = np.zeros((wh, ww), bool)
+    edge[0, :] = edge[-1, :] = True
+    edge[:, 0] = edge[:, -1] = True
+    for k in range(1, nf):
+        c = lnf == k
+        if (c & edge).any():
+            room |= c
+    # ...unless the blob pixel is itself mark-shaped. A white sparkle lying on the hem of
+    # a white hoodie is continuous with the hoodie, which runs off the window like any
+    # room does, and the island rule alone put that sparkle back on screen at f70-f72 of
+    # 7605793583781645582. The sparkle stands up under a top-hat; the hoodie it lies on
+    # and the doorframe both do not. Structure settles what continuity cannot.
+    home = fab | (sb & (~room | (th >= 12.0)))
     # Blurred, not hard. A hard mask punches holes at a compressed edge and the patch
     # comes out speckled, which reads as an edit just as surely as a smudge does.
     soft = soft * np.clip(cv2.GaussianBlur(home.astype(np.float32), (0, 0), 1.6) * 1.6, 0.0, 1.0)
