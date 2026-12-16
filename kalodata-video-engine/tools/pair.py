@@ -1,6 +1,7 @@
 """Original above, render below, every frame in a range. The check that has caught
 every failure the sampled panels missed: consecutive frames, both files, same crop."""
 import cv2, numpy as np, sys
+from srcvid import video_path
 v, cx, cy, R, f0, f1 = sys.argv[1], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7])
 out = sys.argv[2]
 src = sys.argv[8] if len(sys.argv) > 8 else 'bt'
@@ -16,7 +17,7 @@ def grab(p):
             d[i] = t
         i += 1
     cap.release(); return d
-A = grab('../videos/%s.mp4' % v); B = grab('%s/%s.mp4' % (src, v))
+A = grab(video_path(v)); B = grab('%s/%s.mp4' % (src, v))
 ks = [k for k in range(f0, f1 + 1) if k in A and k in B]
 cv2.imwrite(out, np.vstack([np.hstack([A[k] for k in ks]), np.hstack([B[k] for k in ks])]))
 print(out, len(ks))

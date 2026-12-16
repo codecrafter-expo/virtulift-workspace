@@ -11,6 +11,7 @@ import sys
 
 import cv2
 import numpy as np
+from srcvid import video_path
 
 SH = 300          # height of the full-frame panel
 ZW = 220          # zoom panel is square, this wide
@@ -22,7 +23,7 @@ def build(vid, chains, out, vdir='../videos', sdir='sweep'):
     for j in chains:
         pk = max(d['tracks'][j]['pts'], key=lambda p: p['ncc'])
         want.setdefault(pk['f'], []).append((j, pk))
-    cap = cv2.VideoCapture(os.path.join(vdir, vid + '.mp4'))
+    cap = cv2.VideoCapture(video_path(vid))
     panes, fi = {}, 0
     while True:
         ok, img = cap.read()

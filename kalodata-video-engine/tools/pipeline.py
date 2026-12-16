@@ -20,6 +20,7 @@ called clean. Same pipeline, same eye, or it is not a check.
 """
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
+from srcvid import video_path
 
 ids = json.load(open(sys.argv[1]))
 TAG = sys.argv[2]
@@ -33,7 +34,7 @@ for d in (SW, CR, SH):
 def sweep(v):
     if os.path.exists('%s/%s.json' % (SW, v)):
         return
-    r = subprocess.run([sys.executable, 'glyph_sweep.py', '--video', '%s/%s.mp4' % (SRC, v),
+    r = subprocess.run([sys.executable, 'glyph_sweep.py', '--video', video_path(v) if SRC == '../videos' else '%s/%s.mp4' % (SRC, v),
                         '--out', '%s/%s.json' % (SW, v)], capture_output=True, text=True)
     try:
         n = len(json.load(open('%s/%s.json' % (SW, v)))['tracks'])

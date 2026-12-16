@@ -15,6 +15,7 @@ was left alone: its hash.
 """
 import json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
+from srcvid import video_path
 
 ACC, GRP, SWEEP = sys.argv[1], sys.argv[2], sys.argv[3]
 W = int(sys.argv[4]) if len(sys.argv) > 4 else 3
@@ -101,7 +102,7 @@ def groups_for(vid):
 
 
 def one(vid):
-    src = os.path.join(SRC, vid + '.mp4')
+    src = video_path(vid)
     dst = os.path.join(OUT, vid + '.mp4')
     gs = groups_for(vid) if acc[vid] else []
     idx = sorted({c for g in gs for c in g})
