@@ -299,7 +299,7 @@ def main():
             pend_all.append(dict(h, id=vid, rank=pos, key=review_key(vid, h)))
 
         vids.append({
-            "pos": pos, "rank": r["rank"], "kalo_rank": r.get("kalo_rank"), "id": vid,
+            "pos": pos, "rank": r["rank"], "kalo_rank": r.get("kalo_rank"), "batch": r.get("batch"), "id": vid,
             "url": "https://www.tiktok.com/@x/video/%s" % vid,
             "revenue": r.get("revenue"), "revenue_usd": money(r.get("revenue")),
             "sales": money(r.get("sale")), "views": money(r.get("views")),
@@ -323,6 +323,7 @@ def main():
     json.dump(windows, open(os.path.join(a.out, "dense_windows.json"), "w", encoding="utf-8"), indent=0)
     write_csv(vids, os.path.join(a.out, "price_study.csv"))
     summ = summarize(vids)
+    summ["window"] = rows[0].get("window") if rows else None      # stamped by kalo_list.js
     json.dump(summ, open(os.path.join(a.out, "summary.json"), "w", encoding="utf-8"), indent=1)
     write_xlsx(vids, summ, os.path.join(a.out, "price_study.xlsx"))
     print_summary(summ, len(pend_all))
@@ -332,7 +333,7 @@ def main():
 # ---------------------------------------------------------------- outputs --------
 COLS = ["pos", "rank", "bucket", "revenue", "revenue_usd", "sales", "views", "seconds", "first_price_s",
         "first_price_pct", "price_kinds", "audio", "screen", "says_lulu", "shows_lulu", "percent_off", "price_talk",
-        "pending_review", "url", "id", "created", "is_ad", "language", "description", "transcript"]
+        "pending_review", "url", "id", "created", "batch", "is_ad", "language", "description", "transcript"]
 
 
 def flat(v):
@@ -366,7 +367,9 @@ def stats(group, total_gmv):
 
 def summarize(vids):
     out = {"n": len(vids), "tiers": {}}
-    for label, n in (("top_100", 100), ("top_400", 400), ("all", len(vids))):
+    for label, n in (("top_100", 100), ("top_400", 400), ("top_700", 700), ("all", len(vids))):
+        if label != "all" and n >= len(vids):
+            continue
         grp = [v for v in vids if v["pos"] <= n]
         tot = sum(v["revenue_usd"] for v in grp)
         tier = {"videos": len(grp), "gmv": round(tot, 2), "buckets": {}}
@@ -377,7 +380,7 @@ def summarize(vids):
     # GMV is so concentrated that the tiers hide the head: the top 10 alone can be half of it.
     allg = sum(v["revenue_usd"] for v in vids)
     out["bands"] = []
-    for lo, hi in ((1, 10), (11, 25), (26, 50), (51, 100), (101, 400), (401, len(vids))):
+    for lo, hi in ((1, 10), (11, 25), (26, 50), (51, 100), (101, 400), (401, 700), (701, len(vids))):
         grp = [v for v in vids if lo <= v["pos"] <= hi]
         if not grp:
             continue
@@ -444,7 +447,7 @@ def write_xlsx(vids, summ, path):
     bold = Font(bold=True)
     head = PatternFill("solid", fgColor="EEEEEE")
     r = 1
-    ws.cell(r, 1, "Price mentions in the top %d videos for this product (Kalodata, last 365 days)" % summ["n"]).font = Font(bold=True, size=13)
+    ws.cell(r, 1, "Price mentions in the top %d videos for this product (Kalodata, %s)" % (summ["n"], summ.get("window") or "window not recorded")).font = Font(bold=True, size=13)
     r += 2
     for tier, d in summ["tiers"].items():
         ws.cell(r, 1, "%s - %d videos, GMV $%s" % (tier.replace("_", " "), d["videos"], format(int(d["gmv"]), ","))).font = bold
@@ -513,7 +516,7 @@ def write_xlsx(vids, summ, path):
         "Times are seconds from the start of the video. Screen times run from the first to the last frame the amount was read on.",
         "'caption' = the amount is written on screen while it is being said (burned-in subtitles), so it counts as on-screen text.",
         "Not counted as a price: shipping thresholds ('free shipping over $45'), percentages ('70% off'), and price talk with no number ('a fraction of the price') - the last is its own column.",
-        "GMV / views / sales are Kalodata's attribution to this one product over the last 365 days.",
+        "GMV / views / sales are Kalodata's attribution to this one product, %s." % (summ.get("window") or "window not recorded"),
     ]
     for n in notes:
         ws.cell(r, 1, n).alignment = Alignment(wrap_text=False)
@@ -524,8 +527,8 @@ def write_xlsx(vids, summ, path):
 
     hdr = ["GMV rank", "Bucket", "GMV", "Views", "Sales", "Length (s)", "First price at (s)", "Price types",
            "Spoken price mentions (time, amount, words)", "On-screen price mentions (time, amount, text)",
-           "Names lulu", "% off", "Price talk, no number", "TikTok link", "Video id", "Posted", "Transcript"]
-    widths = [9, 22, 12, 12, 9, 10, 12, 16, 60, 60, 10, 9, 30, 12, 21, 18, 90]
+           "Names lulu", "% off", "Price talk, no number", "TikTok link", "Video id", "Posted", "Transcript", "Batch"]
+    widths = [9, 22, 12, 12, 9, 10, 12, 16, 60, 60, 10, 9, 30, 12, 21, 18, 90, 8]
 
     def sheet(name, group):
         s = wb.create_sheet(name)
@@ -538,7 +541,7 @@ def write_xlsx(vids, summ, path):
             vals = [v["pos"], BUCKET_LABEL[v["bucket"]], v["revenue_usd"], v["views"], v["sales"], v["seconds"],
                     v["first_price_s"], f["price_kinds"], f["audio"], f["screen"],
                     "yes" if (v["says_lulu"] or v["shows_lulu"]) else "", f["percent_off"], f["price_talk"], "open",
-                    v["id"], v["created"], v["transcript"][:3000]]
+                    v["id"], v["created"], v["transcript"][:3000], v.get("batch")]
             for c, val in enumerate(vals, 1):
                 cell = s.cell(i, c, val)
                 if c == 3:
