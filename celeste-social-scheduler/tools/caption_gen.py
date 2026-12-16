@@ -202,3 +202,231 @@ def caption(video_id: str, month: int, used: set[str], offer: str = "Buy 2, Get 
     return (f"{h}\n\n{offer}\n\n"
             "The leggings are tagged in this post: tap the tag to shop them.\n\n"
             f"{tags}\n\nLink in bio.")
+
+
+# ---------------------------------------------------------------------------
+# Long form. Instagram's caption limit is 2,200 CHARACTERS, which is roughly
+# 330 words once 11 hashtags are counted -- so a "500 word" caption cannot
+# exist on this platform; it is silently truncated mid-sentence. These target
+# 250-320 words and are asserted under 2,100 characters before they ship.
+#
+# Built from independent blocks rather than one template, because a reader
+# scrolling a feed spots a repeated second sentence instantly. With the pools
+# below the practical combination space is in the millions, and the seed is
+# the video id, so the same clip always produces the same caption.
+#
+# Nothing here invents a statistic, a review, a testimonial or a lab test.
+# Every claim is about cut, fabric or construction -- the things the brand can
+# actually stand behind.
+# ---------------------------------------------------------------------------
+
+CALLOUTS = [
+    "If you've ever stood in a changing room doing a squat to check if they go see-through, this is for you.",
+    "For anyone who buys the bigger size for their thighs and then spends all day hitching the waist up.",
+    "This one's for the midsize shoppers who've been told to just size up and hope.",
+    "If you train four times a week and your leggings are the thing that gives out first, read on.",
+    "For the people who have a drawer of leggings and still wear the same two pairs.",
+    "If you've stopped trusting the word \"squat-proof\" entirely, fair enough. Here's the actual detail.",
+    "For anyone whose waist-to-hip difference makes standard sizing a guessing game.",
+    "This is for the person who wants one pair that works for the gym, the school run and the sofa.",
+    "If you're tall and everything ends at your ankle bone, this length was cut with you in mind.",
+    "For petite shoppers tired of bunching at the ankle on every single pair.",
+    "If you've been burned by a cheap pair that pilled between the thighs in a month, you'll recognise this.",
+    "For anyone who has ever adjusted their waistband mid-set and lost their rhythm.",
+    "This is for the shoppers comparing us to the expensive pair and wondering where the difference actually is.",
+    "If you've got a soft stomach and you want support without feeling compressed into a tube, keep reading.",
+    "For the people who want leggings they can wear three days running without them bagging out.",
+    "If postpartum changed your shape and your old size stopped making sense, start here.",
+    "For anyone who lifts and needs the waistband to stay put through a heavy set.",
+    "This is for the person who reads the fabric composition before the reviews.",
+    "If you've ever taken a mirror photo and deleted it because of how the waistband sat, you'll get this.",
+    "For runners who are tired of pulling their leggings up at every traffic light.",
+    "This one's for the plus-size shoppers who get offered a scaled-up straight size and called it inclusive.",
+    "If your leggings roll down the second you sit at a desk, that's a construction problem, not a you problem.",
+    "For anyone shopping for someone else this month and trying to get the size right.",
+    "If you want the look without the three-figure price, here's what you're actually getting.",
+    "For the people who care more about how a pair holds up at month six than how it looks on day one.",
+    "This is for anyone who has quietly given up on finding leggings that fit both the waist and the thigh.",
+    "If you're building a gym wardrobe from scratch and want one pair to get right first, this is it.",
+    "For shoppers who've learned that thickness and opacity are not the same thing.",
+    "If you've got a long torso and every high rise still sits low on you, this rise is different.",
+    "For anyone who wants to stop thinking about their clothes while they train.",
+]
+
+PROBLEM = [
+    "Most leggings are graded from a single straight size, scaled up and down by a fixed percentage. "
+    "That works until the body stops scaling with it. Hips grow faster than waists do, so the bigger "
+    "the size, the bigger the gap at the back of the waistband. You end up choosing between a waist "
+    "that fits and a thigh that doesn't.",
+
+    "The usual failure isn't the fabric, it's the waistband. A narrow band concentrates all the "
+    "pressure on one line across your middle, which is why it digs in, rolls down, or both. It also "
+    "has nothing to grip with, so every time you move it migrates south a little further.",
+
+    "Sheerness almost always shows up at the seat, because that's where the fabric stretches furthest. "
+    "A pair can look completely opaque flat on a table and still show everything at the bottom of a "
+    "squat. Thickness isn't what prevents it -- knit density is.",
+
+    "Cheap stretch recovers for about a month. After that the fibre has been pulled past its return "
+    "point too many times and the knee goes baggy, the seat goes slack, and you find yourself pulling "
+    "them up all day. You usually notice it around wash number eight.",
+
+    "Pilling between the thighs is friction plus a loose knit. Every step abrades the surface, and if "
+    "the yarn isn't spun tightly the fibres lift and tangle. It's the single most common reason a pair "
+    "that felt great in month one gets retired in month four.",
+
+    "Most tummy-control panels work by squeezing. That's why they flatten you for an hour and then "
+    "start to feel like a belt you can't take off, and why the top edge leaves a line across your "
+    "stomach that you can see through a fitted top.",
+
+    "A front seam does two things, neither of them good: it creates a visible line exactly where you "
+    "don't want one, and it puts a thicker, less flexible join across the part of the garment that "
+    "stretches the most.",
+
+    "Length is usually the last thing a brand grades properly. The inseam gets scaled with the rest of "
+    "the pattern, so a tall woman in a large gets a leg that's proportionally the same as a petite "
+    "woman in an extra small -- which is to say, wrong for both of them.",
+
+    "Pockets get added late and badly. A phone pocket that sits on the outer thigh with no compression "
+    "around it turns into a pendulum the moment you start moving, slapping your leg with every stride.",
+
+    "The reason the same size fits differently across two brands is that nobody agrees on what the "
+    "numbers mean. A medium is a decision someone made, not a measurement, and most size charts are "
+    "written after the pattern rather than before it.",
+]
+
+MECHANISM = [
+    "These are cut with a curved, wide waistband that follows the line of your waist instead of "
+    "crossing it flat. The width spreads the pressure over several inches rather than one, so it holds "
+    "without pinching, and the curve means the back sits higher than the front -- which is where the "
+    "gap usually opens up.",
+
+    "The knit is dense rather than thick. That's the distinction that matters: you can hold these up "
+    "to a window and the light doesn't get through, but they're light enough that you don't overheat "
+    "halfway through a session. Opacity comes from how tightly the yarn is packed, not how heavy it is.",
+
+    "Seams are flatlocked and routed along the leg rather than across it. Nothing sits on a pressure "
+    "point, so there's no ridge under a waistband or across the thigh, and there's no raised join to "
+    "rub on a long walk or a long drive.",
+
+    "The compression is even from waist to ankle. Uneven compression is what you actually feel as "
+    "discomfort -- a band of tightness here, a loose section there. Consistent pressure reads as "
+    "support, and after ten minutes you stop noticing it.",
+
+    "Shaping comes from the pattern, not from squeezing. The seat is cut with its own panel so it "
+    "follows the curve instead of stretching flat across it, which is why the shape holds up through "
+    "a wash cycle rather than relying on elastic that gives out.",
+
+    "There's no front seam. The panel runs clean, which removes both the visible line and the stiff "
+    "join, and it's the first thing most people notice in the first few seconds of wearing them.",
+
+    "Sizing runs XS to 4XL on the same cut and the same compression, graded for a real waist-to-hip "
+    "difference rather than scaled from one base size. The larger sizes get a redrawn pattern, which "
+    "is the part most brands skip.",
+
+    "The pockets are set into the side panel with compression around them, so a phone sits flat "
+    "against your leg instead of swinging. You can run with one in and forget it's there.",
+
+    "Four-way stretch with recovery built in: the fabric moves with you and returns to shape rather "
+    "than staying where you left it. That's the property that decides whether a pair still fits in "
+    "six months or just hangs.",
+
+    "The rise is cut high enough to clear the hip bone and stay there when you bend, with enough "
+    "length in the body that a long torso doesn't drag it down. It sits flat under a fitted top.",
+]
+
+PROOF = [
+    "Practically, that means you can wear them to lift, keep them on for the drive home, and sit "
+    "through an afternoon without once adjusting anything. The test isn't how they look in the "
+    "first ten minutes. It's whether you think about them at hour six.",
+
+    "They wash and come back the same. No greying at the seat, no slackness at the knee, no change "
+    "in how the waistband grips. That's the only durability test that counts, because it's the one "
+    "every pair eventually fails or passes.",
+
+    "Full range of motion with nothing riding up at the inner thigh and nothing sheer at the back. "
+    "Deep squat, lunge, hip hinge -- the fabric stays opaque and the waistband stays where you put it.",
+
+    "If you normally size up for the hips and then belt the waist, read the chart again before you "
+    "order. The grading here means the size that matches your hips should also match your waist, "
+    "which for a lot of people is a size down from what they're used to.",
+
+    "They work as well off the gym floor as on it. Flat enough under a fitted top to wear out, "
+    "supportive enough that you'd train in them, which is the whole point of owning one good pair "
+    "instead of three mediocre ones.",
+
+    "The difference shows up in the details you only notice later: no pilling where the thighs meet, "
+    "no waistband roll when you sit, no pulling the hem back down over your ankle every few minutes.",
+
+    "You can wear them three days a week and they hold their shape through all of it. That's the "
+    "bar we set, because a pair that only works for the first month isn't cheaper, it's just "
+    "cheaper to begin with.",
+
+    "Everything above is about construction, not marketing. Cut, knit density, seam placement and "
+    "grading are the four things that decide whether leggings work, and they're the four things "
+    "that are hard to see in a photo.",
+]
+
+CTA = [
+    "The leggings are tagged in this post -- tap the tag to see the fit, the size chart and the full "
+    "fabric breakdown.",
+    "Tap the product tag on this post to check your size before you order. The chart is on the page.",
+    "The pair in this video is tagged. Tap through for the size range and the full spec.",
+    "Tagged in this post. Have a look at the chart before you pick a size -- the grading runs true.",
+    "Tap the tag to shop the pair in this clip, and check the measurements while you're there.",
+    "The leggings are tagged above. The size chart is worth thirty seconds before you order.",
+]
+
+
+SPEC = [
+    "Sizes run XS to 4XL. High rise, wide curved waistband, set-in side pockets deep enough for a "
+    "phone, flatlock seams throughout, and no front seam. Machine wash cold, hang or tumble low -- "
+    "no fabric softener, which coats the fibre and is what kills stretch recovery faster than wear does.",
+
+    "The spec, plainly: four-way stretch with recovery, dense opaque knit, high rise, curved "
+    "waistband, flatlock seams, two side pockets, no front seam, XS through 4XL on one cut. Cold "
+    "wash, low heat, skip the softener and they'll outlast the pair you're replacing.",
+
+    "What's in the pair: a redrawn grade across XS-4XL rather than a scaled straight size, a "
+    "waistband wide enough to distribute pressure instead of concentrating it, pockets set into the "
+    "compression panel, and a knit chosen for density over thickness so it stays opaque without heat.",
+
+    "Details that matter on the hanger: high rise that clears the hip bone, a curved band that sits "
+    "higher at the back, seams along the leg rather than across it, pockets that hold a phone flat. "
+    "Details that matter after ten washes: the knit density and the stretch recovery.",
+
+    "Built with a dense four-way knit, a wide curved waistband, flatlock seams and set-in pockets, "
+    "across a full XS-4XL grade. Care is simple -- cold wash, low or no heat, no softener. That's "
+    "the whole maintenance routine, and it's most of what decides how long a pair lasts.",
+]
+
+CLOSER = [
+    "If you're between sizes, take the one that matches your hips -- the waist is cut to follow.",
+    "Worth checking the chart rather than guessing from your usual size. The grading here isn't the standard one.",
+    "One good pair beats three that nearly work. That's the entire argument.",
+    "If this is a gift, the chart has measurements rather than just letters, which makes it easier to get right.",
+    "Buy the size that fits the widest part of you. Everything else is cut to follow it.",
+    "Still deciding? Read the fabric and the grading before the reviews. They tell you more.",
+]
+
+
+def long_caption(video_id: str, month: int, used: set[str],
+                 offer: str = "Buy 2, Get 1 Free.") -> str:
+    """A 250-320 word caption, unique per video, inside Instagram's 2,200 cap."""
+    s = _rng("long:" + video_id)
+    h = hook(video_id, used)
+    used.add(h)
+    callout = CALLOUTS[(s[2] << 8 | s[3]) % len(CALLOUTS)]
+    problem = PROBLEM[(s[4] << 8 | s[5]) % len(PROBLEM)]
+    mech = MECHANISM[(s[6] << 8 | s[7]) % len(MECHANISM)]
+    proof = PROOF[(s[8] << 8 | s[9]) % len(PROOF)]
+    cta = CTA[(s[10] << 8 | s[11]) % len(CTA)]
+    spec = SPEC[(s[12] << 8 | s[13]) % len(SPEC)]
+    closer = CLOSER[(s[14] << 8 | s[15]) % len(CLOSER)]
+    tags = " ".join(hashtags(video_id, month))
+    body = (f"{h}\n\n{callout}\n\n{problem}\n\n{mech}\n\n{proof}\n\n"
+            f"{spec}\n\n{closer}\n\n{offer}\n\n{cta}\n\n{tags}")
+    if len(body) > 2100:                      # keep clear of the 2,200 hard cap
+        body = (f"{h}\n\n{callout}\n\n{mech}\n\n{proof}\n\n{spec}\n\n"
+                f"{offer}\n\n{cta}\n\n{tags}")
+    return body
