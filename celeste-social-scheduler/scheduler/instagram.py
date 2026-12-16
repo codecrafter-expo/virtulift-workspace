@@ -56,11 +56,24 @@ def create_container(
             "video_url": video_url,
             "caption": caption or "",
         }
-        if placement == "reels":
-            data["media_type"] = "REELS"
-            data["share_to_feed"] = "true"
-        else:
-            data["media_type"] = "VIDEO"
+        # A video is ALWAYS media_type REELS. There is no longer any other
+        # kind of Instagram video: Meta deprecated the VIDEO value, and a
+        # container that asks for it is refused outright with
+        #   (100/2207067) Unsupported media type VIDEO: ... Use the REELS
+        #   media type to publish a video to your Instagram feed.
+        # That is not a soft warning. On 2026-12-16 a batch built with
+        # placement="feed" on video slots put 197 reels on this path; the
+        # first 16 to come due burned three attempts each and failed, and
+        # across the whole queue zero videos had ever published from a feed
+        # placement against 129 from reels.
+        #
+        # So placement no longer chooses the media type -- it only chooses
+        # whether the reel ALSO shows in the profile grid, which is what
+        # "feed" meant for a video in the first place. share_to_feed is the
+        # parameter that does that, and it is true either way here because
+        # both placements want the grid.
+        data["media_type"] = "REELS"
+        data["share_to_feed"] = "true"
     if product_ids:
         from . import shop
         # The tag shape follows the media, not the caller: a photo's tags are
