@@ -125,15 +125,15 @@ def erase(img, x, y, rng):
     """
     first = None
     for P in (34, 52, 72):
-        info = {'spills': False, 'home': 1.0}
+        info = {'spills': False, 'of_the_wall': False}
         out = _erase_at(img, x, y, rng, P, info)
-        if info['home'] < 0.62:
-            return img                      # on the outline, not on the garment
+        if info['of_the_wall']:
+            return img          # this is the room, not a mark on her
         if not info['spills']:
             return out
         if first is None:
             first = out
-    return first        # it never fits: it is the background it always looked like
+    return first            # too big to frame, but brighter than anything it touches
 
 
 def _harmonic(win, sb, iters=140):
@@ -290,6 +290,29 @@ def _erase_at(img, x, y, rng, P=34, info=None):
         if info is not None:
             info['spills'] = False
 
+    # Is the thing we are about to erase a mark, or a corner of the room behind her?
+    # Where a chain walks off the garment onto its outline the bright thing at the spot
+    # IS the wall, and no threshold makes that false: raise the bar and some corner of
+    # wall separates and closes, and the patch lays fabric over the doorframe (f156 of
+    # 7596863653081550093, a dark lobe out of her hip). But a mark lying AGAINST that
+    # same wall must still be erased -- f152 to f155 of the same video, where refusing
+    # left the glyph on screen. The two differ in level, not in geometry: a mark is
+    # brighter than the wall it abuts, a corner of wall is the wall. So compare what we
+    # chose against the big bright mass it is touching.
+    if info is not None and sel.sum():
+        big = np.zeros((wh, ww), bool)
+        for k in range(1, npos):
+            c = lpos == k
+            if (c & rim).any() and c.sum() >= 150:
+                big |= c
+        if big.any():
+            near_big = cv2.dilate(sel, np.ones((3, 3), np.uint8), 2) > 0
+            if (near_big & big).any():
+                lev_sel = float(np.median(gray[sel > 0]))
+                lev_big = float(np.median(gray[big]))
+                if lev_sel <= lev_big + 8.0:
+                    info['of_the_wall'] = True
+
     if sel.sum() == 0:
         # still fused: take the part of the centre blob that is near the centre, so the
         # mark is covered without painting over the hair it is lying against
@@ -349,17 +372,14 @@ def _erase_at(img, x, y, rng, P=34, info=None):
     inb = np.abs(nv - mode) <= 14.0
     spread = float(np.median(np.abs(nv[inb] - mode))) + 1.0 if inb.any() else 4.0
 
-    # Is this spot ON the garment, or ON its outline? A mark printed on fabric has
-    # fabric all round it, so nearly the whole collar is the one material. A spot that
-    # has drifted onto the silhouette has fabric on one side and the room on the other,
-    # and painting it writes fabric colour out into the wall: at f156 of
-    # 7596863653081550093 that put a dark lobe on a white doorframe, sticking out of her
-    # hip. The caller refuses those; here we only measure, because the measurement is
-    # free and the window is already open.
-    hv = lum[(rad > rb + 1.0) & (rad <= rb + 13.0)]
-    if info is not None:
-        info['home'] = float((np.abs(hv - mode) <= max(4.0 * spread, 25.0)).mean()) \
-            if hv.size else 1.0
+    # A spot that has drifted onto the silhouette -- fabric one side, the room the other
+    # -- must not be painted: at f156 of 7596863653081550093 it put a dark lobe on a
+    # white doorframe, sticking out of her hip. The test for that is NOT "two materials
+    # in the collar", which is also true of a mark sitting near a garment's edge, and
+    # refusing those left a white tag on screen for twelve frames of
+    # 7684441851658538271. It is whether the bright thing being erased is BOUNDED. A
+    # mark closes; a doorframe runs out of every window you open. The caller decides it
+    # from the spill reading above.
 
     collar = (rad > rb + 1.0) & (rad <= rb + 13.0)
     if collar.sum() < 40:

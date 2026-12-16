@@ -34,6 +34,55 @@ if os.path.exists('reject.json'):
     # group from a tile sheet was never the same as judging what each chain is ON.
 
 
+def _check_pairing():
+    """Refuse to paint if the accept file and the sweep are not talking about the same
+    chains.
+
+    Three files have to agree: the accept names GROUP indices, the groups file turns one
+    into CHAIN indices, and the sweep turns a chain index into frames and positions. Hand
+    the painter another batch's groups and nothing raises -- the indices exist there too,
+    they just mean different chains -- and it erases whatever they happen to hit. That is
+    not hypothetical: accept_g was once run against groups_r60 + sweep_r60, which cover
+    the same 24 carriers with no index out of range, and 24 delivered files were rebuilt
+    from chains nobody had ever looked at.
+
+    A group was accepted because a person saw a mark in it, and a mark correlates. So the
+    peak ncc over an accepted group's chains is high by construction -- 0.87 median on the
+    pairing that was reviewed. Chains picked out by indices that mean something else sit
+    near the sweep's floor instead. One number separates them.
+    """
+    peaks = []
+    for v, gs in acc.items():
+        if not gs:
+            continue
+        try:
+            t = json.load(open(os.path.join(SWEEP, v + '.json')))['tracks']
+            gg = grp[v]
+        except (KeyError, IOError):
+            continue
+        best = 0.0
+        for gi in gs:
+            ids = gg[gi] if isinstance(gg, list) else gg.get(str(gi), [])
+            for c in ids:
+                c = int(c)
+                if c < len(t):
+                    best = max(best, float(t[c]['ncc_max']))
+        peaks.append(best)
+    if not peaks:
+        return
+    peaks.sort()
+    med = peaks[len(peaks) // 2]
+    if med < 0.78:
+        sys.exit('REFUSING: %s + %s + %s do not pair up -- median peak ncc over the '
+                 'accepted chains is %.3f, which is the sweep floor, not a mark. See '
+                 'PAIRINGS.md.' % (ACC, GRP, SWEEP, med))
+    print('pairing ok: median peak ncc %.3f over %d carriers' % (med, len(peaks)),
+          flush=True)
+
+
+_check_pairing()
+
+
 def groups_for(vid):
     """Accepted group ids -> a list per group of the chain indices it is made of.
 
