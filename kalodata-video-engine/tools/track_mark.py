@@ -104,6 +104,22 @@ class Mark:
         t = tile - tile.mean()
         return float((t * self.tpl).sum() / self.energy)
 
+    def ncc(self, tile):
+        """Shape only: does this LOOK like the mark, whatever its contrast.
+
+        score() deliberately leaves the contrast in, because normalising lets a ripple
+        in flat cloth match as well as a real mark. That is the right call for finding
+        a mark and the wrong one for identifying what is about to be erased: contrast
+        is exactly what caption text, a wristwatch and a chain necklace have plenty of,
+        and all three were being painted out. The two measures cover each other --
+        fabric noise fails the contrast floor, a bright wrong thing fails this.
+        """
+        t = tile - tile.mean()
+        n = float(np.sqrt((t ** 2).sum()))
+        if n < 1e-6:
+            return 0.0
+        return float((t * self.tpl).sum() / (n * self.energy))
+
 
 def peak_and_extent(gray, x, y, win):
     """The brightest compact bright thing near (x, y): where, how bright, how big."""
@@ -401,6 +417,18 @@ def main():
         moved += sum(1 for p in pts if p not in was)
     out = sm
     stats['path_moved'] = moved
+
+    # How much each emitted point actually looks like the mark, for the painter to
+    # judge. Written beside the spots rather than inside them so that every existing
+    # reader of a spots file keeps working.
+    nc = {}
+    for f, pts in out.items():
+        if f >= len(grays):
+            continue
+        for (x, y) in pts:
+            t = tile_at(grays[f], x, y)
+            nc['%d:%d:%d' % (f, x, y)] = round(mk.ncc(t), 4) if t is not None else 0.0
+    json.dump(nc, open(os.path.splitext(a.spots_out)[0] + '.ncc.json', 'w'))
 
     json.dump({str(k): [list(p) for p in sorted(set(map(tuple, v)))]
                for k, v in sorted(out.items())}, open(a.spots_out, 'w'))

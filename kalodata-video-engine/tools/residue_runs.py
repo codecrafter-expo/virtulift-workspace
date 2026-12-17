@@ -37,8 +37,12 @@ def one(v):
         return []
     acted = {}
     for f, lst in json.load(open(ap)).items():
-        for x, y, n in lst:
-            acted[(int(f), x, y)] = n
+        for rec in lst:
+            # n < 0 means the gate refused the spot: there was nothing under it to
+            # erase, so it is not a run that "left something behind" -- it is a run
+            # that was never on a mark at that frame.
+            x, y, n = rec[0], rec[1], rec[2]
+            acted[(int(f), x, y)] = None if n < 0 else n
     hi = max(sp)
     og, rn = {}, {}
     for path, store in ((video_path(v), og), ('clean/%s.mp4' % v, rn)):
