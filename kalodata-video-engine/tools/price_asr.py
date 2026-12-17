@@ -35,9 +35,9 @@ def load_audio(path):
     return np.frombuffer(r.stdout, np.float32)
 
 
-def run(model, audio, vad, beam=1):
+def run(model, audio, vad, beam=1, task="transcribe"):
     segs, info = model.transcribe(audio, word_timestamps=True, vad_filter=vad, beam_size=beam,
-                                  condition_on_previous_text=False)
+                                  condition_on_previous_text=False, task=task)
     out = []
     for s in segs:
         out.append({"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip(),
@@ -45,6 +45,14 @@ def run(model, audio, vad, beam=1):
                     "words": [{"w": w.word, "s": round(w.start, 2), "e": round(w.end, 2),
                                "p": round(float(w.probability), 3)} for w in (s.words or [])]})
     return out, info
+
+
+def foreign(path):
+    """True when a transcript has words in a language the price rules do not read."""
+    if not os.path.exists(path):
+        return False
+    d = json.load(open(path, encoding="utf-8"))
+    return bool(d.get("segments")) and d.get("language") not in ("en", "es")
 
 
 def main():
@@ -57,9 +65,16 @@ def main():
     ap.add_argument("--beam", type=int, default=1, help="1 = greedy; medium greedy is ~3.7x realtime on the GTX 1650")
     ap.add_argument("--no-vad", action="store_true",
                     help="transcribe every second (second-opinion pass: nothing VAD drops is lost)")
+    ap.add_argument("--translate-from", nargs="+", metavar="ASR_DIR",
+                    help="translate to English, only the videos whose transcript in any of these dirs is neither "
+                         "English nor Spanish: the price rules know only those two. Use --model large-v3 (turbo "
+                         "cannot translate) and --no-vad")
     a = ap.parse_args()
 
     rows = [r for r in json.load(open(a.manifest, encoding="utf-8")) if r.get("have")][:a.top]
+    if a.translate_from:
+        rows = [r for r in rows if any(foreign(os.path.join(d, "%s.json" % r["id"])) for d in a.translate_from)]
+    task = "translate" if a.translate_from else "transcribe"
     os.makedirs(a.out, exist_ok=True)
     todo = [r for r in rows if not os.path.exists(os.path.join(a.out, "%s.json" % r["id"]))]
     print("asr: %d videos, %d to do, model=%s" % (len(rows), len(todo), a.model), flush=True)
@@ -76,15 +91,15 @@ def main():
         audio = load_audio(path)
         dur = len(audio) / SR
         rms = float(np.sqrt(np.mean(audio ** 2))) if len(audio) else 0.0
-        segs, info = run(model, audio, vad=not a.no_vad, beam=a.beam) if dur > 0.3 else ([], None)
+        segs, info = run(model, audio, vad=not a.no_vad, beam=a.beam, task=task) if dur > 0.3 else ([], None)
         retried = False
         if not segs and rms > 0.01 and not a.no_vad:          # music over voice: VAD found nothing, audio is not silent
-            segs, info = run(model, audio, vad=False, beam=a.beam)
+            segs, info = run(model, audio, vad=False, beam=a.beam, task=task)
             retried = True
         rec = {"id": vid, "rank": r["rank"], "audio_seconds": round(dur, 2), "rms": round(rms, 4),
                "language": getattr(info, "language", None),
                "language_prob": round(float(getattr(info, "language_probability", 0) or 0), 3),
-               "vad_retry": retried, "vad": not a.no_vad, "model": a.model,
+               "vad_retry": retried, "vad": not a.no_vad, "model": a.model, "task": task,
                "segments": segs}
         tmp = os.path.join(a.out, vid + ".json.part")
         json.dump(rec, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)

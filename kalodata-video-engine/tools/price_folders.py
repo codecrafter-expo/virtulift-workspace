@@ -24,7 +24,7 @@ def main():
 
     want = {}                                          # path -> original
     for v in rows:
-        p = os.path.join(out, LABEL[v["bucket"]], "%03d_%s.mp4" % (v["pos"], v["id"]))
+        p = os.path.join(out, LABEL[v["bucket"]], "%04d_%s.mp4" % (v["pos"], v["id"]))
         want[p] = os.path.join(src, "%s.mp4" % v["id"])
     missing = [s for s in want.values() if not os.path.exists(s)]
     if missing:

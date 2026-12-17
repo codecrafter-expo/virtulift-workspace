@@ -9,7 +9,11 @@ evidence the label was NOT built from:
          VAD drops under music is still heard            (price_asr.py --model <turbo> --no-vad)
   OCR-B  a second on-screen read at the half-seconds the first pass skipped (1 fps from t=0.5),
          every frame read fresh                           (price_ocr.py scan --offset 0.5 --no-reuse)
+  OCR-C  for videos with no on-screen price: about ten frames read by Windows' own OCR, an engine
+         unrelated to RapidOCR, plus RapidOCR's low-confidence lines   (price_ocr_check.py)
   ASR-C  large-v3, beam 5, on a short window, only to break a tie between the first two models
+  ASR-EN large-v3 translating to English, for videos either model heard in another language: the
+         rules read only English and Spanish         (price_asr.py --translate-from <asr> <asr2>)
   a broad net that flags any number standing next to a currency word or "$" that no rule counted
 
 Tests, per video (all must pass):
@@ -21,8 +25,8 @@ Tests, per video (all must pass):
   T6 no missed speech  if no price is counted in speech: ASR-B hears none, and no number sits
                        next to a currency word uncounted, in either transcript
   T7 screen confirmed  every counted on-screen price is read again: by OCR-B, or in 2+ frames
-  T8 no missed screen  if no price is counted on screen: OCR-B reads none, and no "$"+digit text
-                       in any pass goes uncounted
+  T8 no missed screen  if no price is counted on screen: OCR-B and OCR-C read none, and no "$"+digit
+                       text in any pass goes uncounted
   T9 timestamps        every mention lies inside the video; the first-price time is the earliest
 
 A disagreement that a tiebreak cannot settle is "open" and fails its test until a person looks
@@ -216,12 +220,36 @@ def net_screen(docs, review, vid):
     return out
 
 
+# "$10" in a decorative font comes back as "SIO", "S1o", "$IO": only checked in OCR-C, where a hit is
+# looked at rather than counted.
+RE_C_FONT = re.compile(r"(?<![A-Za-z0-9])[S$]\s?([1IlO0oQ\d]{2,3})(?![A-Za-z0-9%])")
+
+
+def ocr_c_hits(doc):
+    """Every price-like reading in the third on-screen pass, one per amount: {value, t, text, how}."""
+    best = {}
+    for f in doc["frames"]:
+        weak = [x[0] for x in f.get("weak") or []]
+        for how, lines in (("win", f.get("win") or []), ("weak", weak)):
+            for text, whole in [(x, True) for x in lines] + [(" ".join(p), False) for p in zip(lines, lines[1:])]:
+                hits = PR.scan(text, "screen")
+                shipping = {h["value"] for h in hits if h["kind"] == "shipping"}
+                found = [h["value"] for h in hits if h["kind"] != "shipping"]
+                for m in (RE_C_FONT.finditer(text) if whole else ()):
+                    d = re.sub("[IlO0oQ]", lambda c: "1" if c.group(0) in "Il" else "0", m.group(1))
+                    if d[0] != "0" and float(d) not in shipping:
+                        found.append(float(d))
+                for v in found:
+                    best.setdefault(v, {"value": v, "t": f["t"], "text": text, "how": how, "n": 0})["n"] += 1
+    return sorted(best.values(), key=lambda h: h["t"])
+
+
 # ---------------------------------------------------------------- per video -------
 def verify_video(v, media, rep_dir, review, adjud, tb, probes):
     vid, pos, bucket = v["id"], v["pos"], v["bucket"]
     dur = float(v["seconds"] or 0)
     res, items = {}, []
-    vetoed = {k for k, d in review.items() if isinstance(d, str) and d == "no" and k.startswith(vid + "|")}
+    vetoed = lambda src, value: PC.ruling(review, vid, src, value) == "no"
 
     def item(test, src, value, t, evidence, extra=None, tie=None):
         key = "%s|%s|%s|%s|%d" % (vid, test, src, PC.fmt_money(value) if value is not None else "-",
@@ -257,8 +285,12 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
     # T2 speech coverage
     asr = load(os.path.join(media, "asr", vid + ".json"))
     asr2 = load(os.path.join(media, "asr2", vid + ".json"))
+    other = sorted({d["language"] for d in (asr, asr2) if d and d.get("segments") and d.get("language") not in ("en", "es")})
+    asr_en = load(os.path.join(media, "asr_en", vid + ".json")) if other else None
     if asr is None or asr2 is None:
         settle("T2", False, "missing %s" % ("ASR-A" if asr is None else "ASR-B"))
+    elif other and asr_en is None:
+        settle("T2", False, "heard as %s: needs the English translation pass" % ", ".join(other))
     elif not pr.get("audio"):
         settle("T2", True, "no audio track: nothing can be spoken")
     else:
@@ -329,7 +361,7 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
         settle("T6", False, "ASR-B not run yet")
     elif not am:
         for h in b_hits:
-            if "%s|audio|%s" % (vid, PC.fmt_money(h["value"])) in vetoed:
+            if vetoed("audio", h["value"]):
                 continue                              # the same amount was already judged not a price
             c_hits, c_text = tb.hits(vid, h["t0"] - 5, h["t1"] + 5)
             tie = None
@@ -338,7 +370,11 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
             item("T6", "audio", h["value"], h["t0"], "ASR-B hears %s (%s) at %.1fs: \"%s\"" % (
                 PC.fmt_money(h["value"]), h["conf"], h["t0"], h["context"][:140]),
                 {"asr_c": c_text if c_hits is not None else None}, tie)
-        for name, doc in (("A", asr), ("B", asr2)):
+        for h in (PC.audio_hits(asr_en)[0] if asr_en else []):
+            if h["kind"] != "shipping" and not vetoed("audio", h["value"]):
+                item("T6", "audio", h["value"], h["t0"], "English translation (%s) has %s at %.1fs: \"%s\"" % (
+                    ", ".join(other), PC.fmt_money(h["value"]), h["t0"], h["context"][:140]))
+        for name, doc in (("A", asr), ("B", asr2), ("EN", asr_en)):
             for n in (net_speech(doc) if doc else []):
                 item("T6", "audio", None, n["t"], "net (ASR-%s): '%s' next to a number, uncounted: \"%s\"" % (
                     name, n["token"], n["context"][:140]))
@@ -370,19 +406,26 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
         settle("T7", True, "%d of %d on-screen mentions read twice" % (conf_n, len(sm)) if sm else "no on-screen mention")
 
     # T8 no missed screen
-    if not sm and ocr2 is None:
-        settle("T8", False, "OCR-B not run yet")
+    ocr3 = load(os.path.join(media, "ocr3", vid + ".json"))
+    if not sm and (ocr2 is None or ocr3 is None):
+        settle("T8", False, "%s not run yet" % ("OCR-B" if ocr2 is None else "OCR-C"))
     elif not sm:
+        for h in ocr_c_hits(ocr3):
+            if not vetoed("screen", h["value"]):
+                item("T8", "screen", h["value"], h["t"], "OCR-C (%s) reads %s at %.2fs: \"%s\"" % (
+                    h["how"], PC.fmt_money(h["value"]), h["t"], h["text"][:140]),
+                    {"frame_t": h["t"], "context": h["text"], "t0": h["t"]})
         for h in o_hits:
-            if "%s|screen|%s" % (vid, PC.fmt_money(h["value"])) in vetoed:
+            if vetoed("screen", h["value"]):
                 continue
             item("T8", "screen", h["value"], h["t0"], "OCR-B reads %s (%s, %s) at %.2fs: \"%s\"" % (
                 PC.fmt_money(h["value"]), h["conf"], h["why"], h.get("frame_t", h["t0"]), h["context"][:140]),
                 {"frame_t": h.get("frame_t", h["t0"]), "box": h.get("box"), "context": h["context"], "t0": h["t0"]})
-        for n in net_screen([d for d in (ocr, ocr2, dense) if d], review, vid):
+        off_topic = review.get(vid + "|screen|*") == "no"
+        for n in ([] if off_topic else net_screen([d for d in (ocr, ocr2, dense) if d], review, vid)):
             item("T8", "screen", None, n["t"], "net: '%s' next to a digit, no rule hit: \"%s\"" % (
                 n["token"], n["context"][:140]), {"frame_t": n["t"], "context": n["context"], "t0": n["t"]})
-        settle("T8", ocr2 is not None, "OCR-B and the broad net find no uncounted on-screen price")
+        settle("T8", True, "OCR-B, OCR-C and the broad net find no uncounted on-screen price")
     else:
         res["T8"] = {"pass": True, "detail": "n/a: an on-screen price is counted"}
 
@@ -401,7 +444,9 @@ def verify_video(v, media, rep_dir, review, adjud, tb, probes):
 # ---------------------------------------------------------------- outputs ---------
 def write_xlsx(results, path):
     from openpyxl import Workbook
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Font, PatternFill
+    clean = lambda s: ILLEGAL_CHARACTERS_RE.sub("", s or "")     # Whisper can emit control characters
     wb = Workbook()
     ws = wb.active
     ws.title = "Summary"
@@ -436,7 +481,7 @@ def write_xlsx(results, path):
         fails = ["%s: %s" % (t, r["tests"][t]["detail"]) for t, _, _ in TESTS if not r["tests"][t]["pass"]]
         ws.append([r["pos"], PC.BUCKET_LABEL[r["bucket"]], r["revenue_usd"], "PASS" if r["pass"] else "FAIL"] +
                   ["pass" if r["tests"][t]["pass"] else "FAIL" for t, _, _ in TESTS] +
-                  [" | ".join(fails), r["url"], r["id"]])
+                  [clean(" | ".join(fails)), r["url"], r["id"]])
         ws.cell(ws.max_row, 4).fill = green if r["pass"] else red
         ws.cell(ws.max_row, 3 + len(TESTS) + 3).hyperlink = r["url"]
 
@@ -447,8 +492,8 @@ def write_xlsx(results, path):
         c.font, c.fill = bold, head
     for i in sorted(items, key=lambda i: (i["pos"], i["t"])):
         ws.append([i["pos"], PC.BUCKET_LABEL[i["bucket"]], i["test"], i["src"],
-                   PC.fmt_money(i["value"]) if i["value"] is not None else "", i["t"], i["evidence"],
-                   i["resolution"].replace("_", " "), i.get("note", ""), i["id"], i["key"]])
+                   PC.fmt_money(i["value"]) if i["value"] is not None else "", i["t"], clean(i["evidence"]),
+                   i["resolution"].replace("_", " "), clean(i.get("note")), i["id"], i["key"]])
     ws.column_dimensions["G"].width, ws.column_dimensions["I"].width = 90, 70
     wb.save(path)
 

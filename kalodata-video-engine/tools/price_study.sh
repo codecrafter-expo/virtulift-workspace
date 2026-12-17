@@ -24,6 +24,10 @@
 #  10 second opinions, in parallel on the GPU                          (~4 h for 700 here)
 #       price_asr.py  large-v3-turbo, no VAD        -> <media>/asr2
 #       price_ocr.py  scan at t+0.5 s, no reuse     -> <media>/ocr2
+# 10b price_asr.py  large-v3 translation to English, only for speech heard as neither English
+#       nor Spanish (the price rules know those two) -> <media>/asr_en
+# 10c price_ocr_check.py  Windows' own OCR on ~10 frames of every video with no on-screen price
+#       (a different engine: RapidOCR missed "$10" between two rows of emoji) -> <media>/ocr3
 #  11 price_verify.py --tiebreak   -> report/verify/verification.xlsx, exit 1 if any video fails
 # Settle open disagreements in <media>/verify_review.json (or fix the label in review.json),
 # then re-run only the check:
@@ -51,7 +55,16 @@ dense() {
 
 # Re-classify after a rule change or new review.json. New rules can create new hits, so densify
 # any video that has none yet (finished videos are skipped), then classify again.
+ocr_check() {          # three workers; a label that changes to "no on-screen price" is picked up here
+  local k pids=()
+  for k in 0 1 2; do
+    "$OG" -I "$T/price_ocr_check.py" --media "$M" --shard "$k/3" > "$M/ocr3_$k.log" 2>&1 & pids+=($!)
+  done
+  for k in "${pids[@]}"; do wait "$k"; done
+}
+
 verify() {
+  ocr_check
   "$VE" -I "$T/price_verify.py" --media "$M" --tiebreak
 }
 
@@ -118,5 +131,10 @@ P1=$!
 P2=$!
 wait $P1; wait $P2
 
-echo "== 11 verify"
+echo "== 10b English translation of speech that is neither English nor Spanish"
+"$VE" "$T/price_asr.py" --manifest "$M/MANIFEST.json" --videos "$M/videos" --out "$M/asr_en" --top "$TOP" \
+      --translate-from "$M/asr" "$M/asr2" --model large-v3 --beam 5 --no-vad > "$M/asr_en.log" 2>&1
+tail -1 "$M/asr_en.log"
+
+echo "== 10c + 11 third on-screen read, then verify"
 verify

@@ -129,6 +129,18 @@ def frame_hits(frame):
             box = [min(i[0] for i in ln), min(i[1] for i in ln), max(i[2] for i in ln), max(i[3] for i in ln)]
             hits.append(dict(h, ocr_conf=min(i[5] for i in ln), box=box, text=text))
             have.add(h["value"])
+    # a caption wrapped onto two lines: "I don't know, 11 or 12" / "dollars,"
+    for a in items:
+        for b in items:
+            tall = min(a[3] - a[1], b[3] - b[1])
+            if not (-0.5 * tall <= b[1] - a[3] <= 0.9 * tall and min(a[2], b[2]) - max(a[0], b[0]) > 0.5 * min(a[2] - a[0], b[2] - b[0])):
+                continue
+            text, cut = a[4] + " " + b[4], len(PR.norm(a[4]))
+            for h in PR.scan(text, "screen"):
+                if h["conf"] == "high" and h["span"][0] < cut < h["span"][1] and h["value"] not in have:
+                    hits.append(dict(h, ocr_conf=min(a[5], b[5]), text=text,
+                                     box=[min(a[0], b[0]), a[1], max(a[2], b[2]), b[3]]))
+                    have.add(h["value"])
     return hits
 
 
@@ -196,6 +208,12 @@ def review_key(vid, h):
     return "%s|%s|%s" % (vid, h["src"], fmt_money(h["value"]))
 
 
+def ruling(review, vid, src, value):
+    """A reviewer's verdict on one amount, else on every amount from that source ("<id>|screen|*": "no",
+    for a shopping vlog whose shelf tags are prices of something else)."""
+    return review.get("%s|%s|%s" % (vid, src, fmt_money(value))) or review.get("%s|%s|*" % (vid, src))
+
+
 def decide(vid, hits, review):
     """-> (counted hits, undecided low hits)."""
     keep, pending = [], []
@@ -203,12 +221,15 @@ def decide(vid, hits, review):
         if h["kind"] == "shipping":            # "free shipping over $45" is not a price
             continue
         if h["conf"] == "high":
-            d = review.get(review_key(vid, h))
+            d = ruling(review, vid, h["src"], h["value"])
             if d == "no":                      # a reviewer can veto a high hit too (song lyric, etc.)
                 continue
+            if d and d.startswith("yes:"):     # a caption split over two frames: "twenty" / "three dollars"
+                v = float(d[4:])
+                h = dict(h, conf="reviewed", value=v, kind="comparison" if v >= 60 else "own", read_as=h["value"])
             keep.append(h)
         else:
-            d = review.get(review_key(vid, h))
+            d = ruling(review, vid, h["src"], h["value"])
             if d is None:
                 pending.append(h)
             elif d == "yes" or d.startswith("yes:"):
@@ -436,6 +457,7 @@ def print_summary(s, pending):
 def write_xlsx(vids, summ, path):
     try:
         from openpyxl import Workbook
+        from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
         from openpyxl.styles import Font, PatternFill, Alignment
         from openpyxl.utils import get_column_letter
     except ImportError:
@@ -543,7 +565,8 @@ def write_xlsx(vids, summ, path):
                     "yes" if (v["says_lulu"] or v["shows_lulu"]) else "", f["percent_off"], f["price_talk"], "open",
                     v["id"], v["created"], v["transcript"][:3000], v.get("batch")]
             for c, val in enumerate(vals, 1):
-                cell = s.cell(i, c, val)
+                # Whisper can emit control characters on speech it cannot follow; xlsx rejects them
+                cell = s.cell(i, c, ILLEGAL_CHARACTERS_RE.sub("", val) if isinstance(val, str) else val)
                 if c == 3:
                     cell.number_format = "$#,##0.00"
                 if c in (4, 5):

@@ -38,7 +38,7 @@ PRICE_CTX = (r"(?:under|only|just|less\s+than|cost(?:s|ing)?|priced?|paid|pay|fo
 LULU = re.compile(r"\b(?:lulu\w*|lulul\w*|lululemon|lemon|aligns?|name[\s-]?brand|designer|expensive)\b")
 
 NUM = r"\d{1,4}(?:[.,]\d{2})?"
-RE_DOLLAR = re.compile(r"(?<![$.,])\$\s?(\d{1,4}(?:[.,]\d{1,2})?)(?!\d|[.,]\d|\s?%)(?:\s?(k)\b)?")   # "$4.200" is a misread, not $4.20
+RE_DOLLAR = re.compile(r"(?<![$.,])\$\s?(\d{1,4}(?:[.,]\d{1,2})?)(?!\d|[.,]\d|\s?%|\s?(?:lbs?|libras|pounds)\b)(?:\s?(k)\b)?")   # "$4.200" is a misread, not $4.20
 # "100 y pico de dolares" / "100 and something dollars" = $100-odd
 RE_SUFFIX = re.compile(r"(?<![\w.])(" + NUM + r")\s?(?:(?:y\s+pico\s+de|and\s+(?:something|change)|something|odd|ish|plus)\s+)?" + CUR_WORD + r"\b")
 # "100 $" / "100$": sign after the number (non-US habit, and Whisper on Hindi/Nepali speech)
@@ -60,6 +60,8 @@ RE_ES_SPELLED = re.compile(r"\b(" + ES_WORD + r"(?:\s+(?:y\s+)?" + ES_WORD + r")
 RE_DECIMAL = re.compile(r"(?<![\w.$])(\d{1,3}\.(?:99|98|97|95|49))(?![\d%])")
 RE_SPELLED = re.compile(r"\b((?:" + NUM_WORD + r")(?:[\s-]+(?:" + NUM_WORD + r"))*)\s+" + CUR_WORD + r"\b")
 RE_OCR_S = re.compile(r"(?<![\w$])[sS](\d{2,3}(?:\.\d{2})?)(?![\d%a-z])")
+# Decorative fonts: "under $10" read as "under S1o" or "under $i2". Letters stand in for digits.
+RE_OCR_FONT = re.compile(r"\b(?:under|only|just|than|for)\s*[$s]\s?([1-9il|][\dilo|]{1,2})(?![a-z\d%])")
 # TikTok Shop card "-61% $9.53 $24.29": the sale price's "$" is read as "s" but it sits right before
 # another dollar amount, so it is unambiguous.
 RE_OCR_S_CARD = re.compile(r"(?<![\w$])[sS](\d{1,3}\.\d{2})(?=\s*\$\d)")
@@ -68,6 +70,8 @@ RE_LULU_NUM = re.compile(r"\b(?:lulu\w*|lululemon|aligns?)\b(?:\s+\w+){0,3}?\s+(
 RE_PCT_OFF = re.compile(r"(\d{1,3})\s?(?:%|percent)\s*off\b")
 RE_OFF_AFTER = re.compile(r"^\s*(?:off|discount)\b")
 RE_SHIPPING = re.compile(r"(?:shipping|\w*ders?\s+(?:over|above)|free\s+ship|to\s+get\s+free)")   # "oders over": OCR
+# Only a minimum spend is a shipping amount. "Under $12 + shipping" and "with shipping it's under $24" are prices.
+RE_THRESHOLD = re.compile(r"(?:over|above|spend|m[aá]s\s+de)\s*$")
 # Price talk with NO number: relative-price and value language. Not a price mention, but the
 # report counts it, because a "no price" video can still be selling on price.
 RE_PRICE_TALK = re.compile(r"\b(?:price[ds]?|pricey|cheap(?:er|est)?|affordable|expensive|overpriced|"
@@ -140,6 +144,7 @@ def _val(s):
 def norm(text):
     t = text.lower().replace("’", "'").replace("‘", "'").replace("＄", "$")
     t = t.replace("“", '"').replace("”", '"')        # OCR gives curly quotes on heights: 5'2"
+    t = re.sub(r"\$\d[\do]{1,3}(?![a-z\d])", lambda m: m.group(0).replace("o", "0"), t)   # OCR: "$1o0" = "$100"
     return re.sub(r"\s+", " ", t)
 
 
@@ -159,7 +164,7 @@ def scan(text, source):
         taken.append((m.start(), m.end()))
         tail = t[m.end():m.end() + 12]
         head = t[max(0, m.start() - 28):m.start()]
-        if RE_SHIPPING.search(head) or RE_SHIPPING.search(tail):
+        if RE_THRESHOLD.search(head) and (RE_SHIPPING.search(head) or RE_SHIPPING.search(tail)):
             kind = "shipping"                  # "free shipping on orders over $45": not a price
         elif RE_OFF_AFTER.match(tail):
             kind = "discount"
@@ -202,6 +207,8 @@ def scan(text, source):
     if source == "screen":
         for m in RE_OCR_S_CARD.finditer(t):
             add(m, 0, _val(m.group(1)), "high", "ocr_S_shop_card")
+        for m in RE_OCR_FONT.finditer(t):
+            add(m, 0, _val(m.group(1).translate(str.maketrans("ilo|", "1101"))), "low", "ocr_font")
         for m in RE_OCR_S.finditer(t):
             add(m, 0, _val(m.group(1)), "low", "ocr_S_for_$")
     for m in RE_CTX_NUM.finditer(t):
@@ -247,6 +254,16 @@ def _selftest():
         ("only $19.99 right now", "audio", [(19.99, "high", "own")]),
         ("get $10 off with my code", "audio", [(10, "high", "discount")]),
         ("100% recommend", "audio", []),
+        ("talla S$135 libras", "audio", []),                  # "S, 135 libras": her weight
+        ("stop buying $1o0 ones", "screen", [(100, "high", "comparison")]),
+        ("LuLu for $1o??", "screen", [(10, "high", "own")]),
+        ("$15off", "screen", [(15, "high", "discount")]),
+        ("Under $12 + shipping", "screen", [(12, "high", "own")]),
+        ("even with the shipping, it's under $24 total", "audio", [(24, "high", "own")]),
+        ("They are uNDER S1o!!", "screen", [(10, "low", "own")]),
+        ("They are uNDER Sio!!", "screen", [(10, "low", "own")]),
+        ("und$i2 + shipping", "screen", []),                  # too damaged: the verifier's net flags it
+        ("only soil for sale", "screen", []),
         ("Size L | 160lbs |5'11\"", "screen", []),
         ("70% off today", "screen", []),
         ("S25 only", "screen", [(25, "low", "own")]),
@@ -294,7 +311,7 @@ def _selftest():
     assert [h["kind"] for h in scan("oders over $45.00)", "screen")] == ["shipping"]
     assert [h["kind"] for h in scan("over $45 to get free", "screen")] == ["shipping"]
     assert sorted(h["value"] for h in scan("-61% s9.53 $24.29", "screen")) == [9.53, 24.29]
-    assert [h["conf"] for h in scan("you're paying $1o0 for a tiny logo", "screen")] == ["low"]
+    assert [(h["value"], h["conf"]) for h in scan("you're paying $1o0 for a tiny logo", "screen")] == [(100, "high")]
     assert [h["value"] for h in scan("60%$9.76 $4.200", "screen")] == [9.76]
     sh = scan("Free shipping on orders over $45.00 >", "screen")
     assert [h["kind"] for h in sh] == ["shipping"], sh
