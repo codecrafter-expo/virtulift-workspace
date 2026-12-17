@@ -58,8 +58,9 @@ def one(v):
     ap = 'clean/%s.acted.json' % v
     if os.path.exists(ap):
         for f, lst in json.load(open(ap)).items():
-            for x, y, n in lst:
-                acted[(int(f), x, y)] = n
+            for rec in lst:
+                x, y, n = rec[0], rec[1], rec[2]
+                acted[(int(f), x, y)] = None if n < 0 else n
     hits = []
     for f in sorted(sp):
         if f not in og or f not in rn:

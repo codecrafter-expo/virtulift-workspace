@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import glyph_remove as GR
+import mark_gate as MG
 
 src, spf, dst = sys.argv[1], sys.argv[2], sys.argv[3]
 spots = {int(k): [tuple(p) for p in v] for k, v in json.load(open(spf)).items()}
@@ -21,7 +22,7 @@ W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); H = int(cap.get(cv2.CAP_PROP_FRAME_H
 tmp = dst + '.tmp.mp4'
 vw = cv2.VideoWriter(tmp, cv2.VideoWriter_fourcc(*'mp4v'), fps, (W, H))
 rng = np.random.default_rng(7)
-fi = touched = 0
+fi = touched = refused = 0
 # What the eraser actually did, per spot. Without this the verifier has to infer it by
 # comparing the source with a re-encoded render, and it cannot: a real patch is 80 to
 # 120 px inside a 32x32 window, which moves that window's mean by less than the encode
@@ -35,8 +36,23 @@ while True:
         break
     done = []
     before = None
+    gray = None
     for (x, y) in spots.get(fi, []):
         if any((x - u) ** 2 + (y - v) ** 2 < 100 for u, v in done):
+            continue
+        # Is there anything here to erase? A spot with no compact structure under it is
+        # the tracker having lost hold, and painting it does not remove a mark -- it
+        # adds one, which is how a pale smudge ended up pushing out of a silhouette on
+        # fourteen frames of 7596863653081550093 that carry no mark at all. Refusing is
+        # safe in the only direction that matters: there is nothing visible there to
+        # leave behind.
+        if gray is None:
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        v = MG.at_spot(gray, x, y)
+        if v < MG.FLOOR:
+            acted.setdefault(str(fi), []).append([int(x), int(y), -1, round(v, 1)])
+            refused += 1
+            done.append((x, y))
             continue
         if before is None:
             before = img
@@ -44,7 +60,7 @@ while True:
         img = GR.erase(img, int(x), int(y), rng)
         n = 0 if img is pre else int(
             (np.abs(img.astype(np.int16) - pre.astype(np.int16)).sum(2) > 6).sum())
-        acted.setdefault(str(fi), []).append([int(x), int(y), n])
+        acted.setdefault(str(fi), []).append([int(x), int(y), n, round(v, 1)])
         done.append((x, y))
     if before is not None and before is not img:
         touched += 1
@@ -57,4 +73,5 @@ subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', tmp, '-i', src,
 os.remove(tmp)
 json.dump(acted, open(os.path.splitext(dst)[0] + '.acted.json', 'w'))
 print(json.dumps({'video': os.path.basename(src)[:-4], 'frames': fi,
-                  'spot_frames': len(spots), 'changed_frames': touched}))
+                  'spot_frames': len(spots), 'changed_frames': touched,
+                  'refused_spots': refused}))

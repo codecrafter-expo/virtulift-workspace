@@ -37,6 +37,9 @@ import argparse, json, os, sys
 import cv2
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mark_gate as MG
+
 R = 13          # half-size of the appearance patch; a mark runs 8-30 px
 BAND = 4.0      # band-pass sigma: subtract the local average, keep the mark
 
@@ -379,6 +382,25 @@ def main():
                 (int(round(x0 + t * (x1 - x0))), int(round(y0 + t * (y1 - y0)))))
             added += 1
             stats['gap_filled'] += 1
+
+    # ---- put wrong points right, before anything is painted --------------------
+    # Up to here every point the walk produced is kept as given, and two kinds of wrong
+    # point get through: a seed the sweep's own chain placed off the mark (f8 of
+    # 7618978136344104205, a +9 px jump between two frames one pixel apart) and a step
+    # the walk took onto the wrong bright thing. Both are isolated -- the frames either
+    # side are right -- which is exactly what a median over five frames removes, while
+    # leaving real motion untouched. Nothing is moved toward contrast here: see the
+    # note in mark_gate on the snap that was tried and measured out.
+    moved = 0
+    sm = {}
+    for ch in MG.chains(out, cuts):
+        for (f, x, y) in MG.smooth(ch):
+            sm.setdefault(f, []).append((int(x), int(y)))
+    for f, pts in sm.items():
+        was = set(map(tuple, out.get(f, [])))
+        moved += sum(1 for p in pts if p not in was)
+    out = sm
+    stats['path_moved'] = moved
 
     json.dump({str(k): [list(p) for p in sorted(set(map(tuple, v)))]
                for k, v in sorted(out.items())}, open(a.spots_out, 'w'))
