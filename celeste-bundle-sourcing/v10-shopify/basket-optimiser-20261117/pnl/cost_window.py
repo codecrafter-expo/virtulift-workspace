@@ -27,7 +27,7 @@ palette at all.
 Already-rewritten orders are NOT modelled. Their supplier lines are a decision
 already taken, so the cost is read off the line's own Shopify cost-per-item.
 """
-import collections, csv, json, os, sys
+import collections, csv, datetime, json, os, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -153,8 +153,18 @@ def main():
                 unknown_lines.append(((ln["name"] or "")[:50], q))
                 notes.append("not a known product: %s (%s)" % ((ln["name"] or "")[:40], pid))
 
+        # Shopify analytics bins by STORE time (America/New_York). createdAt is UTC,
+        # so an order at 02:54Z is the previous evening in the reports. Carrying the
+        # UTC date here put six orders on the wrong day and made 12-22 look like it
+        # converted 27% of its sessions.
+        est = datetime.timezone(datetime.timedelta(hours=-5))
+        local = datetime.datetime.fromisoformat(
+            o["createdAt"].replace("Z", "+00:00")).astimezone(est)
+
         out.append({
-            "name": o["name"], "date": o["createdAt"][:10], "tags": o["tags"],
+            "name": o["name"], "date": local.date().isoformat(),
+            "date_utc": o["createdAt"][:10], "local_time": local.strftime("%H:%M"),
+            "tags": o["tags"],
             "net": float(o["netPaymentSet"]["shopMoney"]["amount"]),
             "tax": float(o["currentTotalTaxSet"]["shopMoney"]["amount"]),
             "ship": float(o["totalShippingPriceSet"]["shopMoney"]["amount"]),
