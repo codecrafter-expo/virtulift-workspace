@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Render the $50k traffic model to markdown. Same inputs as scale_to_50k.py."""
+"""The $50k traffic model, as markdown lines.
+
+This is a SECTION of the P&L document, not a document of its own - make_report.py
+imports `demoted()` and appends it, so one rebuild produces one file. Running this
+module directly just reports what it would contribute.
+"""
 import io, json, math, os
 
 PNL = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +54,7 @@ w("| Gross margin | %.1f%% |" % (margin * 100))
 w("| Profit per session | $%.4f |" % pps)
 w("| Sessions per day, actual | %.0f |" % (sess / days))
 w("")
-w("## The answer")
+w("## What $50,000 a month takes")
 w("")
 w("| | 30-day month | 31-day month |")
 w("|---|---:|---:|")
@@ -144,9 +149,24 @@ w("P&L shows why: margin falls from %.0f%% on a single-pair order to %.0f%% on a
 w("one, because the multi-buy ladder discounts faster than pack sourcing saves.")
 w("Raising AOV *without* deepening the discount would lift revenue per session and the")
 w("traffic requirement would fall with it.")
-w("")
-w("---")
-w("")
-w("Rebuild: `python -I pnl/scale_to_50k.py && python -I pnl/make_scale_report.py`")
-io.open(os.path.join(PNL, "SCALE-TO-50K.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")
-print("written: %d lines" % len(L))
+LINES = L
+
+
+def demoted():
+    """The same lines with every heading pushed down one level.
+
+    The scale model is written with its own `#` title so it reads on its own while
+    being drafted. Appending it to the P&L unchanged would put two H1s in one
+    document, so each heading gains a level and it nests as a chapter instead.
+    """
+    out = []
+    for ln in LINES:
+        # Only real ATX headings. An order reference at the start of a line -
+        # "#1275 was rewritten" - also begins with # and must not gain one.
+        head = ln.startswith("#") and (ln.lstrip("#").startswith(" ") or ln == "#")
+        out.append("#" + ln if head else ln)
+    return out
+
+
+if __name__ == "__main__":
+    print("%d lines; appended to the P&L by make_report.py" % len(LINES))
