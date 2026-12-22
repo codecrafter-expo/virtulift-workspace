@@ -100,6 +100,32 @@ def main():
           % ("TOTAL", "%d orders" % len(rows), tu, "", ttax, tr, tc, tr - tc,
              (tr - tc) / tr * 100))
     print("")
+
+    # Margin, ranked. The blended margin and the average of the per-order margins
+    # are different numbers and answer different questions: blended is the one the
+    # bank sees, the average tells you what a typical order looks like regardless
+    # of its size.
+    marg = [((r["revenue"] - r["cost"]) / r["revenue"] * 100, r) for r in rows
+            if r["revenue"]]
+    marg.sort(key=lambda t: (-t[0], t[1]["name"]))
+    print("MARGIN PER ORDER, best to worst")
+    print("-" * w)
+    for m, r in marg:
+        prof = round(r["revenue"] - r["cost"], 2)
+        bar = "#" * int(round(m / 2.5))
+        print("%-7s %3d u   rev %8.2f   cost %7.2f   profit %8.2f   %5.1f%%  %s"
+              % (r["name"], r["units"], r["revenue"], r["cost"], prof, m, bar))
+    avg = sum(m for m, _ in marg) / len(marg)
+    med = sorted(m for m, _ in marg)[len(marg) // 2]
+    print("-" * w)
+    print("blended margin        %5.1f%%   (total profit / total revenue - the real one)"
+          % ((tr - tc) / tr * 100))
+    print("average order margin  %5.1f%%   (mean of the %d per-order margins)"
+          % (avg, len(marg)))
+    print("median order margin   %5.1f%%" % med)
+    print("best / worst          %5.1f%% (%s)  /  %5.1f%% (%s)"
+          % (marg[0][0], marg[0][1]["name"], marg[-1][0], marg[-1][1]["name"]))
+    print("")
     print("revenue        $%9.2f   net paid by customers, sales tax removed" % tr)
     print("fulfilment     $%9.2f   supplier baskets, variant combination applied" % tc)
     print("gross profit   $%9.2f   %.1f%% margin, %.2f per order, %.2f per unit"
