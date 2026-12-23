@@ -703,7 +703,17 @@ def main(argv: list[str] | None = None) -> int:
             publish_slot(
                 g, slot,
                 save=lambda: planner.save_atomic(queue),
-                product_ids=(slot.get("product_ids_intended") or fallback_ids),
+                # An EMPTY list means "this slot is deliberately untagged" and
+                # must not fall through to the run-level id. Only a slot that
+                # names nothing at all (None) takes the fallback. `or` could
+                # not tell those apart, so an account that cannot tag -- no
+                # catalog attached -- had the pinned product forced onto it
+                # and every one of its reels failed with subcode 2207037.
+                product_ids=(
+                    fallback_ids
+                    if slot.get("product_ids_intended") is None
+                    else slot["product_ids_intended"]
+                ),
             )
             planner.save_atomic(queue)
     return 0
