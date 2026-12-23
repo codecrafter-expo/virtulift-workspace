@@ -49,6 +49,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `video-logo-cleanup-skill` | Separate private repo: reusable end-to-end video logo repair skill, source preservation and exported-frame QA |
 | `kalodata-video-engine` | Winning Video Engine — Kalodata scraper + offer stripper |
 | `instagram-account-study` | Resumable Instagram video acquisition, transcripts, visual evidence and per-video research; TheBranding.ai study |
+| `instagram-downloader` | Paste-usernames window that downloads every video and caption from public Instagram accounts, zipped per account |
 | `celeste-ad-workflow` | Higgsfield ad skill, prefilled UltraSculpt BOGO brief and complete product-page review research |
 | `celeste-ad-library` | Next.js review library: original ads, observed runtime, copy and Celeste regeneration versions; Vercel preview only |
 | `leggings-ad-library` | Static ad research site with Dashboard, Library, Favorites, Higgsfield, Live ad data, and Foreplay Static Winners tabs |
