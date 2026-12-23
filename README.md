@@ -58,6 +58,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 | `johnmalek-memes` | Meme format pipeline |
 | `clip-playbook` | Streamer clip accounts |
 | `atkins-doc` | Health-content doc |
+| `dog-muscle-arms-pdp` | Dog costume product page (draft theme + draft product) |
 
 ## Tooling
 

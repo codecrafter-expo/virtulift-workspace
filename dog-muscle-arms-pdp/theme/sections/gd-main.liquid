@@ -1,0 +1,61 @@
+{%- liquid
+  assign v = product.selected_or_first_available_variant
+  assign single = product.variants.first
+  assign review = product.metafields.reviews.rating.value
+  assign review_count = product.metafields.reviews.rating_count | plus: 0
+  assign drafting = false
+  if request.design_mode or theme.role != 'main'
+    assign drafting = true
+  endif
+-%}
+<section class="gd-wrap gd-pdp">
+  <div class="gd-gallery" data-gd-gallery>
+    <div class="gd-slides" tabindex="0" aria-label="Product photos">
+      {%- for m in product.media -%}
+        <div class="gd-slide">{%- if m.media_type == 'image' -%}<button type="button" data-gd-zoom="{{ m | image_url: width: 2000 }}" aria-label="Enlarge photo {{ forloop.index }}">{%- if forloop.first -%}{{ m | image_url: width: 1200 | image_tag: widths: '375,750,1200', sizes: '(min-width:750px) 50vw, 92vw', loading: 'eager', fetchpriority: 'high' }}{%- else -%}{{ m | image_url: width: 1200 | image_tag: widths: '375,750,1200', sizes: '(min-width:750px) 50vw, 92vw', loading: 'lazy' }}{%- endif -%}</button>{%- else -%}{{ m | media_tag: controls: true }}{%- endif -%}</div>
+      {%- else -%}
+        {%- for i in (1..4) -%}<div class="gd-slide gd-slide--empty">{{ 'product-' | append: i | placeholder_svg_tag }}<span>Product photo {{ i }}</span></div>{%- endfor -%}
+      {%- endfor -%}
+    </div>
+    <div class="gd-thumbs">
+      {%- for m in product.media -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}>{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy' }}</button>
+      {%- else -%}{%- for i in (1..4) -%}<button type="button" aria-label="Show photo {{ i }}"{% if forloop.first %} aria-current="true"{% endif %}>{{ 'product-' | append: i | placeholder_svg_tag }}</button>{%- endfor -%}{%- endfor -%}
+    </div>
+  </div>
+  <div class="gd-info">
+    <h1>{{ product.title | escape }}</h1>
+    {%- if review_count > 0 -%}
+      <p class="gd-rating"><span class="gd-stars" style="--r:{{ review.rating }}" aria-hidden="true">★★★★★</span> {{ review.rating }} ({{ review_count }} {{ review_count | pluralize: 'Review', 'Reviews' }})</p>
+    {%- endif -%}
+    <ul class="gd-bullets">{%- for block in section.blocks -%}{%- if block.type == 'bullet' -%}<li {{ block.shopify_attributes }}><span aria-hidden="true">{{ block.settings.icon }}</span> {{ block.settings.text | escape }}</li>{%- endif -%}{%- endfor -%}</ul>
+    {%- form 'product', product, class: 'gd-form', id: 'gd-form' -%}
+      <fieldset class="gd-bundle"><legend>{{ section.settings.bundle_title | escape }}</legend>
+        {%- for variant in product.variants limit: 3 -%}
+          {%- assign pairs = forloop.index -%}
+          {%- assign full = single.price | times: pairs -%}
+          {%- assign save = full | minus: variant.price -%}
+          <label class="gd-offer">
+            <input type="radio" name="id" value="{{ variant.id }}" data-price="{{ variant.price | money | escape }}" data-full="{% if save > 0 %}{{ full | money | escape }}{% endif %}"{% if variant == v %} checked{% endif %}{% unless variant.available %} disabled{% endunless %}>
+            <span class="gd-offer__main"><b>{{ variant.title | escape }}{% if pairs == 2 and section.settings.badge != blank %} <em>{{ section.settings.badge | escape }}</em>{% endif %}</b><small>{{ pairs }} {{ pairs | pluralize: 'pair', 'pairs' }}{% if save > 0 %} · <strong>Save {{ save | money }}</strong>{% endif %}</small></span>
+            <span class="gd-offer__price"><b>{{ variant.price | money }}</b>{% if save > 0 %}<s>{{ full | money }}</s>{% endif %}</span>
+          </label>
+        {%- endfor -%}
+      </fieldset>
+      <button class="gd-atc" type="submit"{% unless product.available %} disabled{% endunless %}>{% if product.available %}Add to cart{% else %}Sold out{% endif %}</button>
+    {%- endform -%}
+    <div class="gd-acc">
+      {%- for block in section.blocks -%}{%- if block.type == 'row' -%}{%- if block.settings.body != blank or drafting -%}
+        <details {{ block.shopify_attributes }}><summary><span aria-hidden="true">{{ block.settings.icon }}</span>{{ block.settings.title | escape }}</summary><div class="gd-rte">{% if block.settings.body != blank %}{{ block.settings.body }}{% else %}<p class="gd-todo">Needs supplier details. This row stays hidden on the live theme until it is filled in.</p>{% endif %}</div></details>
+      {%- endif -%}{%- endif -%}{%- endfor -%}
+    </div>
+  </div>
+</section>
+<div class="gd-sticky" data-gd-sticky inert><div class="gd-wrap">
+  {%- if product.featured_image -%}{{ product.featured_image | image_url: width: 120 | image_tag: loading: 'lazy' }}{%- endif -%}
+  <div><b>{{ product.title | escape }}</b><span><strong data-gd-price>{{ v.price | money }}</strong> <s data-gd-full></s></span></div>
+  <button type="submit" form="gd-form"{% unless product.available %} disabled{% endunless %}>Add to cart</button>
+</div></div>
+<dialog class="gd-zoom" aria-label="Enlarged photo"><button type="button" aria-label="Close">×</button><img alt="" width="1000" height="1000"></dialog>
+{% schema %}
+{"name":"Gym dog product","settings":[{"type":"text","id":"bundle_title","label":"Bundle heading","default":"BUNDLE & SAVE"},{"type":"text","id":"badge","label":"Badge on the second tier"}],"blocks":[{"type":"bullet","name":"Bullet","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"row","name":"Accordion row","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"title","label":"Title"},{"type":"richtext","id":"body","label":"Body"}]}]}
+{% endschema %}
