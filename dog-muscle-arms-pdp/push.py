@@ -1,5 +1,7 @@
-"""Push theme/ to the unpublished Dog Muscle Arms draft theme. Refuses the live theme."""
-import json, pathlib, urllib.request
+"""Push theme/ to the unpublished Dog Muscle Arms draft theme. Refuses the live theme.
+
+Templates are skipped unless --templates is passed, so theme editor changes are not overwritten."""
+import json, pathlib, sys, urllib.request
 THEME = "gid://shopify/OnlineStoreTheme/148418756659"
 ENV = pathlib.Path(r"C:/Users/keita/OneDrive/Desktop/Claude Code/halara-pipeline/.env")
 env = dict(l.split("=", 1) for l in ENV.read_text(encoding="utf8").splitlines() if "=" in l and not l.startswith("#"))
@@ -18,6 +20,7 @@ if role != "UNPUBLISHED": raise SystemExit(f"Refusing to write to a {role} theme
 root = pathlib.Path(__file__).parent / "theme"
 files = [p for d in ("assets", "layout", "sections", "templates") for p in sorted((root / d).iterdir())]
 for batch in ([f for f in files if f.parent.name != "templates"], [f for f in files if f.parent.name == "templates"]):
+    if not batch or (batch[0].parent.name == "templates" and "--templates" not in sys.argv): continue
     res = gql("mutation($t:ID!,$f:[OnlineStoreThemeFilesUpsertFileInput!]!){themeFilesUpsert(themeId:$t,files:$f){upsertedThemeFiles{filename} userErrors{filename message}}}",
         {"t": THEME, "f": [{"filename": f.relative_to(root).as_posix(), "body": {"type": "TEXT", "value": f.read_text(encoding="utf8")}} for f in batch]})["themeFilesUpsert"]
     print([x["filename"] for x in res["upsertedThemeFiles"]], res["userErrors"])
