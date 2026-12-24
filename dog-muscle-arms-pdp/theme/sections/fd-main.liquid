@@ -1,0 +1,205 @@
+{%- liquid
+  assign drafting = false
+  if request.design_mode or theme.role != 'main'
+    assign drafting = true
+  endif
+  # Draft products cannot render on a draft theme, so on draft themes any other product
+  # shows this page's own title, designs and prices, with buying switched off.
+  assign sample = false
+  if drafting and section.settings.sample and product.handle != 'tattooed-dog-muscle-arms'
+    assign sample = true
+  endif
+  assign two = false
+  assign mix = false
+  assign design_str = ''
+  assign tier_str = ''
+  if sample
+    assign title = 'Tattooed Muscle Arms for Small Dogs'
+    assign media = '' | split: ''
+    assign two = true
+    assign mix = true
+    assign design_str = 'Deep|||Light|||'
+    assign tier_str = '1 Pair|||2 Pairs|||3 Pairs|||'
+    assign sample_prices = '3999,6799,8999' | split: ','
+  else
+    assign title = product.title
+    assign media = product.media
+    assign tier_opt = product.options_with_values[0]
+    if product.options.size > 1
+      assign two = true
+      assign tier_opt = product.options_with_values[1]
+      for val in product.options_with_values[0].values
+        if val.name == 'Mixed'
+          assign mix = true
+        else
+          assign design_str = design_str | append: val.name | append: '|||'
+        endif
+      endfor
+    endif
+    for val in tier_opt.values
+      assign tier_str = tier_str | append: val.name | append: '|||'
+    endfor
+  endif
+  assign designs = design_str | split: '|||'
+  assign tiers = tier_str | split: '|||'
+  assign current = product.selected_or_first_available_variant
+  assign design_now = designs.first
+  assign tier_now = tiers.first
+  unless sample
+    if two
+      if designs contains current.option1
+        assign design_now = current.option1
+      endif
+      assign tier_now = current.option2
+    else
+      assign tier_now = current.option1
+    endif
+  endunless
+-%}
+<section class="gd-wrap gd-pdp fd-pdp" id="product">
+  <div class="gd-gallery" data-gd-gallery>
+    <div class="fd-stage">
+      <div class="gd-slides" tabindex="0" aria-label="Product photos">
+        {%- for m in media -%}
+          <div class="gd-slide" data-media="{{ m.id }}">{%- if m.media_type == 'image' -%}<button type="button" data-gd-zoom="{{ m | image_url: width: 2000 }}" aria-label="Enlarge photo {{ forloop.index }}">{%- if forloop.first -%}{{ m | image_url: width: 2000 | image_tag: widths: '375,550,750,990,1200,1600,2000', sizes: '(min-width:1334px) 660px, (min-width:750px) 50vw, calc(100vw - 34px)', loading: 'eager', fetchpriority: 'high' }}{%- else -%}{{ m | image_url: width: 2000 | image_tag: widths: '375,550,750,990,1200,1600,2000', sizes: '(min-width:1334px) 660px, (min-width:750px) 50vw, calc(100vw - 34px)', loading: 'lazy' }}{%- endif -%}</button>{%- else -%}{{ m | media_tag: controls: true }}{%- endif -%}</div>
+        {%- else -%}{%- for i in (1..6) -%}<div class="gd-slide gd-slide--empty"><span>Product photo {{ i }}</span></div>{%- endfor -%}{%- endfor -%}
+      </div>
+      {%- if media.size != 1 -%}<button type="button" class="fd-arrow" data-fd-step="-1" aria-label="Previous photo">‹</button><button type="button" class="fd-arrow fd-arrow--next" data-fd-step="1" aria-label="Next photo">›</button>{%- endif -%}
+    </div>
+    <div class="gd-thumbs">
+      {%- for m in media -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}>{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}</button>
+      {%- else -%}{%- for i in (1..6) -%}<button type="button" aria-label="Show photo {{ i }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{%- endfor -%}{%- endfor -%}
+    </div>
+  </div>
+  <div class="gd-info">
+    {%- if section.settings.pill != blank -%}<p class="fd-pill">{{ section.settings.pill | escape }}</p>{%- endif -%}
+    <h1>{{ title | escape }}</h1>
+    <ul class="gd-bullets">{%- for block in section.blocks -%}{%- if block.type == 'bullet' -%}<li {{ block.shopify_attributes }}><span aria-hidden="true">{{ block.settings.icon }}</span> {{ block.settings.text | escape }}</li>{%- endif -%}{%- endfor -%}</ul>
+    {%- form 'product', product, class: 'gd-form', id: 'gd-form', data-currency: cart.currency.iso_code -%}
+      {%- if designs.size > 0 -%}
+        <fieldset class="fd-designs"><legend>Choose your design: <span data-fd-design-label>{{ design_now | escape }}</span></legend>
+          {%- for design in designs -%}
+            {%- assign pic = nil -%}
+            {%- unless sample -%}{%- for variant in product.variants -%}{%- if variant.option1 == design and variant.featured_media -%}{%- assign pic = variant.featured_media -%}{%- break -%}{%- endif -%}{%- endfor -%}{%- endunless -%}
+            <label class="fd-chip"><input type="radio" name="fd-design" value="{{ design | escape }}" data-index="{{ forloop.index0 }}" data-media="{{ pic.id }}"{% if design == design_now %} checked{% endif %}>{% if pic %}{{ pic.preview_image | image_url: width: 120 | image_tag: alt: '' }}{% else %}<i class="fd-tone fd-tone--{{ design | handleize }}" aria-hidden="true"></i>{% endif %}<span>{{ design | escape }}</span></label>
+          {%- endfor -%}
+        </fieldset>
+      {%- endif -%}
+      <fieldset class="gd-bundle fd-bundle"><legend>{{ section.settings.bundle_title | escape }}</legend>
+        <p class="fd-offer" data-fd-offer hidden>Hurry! Offer expires in: <b data-fd-offer-time></b> <span aria-hidden="true">⏰</span></p>
+        {%- assign single = 0 -%}
+        {%- for tier in tiers limit: 3 -%}
+          {%- liquid
+            assign pairs = forloop.index
+            assign ids = ''
+            assign mixed_id = ''
+            assign cents = 0
+            assign current_id = ''
+            if sample
+              assign cents = sample_prices[forloop.index0] | plus: 0
+            elsif two
+              for design in designs
+                assign hit = ''
+                for variant in product.variants
+                  if variant.option1 == design and variant.option2 == tier
+                    if cents == 0
+                      assign cents = variant.price
+                    endif
+                    if variant.available
+                      assign hit = variant.id
+                    endif
+                    break
+                  endif
+                endfor
+                assign ids = ids | append: hit | append: ','
+                if design == design_now
+                  assign current_id = hit
+                endif
+              endfor
+              if mix
+                for variant in product.variants
+                  if variant.option1 == 'Mixed' and variant.option2 == tier and variant.available
+                    assign mixed_id = variant.id
+                  endif
+                endfor
+              endif
+            else
+              for variant in product.variants
+                if variant.option1 == tier
+                  assign cents = variant.price
+                  if variant.available
+                    assign current_id = variant.id
+                  endif
+                endif
+              endfor
+              assign ids = current_id | append: ','
+            endif
+            if forloop.first
+              assign single = cents
+            endif
+            assign full = single | times: pairs
+            assign save = full | minus: cents
+            assign percent = 0
+            if full > 0
+              assign percent = save | times: 100.0 | divided_by: full | round
+            endif
+            assign flag = ''
+            if pairs == 2
+              assign flag = section.settings.flag_2
+            elsif pairs == 3
+              assign flag = section.settings.flag_3
+            endif
+          -%}
+          <div class="fd-card{% if tier == tier_now %} on{% endif %}" data-fd-card>
+            {%- if flag != blank -%}<p class="fd-card__flag">{{ flag | escape }}</p>{%- endif -%}
+            <label class="fd-card__top">
+              <input type="radio" name="id" value="{{ current_id }}" data-ids="{{ ids }}" data-mixed="{{ mixed_id }}" data-cents="{{ cents }}" data-full-cents="{{ full }}" data-price="{{ cents | money | escape }}" data-full="{% if save > 0 %}{{ full | money | escape }}{% endif %}"{% if tier == tier_now %} checked{% endif %}{% if current_id == blank and sample == false %} disabled{% endif %}>
+              <span class="gd-offer__main"><b>Buy {{ pairs }}{% if percent > 0 %}, Get {{ percent }}% Off{% endif %}</b><small>{% if save > 0 %}You save <strong>{{ save | money }}</strong>{% else %}{{ pairs }} {{ pairs | pluralize: 'pair', 'pairs' }}{% endif %}</small>{% if percent > 0 %}<em>SAVE {{ percent }}%</em>{% endif %}</span>
+              <span class="gd-offer__price"><b>{{ cents | money }}</b>{% if save > 0 %}<s>{{ full | money }}</s>{% endif %}</span>
+            </label>
+            {%- if pairs > 1 -%}{%- if mixed_id != blank or sample -%}
+              <div class="fd-units" data-fd-units{% unless tier == tier_now %} hidden{% endunless %}>
+                {%- for u in (1..pairs) -%}
+                  <fieldset><legend>Pair {{ u }}</legend>{%- for design in designs -%}<label class="fd-chip"><input type="radio" name="fd-unit-{{ pairs }}-{{ u }}" value="{{ design | escape }}" data-fd-unit="{{ u }}"{% if design == design_now %} checked{% endif %}><i class="fd-tone fd-tone--{{ design | handleize }}" aria-hidden="true"></i><span>{{ design | escape }}</span></label>{%- endfor -%}</fieldset>
+                {%- endfor -%}
+              </div>
+            {%- endif -%}{%- endif -%}
+            <div data-fd-slot></div>
+            {%- if section.settings.gift != blank -%}<p class="fd-gift"><span>🎁 + {{ section.settings.gift | escape }}</span><b>FREE</b></p>{%- endif -%}
+          </div>
+        {%- endfor -%}
+        <div class="fd-addons" data-fd-addons>
+          {%- assign shown = 0 -%}
+          {%- for n in (1..2) -%}
+            {%- assign key = 'addon_' | append: n -%}{%- assign extra = section.settings[key] -%}
+            {%- if extra and extra.available -%}{%- assign shown = shown | plus: 1 -%}{%- assign ev = extra.selected_or_first_available_variant -%}
+              <label><input type="checkbox" value="{{ ev.id }}" data-gd-addon data-cents="{{ ev.price }}">{% if extra.featured_image %}{{ extra.featured_image | image_url: width: 80 | image_tag: alt: '' }}{% endif %}<span>{{ extra.title | escape }}</span><b>+{{ ev.price | money }}</b></label>
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if shown == 0 and drafting -%}<p class="gd-todo">Add-ons appear here once you pick real products in the theme editor. Hidden on the live theme until then.</p>{%- endif -%}
+        </div>
+      </fieldset>
+      {%- if sample or product.available -%}
+        <button class="gd-atc" type="{% if sample %}button{% else %}submit{% endif %}" data-fd-atc>Add to cart</button>
+      {%- else -%}<button class="gd-atc" type="submit" disabled>Sold out</button>{%- endif -%}
+      {%- if sample -%}<p class="gd-todo">Preview only. Buying switches on when the product is active.</p>{%- endif -%}
+    {%- endform -%}
+    {%- if section.settings.days_max > 0 -%}<p class="fd-eta" data-fd-eta data-min="{{ section.settings.days_min }}" data-max="{{ section.settings.days_max }}" hidden>🚚 Estimated delivery: <b></b></p>
+    {%- elsif drafting -%}<p class="gd-todo">Delivery dates appear here once you enter your supplier’s delivery time in the theme editor. Hidden on the live theme until then.</p>{%- endif -%}
+    <ul class="gd-pay fd-pay" aria-label="Payment methods">{%- for type in shop.enabled_payment_types -%}<li>{{ type | payment_type_svg_tag }}</li>{%- endfor -%}</ul>
+    <ul class="fd-trust">{%- for block in section.blocks -%}{%- if block.type == 'trust' -%}<li {{ block.shopify_attributes }}><span aria-hidden="true">{{ block.settings.icon }}</span>{{ block.settings.text | escape }}</li>{%- endif -%}{%- endfor -%}</ul>
+    <div class="gd-acc fd-acc">
+      {%- for block in section.blocks -%}{%- if block.type == 'row' -%}{%- if block.settings.body != blank or drafting -%}
+        <details {{ block.shopify_attributes }}><summary>{{ block.settings.title | escape }}</summary><div class="gd-rte">{% if block.settings.body != blank %}{{ block.settings.body }}{% else %}<p class="gd-todo">Needs supplier details. Hidden on the live theme until it is filled in.</p>{% endif %}</div></details>
+      {%- endif -%}{%- endif -%}{%- endfor -%}
+    </div>
+  </div>
+</section>
+<div class="gd-sticky fd-sticky" data-gd-sticky="always" inert><div class="gd-wrap">
+  <div><b>{{ title | escape }}</b><span><strong data-gd-price></strong> <s data-gd-full></s></span></div>
+  <button type="{% if sample %}button{% else %}submit{% endif %}" form="gd-form"{% unless sample or product.available %} disabled{% endunless %}>Add to cart</button>
+</div></div>
+<dialog class="gd-zoom" aria-label="Enlarged photo"><button type="button" aria-label="Close">×</button><img alt="" width="1000" height="1000"></dialog>
+{% schema %}
+{"name":"Flex dog product","settings":[{"type":"text","id":"pill","label":"Label above the title"},{"type":"text","id":"bundle_title","label":"Bundle heading","default":"BUNDLE & SAVE"},{"type":"text","id":"flag_2","label":"Banner on the 2-pair card"},{"type":"text","id":"flag_3","label":"Banner on the 3-pair card"},{"type":"text","id":"gift","label":"Free gift name","info":"Only fill this in if a gift really ships with every order."},{"type":"number","id":"days_min","label":"Fastest delivery, business days"},{"type":"number","id":"days_max","label":"Slowest delivery, business days","info":"Use your supplier's real delivery time."},{"type":"product","id":"addon_1","label":"Add-on 1"},{"type":"product","id":"addon_2","label":"Add-on 2"},{"type":"checkbox","id":"sample","label":"Show sample content on draft themes","default":true}],"blocks":[{"type":"bullet","name":"Bullet","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"trust","name":"Trust tile","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"row","name":"Accordion row","settings":[{"type":"text","id":"title","label":"Title"},{"type":"richtext","id":"body","label":"Body"}]}]}
+{% endschema %}

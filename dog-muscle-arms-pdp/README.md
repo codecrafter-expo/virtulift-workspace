@@ -5,3 +5,11 @@ Original-content page in the Celeste store. Draft theme 148418756659, draft prod
 - Unanswered rows show a "Needs supplier details" note on draft themes and are hidden on the live one.
 - `python push.py` pushes `theme/` and refuses the live theme. `python qa.py <url> <out>` checks three widths.
 - Draft products do not render on a draft theme. Open any active product with `?view=gym-dog&preview_theme_id=148418756659`: it shows this title and these tiers with empty photo slots, and buying is off.
+
+## Second landing page: Tattooed Muscle Arms for Small Dogs
+Draft product 8187259912243, template `product.flex-dog`, sections `fd-*`, assets `flex-dog.css` / `flex-dog.js`. It shares the `theme.gym-dog` layout, the FAQ section and `gym-dog.js` with the first page.
+- Options are Design (Deep, Light, Mixed) x Bundle (1, 2, 3 Pairs). Mixed bundles are their own variants, and the design of each pair is saved on the order line as `Pair 1`, `Pair 2`, `Pair 3`.
+- The countdown needs a real end date (store time) in the header section. Blank or past means no countdown.
+- Delivery dates, the free gift strip and add-ons stay hidden on the live theme until they are filled in with real ones.
+- The cart drawer lists everything in the shopper's Celeste cart, because Shopify has one cart per store. Its protection switch uses the real product `celeste-package-protection-299` and starts off.
+- Preview: `/products/dog-muscle-arms-costume?view=flex-dog&preview_theme_id=148418756659`.

@@ -1,0 +1,78 @@
+<div data-gd-cart-body data-count="{{ cart.item_count }}" class="fd-cart">
+  <div class="fd-cart__head"><h2 id="gd-cart-title">{% if cart.item_count > 0 %}Your cart{% else %}Your cart is empty{% endif %}</h2><button type="button" data-gd-cart-close aria-label="Close cart">×</button></div>
+  {%- if cart.item_count > 0 -%}
+    {%- assign protect = all_products['celeste-package-protection-299'] -%}{%- assign protect_key = '' -%}
+    {%- assign saved = 0 -%}{%- assign full_total = 0 -%}
+    <ul class="gd-cart__lines">
+      {%- for item in cart.items -%}
+        {%- if protect.id and item.product_id == protect.id and cart.items.size > 1 -%}{%- assign protect_key = item.key -%}{%- continue -%}{%- endif -%}
+        {%- liquid
+          assign next = nil
+          assign pos = 0
+          if item.product.type == 'Pet Costume'
+            assign two = false
+            assign tier_opt = item.product.options_with_values[0]
+            assign cur = item.variant.option1
+            if item.product.options.size > 1
+              assign two = true
+              assign tier_opt = item.product.options_with_values[1]
+              assign cur = item.variant.option2
+            endif
+            for val in tier_opt.values
+              if val.name == cur
+                assign pos = forloop.index
+              endif
+            endfor
+            assign next_name = tier_opt.values[pos].name
+            for variant in item.product.variants
+              if two
+                if variant.option1 == item.variant.option1 and variant.option2 == next_name and variant.available
+                  assign next = variant
+                endif
+              elsif variant.option1 == next_name and variant.available
+                assign next = variant
+              endif
+            endfor
+            assign full = item.product.variants.first.price | times: pos | times: item.quantity
+            assign line_save = full | minus: item.final_line_price
+            if line_save > 0
+              assign saved = saved | plus: line_save
+              assign full_total = full_total | plus: full
+            endif
+          endif
+        -%}
+        <li data-key="{{ item.key }}">
+          <a href="{{ item.url }}" tabindex="-1" aria-hidden="true">{% if item.image %}{{ item.image | image_url: width: 200 | image_tag: widths: '80,160,200', sizes: '64px', alt: '' }}{% else %}<i></i>{% endif %}</a>
+          <div class="gd-cart__info">
+            <b>{{ item.product.title | escape }}</b>
+            <span>{% unless item.product.has_only_default_variant %}{{ item.variant.title | escape }} {% endunless %}× {{ item.quantity }}</span>
+            {%- for p in item.properties -%}{%- assign first = p | first | slice: 0 -%}{%- if first != '_' and p.last != blank -%}<span>{{ p | first | escape }}: {{ p | last | escape }}</span>{%- endif -%}{%- endfor -%}
+            {%- for d in item.line_level_discount_allocations -%}<span>{{ d.discount_application.title | escape }}</span>{%- endfor -%}
+            <strong>{{ item.final_line_price | money }}</strong>
+          </div>
+          <button type="button" class="fd-cart__x" data-gd-qty="0" aria-label="Remove {{ item.product.title | escape }}">×</button>
+          {%- if next and item.quantity == 1 and pos > 0 -%}
+            {%- assign diff = next.price | minus: item.final_price -%}{%- assign next_pairs = pos | plus: 1 -%}
+            {%- if diff > 0 -%}<div class="fd-up"><p><b>Get {{ next_pairs }} for only +{{ diff | money }}</b><small>{{ next.price | divided_by: next_pairs | money }} per pair</small></p><button type="button" data-gd-upgrade="{{ next.id }}" data-next="Pair {{ next_pairs }}" data-props="{{ item.properties | json | escape }}">Add</button></div>{%- endif -%}
+          {%- endif -%}
+        </li>
+      {%- endfor -%}
+    </ul>
+    <p class="gd-cart__error" role="alert"></p>
+    <form class="gd-cart__foot" action="{{ routes.cart_url }}" method="post">
+      {%- if protect.available and cart.requires_shipping -%}{%- unless cart.items.size == 1 and cart.items.first.product_id == protect.id -%}
+        <div class="fd-protect">{% if protect.featured_image %}{{ protect.featured_image | image_url: width: 100 | image_tag: alt: '' }}{% endif %}<p><b id="fd-protect">{{ protect.title | escape }}</b><small>{{ protect.price | money }}</small></p><button type="button" role="switch" aria-checked="{% if protect_key != blank %}true{% else %}false{% endif %}" aria-labelledby="fd-protect" data-fd-protect="{{ protect.selected_or_first_available_variant.id }}" data-line="{{ protect_key }}"></button></div>
+      {%- endunless -%}{%- endif -%}
+      {%- if saved > 0 -%}<p class="gd-cart__sum"><span>Bundle savings ({{ saved | times: 100.0 | divided_by: full_total | round }}%)</span><span class="fd-save">-{{ saved | money }}</span></p>{%- endif -%}
+      {%- for d in cart.cart_level_discount_applications -%}<p class="gd-cart__sum"><span>{{ d.title | escape }}</span><span class="fd-save">-{{ d.total_allocated_amount | money }}</span></p>{%- endfor -%}
+      <p class="gd-cart__sum fd-total"><b>Total</b><b data-fd-total>{{ cart.total_price | money }}</b></p>
+      <button class="gd-atc" type="submit" name="checkout">Checkout</button>
+      <p class="gd-cart__note">Secure payment · {% if cart.taxes_included %}Shipping{% else %}Shipping and taxes{% endif %} calculated at checkout</p>
+    </form>
+  {%- else -%}
+    <p class="gd-cart__error" role="alert"></p><button type="button" class="gd-atc" data-gd-cart-close>Continue shopping</button>
+  {%- endif -%}
+</div>
+{% schema %}
+{"name":"Flex dog cart","settings":[]}
+{% endschema %}
