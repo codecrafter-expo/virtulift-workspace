@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from download import Account, counts, csv_safe, import_counts, merge_counts, parse_targets
+from download import Account, counts, csv_safe, import_counts, merge_counts, organize, parse_targets
 
 
 class Parse(unittest.TestCase):
@@ -61,6 +61,41 @@ class Counts(unittest.TestCase):
             rows = list(csv.DictReader((out / "all-videos.csv").read_text("utf-8-sig").splitlines()))
             self.assertEqual([(r["account"], r["views"], r["likes"], r["comments"]) for r in rows],
                              [("y", "10", "0", ""), ("x", "", "", "")])
+
+
+class Organize(unittest.TestCase):
+    def test_ranks_and_reranks(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+
+            def post(account, code, views):
+                a = Account(account, out, full=True)
+                a.dir.mkdir(exist_ok=True)
+                for ext in ("mp4", "txt"):
+                    (a.dir / f"{code}.{ext}").write_text(code)
+                a.save(code, {"date": "", "caption": "", "files": {f"{code}.mp4": 1, f"{code}.txt": 1},
+                              "sizes": {}, "low": False, "photos": False, "counts": counts(views, 0, 0)})
+
+            def videos(folder):
+                return [(p.name, p.read_text()) for p in sorted((out / "Sorted videos" / folder).glob("*.mp4"))]
+
+            post("x", "A", 900)
+            post("y", "B", 12000)
+            post("x", "C", None)
+            organize(out)
+            mine = out / "Sorted videos" / "By views" / "my own.mp4"
+            mine.write_text("keep")
+            self.assertEqual(videos("By views")[:3], [("001 - 12,000 views - y - B.mp4", "B"), ("002 - 900 views - x - A.mp4", "A"),
+                                                      ("003 - views unknown - x - C.mp4", "C")])
+            post("x", "D", 50000)
+            organize(out)
+            self.assertEqual(videos("By views"), [("001 - 50,000 views - x - D.mp4", "D"), ("002 - 12,000 views - y - B.mp4", "B"),
+                                                  ("003 - 900 views - x - A.mp4", "A"), ("004 - views unknown - x - C.mp4", "C"),
+                                                  ("my own.mp4", "keep")])
+            self.assertEqual([n for n, _ in videos("By account/x")],
+                             ["001 - 50,000 views - D.mp4", "002 - 900 views - A.mp4", "003 - views unknown - C.mp4"])
+            self.assertTrue((out / "Sorted videos/By views/001 - 50,000 views - x - D.txt").exists())
+            self.assertTrue((out / "@x/A.mp4").exists())
 
 
 if __name__ == "__main__":

@@ -188,6 +188,64 @@ def write_combined(out):
     write_csv(out / "all-videos.csv", rows)
 
 
+def organize(out):
+    """Rebuild "Sorted videos": the same files by account and by views, most viewed = 001.
+
+    Entries are hard links, so they take no extra space. Only files this function made
+    (listed in .index.json) are ever removed; anything else in the folder is left alone.
+    """
+    root = out / "Sorted videos"
+    index = root / ".index.json"
+    videos = []
+    for d in sorted(out.glob("@*")):
+        for code, r in Account(d.name[1:], out, full=False).saved.items():
+            views = (r.get("counts") or {}).get("views")
+            videos += [(views, d.name[1:], code, d / f) for f in r["files"]
+                       if f.endswith(".mp4") and (d / f).exists()]
+    videos.sort(key=lambda v: (-1 if v[0] is None else v[0], v[3].name), reverse=True)
+
+    wanted = {}
+    def add(folder, ranked, show_account):
+        for n, (views, name, _, src) in enumerate(ranked, 1):
+            seen = "views unknown" if views is None else f"{views:,} view{'' if views == 1 else 's'}"
+            stem = f"{n:0{max(3, len(str(len(ranked))))}} - {seen} - {name + ' - ' if show_account else ''}{src.stem}"
+            for path in (src, src.with_suffix(".txt")):
+                if path.exists():
+                    wanted[f"{folder}/{stem}{path.suffix}"] = path
+
+    add("By views", videos, True)
+    for name in sorted({v[1] for v in videos}):
+        add(f"By account/{name}", [v for v in videos if v[1] == name], False)
+
+    root.mkdir(parents=True, exist_ok=True)
+    try:
+        ours = set(json.loads(index.read_text("utf-8")))
+    except (OSError, ValueError):
+        ours = set()
+    # Record everything we may create before creating it, so a crash can't orphan files.
+    replace_text(index, json.dumps(sorted(ours | set(wanted)), ensure_ascii=False))
+    busy = set()
+    for rel in ours:
+        path = root / rel
+        if path.exists() and not (rel in wanted and path.samefile(wanted[rel])):
+            try:
+                path.unlink()
+            except PermissionError:  # open in a player; the next rebuild gets it
+                busy.add(rel)
+    for rel, src in wanted.items():
+        path = root / rel
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(src, path)
+            except OSError:  # a drive without hard links
+                shutil.copy2(src, path)
+    replace_text(index, json.dumps(sorted(set(wanted) | busy), ensure_ascii=False))
+    if busy:
+        emit("log", f"{count(len(busy), 'file')} in Sorted videos were in use and will update next time.")
+    return len(videos)
+
+
 def import_counts(out, path):
     """Merge {shortcode: {views, likes, comments}} into the saved accounts."""
     new, done = json.loads(path.read_text("utf-8")), 0
@@ -204,6 +262,7 @@ def import_counts(out, path):
         done += len(hits)
         emit("account", f"counts added to {count(len(hits), 'post')} of {len(acct.saved)}", name=acct.name)
     write_combined(out)
+    organize(out)
     return done
 
 
@@ -531,6 +590,7 @@ class Batch:
                     emit("account", ("Unfinished. " if self.unfinished(acct) else "") + self.verdict(acct),
                          name=acct.name)
         write_combined(self.out)
+        organize(self.out)
         self.report(accounts.values(), problems, ending)
 
     def report(self, accounts, problems, ending):
@@ -570,6 +630,7 @@ def main():
     p.add_argument("--out", type=Path, default=Path.home() / "Downloads" / "instagram")
     p.add_argument("--import-counts", type=Path, metavar="FILE",
                    help="add {shortcode: {views, likes, comments}} from a JSON file to saved videos")
+    p.add_argument("--organize", action="store_true", help='rebuild the "Sorted videos" folder and exit')
     p.add_argument("--reels-from", type=Path, metavar="FILE",
                    help='download the Reels in a counts file whose entries also have "account"')
     p.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
@@ -579,6 +640,9 @@ def main():
     if AS_JSON:
         threading.Thread(target=lambda: sys.stdin.readline() and STOP.set(), daemon=True).start()
     try:
+        if args.organize:
+            print(organize(args.out), "videos sorted into", args.out / "Sorted videos")
+            return 0
         if args.import_counts:
             print(import_counts(args.out, args.import_counts), "posts updated")
             return 0

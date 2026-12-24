@@ -10,7 +10,8 @@ uv run --script download.py nasa natgeo --limit 25
 
 Results go to `Downloads\instagram`: one folder and one ZIP per account, holding
 `DATE_ID.mp4` + `DATE_ID.txt` (the caption) pairs and `videos.csv` (views, likes, comments,
-caption). `all-videos.csv` combines every account, most viewed first. `report.txt` lists
+caption). `Sorted videos` holds the same files ranked by views (`001` = most viewed), in `By views`
+and `By account`; they are hard links, so they use no extra space. `all-videos.csv` combines every account, most viewed first. `report.txt` lists
 anything missing, with links. Running the same list again resumes and picks up new posts.
 
 ## How it works
