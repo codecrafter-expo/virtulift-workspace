@@ -19,7 +19,7 @@ def gql(q, v):
 role = gql("query($id:ID!){theme(id:$id){role}}", {"id": THEME})["theme"]["role"]
 if role != "UNPUBLISHED": raise SystemExit(f"Refusing to write to a {role} theme")
 root = pathlib.Path(__file__).parent / "theme"
-files = [p for d in ("assets", "layout", "sections", "templates") for p in sorted((root / d).iterdir())]
+files = [p for d in ("snippets", "assets", "layout", "sections", "templates") for p in sorted((root / d).iterdir())]
 for batch in ([f for f in files if f.parent.name != "templates"], [f for f in files if f.parent.name == "templates"]):
     if batch and batch[0].parent.name == "templates": batch = [f for f in batch if f.name in sys.argv]
     if not batch: continue
