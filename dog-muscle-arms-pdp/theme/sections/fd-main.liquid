@@ -78,15 +78,48 @@
       assign tier_now = current.option1
     endif
   endunless
+  # The chosen design's photo opens the gallery, then the other designs, then the rest in product order.
+  assign order = ''
+  unless sample
+    for pass in (1..2)
+      for design in designs
+        if pass == 1 and design != design_now
+          continue
+        endif
+        for variant in product.variants
+          if variant.option1 == design and variant.featured_media
+            assign one = variant.featured_media.id | append: ','
+            unless order contains one
+              assign order = order | append: one
+            endunless
+            break
+          endif
+        endfor
+      endfor
+    endfor
+  endunless
+  for m in media
+    assign one = m.id | append: ','
+    unless order contains one
+      assign order = order | append: one
+    endunless
+  endfor
+  assign order = order | split: ','
 -%}
-<section class="gd-wrap gd-pdp fd-pdp" id="product">
+<section class="gd-wrap gd-pdp fd-pdp id="product">
   <div class="gd-gallery" data-gd-gallery>
     <div class="fd-stage">
       <div class="gd-slides" tabindex="0" aria-label="Product photos">
-        {%- for m in media -%}
+        {%- for spot in order -%}
           {%- liquid
-            # Phones get the square photo with the same number, when one is set.
-            assign key = 'phone_' | append: forloop.index
+            # Phones get the square photo with the product photo's number, when one is set.
+            for item in media
+              assign item_id = item.id | append: ''
+              if item_id == spot
+                assign m = item
+                assign key = 'phone_' | append: forloop.index
+              endif
+            endfor
             assign phone = section.settings[key]
             assign load = 'lazy'
             assign first = nil
@@ -105,7 +138,7 @@
       {%- if media.size != 1 -%}<button type="button" class="fd-arrow" data-fd-step="-1" aria-label="Previous photo">‹</button><button type="button" class="fd-arrow fd-arrow--next" data-fd-step="1" aria-label="Next photo">›</button>{%- endif -%}
     </div>
     <div class="gd-thumbs">
-      {%- for m in media -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}><picture>{% assign key = 'phone_' | append: forloop.index %}{% assign phone = section.settings[key] %}{% if phone %}<source media="(max-width:749px)" srcset="{{ phone | image_url: width: 200 }}">{% endif %}{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}</picture></button>
+      {%- for spot in order -%}{%- for item in media -%}{%- assign item_id = item.id | append: '' -%}{%- if item_id == spot -%}{%- assign m = item -%}{%- assign key = 'phone_' | append: forloop.index -%}{%- endif -%}{%- endfor -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}><picture>{% assign phone = section.settings[key] %}{% if phone %}<source media="(max-width:749px)" srcset="{{ phone | image_url: width: 200 }}">{% endif %}{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}</picture></button>
       {%- else -%}{%- for i in (1..6) -%}<button type="button" aria-label="Show photo {{ i }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{%- endfor -%}{%- endfor -%}
     </div>
   </div>
@@ -204,7 +237,7 @@
             {%- if flag != blank -%}<p class="fd-card__flag">{{ flag | escape }}</p>{%- endif -%}
             <label class="fd-card__top">
               <input type="radio" name="id" value="{{ current_id }}" data-ids="{{ ids }}" data-mixed="{{ mixed_id }}" data-cents="{{ cents }}" data-full-cents="{{ full }}" data-price="{{ cents | money | escape }}" data-full="{% if save > 0 %}{{ full | money | escape }}{% endif %}"{% if tier == tier_now %} checked{% endif %}{% if current_id == blank and sample == false %} disabled{% endif %}>
-              <span class="gd-offer__main"><b>Buy {{ pairs }}{% if bundle_off > 0 %}, Get {{ bundle_off }}% Off{% if section.settings.gift != blank %} + Free Gift{% endif %}{% elsif section.settings.gift != blank %}, Get 1 Free Gift{% endif %}</b><small>{% if save > 0 %}You save <strong>{{ save | money }}</strong>{% else %}{{ pairs }} {{ pairs | pluralize: 'unit', 'units' }}{% endif %}</small>{% if percent > 0 %}<em>SAVE {{ percent }}%</em>{% endif %}</span>
+              <span class="gd-offer__main"><b>Buy {{ pairs }}{% if bundle_off > 0 %}, Get {{ bundle_off }}% Off{% if section.settings.gift != blank %} + Free&nbsp;Gift{% endif %}{% elsif section.settings.gift != blank %}, Get 1 Free Gift{% endif %}</b><small>{% if save > 0 %}You save <strong>{{ save | money }}</strong>{% else %}{{ pairs }} {{ pairs | pluralize: 'unit', 'units' }}{% endif %}</small>{% if percent > 0 %}<em>SAVE {{ percent }}%</em>{% endif %}</span>
               <span class="gd-offer__price"><b>{{ cents | money }}</b>{% if save > 0 %}<s>{{ full | money }}</s>{% endif %}</span>
             </label>
             {%- if pairs > 1 -%}{%- if mixed_id != blank or sample -%}

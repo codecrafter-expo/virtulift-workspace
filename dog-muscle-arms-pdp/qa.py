@@ -7,7 +7,7 @@ sys.stdout.reconfigure(encoding="utf8")
 url, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True, parents=True)
 # Draft products cannot render on a draft theme, so QA runs on a stand-in product. MOCK then swaps in
 # this product's title, tiers and empty photo slots for the screenshots only.
-MOCK = """()=>{const T='Dog Muscle Arms Costume';document.querySelectorAll('h1,.gd-sticky b').forEach(e=>e.textContent=T);
+MOCK = """()=>{const T='BicePup Muscle Arms';document.querySelectorAll('h1,.gd-sticky b').forEach(e=>e.textContent=T);
 const d=[['Single','$39.99',''],['Duo','$63.99','$79.98','$15.99'],['Trio','$87.99','$119.97','$31.98']];
 document.querySelectorAll('.gd-offer').forEach((o,i)=>{const x=d[i],r=o.querySelector('input');r.disabled=false;r.checked=i==0;r.dataset.price=x[1];r.dataset.full=x[2];
 o.querySelector('.gd-offer__main b').firstChild.textContent=x[0]+' ';o.querySelector('small').innerHTML=(i+1)+(i?' pairs · <strong>Save '+x[3]+'</strong>':' pair');o.querySelector('.gd-offer__price').innerHTML='<b>'+x[1]+'</b>'+(x[2]?'<s>'+x[2]+'</s>':'')});

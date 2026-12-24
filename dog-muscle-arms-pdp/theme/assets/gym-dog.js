@@ -7,6 +7,14 @@
       if (e.isIntersecting) thumbs.forEach((t, i) => items[i] === e.target ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current'));
     }), { root: slides, threshold: 0.6 });
     items.forEach(i => io.observe(i));
+    const strip = g.querySelector('.gd-thumbs'), nudges = [...g.querySelectorAll('[data-gd-nudge]')];
+    if (nudges.length) {
+      const ends = () => nudges.forEach(n => { n.disabled = Number(n.dataset.gdNudge) < 0 ? strip.scrollLeft < 5 : strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 5; });
+      nudges.forEach(n => n.addEventListener('click', () => strip.scrollBy({ left: Number(n.dataset.gdNudge) * (thumbs[0].offsetWidth + 10), behavior: 'smooth' })));
+      strip.addEventListener('scroll', ends, { passive: true });
+      addEventListener('resize', ends);
+      ends();
+    }
   }
   const z = document.querySelector('.gd-zoom');
   document.querySelectorAll('[data-gd-zoom]').forEach(b => b.addEventListener('click', () => { z.querySelector('img').src = (matchMedia('(max-width:749px)').matches && b.dataset.gdZoomPhone) || b.dataset.gdZoom; z.showModal(); }));
@@ -15,7 +23,12 @@
   if (!form || !bar) return;
   const sync = () => { const r = form.querySelector('[name=id]:checked'); if (!r) return; bar.querySelector('[data-gd-price]').textContent = r.dataset.price; bar.querySelector('[data-gd-full]').textContent = r.dataset.full; };
   form.addEventListener('change', sync); sync();
-  new IntersectionObserver(([e]) => { const on = !e.isIntersecting && (e.boundingClientRect.top < 0 || (bar.dataset.gdSticky === 'always' && matchMedia('(max-width:749px)').matches)); bar.classList.toggle('on', on); bar.inert = !on; document.body.style.paddingBottom = on ? '76px' : ''; }).observe(form.querySelector('.gd-atc'));
+  // "always" keeps the bar up on phones; otherwise it shows once the main button has scrolled away.
+  const phone = matchMedia('(max-width:749px)'), always = bar.dataset.gdSticky === 'always';
+  let past = false;
+  const stick = () => { const on = always ? phone.matches : past; bar.classList.toggle('on', on); bar.inert = !on; document.body.style.paddingBottom = on ? '76px' : ''; };
+  new IntersectionObserver(([e]) => { past = !e.isIntersecting && e.boundingClientRect.top < 0; stick(); }).observe(form.querySelector('.gd-atc'));
+  phone.addEventListener('change', stick);
 })();
 (() => {
   const cart = document.querySelector('[data-gd-cart]'), form = document.getElementById('gd-form'), bag = document.querySelector('.gd-bag');
