@@ -20,26 +20,33 @@
 (() => {
   const cart = document.querySelector('[data-gd-cart]'), form = document.getElementById('gd-form'), bag = document.querySelector('.gd-bag');
   if (!cart || !cart.showModal) return;
+  // Each cart call also returns the redrawn drawer, so one click is one request.
+  let fresh = '';
   const post = async (url, body) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, sections: cart.dataset.section }) });
     const d = await r.json().catch(() => null);
     if (!r.ok || !d) throw new Error((d && (d.description || d.message)) || 'The store is busy. Please wait a moment and try again.');
+    fresh = (d.sections && d.sections[cart.dataset.section]) || '';
+  };
+  const paint = html => {
+    const next = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-gd-cart-body]');
+    cart.querySelector('[data-gd-cart-body]').replaceWith(next);
+    const n = next.dataset.count, b = bag.querySelector('b');
+    b.textContent = n; b.hidden = n === '0'; bag.setAttribute('aria-label', `Cart, ${n} items`);
   };
   const refresh = async () => {
     const r = await fetch(`${cart.dataset.url}?section_id=${cart.dataset.section}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('Could not load your cart. Please try again.');
-    const next = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('[data-gd-cart-body]');
-    cart.querySelector('[data-gd-cart-body]').replaceWith(next);
-    const n = next.dataset.count, b = bag.querySelector('b');
-    b.textContent = n; b.hidden = n === '0'; bag.setAttribute('aria-label', `Cart, ${n} items`);
+    paint(await r.text());
   };
   const open = () => { if (!cart.open) cart.showModal(); };
   const run = async job => {
     if (cart.classList.contains('busy')) return;
     cart.classList.add('busy');
     let msg = '';
+    fresh = '';
     try { await job(); } catch (e) { msg = e.message; }
-    try { await refresh(); } catch (e) { msg = msg || e.message; }
+    try { if (fresh) paint(fresh); else await refresh(); } catch (e) { msg = msg || e.message; }
     cart.classList.remove('busy');
     if (msg) cart.querySelector('.gd-cart__error').textContent = msg;
   };
@@ -71,8 +78,8 @@
         }
         if (!rest.length && protect && protect.dataset.line) riders.push(protect.dataset.line);
       }
-      await post(cart.dataset.change, { id: li.dataset.key, quantity });
-      for (const id of riders) await post(cart.dataset.change, { id, quantity: 0 });
+      if (riders.length) await post(cart.dataset.update, { updates: Object.fromEntries([li.dataset.key, ...riders].map(k => [k, 0])) });
+      else await post(cart.dataset.change, { id: li.dataset.key, quantity });
     });
   });
   form && form.addEventListener('submit', async e => {
