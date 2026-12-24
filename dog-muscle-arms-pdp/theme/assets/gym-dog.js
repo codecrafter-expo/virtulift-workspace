@@ -49,15 +49,31 @@
     const q = e.target.closest('[data-gd-qty]');
     const up = e.target.closest('[data-gd-upgrade]');
     if (up) run(async () => {
-      const old = up.closest('[data-key]').dataset.key, props = { ...JSON.parse(up.dataset.props || '{}') };
-      const line = { id: Number(up.dataset.gdUpgrade), quantity: 1 };
-      if (props['Pair 1']) line.properties = { ...props, [up.dataset.next]: props['Pair 1'] };
+      // Liquid prints line item properties as a list of [name, value] pairs.
+      const old = up.closest('[data-key]').dataset.key, raw = JSON.parse(up.dataset.props || '[]'), props = Array.isArray(raw) ? Object.fromEntries(raw) : raw || {};
+      const line = { id: Number(up.dataset.gdUpgrade), quantity: 1 }, n = Number(up.dataset.next), design = props['Pair 1'] || up.dataset.design;
+      if (design) for (let i = 1; i <= n; i++) props[`Pair ${i}`] = props[`Pair ${i}`] || design;
+      if (props['Free gift']) props['Free gift'] = props['Free gift'].replace(/^\d+/, n);
+      if (Object.keys(props).length) line.properties = props;
       await post(cart.dataset.add, { items: [line] });
       await post(cart.dataset.change, { id: old, quantity: 0 });
     });
     const sw = e.target.closest('[data-fd-protect]');
     if (sw) run(() => sw.dataset.line ? post(cart.dataset.change, { id: sw.dataset.line, quantity: 0 }) : post(cart.dataset.add, { items: [{ id: Number(sw.dataset.fdProtect), quantity: 1 }] }));
-    if (q) run(() => post(cart.dataset.change, { id: q.closest('[data-key]').dataset.key, quantity: Number(q.dataset.gdQty) }));
+    if (q) run(async () => {
+      const li = q.closest('[data-key]'), quantity = Number(q.dataset.gdQty), protect = cart.querySelector('[data-fd-protect]'), riders = [];
+      if (!quantity) {
+        // A warranty goes with the last costume; package protection goes with the last item.
+        let rest = [...cart.querySelectorAll('[data-key]')].filter(x => x !== li);
+        if (li.dataset.kind === 'costume' && !rest.some(x => x.dataset.kind === 'costume')) {
+          riders.push(...rest.filter(x => x.dataset.kind === 'warranty').map(x => x.dataset.key));
+          rest = rest.filter(x => x.dataset.kind !== 'warranty');
+        }
+        if (!rest.length && protect && protect.dataset.line) riders.push(protect.dataset.line);
+      }
+      await post(cart.dataset.change, { id: li.dataset.key, quantity });
+      for (const id of riders) await post(cart.dataset.change, { id, quantity: 0 });
+    });
   });
   form && form.addEventListener('submit', async e => {
     e.preventDefault();

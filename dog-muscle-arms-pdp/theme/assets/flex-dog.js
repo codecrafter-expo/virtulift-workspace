@@ -16,11 +16,13 @@
     let timer;
     const tick = () => {
       const left = Math.floor((end - Date.now()) / 1000);
-      if (left <= 0) { sale.remove(); offer && offer.remove(); clearInterval(timer); return; }
+      if (left <= 0) { sale.remove(); offer && offer.remove(); document.querySelector('[data-fd-cart-offer]')?.remove(); clearInterval(timer); return; }
       const t = { Days: Math.floor(left / 86400), Hrs: Math.floor(left / 3600) % 24, Mins: Math.floor(left / 60) % 60, Secs: left % 60 };
       for (const k in t) sale.querySelector(`[data-fd-time="${k}"]`).textContent = pad(t[k]);
       sale.querySelector('[data-fd-unit-box="Days"]').hidden = !t.Days;
-      if (offer) { offer.hidden = false; offer.querySelector('[data-fd-offer-time]').textContent = `${t.Days ? `${t.Days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`; }
+      const short = `${t.Days ? `${t.Days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`, pill = document.querySelector('[data-fd-cart-offer]');
+      if (offer) { offer.hidden = false; offer.querySelector('[data-fd-offer-time]').textContent = short; }
+      if (pill) { pill.hidden = false; pill.querySelector('b').textContent = short; }
     };
     timer = setInterval(tick, 1000);
     tick();
@@ -63,7 +65,10 @@
     const mixed = names.some(n => n !== names[0]);
     const label = form.querySelector('[data-fd-design-label]');
     if (label) label.textContent = mixed ? names.join(' + ') : names[0] || '';
-    if (mixed) form.dataset.properties = JSON.stringify(Object.fromEntries(names.map((n, i) => [`Pair ${i + 1}`, n])));
+    // Every bundle says what is in it, so the cart, checkout and packing list all match.
+    const props = names.length > 1 ? names.map((n, i) => [`Pair ${i + 1}`, n]) : [];
+    if (form.dataset.gift) props.push(['Free gift', `${cards.indexOf(card) + 1} × ${form.dataset.gift}`]);
+    if (props.length) form.dataset.properties = JSON.stringify(Object.fromEntries(props));
     else delete form.dataset.properties;
     const extra = all('[data-gd-addon]:checked', form).reduce((n, a) => n + Number(a.dataset.cents), 0);
     const total = money.format((Number(input.dataset.cents) + extra) / 100), full = Number(input.dataset.fullCents) + extra;
