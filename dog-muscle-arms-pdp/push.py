@@ -3,6 +3,7 @@
   python push.py                       everything except templates, to the draft
   python push.py page.gym-dog.json     also this template (they are skipped so theme editor changes survive)
   python push.py --live                to the live theme, only with the owner's OK for that change
+  python push.py --live --only sections/gd-main.liquid     just the named files, when the rest is not approved yet
 
 --live only sends what the draft already holds, adds or updates only this project's own files,
 never publishes a theme, and reads every file back afterwards."""
@@ -63,6 +64,9 @@ else:
     if len(live) != 1: raise SystemExit(live)
     theme = live[0]["id"]; before = held(theme)[1]
     print("Live theme:", theme, live[0]["name"], "| already there:", len(before), "| to send:", len(files) - sum(before.values()))
+    only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else list(files)
+    if not only or set(only) - set(files): raise SystemExit(f"Unknown files: {only}")
+    print("Sending:", [n for n in only if not before.get(n)])
     if "--dry-run" in sys.argv: raise SystemExit(0)
-    send(theme, [n for n in files if not before.get(n)])
+    send(theme, [n for n in only if not before.get(n)])
     after = held(theme)[1]; print("On the live theme and matching:", sum(after.values()), "of", len(files), [n for n in files if not after.get(n)])

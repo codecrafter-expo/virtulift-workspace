@@ -1,7 +1,7 @@
 # BicePup Muscle Arms product page
 Product 8187171143731, handle `dog-muscle-arms-costume` (unchanged when the title became "BicePup Muscle Arms"), template `product.gym-dog`. Built and tested on draft theme 148418756659, then copied to the live theme.
 - Tiers are variants (Single / Duo / Trio), so no discount is involved. "Save" is always measured against the real single price.
-- The star row only renders from `reviews.rating` / `reviews.rating_count`. Never hardcode a count.
+- No stars or reviews on either page, on the owner's request (2026-12-24). If they come back, print real `reviews.rating` / `reviews.rating_count` only, never a typed-in count.
 - Unanswered rows show a "Needs supplier details" note on draft themes and are hidden on the live one.
 - `python push.py` sends `theme/` to the draft. `python push.py --live` (`--dry-run` first) copies what the draft holds to the live theme: only this project's own files, read back afterwards. Use it only with the owner's OK for that change. `python qa.py <url> <out>` checks three widths.
 - Taking the pages off the live store: clear the template on the five products (they fall back to the standard product page). The files can then stay or be deleted.
