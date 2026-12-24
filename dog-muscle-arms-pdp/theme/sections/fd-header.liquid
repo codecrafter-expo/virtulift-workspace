@@ -5,19 +5,20 @@
   endif
   assign now = 'now' | date: '%s' | plus: 0
   assign ends = section.settings.ends_at | date: '%s' | plus: 0
+  assign hours = section.settings.sale_hours | default: 0 | round
 -%}
 <style>
 {{ section.settings.font | font_face: font_display: 'swap' }}
 {{ section.settings.font | font_modify: 'weight', '700' | font_face: font_display: 'swap' }}
 .gd{--gd-font:{{ section.settings.font.family }},{{ section.settings.font.fallback_families }};--fd:{{ section.settings.accent }};--fd-btn:{{ section.settings.button }};--fd-btn-text:{{ section.settings.button_text }}}
 </style>
-{%- if ends > now -%}
-  <div class="fd-sale" data-fd-ends="{{ ends }}" role="timer" aria-label="Sale countdown"><span>Sale ends in:</span>
-    {%- assign units = 'Days,Hrs,Mins,Secs' | split: ',' -%}
-    {%- for u in units -%}<b data-fd-unit-box="{{ u }}"{% if u == 'Days' %} hidden{% endif %}><i data-fd-time="{{ u }}">00</i><small>{{ u }}</small></b>{%- endfor -%}
+{%- if ends > now or hours > 0 and ends == 0 -%}
+  <div class="fd-sale" data-fd-ends="{{ ends }}" data-fd-hours="{{ hours }}"{% if drafting %} data-fd-again{% endif %} role="timer" aria-label="Sale countdown"><span>Sale ends in:</span>
+    <div>{%- if hours == 0 -%}<b data-fd-unit-box="Days" hidden><i data-fd-time="Days">00</i><small>Days</small></b><em data-fd-unit-box="Days" hidden>:</em>{%- endif -%}
+    <b><i data-fd-time="Hrs">{{ hours | prepend: '0' | slice: -2, 2 }}</i><small>Hrs</small></b><em>:</em><b><i data-fd-time="Mins">00</i><small>Mins</small></b><em>:</em><b><i data-fd-time="Secs">00</i><small>Secs</small></b></div>
   </div>
 {%- elsif drafting -%}
-  <div class="fd-sale fd-sale--todo"><span>Sale ends in:</span> <small>Set a real end date in the theme editor. Hidden on the live theme until then.</small></div>
+  <div class="fd-sale fd-sale--todo"><span>Sale ends in:</span> <small>Set the countdown hours or an end date in the theme editor. Hidden on the live theme until then.</small></div>
 {%- endif -%}
 {%- if section.settings.line != blank -%}<p class="fd-line">{{ section.settings.line | escape }}</p>{%- endif -%}
 <div class="gd-ticker fd-ticker"><div class="gd-ticker__track">
@@ -34,5 +35,5 @@
   <nav aria-label="Main"><a href="#product">Shop</a><a href="#faq">FAQ</a><a href="#contact">Contact us</a></nav>
 </div></dialog>
 {% schema %}
-{"name":"Flex dog header","settings":[{"type":"text","id":"ends_at","label":"Sale end date and time","info":"Store time, for example 2027-01-15 23:59. Use the real date the price goes back up. The countdown is hidden when this is blank or has passed."},{"type":"number","id":"cart_minutes","label":"Cart timer, minutes","info":"Shows “Your cart is saved for” in the cart. Shopify does not empty or hold carts, so set 0 to hide it if you do not want that claim.","default":5},{"type":"text","id":"line","label":"Offer line"},{"type":"text","id":"brand","label":"Brand name","info":"Blank uses the store name"},{"type":"color","id":"accent","label":"Accent color","default":"#C93F0B"},{"type":"color","id":"button","label":"Button color","default":"#FFA41C"},{"type":"color","id":"button_text","label":"Button text color","default":"#FFFFFF"},{"type":"font_picker","id":"font","label":"Font","default":"poppins_n4"}],"blocks":[{"type":"line","name":"Banner line","settings":[{"type":"text","id":"text","label":"Text"}]}]}
+{"name":"Flex dog header","settings":[{"type":"number","id":"sale_hours","label":"Sale countdown, hours","info":"Both countdowns start here on a shopper’s first visit and carry on through reloads. They disappear at zero and do not restart. Prices do not change by themselves, so raise them when the sale really ends. Set 0 to use only the end date.","default":3},{"type":"text","id":"ends_at","label":"Real sale end date and time (optional)","info":"Store time, for example 2027-01-15 23:59. No countdown runs past this, and it disappears for everyone once the date has passed."},{"type":"number","id":"cart_minutes","label":"Cart timer, minutes","info":"Shows “Your cart is saved for” in the cart. Shopify does not empty or hold carts, so set 0 to hide it if you do not want that claim.","default":5},{"type":"text","id":"line","label":"Offer line"},{"type":"text","id":"brand","label":"Brand name","info":"Blank uses the store name"},{"type":"color","id":"accent","label":"Accent color","default":"#C93F0B"},{"type":"color","id":"button","label":"Button color","default":"#FFA41C"},{"type":"color","id":"button_text","label":"Button text color","default":"#FFFFFF"},{"type":"font_picker","id":"font","label":"Font","default":"poppins_n4"}],"blocks":[{"type":"line","name":"Banner line","settings":[{"type":"text","id":"text","label":"Text"}]}]}
 {% endschema %}

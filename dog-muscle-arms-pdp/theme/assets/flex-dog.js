@@ -12,15 +12,25 @@
 
   const sale = document.querySelector('[data-fd-ends]'), offer = document.querySelector('[data-fd-offer]');
   if (sale) {
-    const pad = n => String(n).padStart(2, '0'), end = Number(sale.dataset.fdEnds) * 1000;
-    let timer;
+    // A shopper keeps one countdown: it starts on the first visit and does not restart. Draft themes start it again so it can be checked.
+    const pad = n => String(n).padStart(2, '0'), fixed = Number(sale.dataset.fdEnds) * 1000, length = Number(sale.dataset.fdHours) * 3600000;
+    let end = fixed, timer;
+    if (length > 0) {
+      let own = 0;
+      try { own = Number(localStorage.getItem('fd-sale')) || 0; } catch {}
+      if (!own || own > Date.now() + length || ('fdAgain' in sale.dataset && own <= Date.now())) {
+        own = Date.now() + length;
+        try { localStorage.setItem('fd-sale', own); } catch {}
+      }
+      end = fixed ? Math.min(own, fixed) : own;
+    }
     const tick = () => {
-      const left = Math.floor((end - Date.now()) / 1000);
+      const left = Math.ceil((end - Date.now()) / 1000), days = length > 0 ? 0 : Math.floor(left / 86400);
       if (left <= 0) { sale.remove(); offer && offer.remove(); clearInterval(timer); return; }
-      const t = { Days: Math.floor(left / 86400), Hrs: Math.floor(left / 3600) % 24, Mins: Math.floor(left / 60) % 60, Secs: left % 60 };
-      for (const k in t) sale.querySelector(`[data-fd-time="${k}"]`).textContent = pad(t[k]);
-      sale.querySelector('[data-fd-unit-box="Days"]').hidden = !t.Days;
-      const short = `${t.Days ? `${t.Days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`;
+      const t = { Days: days, Hrs: Math.floor(left / 3600) - days * 24, Mins: Math.floor(left / 60) % 60, Secs: left % 60 };
+      for (const k in t) { const box = sale.querySelector(`[data-fd-time="${k}"]`); if (box) box.textContent = pad(t[k]); }
+      all('[data-fd-unit-box="Days"]', sale).forEach(b => b.hidden = !days);
+      const short = `${days ? `${days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`;
       if (offer) { offer.hidden = false; offer.querySelector('[data-fd-offer-time]').textContent = short; }
     };
     timer = setInterval(tick, 1000);
