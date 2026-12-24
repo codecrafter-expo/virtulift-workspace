@@ -7,7 +7,8 @@
     uv run --script download.py USERNAME [USERNAME ...] [--limit 25] [--photos]
 
 Reel links work too, for Reels an account hides from its main grid. Each account gets
-a folder and a ZIP holding NAME.mp4 + NAME.txt pairs and captions.csv.
+a folder and a ZIP holding NAME.mp4 + NAME.txt pairs and videos.csv (views, likes, comments).
+Instagram shows views only to logged-in visitors, so those come from --import-counts.
 
 How it stays reliable:
   1. The whole account is listed first, so the expected number of posts is known.
@@ -87,6 +88,18 @@ def count(n, noun):
     return f"{n} {noun}{'' if n == 1 else 's'}"
 
 
+def counts(views, likes, comments):
+    """Engagement as of now. None means Instagram didn't disclose the number."""
+    known = {k: v if isinstance(v, int) and v >= 0 else None
+             for k, v in (("views", views), ("likes", likes), ("comments", comments))}
+    return {**known, "counted": f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M}"}
+
+
+def merge_counts(old, new):
+    """Prefer new numbers, but never replace a known number with a blank."""
+    return {**(old or {}), **{k: v for k, v in new.items() if v is not None}}
+
+
 def csv_safe(text):
     """Stop Excel from running a caption that starts like a formula."""
     return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
@@ -120,7 +133,7 @@ def probe(path):
 
 
 def ytdlp(shortcode, tmp):
-    """Fetch a post's videos. Returns ({position in post: path}, caption, timestamp)."""
+    """Fetch a post's videos. Returns ({position in post: path}, caption, timestamp, counts)."""
     import yt_dlp
 
     errors = []
@@ -150,7 +163,48 @@ def ytdlp(shortcode, tmp):
     files = {int(p.stem): p for p in tmp.glob("*.mp4") if p.stem.isdigit()}
     if not info or not files:
         raise RuntimeError(errors[-1] if errors else "yt-dlp returned nothing")
-    return files, info.get("description") or "", info.get("timestamp")
+    return files, info.get("description") or "", info.get("timestamp"), \
+        counts(info.get("view_count"), info.get("like_count"), info.get("comment_count"))
+
+
+def write_csv(path, rows):
+    part = path.with_name(path.name + ".part")
+    with open(part, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["account", "file", "link", "posted (UTC)", "views", "likes", "comments",
+                    "counted (UTC)", "size", "caption"])
+        w.writerows(rows)
+    try:
+        os.replace(part, path)
+    except PermissionError:
+        part.unlink()
+        emit("log", f"{path.name} is open in another program, so it wasn't updated.")
+
+
+def write_combined(out):
+    """all-videos.csv: every account ever saved here, most viewed first."""
+    rows = [row for d in sorted(out.glob("@*")) for row in Account(d.name[1:], out, full=False).rows()]
+    rows.sort(key=lambda r: [-(x or 0) for x in r[4:7]])
+    write_csv(out / "all-videos.csv", rows)
+
+
+def import_counts(out, path):
+    """Merge {shortcode: {views, likes, comments}} into the saved accounts."""
+    new, done = json.loads(path.read_text("utf-8")), 0
+    for d in sorted(out.glob("@*")):
+        acct = Account(d.name[1:], out, full=False)
+        hits = [c for c in acct.saved if c in new]
+        for c in hits:
+            n = new[c]
+            acct.saved[c]["counts"] = merge_counts(
+                acct.saved[c].get("counts"), counts(n.get("views"), n.get("likes"), n.get("comments")))
+        if hits:
+            acct.write_manifest()
+            acct.make_zip()
+        done += len(hits)
+        emit("account", f"counts added to {count(len(hits), 'post')} of {len(acct.saved)}", name=acct.name)
+    write_combined(out)
+    return done
 
 
 class Account:
@@ -188,21 +242,27 @@ class Account:
 
     def save(self, code, row):
         self.saved[code] = row
+        self.write_manifest()
+
+    def write_manifest(self):
         replace_text(self.dir / MANIFEST, json.dumps(self.saved, ensure_ascii=False, indent=1))
+
+    def rows(self):
+        """One spreadsheet row per saved photo or video, newest first."""
+        for code, r in sorted(self.saved.items(), key=lambda kv: kv[1]["date"], reverse=True):
+            c = r.get("counts") or {}
+            for name in r["files"]:
+                if not name.endswith(".txt"):
+                    yield [self.name, name, f"https://www.instagram.com/p/{code}/", r["date"][:16].replace("T", " "),
+                           *("" if c.get(k) is None else c[k] for k in ("views", "likes", "comments", "counted")),
+                           r["sizes"].get(name, ""), csv_safe(r["caption"])]
 
     def make_zip(self):
         files = [f for r in self.saved.values() for f in r["files"] if (self.dir / f).exists()]
         if not files:
             return
-        table = self.dir / "captions.csv"
-        with open(table, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.writer(f)
-            w.writerow(["file", "link", "date (UTC)", "size", "caption"])
-            for code, r in sorted(self.saved.items(), key=lambda kv: kv[1]["date"], reverse=True):
-                for name in r["files"]:
-                    if not name.endswith(".txt"):
-                        w.writerow([name, f"https://www.instagram.com/p/{code}/", r["date"],
-                                    r["sizes"].get(name, ""), csv_safe(r["caption"])])
+        table = self.dir / "videos.csv"
+        write_csv(table, self.rows())
         part = self.zip_path.with_suffix(".zip.part")
         with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as z:  # video is already compressed
             for name in [table.name, *files]:
@@ -297,11 +357,11 @@ class Batch:
             nodes = self.nodes(post)
         wanted = [i for i, n in enumerate(nodes, 1) if n[0]]
         tmp = acct.dir / ".tmp"
-        got, low, why = {}, False, None
+        got, low, why, seen = {}, False, None, {}
         try:
             if wanted:
                 try:
-                    found, text, when = ytdlp(code, tmp)
+                    found, text, when, seen = ytdlp(code, tmp)
                     # In a one-video post yt-dlp doesn't number the file by its position.
                     got = {wanted[0]: next(iter(found.values()))} if len(nodes) == 1 else \
                           {i: found[i] for i in wanted if i in found}
@@ -326,6 +386,8 @@ class Batch:
                     sizes = {i: probe(p) for i, p in got.items()}
             if post:
                 caption, when = post.caption or caption, post.date_utc.replace(tzinfo=timezone.utc).timestamp()
+                seen = merge_counts(seen, counts(post.video_play_count or post.video_view_count,
+                                                 post.likes, post.comments))
             when = datetime.fromtimestamp(when, timezone.utc) if when else None
             stem = f"{when:%Y-%m-%d}_{code}" if when else code
             files, dims = {}, {}
@@ -349,7 +411,8 @@ class Batch:
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         acct.save(code, {"date": when.isoformat() if when else "", "caption": caption, "files": files,
-                         "sizes": dims, "low": low, "photos": self.photos})
+                         "sizes": dims, "low": low, "photos": self.photos,
+                         "counts": merge_counts(old.get("counts"), seen)})
 
     @staticmethod
     def nodes(post):
@@ -463,6 +526,7 @@ class Batch:
                     acct.make_zip()
                     emit("account", ("Unfinished. " if self.unfinished(acct) else "") + self.verdict(acct),
                          name=acct.name)
+        write_combined(self.out)
         self.report(accounts.values(), problems, ending)
 
     def report(self, accounts, problems, ending):
@@ -496,10 +560,12 @@ def keep_awake(on):
 def main():
     global AS_JSON
     p = argparse.ArgumentParser(description="Download every video and caption from public Instagram accounts.")
-    p.add_argument("targets", nargs="+", help="usernames, profile links or Reel links")
+    p.add_argument("targets", nargs="*", help="usernames, profile links or Reel links")
     p.add_argument("--limit", type=int, default=0, help="only the newest N video posts per account")
     p.add_argument("--photos", action="store_true", help="save photos as well")
     p.add_argument("--out", type=Path, default=Path.home() / "Downloads" / "instagram")
+    p.add_argument("--import-counts", type=Path, metavar="FILE",
+                   help="add {shortcode: {views, likes, comments}} from a JSON file to saved videos")
     p.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
     AS_JSON = args.json
@@ -507,6 +573,9 @@ def main():
     if AS_JSON:
         threading.Thread(target=lambda: sys.stdin.readline() and STOP.set(), daemon=True).start()
     try:
+        if args.import_counts:
+            print(import_counts(args.out, args.import_counts), "posts updated")
+            return 0
         users, codes, bad = parse_targets(args.targets)
         for item in bad:
             emit("account", "Not a username or Instagram link. Skipped.", name=item, bad=True)

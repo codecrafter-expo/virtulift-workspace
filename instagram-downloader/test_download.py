@@ -1,9 +1,11 @@
 """Offline checks: python -m unittest test_download"""
+import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from download import Account, csv_safe, parse_targets
+from download import Account, counts, csv_safe, import_counts, merge_counts, parse_targets
 
 
 class Parse(unittest.TestCase):
@@ -37,6 +39,28 @@ class Resume(unittest.TestCase):
             self.assertEqual((a.todo(False), a.missing(False)), (["A", "B"], ["B"]))
             (a.dir / "a.mp4").write_bytes(b"ab")
             self.assertEqual(a.missing(False), ["A", "B"])
+
+
+class Counts(unittest.TestCase):
+    def test_blank_never_replaces_a_number(self):
+        old = counts(900, 5, 2)
+        new = merge_counts(old, counts(None, 7, -1))
+        self.assertEqual([new[k] for k in ("views", "likes", "comments")], [900, 7, 2])
+
+    def test_import(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            for name, code in (("x", "A"), ("y", "B")):
+                a = Account(name, out, full=True)
+                a.dir.mkdir()
+                (a.dir / f"{code}.mp4").write_bytes(b"abc")
+                a.save(code, {"date": "2026-01-01T00:00:00", "caption": "hi", "files": {f"{code}.mp4": 3},
+                              "sizes": {}, "low": False, "photos": False})
+            (out / "c.json").write_text(json.dumps({"B": {"views": 10, "likes": 0}}))
+            self.assertEqual(import_counts(out, out / "c.json"), 1)
+            rows = list(csv.DictReader((out / "all-videos.csv").read_text("utf-8-sig").splitlines()))
+            self.assertEqual([(r["account"], r["views"], r["likes"], r["comments"]) for r in rows],
+                             [("y", "10", "0", ""), ("x", "", "", "")])
 
 
 if __name__ == "__main__":

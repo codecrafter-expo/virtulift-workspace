@@ -9,7 +9,8 @@ uv run --script download.py nasa natgeo --limit 25
 ```
 
 Results go to `Downloads\instagram`: one folder and one ZIP per account, holding
-`DATE_ID.mp4` + `DATE_ID.txt` (the caption) pairs and `captions.csv`. `report.txt` lists
+`DATE_ID.mp4` + `DATE_ID.txt` (the caption) pairs and `videos.csv` (views, likes, comments,
+caption). `all-videos.csv` combines every account, most viewed first. `report.txt` lists
 anything missing, with links. Running the same list again resumes and picks up new posts.
 
 ## How it works
@@ -24,6 +25,9 @@ changes break old versions. Needs `uv` and `ffmpeg` on PATH.
 
 - **Reels hidden from the main grid can't be listed logged out**: the Reels tab returns 401.
   On @thebranding.ai the grid had 139 of 140 known Reels. Pasting a hidden Reel's link works.
+- **Views are blank logged out**: Instagram sends likes and comments but not views. Fill them with
+  `uv run --script download.py --import-counts counts.json`, where the file maps each shortcode to
+  `{"views": 1, "likes": 1, "comments": 1}`. Counts are a snapshot, dated in the `counted` column.
 - Stories, highlights and private accounts need a login, so they are not supported.
 - 1080p files are often VP9, because Instagram only offers H.264 up to 720p for many Reels.
 
