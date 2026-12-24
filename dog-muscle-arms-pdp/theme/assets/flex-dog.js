@@ -72,14 +72,23 @@
     bar.querySelector('[data-gd-full]').textContent = input.dataset.full ? money.format(full / 100) : '';
   };
 
+  // The top choice and every card that isn't deliberately mixed always show the same design.
+  const uniform = card => { const picks = units(card); return picks.every(p => p.value === picks[0].value); };
+  const setCard = (card, value) => all('[data-fd-unit]', card).forEach(u => { u.checked = u.value === value; });
+  designs.forEach(d => d.addEventListener('click', () => {
+    cards.forEach(c => setCard(c, d.value));
+    const slide = d.dataset.media ? all('[data-gd-gallery] .gd-slide').findIndex(s => s.dataset.media === d.dataset.media) : -1;
+    if (slide > -1) show(slide);
+    sync();
+  }));
   form.addEventListener('change', e => {
-    if (e.target.name === 'fd-design') {
-      all('[data-fd-unit]', form).forEach(u => { u.checked = u.value === e.target.value; });
-      const slide = e.target.dataset.media && all('[data-gd-gallery] .gd-slide').findIndex(s => s.dataset.media === e.target.dataset.media);
-      if (slide > -1 && slide !== '') show(slide);
-    } else if (e.target.dataset.fdUnit) {
-      const picks = units(e.target.closest('[data-fd-card]'));
-      if (picks.every(p => p.value === picks[0].value)) designs.forEach(d => { d.checked = d.value === picks[0].value; });
+    if (e.target.dataset.fdUnit) {
+      const card = e.target.closest('[data-fd-card]');
+      if (uniform(card)) {
+        const value = e.target.value;
+        cards.filter(c => c !== card && uniform(c)).forEach(c => setCard(c, value));
+        designs.forEach(d => { d.checked = d.value === value; });
+      }
     }
     sync();
   });
