@@ -1,7 +1,7 @@
 # BicePup Muscle Arms product page
 Product 8187171143731, handle `dog-muscle-arms-costume` (unchanged when the title became "BicePup Muscle Arms"), template `product.gym-dog`. Built and tested on draft theme 148418756659, then copied to the live theme.
 - Tiers are variants (Single / Duo / Trio), so no discount is involved. "Save" is always measured against the real single price.
-- The star row (`gd-rating`) and the reviews section (`gd-reviews`) print the product's own Judge.me data. Without reviews they show empty stars and an invitation. "Write a review" (`gd-review-link`) opens Judge.me's hosted page for that product, so no Judge.me script loads here. Never hardcode a rating or count.
+- The star row only renders from `reviews.rating` / `reviews.rating_count`. Never hardcode a count.
 - Unanswered rows show a "Needs supplier details" note on draft themes and are hidden on the live one.
 - `python push.py` sends `theme/` to the draft. `python push.py --live` (`--dry-run` first) copies what the draft holds to the live theme: only this project's own files, read back afterwards. Use it only with the owner's OK for that change. `python qa.py <url> <out>` checks three widths.
 - Taking the pages off the live store: clear the template on the five products (they fall back to the standard product page). The files can then stay or be deleted.
@@ -36,7 +36,8 @@ Active product 8187259912243, template `product.flex-dog`, sections `fd-*`, asse
 - Shopify gives a cart line a new key when its discounts change. Never reuse a key from before a cart call.
 - Orders placed in Shop, TikTok, Amazon or other channels skip our cart, so they have no gift.
 
-## Product info and ratings (on the draft, not live yet)
+## Product info (on the draft, not live yet)
 
-- `gd-details` prints the product info on both pages; all of it is editable blocks. `descriptions/*.html` holds the matching Shopify descriptions, not applied yet.
-- The text describes a mesh vest with a buckle and straps, from the owner's own copy. Page 2's three info pictures say "No straps, no buckles" and "One solid, lightweight 3D-printed piece". Settle which one the supplier ships before this goes live. The single-piece wording is in commit a38b4017.
+- `gd-details` prints the product info on both pages; all of it is editable blocks.
+- The item is one solid 3D-printed piece that rests on the neck: no vest, straps or buckle. The owner's pasted supplier text said mesh vest; he approved the one-piece wording on 2026-12-24 for the Shopify descriptions, which another session wrote.
+- The review section and empty star row were removed on the owner's request. The code is in commit 15fc5029.
