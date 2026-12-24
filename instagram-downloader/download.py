@@ -486,8 +486,12 @@ class Batch:
         return f"{acct.error} {text}." if acct.error else text
 
     # --- the batch ---
-    def run(self, users, codes):
+    def run(self, users, codes, known=None):
         accounts = {n: Account(n, self.out, full=True) for n in users}
+        for code, info in (known or {}).items():  # Reels listed elsewhere: no listing or lookup needed
+            name = info["account"]
+            acct = accounts.setdefault(name, Account(name, self.out, full=False))
+            acct.posts[code] = (VIDEO, "")
         for a in accounts.values():
             emit("account", "Waiting", name=a.name)
         problems, ending = [], "All done."
@@ -566,6 +570,8 @@ def main():
     p.add_argument("--out", type=Path, default=Path.home() / "Downloads" / "instagram")
     p.add_argument("--import-counts", type=Path, metavar="FILE",
                    help="add {shortcode: {views, likes, comments}} from a JSON file to saved videos")
+    p.add_argument("--reels-from", type=Path, metavar="FILE",
+                   help='download the Reels in a counts file whose entries also have "account"')
     p.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
     AS_JSON = args.json
@@ -579,12 +585,13 @@ def main():
         users, codes, bad = parse_targets(args.targets)
         for item in bad:
             emit("account", "Not a username or Instagram link. Skipped.", name=item, bad=True)
-        if not users and not codes:
+        known = json.loads(args.reels_from.read_text("utf-8")) if args.reels_from else {}
+        if not users and not codes and not known:
             raise Fatal("No usernames found.")
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
             raise Fatal("ffmpeg is missing. Install it with: winget install Gyan.FFmpeg")
         keep_awake(True)
-        Batch(args.out, args.limit, args.photos).run(users, codes)
+        Batch(args.out, args.limit, args.photos).run(users, codes, known)
     except Fatal as e:
         emit("fail", str(e))
         return 1
