@@ -97,7 +97,6 @@
     if (label) label.textContent = mixed ? names.join(' + ') : names[0] || '';
     // Every bundle says what is in it, so the cart, checkout and packing list all match.
     const props = names.length > 1 ? names.map((n, i) => [`Unit ${i + 1}`, n]) : [];
-    if (form.dataset.gift) props.push(['Free gift', `${cards.indexOf(card) + 1} × ${form.dataset.gift}`]);
     if (props.length) form.dataset.properties = JSON.stringify(Object.fromEntries(props));
     else delete form.dataset.properties;
     const extra = all('[data-gd-addon]:checked', form).reduce((n, a) => n + Number(a.dataset.cents), 0);

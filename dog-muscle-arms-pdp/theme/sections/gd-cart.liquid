@@ -1,16 +1,25 @@
-<div data-gd-cart-body data-count="{{ cart.item_count }}">
+<div data-gd-cart-body {% render 'gd-gift' %}>
   <div class="gd-cart__head"><h2 id="gd-cart-title">{% if cart.item_count > 0 %}Your cart{% else %}Your cart is empty{% endif %}</h2><button type="button" data-gd-cart-close aria-label="Close cart"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="1.3"><path d="M3 3l18 18M21 3L3 21"/></svg></button></div>
   {%- if cart.item_count > 0 -%}
     <div class="gd-cart__cols" aria-hidden="true"><span>Product</span><span>Total</span></div>
     <ul class="gd-cart__lines">
+      {%- assign gift_id = all_products['dog-costume-free-surprise-gift'].id -%}
       {%- for item in cart.items -%}
-        <li data-key="{{ item.key }}">
+        {%- if gift_id and item.product_id == gift_id -%}
+          {%- capture gift_line -%}<li data-key="{{ item.key }}" data-kind="gift">
+            {{ item.image | image_url: width: 300 | image_tag: widths: '100,200,300', sizes: '100px', alt: '' }}
+            <div class="gd-cart__info"><b>{{ item.product.title | escape }}</b>{% for d in item.line_level_discount_allocations %}<span>{{ d.discount_application.title | escape }}</span>{% endfor %}</div>
+            <span class="gd-cart__total">{% render 'gd-gift-price', item: item %}</span>
+          </li>{%- endcapture -%}
+          {%- continue -%}
+        {%- endif -%}
+        <li data-key="{{ item.key }}"{% case item.product.type %}{% when 'Pet Costume' %} data-kind="costume"{% when 'Extended warranty' %} data-kind="warranty"{% endcase %}>
           <a href="{{ item.url }}" tabindex="-1" aria-hidden="true">{% if item.image %}{{ item.image | image_url: width: 300 | image_tag: widths: '100,200,300', sizes: '100px', alt: '' }}{% endif %}</a>
           <div class="gd-cart__info">
             <a href="{{ item.url }}"><b>{{ item.product.title | escape }}</b></a>
             {%- unless item.product.has_only_default_variant -%}<span>{{ item.variant.title | escape }}</span>{%- endunless -%}
             <span>{% if item.original_price > item.final_price %}<s>{{ item.original_price | money }}</s> {% endif %}{{ item.final_price | money }}</span>
-            {%- for d in item.line_level_discount_allocations -%}<span>{{ d.discount_application.title | escape }}</span>{%- endfor -%}
+            {%- for d in item.line_level_discount_allocations -%}{%- if d.amount > 0 -%}<span>{{ d.discount_application.title | escape }}</span>{%- endif -%}{%- endfor -%}
             <div class="gd-cart__row">
               <div class="gd-qty"><button type="button" data-gd-qty="{{ item.quantity | minus: 1 }}" aria-label="Decrease quantity of {{ item.product.title | escape }}">−</button><span aria-label="Quantity">{{ item.quantity }}</span><button type="button" data-gd-qty="{{ item.quantity | plus: 1 }}" aria-label="Increase quantity of {{ item.product.title | escape }}">+</button></div>
               <button type="button" class="gd-cart__del" data-gd-qty="0" aria-label="Remove {{ item.product.title | escape }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
@@ -19,6 +28,7 @@
           <span class="gd-cart__total">{{ item.final_line_price | money }}</span>
         </li>
       {%- endfor -%}
+      {{- gift_line -}}
     </ul>
     <p class="gd-cart__error" role="alert"></p>
     <form class="gd-cart__foot" action="{{ routes.cart_url }}" method="post">

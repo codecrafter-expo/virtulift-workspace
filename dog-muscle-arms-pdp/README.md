@@ -26,3 +26,12 @@ Active product 8187259912243, template `product.flex-dog`, sections `fd-*`, asse
 - Icons: Mystery Box, warranty, protection and gift icons are drawn into the page from `assets/fd-*.svg` (`snippets/fd-icon.liquid` picks one by product handle), so they never wait on a download. Changing the photo on the Mystery Box or warranty product changes checkout, not the page or cart; edit the SVG for those.
 - The story and returns boxes use the square pug and "Why dog owners love it" photos, set in the story section.
 - Add-on pages: the Mystery Box, warranty and Shipping Protection use `product.flex-dog-addon`, a small page in the same style whose button leads to the costume page.
+
+## Free gift at checkout
+
+- Product **FREE Surprise Gift** (`dog-costume-free-surprise-gift`, 8187588640819, variant 46006667739187): $35.00, unlisted, Online Store only, ships, on the dog shipping profile.
+- Automatic discount **WELCOME GIFT** (1483777179699): buy any costume, one gift 100% off, once per order. The gift alone costs $35, so nobody can order it free by itself.
+- The carts add it (`snippets/gd-gift.liquid` says what is wrong, `gym-dog.js` fixes it): one per order whatever the bundle, last in the add request so checkout lists it first, and gone with the last costume.
+- The gift steps aside when it would be charged or would cost the shopper another offer. These leggings offers do not combine with other product discounts: 2/3/4/6-Pack price, Buy 2 For $59, V5 BOGO, V5 Buy 2 Get 2. A shopper who adds one of those *after* the gift and checks out from the main store bag can still see it at $35. Allowing them to combine with product discounts removes that case.
+- Shopify gives a cart line a new key when its discounts change. Never reuse a key from before a cart call.
+- Orders placed in Shop, TikTok, Amazon or other channels skip our cart, so they have no gift.

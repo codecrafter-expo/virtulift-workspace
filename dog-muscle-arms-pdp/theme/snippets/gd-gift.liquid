@@ -1,0 +1,44 @@
+{%- comment -%}
+  Cart attributes for the free gift. One gift rides with the costumes, and WELCOME GIFT takes its price off.
+  data-gift-fix is what the page still has to do: add it, keep only one, drop it (no costume), or drop it because it would be charged.
+{%- endcomment -%}
+{%- liquid
+  assign gift = all_products['dog-costume-free-surprise-gift']
+  assign variant = ''
+  if gift.available
+    assign variant = gift.selected_or_first_available_variant.id | append: ''
+  endif
+  assign costume = false
+  assign other = false
+  assign key = ''
+  assign count = 0
+  assign pays = 0
+  assign saved = 0
+  for item in cart.items
+    if gift.id and item.product_id == gift.id
+      assign key = item.key
+      assign count = count | plus: item.quantity
+      assign pays = pays | plus: item.final_line_price
+      continue
+    endif
+    assign saved = saved | plus: item.original_line_price | minus: item.final_line_price
+    case item.product.type
+      when 'Pet Costume'
+        assign costume = true
+      when 'Add-on', 'Extended warranty', 'Order protection service'
+      else
+        assign other = true
+    endcase
+  endfor
+  assign fix = ''
+  if key != '' and costume == false
+    assign fix = 'drop'
+  elsif count > 1
+    assign fix = 'one'
+  elsif pays > 0
+    assign fix = 'paid'
+  elsif key == '' and costume and other == false and variant != ''
+    assign fix = 'add'
+  endif
+-%}
+data-count="{{ cart.item_count }}" data-gift="{{ variant }}" data-gift-key="{{ key }}" data-gift-fix="{{ fix }}" data-saved="{{ saved }}"

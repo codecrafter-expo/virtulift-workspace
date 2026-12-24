@@ -41,8 +41,11 @@
     if (!r.ok || !d) throw new Error((d && (d.description || d.message)) || 'The store is busy. Please wait a moment and try again.');
     fresh = (d.sections && d.sections[cart.dataset.section]) || '';
   };
+  const read = html => new DOMParser().parseFromString(html, 'text/html').querySelector('[data-gd-cart-body]');
+  const keys = root => [...root.querySelectorAll('[data-key]')].map(x => x.dataset.key);
+  const now = () => cart.querySelector('[data-gd-cart-body]').dataset;
   const paint = html => {
-    const next = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-gd-cart-body]');
+    const next = read(html);
     cart.querySelector('[data-gd-cart-body]').replaceWith(next);
     const n = next.dataset.count, b = bag.querySelector('b');
     b.textContent = n; b.hidden = n === '0'; bag.setAttribute('aria-label', `Cart, ${n} items`);
@@ -51,16 +54,29 @@
   const refresh = async () => {
     const r = await fetch(`${cart.dataset.url}?section_id=${cart.dataset.section}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('Could not load your cart. Please try again.');
-    paint(await r.text());
+    fresh = await r.text();
+  };
+  // Every costume order carries one free gift. It steps aside when it would be charged, or when it would cost the shopper another offer in the cart.
+  let giftOff = false;
+  const mend = async was => {
+    for (let i = 0; i < 2; i++) {
+      const c = read(fresh).dataset, fix = c.giftKey && !was.giftKey && Number(c.saved) < Number(was.saved) ? 'paid' : c.giftFix;
+      if (!fix || (fix === 'add' && giftOff)) return;
+      if (fix === 'paid') giftOff = true;
+      if (fix === 'add') await post(cart.dataset.add, { items: [{ id: Number(c.gift), quantity: 1 }] });
+      else await post(cart.dataset.change, { id: c.giftKey, quantity: fix === 'one' ? 1 : 0 });
+    }
   };
   const open = () => { if (!cart.open) cart.showModal(); };
   const run = async job => {
     if (cart.classList.contains('busy')) return;
     cart.classList.add('busy');
     let msg = '';
+    const was = { ...now() };
     fresh = '';
     try { await job(); } catch (e) { msg = e.message; }
-    try { if (fresh) paint(fresh); else await refresh(); } catch (e) { msg = msg || e.message; }
+    try { if (!fresh) await refresh(); await mend(was); } catch (e) { msg = msg || e.message; }
+    if (fresh) paint(fresh);
     cart.classList.remove('busy');
     if (msg) cart.querySelector('.gd-cart__error').textContent = msg;
   };
@@ -74,13 +90,15 @@
       const old = up.dataset.old, raw = JSON.parse(up.dataset.props || '[]'), props = Array.isArray(raw) ? Object.fromEntries(raw) : raw || {};
       const line = { id: Number(up.dataset.gdUpgrade), quantity: 1 }, n = Number(up.dataset.next), design = props['Unit 1'] || up.dataset.design;
       if (design) for (let i = 1; i <= n; i++) props[`Unit ${i}`] = props[`Unit ${i}`] || design;
-      if (props['Free gift']) props['Free gift'] = props['Free gift'].replace(/^\d+/, n);
       if (Object.keys(props).length) line.properties = props;
+      const before = keys(cart);
       await post(cart.dataset.add, { items: [line] });
+      // Shopify gives a line a new key when its discounts change, so look the old bundle up again.
+      const after = fresh ? keys(read(fresh)) : [old], id = after.includes(old) ? old : after.find(k => !before.includes(k) && k.split(':')[0] === old.split(':')[0]) || old;
       // The new bundle is in; keep trying to take the old one out so nobody pays for both.
       for (const wait of [0, 1500, 4000]) {
         await new Promise(r => setTimeout(r, wait));
-        try { return await post(cart.dataset.change, { id: old, quantity: 0 }); } catch {}
+        try { return await post(cart.dataset.change, { id, quantity: 0 }); } catch {}
       }
       throw new Error('Both bundles are in your cart. Please remove the one you don’t want.');
     });
@@ -89,11 +107,12 @@
     if (q) run(async () => {
       const li = q.closest('[data-key]'), quantity = Number(q.dataset.gdQty), protect = cart.querySelector('[data-fd-protect]'), riders = [];
       if (!quantity) {
-        // A warranty goes with the last costume; package protection goes with the last item.
+        // The gift and a warranty go with the last costume; package protection goes with the last item.
         let rest = [...cart.querySelectorAll('[data-key]')].filter(x => x !== li);
         if (li.dataset.kind === 'costume' && !rest.some(x => x.dataset.kind === 'costume')) {
-          riders.push(...rest.filter(x => x.dataset.kind === 'warranty').map(x => x.dataset.key));
-          rest = rest.filter(x => x.dataset.kind !== 'warranty');
+          const rides = x => ['warranty', 'gift'].includes(x.dataset.kind);
+          riders.push(...rest.filter(rides).map(x => x.dataset.key));
+          rest = rest.filter(x => !rides(x));
         }
         if (!rest.length && protect && protect.dataset.line) riders.push(protect.dataset.line);
       }
@@ -108,7 +127,9 @@
     const line = { id: Number(id.value), quantity: 1 };
     if (form.dataset.properties) line.properties = JSON.parse(form.dataset.properties);
     const extras = [...form.querySelectorAll('[data-gd-addon]:checked')].map(a => ({ id: Number(a.value), quantity: 1 }));
-    await run(() => post(cart.dataset.add, { items: [line, ...extras] }));
+    // The last item added is the first one listed at checkout.
+    const gift = now().gift && !now().giftKey && !giftOff ? [{ id: Number(now().gift), quantity: 1 }] : [];
+    await run(() => post(cart.dataset.add, { items: [line, ...extras, ...gift] }));
     open();
   });
 })();

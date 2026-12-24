@@ -1,4 +1,4 @@
-<div data-gd-cart-body data-count="{{ cart.item_count }}" class="fd-cart">
+<div data-gd-cart-body {% render 'gd-gift' %} class="fd-cart">
   <div class="fd-cart__head"><h2 id="gd-cart-title">{% if cart.item_count > 0 %}Your cart{% else %}Your cart is empty{% endif %}</h2>
     {%- if cart.item_count > 0 -%}<p class="fd-cart__pill" data-fd-cart-hold hidden>Your cart is saved for <b></b></p>{%- endif -%}
     <button type="button" data-gd-cart-close aria-label="Close cart"><svg viewBox="0 0 20 20" width="20" height="20" stroke="currentColor" stroke-width="1.6"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>
@@ -13,10 +13,14 @@
       endif
       assign protect_key = ''
     -%}
-    {%- assign saved = 0 -%}{%- assign full_total = 0 -%}{%- assign extras = '' -%}
+    {%- assign saved = 0 -%}{%- assign full_total = 0 -%}{%- assign extras = '' -%}{%- assign gift_id = all_products['dog-costume-free-surprise-gift'].id -%}
     <ul class="gd-cart__lines">
       {%- for item in cart.items -%}
         {%- if protect_id != '' and item.product_id == protect.id and cart.items.size > 1 -%}{%- assign protect_key = item.key -%}{%- continue -%}{%- endif -%}
+        {%- if gift_id and item.product_id == gift_id -%}
+          {%- capture extras -%}<li class="fd-extra" data-key="{{ item.key }}" data-kind="gift">{% render 'fd-icon', product: item.product %}<span>{{ item.product.title | escape }}{% if item.quantity > 1 %} × {{ item.quantity }}{% endif %}</span><b>{% render 'gd-gift-price', item: item %}</b></li>{{ extras }}{%- endcapture -%}
+          {%- continue -%}
+        {%- endif -%}
         {%- if item.product.type == 'Add-on' or item.product.type == 'Extended warranty' -%}
           {%- capture extras -%}{{ extras }}<li class="fd-extra" data-key="{{ item.key }}" data-kind="{% if item.product.type == 'Extended warranty' %}warranty{% else %}addon{% endif %}">{% render 'fd-icon', product: item.product %}<span>{{ item.product.title | escape }}{% if item.quantity > 1 %} × {{ item.quantity }}{% endif %}</span><b>+{{ item.final_line_price | money }}</b><button type="button" data-gd-qty="0" aria-label="Remove {{ item.product.title | escape }}">×</button></li>{%- endcapture -%}
           {%- continue -%}
@@ -27,7 +31,6 @@
           assign pos = 0
           assign design = ''
           assign names = ''
-          assign gift = ''
           assign upsell = ''
           if item.product.type == 'Pet Costume'
             assign kind = 'costume'
@@ -73,8 +76,6 @@
                 assign names = names | append: ' + '
               endif
               assign names = names | append: p.last
-            elsif label == 'Free gift'
-              assign gift = p.last
             endif
           endfor
           if names == ''
@@ -87,12 +88,11 @@
             <b>{{ item.product.title | escape }}</b>
             {%- if kind == 'costume' and pos > 0 -%}
               <span>{{ pos }}-pack × {{ item.quantity }}{% if names != blank %} · {{ names | escape }}{% endif %}</span>
-              {%- if gift != blank -%}{%- assign gifts = gift | split: ' × ' | first | plus: 0 -%}<span>+ {% if gifts > 1 %}{{ gift | replace: ' × ', ' FREE ' | escape }}s{% else %}{{ gift | replace: '1 × ', 'FREE ' | escape }}{% endif %}</span>{%- endif -%}
             {%- else -%}
               <span>{% unless item.product.has_only_default_variant %}{{ item.variant.title | escape }} {% endunless %}× {{ item.quantity }}</span>
               {%- for p in item.properties -%}{%- assign first = p | first | slice: 0 -%}{%- if first != '_' and p.last != blank -%}<span>{{ p | first | escape }}: {{ p | last | escape }}</span>{%- endif -%}{%- endfor -%}
             {%- endif -%}
-            {%- for d in item.line_level_discount_allocations -%}<span>{{ d.discount_application.title | escape }}</span>{%- endfor -%}
+            {%- for d in item.line_level_discount_allocations -%}{%- if d.amount > 0 -%}<span>{{ d.discount_application.title | escape }}</span>{%- endif -%}{%- endfor -%}
             <strong>{{ item.final_line_price | money }}</strong>
           </div>
           <button type="button" class="fd-cart__x" data-gd-qty="0" aria-label="Remove {{ item.product.title | escape }}">×</button>
