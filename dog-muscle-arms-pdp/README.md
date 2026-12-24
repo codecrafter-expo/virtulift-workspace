@@ -1,7 +1,7 @@
 # BicePup Muscle Arms product page
 Product 8187171143731, handle `dog-muscle-arms-costume` (unchanged when the title became "BicePup Muscle Arms"), template `product.gym-dog`. Built and tested on draft theme 148418756659, then copied to the live theme.
 - Tiers are variants (Single / Duo / Trio), so no discount is involved. "Save" is always measured against the real single price.
-- The star row (`gd-rating`) and the reviews section (`gd-reviews`) print the product's own Judge.me data and stay hidden without reviews. Never hardcode a rating or count.
+- The star row (`gd-rating`) and the reviews section (`gd-reviews`) print the product's own Judge.me data. Without reviews they show empty stars and an invitation. "Write a review" (`gd-review-link`) opens Judge.me's hosted page for that product, so no Judge.me script loads here. Never hardcode a rating or count.
 - Unanswered rows show a "Needs supplier details" note on draft themes and are hidden on the live one.
 - `python push.py` sends `theme/` to the draft. `python push.py --live` (`--dry-run` first) copies what the draft holds to the live theme: only this project's own files, read back afterwards. Use it only with the owner's OK for that change. `python qa.py <url> <out>` checks three widths.
 - Taking the pages off the live store: clear the template on the five products (they fall back to the standard product page). The files can then stay or be deleted.
