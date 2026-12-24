@@ -28,9 +28,55 @@
  * contains a credential, and nothing should ever be committed with one.
  */
 
-var REPO = 'codecrafter-expo/virtulift-workspace';
+// TWO PLACES CAN PUBLISH, AND ONLY ONE MAY RUN AT A TIME.
+//
+// Both repositories carry the same workflow and both write the SAME queue --
+// the orphan scheduler-state branch on codecrafter-expo/virtulift-workspace.
+// That is what makes the failover possible at all, and it is also the thing
+// that can go badly wrong: GitHub's `concurrency` group is per repository, so
+// it cannot stop the two from running at the same moment. Two live runs would
+// each load the queue, each find the same slot armed, and each post it. The
+// shared state does not save you -- the loser's write just overwrites the
+// winner's, and the reel is live twice.
+//
+// So the guard is here, in the only place that sees both: nothing is
+// dispatched anywhere while EITHER repository has a run in flight.
+//
+// PRIMARY is first because its Actions minutes are the ones that reset; the
+// fallback exists for when the primary account is blocked, which is what
+// happened on 2026-12-23 when the $12 compute allowance ran out mid-day and
+// publishing stopped entirely.
+var TARGETS = [
+  {
+    name: 'primary',
+    repo: 'codecrafter-expo/virtulift-workspace',
+    tokenProp: 'GITHUB_TOKEN'
+  },
+  {
+    name: 'fallback',
+    repo: 'administrator79/Instagram',
+    // A SEPARATE script property. The primary's token cannot dispatch on the
+    // fallback repository: fine-grained PATs only reach repositories their
+    // own owner can reach, and these are two different accounts.
+    tokenProp: 'GITHUB_TOKEN_FALLBACK'
+  }
+];
 var WORKFLOW = 'instagram-publisher.yml';
 var REF = 'main';
+
+// How long to stop trying the primary after it turns out to be blocked.
+// Short enough that the account coming back -- an allowance reset on the 1st,
+// or a limit raised by hand -- is noticed within the hour without anyone
+// touching this script. Long enough that a blocked account is not probed on
+// every single 10-minute tick.
+var PRIMARY_RETRY_MINUTES = 60;
+
+// A billing-blocked run is not a failed run: the job never starts, so it has
+// NO STEPS and ends within seconds. That pair is the signature. Checking the
+// conclusion alone would be wrong -- an ordinary publish failure is also
+// conclusion=failure, and failing over on one of those would move publishing
+// to the other account for an hour over a problem that followed it there.
+var BLOCKED_MAX_SECONDS = 60;
 
 // Dispatch when the newest finished run is older than this.
 // CUT 45 -> 12 on 2026-12-14, and the reason matters: posts now go out about
@@ -74,11 +120,12 @@ var TOKEN_WARN_DAYS = 14;
 // "run 4.9231564437E10 finished 38.0 min ago", and 4.9231564437E10 cannot be
 // pasted into a GitHub URL or searched for. Do not unwrap these.
 
-function token_() {
-  var t = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+function token_(prop) {
+  var name = prop || 'GITHUB_TOKEN';
+  var t = PropertiesService.getScriptProperties().getProperty(name);
   if (!t) {
     throw new Error(
-      'No GITHUB_TOKEN in Script Properties. Project Settings -> Script ' +
+      'No ' + name + ' in Script Properties. Project Settings -> Script ' +
       'Properties -> Add script property. See README.md.');
   }
   return t;
@@ -130,11 +177,11 @@ function checkTokenExpiry_() {
     'Properties -> GITHUB_TOKEN.');
 }
 
-function api_(path, method, payload) {
+function api_(path, method, payload, tokenProp) {
   var opts = {
     method: method || 'get',
     headers: {
-      Authorization: 'Bearer ' + token_(),
+      Authorization: 'Bearer ' + token_(tokenProp),
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       // Generic client name on purpose: this request carries no identifying
@@ -197,60 +244,196 @@ function checkPublisher() {
   checkTokenExpiry_();
 }
 
-function checkPublisher_() {
-  var data = api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW +
-                  '/runs?per_page=20');
-  var runs = data.workflow_runs || [];
+/** The last 20 workflow runs on one target. */
+function runsFor_(t) {
+  var data = api_('repos/' + t.repo + '/actions/workflows/' + WORKFLOW +
+                  '/runs?per_page=20', null, null, t.tokenProp);
+  return data.workflow_runs || [];
+}
 
-  var live = runs.filter(function (r) {
+function liveRuns_(runs) {
+  return runs.filter(function (r) {
     return ['in_progress', 'queued', 'requested', 'waiting']
       .indexOf(r.status) !== -1;
   });
-  if (live.length) {
-    // Dispatching alongside a live run risks publishing the same reel twice.
-    Logger.log('healthy - run %s is %s, standing down',
-               String(live[0].id), live[0].status);
+}
+
+function completedRuns_(runs) {
+  var done = runs.filter(function (r) { return r.status === 'completed'; });
+  done.sort(function (a, b) {
+    return new Date(b.updated_at) - new Date(a.updated_at);
+  });
+  return done;
+}
+
+/**
+ * True when a run died because the ACCOUNT is blocked, not because publishing
+ * failed.
+ *
+ * The distinction matters more than it looks. An ordinary publish failure is
+ * also conclusion=failure, and treating one as a block would move publishing
+ * to the other account for an hour over a fault that is in the queue or at
+ * Meta -- it would follow us there and we would have burned the fallback for
+ * nothing. A blocked account is recognisable because the JOB NEVER STARTS:
+ * GitHub records the run, attaches "the job was not started because recent
+ * account payments have failed or your spending limit needs to be increased",
+ * and the job carries NO STEPS. Observed 2026-12-24: nine seconds, zero steps.
+ */
+function looksBlocked_(t, run) {
+  if (!run || run.conclusion !== 'failure') { return false; }
+  var started = new Date(run.run_started_at || run.created_at);
+  var secs = (new Date(run.updated_at) - started) / 1000;
+  if (secs > BLOCKED_MAX_SECONDS) { return false; }
+  try {
+    var jobs = api_('repos/' + t.repo + '/actions/runs/' + run.id + '/jobs',
+                    null, null, t.tokenProp).jobs || [];
+    if (!jobs.length) { return false; }
+    return !(jobs[0].steps || []).length;
+  } catch (e) {
+    // Never let the probe itself decide a target is blocked.
+    return false;
+  }
+}
+
+function primaryBlocked_() {
+  var until = Number(PropertiesService.getScriptProperties()
+                     .getProperty('primaryBlockedUntil') || 0);
+  return Date.now() < until;
+}
+
+function markPrimaryBlocked_() {
+  PropertiesService.getScriptProperties().setProperty(
+    'primaryBlockedUntil',
+    String(Date.now() + PRIMARY_RETRY_MINUTES * 60000));
+}
+
+function clearPrimaryBlock_() {
+  PropertiesService.getScriptProperties().deleteProperty('primaryBlockedUntil');
+}
+
+function dispatch_(t) {
+  api_('repos/' + t.repo + '/actions/workflows/' + WORKFLOW + '/dispatches',
+       'post', { ref: REF }, t.tokenProp);
+}
+
+function checkPublisher_() {
+  // 1. READ BOTH TARGETS BEFORE DISPATCHING ANYTHING.
+  //    The guard below is the whole reason this is gathered up front: a
+  //    decision made from one repository's view alone cannot see a run in
+  //    flight on the other, and the two share a queue.
+  var state = [];
+  for (var i = 0; i < TARGETS.length; i++) {
+    try {
+      state.push({ t: TARGETS[i], runs: runsFor_(TARGETS[i]), err: null });
+    } catch (e) {
+      // A target we cannot read is not a target we may dispatch to, but it
+      // must not stop the other one working.
+      state.push({ t: TARGETS[i], runs: [], err: e.message });
+      Logger.log('cannot read %s (%s): %s',
+                 TARGETS[i].name, TARGETS[i].repo, e.message);
+    }
+  }
+
+  // 2. THE DOUBLE-POST GUARD. Nothing is dispatched anywhere while ANY
+  //    target has a run in flight. GitHub's concurrency group is per
+  //    repository and cannot see across the two, so this is the only place
+  //    that can stop the same reel going out twice.
+  for (var j = 0; j < state.length; j++) {
+    var liveHere = liveRuns_(state[j].runs);
+    if (liveHere.length) {
+      Logger.log('healthy - %s run %s is %s, standing down',
+                 state[j].t.name, String(liveHere[0].id), liveHere[0].status);
+      return;
+    }
+  }
+
+  // 3. STALENESS IS MEASURED ACROSS BOTH, because both write the same queue.
+  //    If the fallback published four minutes ago the queue is current, no
+  //    matter how long the primary has been idle.
+  var newestAll = null;
+  for (var k = 0; k < state.length; k++) {
+    var doneK = completedRuns_(state[k].runs);
+    if (doneK.length &&
+        (!newestAll ||
+         new Date(doneK[0].updated_at) > new Date(newestAll.updated_at))) {
+      newestAll = doneK[0];
+    }
+  }
+  if (newestAll) {
+    var ageMin = (Date.now() - new Date(newestAll.updated_at)) / 60000;
+    if (ageMin <= STALE_MINUTES) {
+      Logger.log('healthy - newest run %s finished %s min ago (%s)',
+                 String(newestAll.id), String(Math.round(ageMin)),
+                 newestAll.conclusion);
+      return;
+    }
+    Logger.log('STALE - newest run across both finished %s min ago',
+               String(Math.round(ageMin)));
+  } else {
+    Logger.log('no completed run on either target - dispatching');
+  }
+
+  // 4. CHOOSE A TARGET. Primary unless it is known blocked; the block is
+  //    remembered for an hour so a blocked account is not probed on every
+  //    tick, and it expires by itself so an allowance reset is picked up
+  //    without anyone editing this script.
+  var order = [];
+  if (primaryBlocked_()) {
+    Logger.log('primary is marked blocked - going straight to the fallback');
+    for (var m = 0; m < state.length; m++) {
+      if (state[m].t.name !== 'primary') { order.push(state[m]); }
+    }
+    for (var n = 0; n < state.length; n++) {
+      if (state[n].t.name === 'primary') { order.push(state[n]); }
+    }
+  } else {
+    order = state;
+  }
+
+  for (var p = 0; p < order.length; p++) {
+    var s = order[p];
+    if (s.err) { continue; }
+    try {
+      dispatch_(s.t);
+    } catch (e) {
+      Logger.log('dispatch to %s refused: %s', s.t.name, e.message);
+      continue;
+    }
+
+    // A dispatch that is ACCEPTED can still die on a blocked account, so look
+    // at what it produced rather than trusting the 204.
+    Utilities.sleep(20000);
+    var after = null;
+    try { after = completedRuns_(runsFor_(s.t))[0] || null; } catch (e2) { }
+    if (after && looksBlocked_(s.t, after)) {
+      Logger.log('%s is BLOCKED (run %s started no job) - failing over',
+                 s.t.name, String(after.id));
+      if (s.t.name === 'primary') { markPrimaryBlocked_(); }
+      alert_('blocked:' + s.t.name,
+        'Celeste publisher: ' + s.t.name + ' account is blocked',
+        'A dispatch to ' + s.t.repo + ' was accepted, but the run started no ' +
+        'job -- the signature of a GitHub billing block.\n\nPublishing is ' +
+        'failing over to the other account. The primary will be retried in ' +
+        PRIMARY_RETRY_MINUTES + ' minutes, and automatically once the ' +
+        'allowance resets.\n\nNothing is lost: both repositories publish the ' +
+        'same queue.');
+      continue;              // try the next target
+    }
+
+    if (s.t.name === 'primary') { clearPrimaryBlock_(); }
+    Logger.log('dispatched the publisher on %s (%s)', s.t.name, s.t.repo);
     return;
   }
 
-  var done = runs.filter(function (r) { return r.status === 'completed'; });
-  if (done.length) {
-    done.sort(function (a, b) {
-      return new Date(b.updated_at) - new Date(a.updated_at);
-    });
-    var newest = done[0];
-    var ageMin = (Date.now() - new Date(newest.updated_at)) / 60000;
-    var fromCron = runs.filter(function (r) {
-      return r.event === 'schedule';
-    }).length;
-    if (ageMin <= STALE_MINUTES) {
-      Logger.log('healthy - run %s finished %s min ago (%s); %s/%s recent ' +
-                 'runs came from cron',
-                 String(newest.id), String(Math.round(ageMin)),
-                 newest.conclusion, String(fromCron), String(runs.length));
-      return;
-    }
-    Logger.log('STALE - run %s finished %s min ago, over the %s min threshold',
-               String(newest.id), String(Math.round(ageMin)),
-               String(STALE_MINUTES));
-    if (ageMin > HARD_STALE_MINUTES) {
-      // Dispatches are being accepted but runs are not appearing, or runs are
-      // appearing and dying. Either way this is past what lateness explains.
-      alert_('hard-stale',
-        'Celeste publisher: nothing has run for ' + Math.round(ageMin) + ' min',
-        'The newest finished run (' + String(newest.id) + ') ended ' +
-        Math.round(ageMin) + ' minutes ago, past the ' + HARD_STALE_MINUTES +
-        '-minute alarm.\n\nThis trigger is still firing, so the problem is ' +
-        'downstream: dispatches refused, runs failing, or the queue empty.\n\n' +
-        'Check https://github.com/codecrafter-expo/virtulift-workspace/actions');
-    }
-  } else {
-    Logger.log('no completed run on record - dispatching');
-  }
-
-  api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW + '/dispatches',
-       'post', { ref: REF });
-  Logger.log('dispatched the publisher');
+  // Everything refused. This is the case the old single-target version could
+  // not express at all, and it is worth an email.
+  alert_('no-target',
+    'Celeste publisher: no account could publish',
+    'Both targets were tried and neither produced a working run.\n\n' +
+    TARGETS.map(function (t) { return '  ' + t.name + ': ' + t.repo; })
+      .join('\n') +
+    '\n\nNothing is publishing until one of them comes back.');
+  Logger.log('NO TARGET could be dispatched');
 }
 
 // How often the publisher is poked, in minutes. Apps Script accepts ONLY
@@ -310,15 +493,55 @@ function installTrigger() {
 
 /** Run once by hand to prove the token works without dispatching anything. */
 function testConnection() {
-  var data = api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW +
-                  '/runs?per_page=5');
-  var runs = data.workflow_runs || [];
-  Logger.log('token works. %s recent runs; newest: %s %s/%s at %s',
-             String(runs.length),
-             runs.length ? runs[0].event : '-',
-             runs.length ? runs[0].status : '-',
-             runs.length ? runs[0].conclusion : '-',
-             runs.length ? runs[0].updated_at : '-');
+  var ok = 0;
+  for (var i = 0; i < TARGETS.length; i++) {
+    var t = TARGETS[i];
+    try {
+      var runs = runsFor_(t);
+      var newest = completedRuns_(runs)[0] || null;
+      var blocked = newest ? looksBlocked_(t, newest) : false;
+      Logger.log(
+        '%s OK  %s  token=%s  %s recent runs; newest: %s %s/%s at %s%s',
+        t.name, t.repo, t.tokenProp, String(runs.length),
+        newest ? newest.event : '-',
+        newest ? newest.status : '-',
+        newest ? String(newest.conclusion) : '-',
+        newest ? newest.updated_at : '-',
+        blocked ? '   <-- ACCOUNT BLOCKED (job never started)' : '');
+      ok++;
+    } catch (e) {
+      Logger.log('%s FAILED  %s  token=%s\n    %s',
+                 t.name, t.repo, t.tokenProp, e.message);
+    }
+  }
+  Logger.log('--- %s of %s targets reachable', String(ok),
+             String(TARGETS.length));
+  Logger.log('primary currently marked blocked: %s',
+             String(primaryBlocked_()));
+  if (ok === 0) {
+    throw new Error('Neither target is reachable. Check both script ' +
+                    'properties and both tokens.');
+  }
+}
+
+/**
+ * Prove the failover without waiting for a real outage.
+ *
+ * Marks the primary blocked, so the next checkPublisher() goes to the
+ * fallback. The mark expires by itself after PRIMARY_RETRY_MINUTES; run
+ * clearFailover() to end it sooner.
+ */
+function testFailover() {
+  markPrimaryBlocked_();
+  Logger.log('primary marked blocked until %s',
+             new Date(Date.now() + PRIMARY_RETRY_MINUTES * 60000).toString());
+  Logger.log('now run checkPublisher() -- it should dispatch on the fallback');
+}
+
+/** Undo testFailover, or clear a real block once the account is back. */
+function clearFailover() {
+  clearPrimaryBlock_();
+  Logger.log('cleared; the primary will be tried first again');
 }
 
 /**
@@ -335,7 +558,8 @@ function testConnection() {
  */
 function testAlert() {
   // One real call, so the expiry header gets captured.
-  api_('repos/' + REPO + '/actions/workflows/' + WORKFLOW + '/runs?per_page=1');
+  api_('repos/' + TARGETS[0].repo + '/actions/workflows/' + WORKFLOW +
+       '/runs?per_page=1', null, null, TARGETS[0].tokenProp);
 
   if (LAST_TOKEN_EXPIRY) {
     var when = new Date(LAST_TOKEN_EXPIRY);
