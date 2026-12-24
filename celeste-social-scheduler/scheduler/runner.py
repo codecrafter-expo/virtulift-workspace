@@ -46,6 +46,12 @@ MAX_ATTEMPTS = 3
 #   613 calls to this api have exceeded the rate limit
 TRANSIENT_CODES = {4, 17, 32, 341, 613}
 
+# Of those, code 4 is the only one scoped to the whole APP rather than to one
+# account or one call. When it arrives, every remaining slot in the run will
+# get it too, so the run has nothing left to do and should leave. See the
+# circuit breaker in main().
+APP_RATE_LIMIT_CODE = 4
+
 # Code 368 subcode 1390008 is a different animal: not an API quota but
 # Facebook's own anti-spam block on the PAGE -- "We limit how often you can
 # post ... to help protect the community". It arrived on 2026-12-12 against
@@ -336,8 +342,12 @@ def publish_slot(
             slot["attempts"] = max(0, slot.get("attempts", 1) - 1)
             slot["status"] = "retry"
             slot["last_error"] = f"{exc} [transient; attempt not counted]"
+            # The caller needs the code, not the sentence. Matching the text
+            # would miss "(code 4, subcode N)", so keep the number itself.
+            slot["last_error_code"] = _code
             log_quiet(f"{slot['slot_id']} throttled by Meta -- {exc}; retrying, no attempt spent")
             return
+        slot["last_error_code"] = _code
         if slot["attempts"] >= MAX_ATTEMPTS:
             slot["status"] = "failed"
             slot["last_error"] = f"{exc} (gave up after {slot['attempts']} attempts)"
@@ -354,6 +364,7 @@ def publish_slot(
     slot["posted_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     slot["product_ids"] = result.get("product_ids") or []
     slot["last_error"] = None
+    slot["last_error_code"] = None
 
     # Read the tag back rather than trusting that sending it was enough.
     # Meta drops a tag it will not render without reporting anything, so a
@@ -684,7 +695,7 @@ def main(argv: list[str] | None = None) -> int:
         # choice of its own.
         fallback_ids = resolve_product_ids(g, postable[0]["ig_id"])
 
-        for slot in postable:
+        for index, slot in enumerate(postable):
             # A slot's own product_ids_intended WINS over the run-level id.
             #
             # resolve_product_ids returns the single id pinned in config, so
@@ -716,6 +727,32 @@ def main(argv: list[str] | None = None) -> int:
                 ),
             )
             planner.save_atomic(queue)
+
+            # Meta's (#4) budget belongs to the APP, not to this slot, so once
+            # it is spent every slot still queued here will fail exactly the
+            # same way. Retrying them in place costs nothing at Meta -- the
+            # calls are refused -- but it is not free here: graph.py sleeps
+            # between attempts, so the run stays alive, asleep, until the
+            # workflow's 25-minute timeout kills it.
+            #
+            # That is what happened through 2026-12-23. Ten runs in a row sat
+            # out the full timeout, published nothing, and spent ~250 CI
+            # minutes doing it. The account's 2,000 monthly Actions minutes
+            # ran out, the publisher stopped being able to run at all, and
+            # ~400 reels went stale waiting -- an outage caused entirely by
+            # how the publisher waits, not by anything Meta did.
+            #
+            # So leave instead. The slots keep their place and their attempt
+            # count; the next run, a quarter of an hour later, finds the
+            # budget refilled. A blocked run now costs seconds, not 25 minutes.
+            if slot.get("last_error_code") == APP_RATE_LIMIT_CODE:
+                left = len(postable) - index - 1
+                log(
+                    f"Meta's app-level request budget is spent -- ending this run "
+                    f"early, {left} slot(s) still due. They keep their place and "
+                    f"their attempts; the next run retries them."
+                )
+                break
     return 0
 
 
