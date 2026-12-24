@@ -330,7 +330,7 @@ class Account:
 
 
 class Batch:
-    def __init__(self, out, limit, photos):
+    def __init__(self, out, limit, photos, pace=0.5):
         import instaloader
 
         class Rate(instaloader.RateController):
@@ -340,7 +340,7 @@ class Batch:
         self.ig, self.exc = instaloader, instaloader.exceptions
         self.loader = instaloader.Instaloader(quiet=True, max_connection_attempts=1, sleep=True,
                                               rate_controller=lambda ctx: Rate(ctx))
-        self.out, self.limit, self.photos = out, limit, photos
+        self.out, self.limit, self.photos, self.pace = out, limit, photos, pace
         self.blocks = self.fails = 0
 
     # --- rate limits ---
@@ -526,7 +526,7 @@ class Batch:
                 self.fails += 1
                 if self.fails >= FAILS_MEAN_BLOCKED:
                     self.wait_out_block()
-            pause(0.5)
+            pause(self.pace)
         if todo or not acct.zip_path.exists():
             emit("account", "Making the ZIP…", name=acct.name)
             acct.make_zip()
@@ -626,6 +626,8 @@ def main():
     p = argparse.ArgumentParser(description="Download every video and caption from public Instagram accounts.")
     p.add_argument("targets", nargs="*", help="usernames, profile links or Reel links")
     p.add_argument("--limit", type=int, default=0, help="only the newest N video posts per account")
+    p.add_argument("--pace", type=float, default=0.5, metavar="SECONDS",
+                   help="wait between posts; about 10 avoids rate limits on big batches (default 0.5)")
     p.add_argument("--photos", action="store_true", help="save photos as well")
     p.add_argument("--out", type=Path, default=Path.home() / "Downloads" / "instagram")
     p.add_argument("--import-counts", type=Path, metavar="FILE",
@@ -655,7 +657,7 @@ def main():
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
             raise Fatal("ffmpeg is missing. Install it with: winget install Gyan.FFmpeg")
         keep_awake(True)
-        Batch(args.out, args.limit, args.photos).run(users, codes, known)
+        Batch(args.out, args.limit, args.photos, args.pace).run(users, codes, known)
     except Fatal as e:
         emit("fail", str(e))
         return 1
