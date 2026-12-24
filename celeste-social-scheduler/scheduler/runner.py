@@ -308,6 +308,7 @@ def publish_slot(
             placement,
             product_ids=product_ids,
             kind=kind,
+            cover_url=slot.get("cover_url"),
         )
     except adlib.AssetGone as exc:
         # The asset itself is gone. Retrying cannot bring it back, so this

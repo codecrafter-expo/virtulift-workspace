@@ -33,8 +33,14 @@ def create_container(
     token: str | None = None,
     product_ids: list[str] | None = None,
     kind: str = "video",
+    cover_url: str | None = None,
 ) -> str:
     """Build a container. `product_ids` makes the reel shoppable.
+
+    `cover_url` sets the reel's cover frame. It is optional and reel-only: a
+    slot that does not carry one produces exactly the request this function
+    sent before cover support existed, and an image container never gets it
+    (the parameter is refused there).
 
     There is no link parameter here -- see scheduler/shop.py for why a URL in
     the caption is the most a scheduled reel can carry, and why a product tag
@@ -74,6 +80,11 @@ def create_container(
         # both placements want the grid.
         data["media_type"] = "REELS"
         data["share_to_feed"] = "true"
+        if cover_url:
+            # Instagram fetches this image the same way it fetches the video,
+            # so it must be a public URL, not a local path. Given no cover,
+            # Instagram picks its own frame -- which is the old behaviour.
+            data["cover_url"] = cover_url
     if product_ids:
         from . import shop
         # The tag shape follows the media, not the caller: a photo's tags are
@@ -161,13 +172,15 @@ def publish_now(
     token: str | None = None,
     product_ids: list[str] | None = None,
     kind: str = "video",
+    cover_url: str | None = None,
 ) -> dict:
     """Full create-wait-publish cycle. Raises on anything that is not a success."""
     used, total = quota(g, ig_id, token)
     if used >= total:
         raise RuntimeError(f"Instagram publishing quota exhausted ({used}/{total} in 24h)")
     container = create_container(
-        g, ig_id, video_url, caption, placement, token, product_ids, kind
+        g, ig_id, video_url, caption, placement, token, product_ids, kind,
+        cover_url,
     )
     wait_container(g, container, token)
     media_id = publish(g, ig_id, container, token)
