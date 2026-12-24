@@ -16,23 +16,43 @@
     let timer;
     const tick = () => {
       const left = Math.floor((end - Date.now()) / 1000);
-      if (left <= 0) { sale.remove(); offer && offer.remove(); document.querySelector('[data-fd-cart-offer]')?.remove(); clearInterval(timer); return; }
+      if (left <= 0) { sale.remove(); offer && offer.remove(); clearInterval(timer); return; }
       const t = { Days: Math.floor(left / 86400), Hrs: Math.floor(left / 3600) % 24, Mins: Math.floor(left / 60) % 60, Secs: left % 60 };
       for (const k in t) sale.querySelector(`[data-fd-time="${k}"]`).textContent = pad(t[k]);
       sale.querySelector('[data-fd-unit-box="Days"]').hidden = !t.Days;
-      const short = `${t.Days ? `${t.Days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`, pill = document.querySelector('[data-fd-cart-offer]');
+      const short = `${t.Days ? `${t.Days}d ` : ''}${pad(t.Hrs)}:${pad(t.Mins)}:${pad(t.Secs)}`;
       if (offer) { offer.hidden = false; offer.querySelector('[data-fd-offer-time]').textContent = short; }
-      if (pill) { pill.hidden = false; pill.querySelector('b').textContent = short; }
     };
     timer = setInterval(tick, 1000);
     tick();
   }
 
+  // One countdown per cart: it carries on through reloads, stops at zero and only starts again with a new cart.
+  const minutes = Number(document.querySelector('[data-fd-hold]')?.dataset.fdHold), store = { end: 0 };
+  if (minutes > 0) {
+    try { store.end = Number(localStorage.getItem('fd-hold')) || 0; } catch {}
+    const save = end => { store.end = end; try { end ? localStorage.setItem('fd-hold', end) : localStorage.removeItem('fd-hold'); } catch {} };
+    const hold = () => {
+      const pill = document.querySelector('[data-fd-cart-hold]');
+      if (!pill) { if (store.end) save(0); return; }
+      if (!store.end) save(Date.now() + minutes * 60000);
+      const left = Math.ceil((store.end - Date.now()) / 1000);
+      pill.hidden = left <= 0;
+      if (left > 0) pill.querySelector('b').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+    };
+    document.addEventListener('gd:cart', hold);
+    setInterval(hold, 1000);
+    hold();
+  }
+
   const eta = document.querySelector('[data-fd-eta]');
   if (eta) {
-    const day = n => { const d = new Date(); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d.toLocaleDateString(document.documentElement.lang || 'en', { month: 'short', day: 'numeric' }); };
+    const day = n => { const d = new Date(); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d; };
+    const say = (d, o) => d.toLocaleDateString(document.documentElement.lang || 'en', o), full = { month: 'short', day: 'numeric' };
     const a = Number(eta.dataset.min) || Number(eta.dataset.max), b = Math.max(a, Number(eta.dataset.max));
-    eta.querySelector('b').textContent = a === b ? day(b) : `${day(a)} to ${day(b)}`;
+    const from = day(a), to = day(b), [x, y] = eta.querySelectorAll('b');
+    x.textContent = say(from, full);
+    y.textContent = from.getMonth() === to.getMonth() ? to.getDate() : say(to, full);
     eta.hidden = false;
   }
 
@@ -66,7 +86,7 @@
     const label = form.querySelector('[data-fd-design-label]');
     if (label) label.textContent = mixed ? names.join(' + ') : names[0] || '';
     // Every bundle says what is in it, so the cart, checkout and packing list all match.
-    const props = names.length > 1 ? names.map((n, i) => [`Pair ${i + 1}`, n]) : [];
+    const props = names.length > 1 ? names.map((n, i) => [`Unit ${i + 1}`, n]) : [];
     if (form.dataset.gift) props.push(['Free gift', `${cards.indexOf(card) + 1} × ${form.dataset.gift}`]);
     if (props.length) form.dataset.properties = JSON.stringify(Object.fromEntries(props));
     else delete form.dataset.properties;

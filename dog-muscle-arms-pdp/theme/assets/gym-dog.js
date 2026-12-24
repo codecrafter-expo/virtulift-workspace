@@ -33,6 +33,7 @@
     cart.querySelector('[data-gd-cart-body]').replaceWith(next);
     const n = next.dataset.count, b = bag.querySelector('b');
     b.textContent = n; b.hidden = n === '0'; bag.setAttribute('aria-label', `Cart, ${n} items`);
+    document.dispatchEvent(new Event('gd:cart'));
   };
   const refresh = async () => {
     const r = await fetch(`${cart.dataset.url}?section_id=${cart.dataset.section}`, { cache: 'no-store' });
@@ -57,13 +58,18 @@
     const up = e.target.closest('[data-gd-upgrade]');
     if (up) run(async () => {
       // Liquid prints line item properties as a list of [name, value] pairs.
-      const old = up.closest('[data-key]').dataset.key, raw = JSON.parse(up.dataset.props || '[]'), props = Array.isArray(raw) ? Object.fromEntries(raw) : raw || {};
-      const line = { id: Number(up.dataset.gdUpgrade), quantity: 1 }, n = Number(up.dataset.next), design = props['Pair 1'] || up.dataset.design;
-      if (design) for (let i = 1; i <= n; i++) props[`Pair ${i}`] = props[`Pair ${i}`] || design;
+      const old = up.dataset.old, raw = JSON.parse(up.dataset.props || '[]'), props = Array.isArray(raw) ? Object.fromEntries(raw) : raw || {};
+      const line = { id: Number(up.dataset.gdUpgrade), quantity: 1 }, n = Number(up.dataset.next), design = props['Unit 1'] || up.dataset.design;
+      if (design) for (let i = 1; i <= n; i++) props[`Unit ${i}`] = props[`Unit ${i}`] || design;
       if (props['Free gift']) props['Free gift'] = props['Free gift'].replace(/^\d+/, n);
       if (Object.keys(props).length) line.properties = props;
       await post(cart.dataset.add, { items: [line] });
-      await post(cart.dataset.change, { id: old, quantity: 0 });
+      // The new bundle is in; keep trying to take the old one out so nobody pays for both.
+      for (const wait of [0, 1500, 4000]) {
+        await new Promise(r => setTimeout(r, wait));
+        try { return await post(cart.dataset.change, { id: old, quantity: 0 }); } catch {}
+      }
+      throw new Error('Both bundles are in your cart. Please remove the one you don’t want.');
     });
     const sw = e.target.closest('[data-fd-protect]');
     if (sw) run(() => sw.dataset.line ? post(cart.dataset.change, { id: sw.dataset.line, quantity: 0 }) : post(cart.dataset.add, { items: [{ id: Number(sw.dataset.fdProtect), quantity: 1 }] }));

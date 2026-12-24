@@ -8,10 +8,14 @@ Original-content page in the Celeste store. Draft theme 148418756659, draft prod
 
 ## Second landing page: Tattooed Muscle Arms for Small Dogs
 Draft product 8187259912243, template `product.flex-dog`, sections `fd-*`, assets `flex-dog.css` / `flex-dog.js`. It shares the `theme.gym-dog` layout, the FAQ section and `gym-dog.js` with the first page.
-- Options are Design (Deep, Light, Mixed) x Bundle (1, 2, 3 Pairs). Mixed bundles are their own variants, and the design of each pair is saved on the order line as `Pair 1`, `Pair 2`, `Pair 3`.
+- Options are Design (Deep, Light, Mixed) x Bundle (1, 2, 3 Units). Mixed bundles are their own variants, and the design of each pair is saved on the order line as `Unit 1`, `Unit 2`, `Unit 3`.
 - The countdown needs a real end date (store time) in the header section. Blank or past means no countdown.
 - Delivery dates, the free gift strip and add-ons stay hidden on the live theme until they are filled in with real ones.
 - The cart drawer lists everything in the shopper's Celeste cart, because Shopify has one cart per store. Its protection switch uses the real product `celeste-package-protection-299` and starts off.
 - Preview: `/products/dog-muscle-arms-costume?view=flex-dog&preview_theme_id=148418756659`.
 - Add-ons: Mystery Box (8187296415795, $8.99, ships) and 60 Day Extended Warranty (8187296448563, $3.99, nothing ships). Both are drafts, and the page shows them for real once they are active or unlisted. The cart tells them apart by product type: `Add-on` and `Extended warranty`.
-- Every 2 or 3 pair bundle carries `Pair 1`, `Pair 2`, `Pair 3` on the order line, so the cart, checkout and packing list agree. Removing the last costume removes its warranty; removing the last item removes package protection.
+- Every 2 or 3 unit bundle carries `Unit 1`, `Unit 2`, `Unit 3` on the order line, so the cart, checkout and packing list agree. Removing the last costume removes its warranty; removing the last item removes package protection.
+- Compare-at prices are set on every variant: $55.99, $111.99, $167.99. The cards' "You save", "SAVE x%" and the cart's "Discount" line come from them; "Get 15% Off" is against buying singles.
+- Shipping Protection (8187315716147, $3.99, draft). Until it is active or unlisted, the cart offers the store's $2.99 Package Protection instead.
+- Free worldwide shipping comes from its own shipping profile, "Tattooed Dog Arms - Free Worldwide Shipping" (98735685683), holding the 8 costume variants and the Mystery Box. New variants land in the General profile, so add them to this one. It reaches the countries in the store's active markets.
+- Page settings: sale end date (drives both countdowns), cart timer minutes (0 hides it), free gift name, and delivery days (processing plus delivery, 9 to 13).
