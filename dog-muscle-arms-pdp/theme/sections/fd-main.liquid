@@ -18,7 +18,7 @@
     assign media = '' | split: ''
     assign two = true
     assign mix = true
-    assign design_str = 'Deep|||Light|||'
+    assign design_str = 'Dark|||Light|||'
     assign tier_str = '1 Unit|||2 Units|||3 Units|||'
     assign sample_prices = '3999,6799,8999' | split: ','
     assign sample_was = '5599,11199,16799' | split: ','
@@ -57,6 +57,7 @@
     assign pic_str = pic_str | append: url | append: '|||'
   endfor
   assign pics = pic_str | split: '|||'
+  assign phone_widths = '375,550,750,990,1200' | split: ','
   assign tiers = tier_str | split: '|||'
   assign current = product.selected_or_first_available_variant
   assign design_now = designs.first
@@ -77,13 +78,28 @@
     <div class="fd-stage">
       <div class="gd-slides" tabindex="0" aria-label="Product photos">
         {%- for m in media -%}
-          <div class="gd-slide" data-media="{{ m.id }}">{%- if m.media_type == 'image' -%}<button type="button" data-gd-zoom="{{ m | image_url: width: 2000 }}" aria-label="Enlarge photo {{ forloop.index }}">{%- if forloop.first -%}{{ m | image_url: width: 2000 | image_tag: widths: '375,550,750,990,1200,1600,2000', sizes: '(min-width:1334px) 660px, (min-width:750px) 50vw, calc(100vw - 34px)', loading: 'eager', fetchpriority: 'high' }}{%- else -%}{{ m | image_url: width: 2000 | image_tag: widths: '375,550,750,990,1200,1600,2000', sizes: '(min-width:1334px) 660px, (min-width:750px) 50vw, calc(100vw - 34px)', loading: 'lazy' }}{%- endif -%}</button>{%- else -%}{{ m | media_tag: controls: true }}{%- endif -%}</div>
+          {%- liquid
+            # Phones get the square photo with the same number, when one is set.
+            assign key = 'phone_' | append: forloop.index
+            assign phone = section.settings[key]
+            assign load = 'lazy'
+            assign first = nil
+            if forloop.first
+              assign load = 'eager'
+              assign first = 'high'
+            endif
+            assign alt = m.alt | default: phone.alt | default: title
+          -%}
+          <div class="gd-slide" data-media="{{ m.id }}">{%- if m.media_type == 'image' -%}<button type="button" data-gd-zoom="{{ m | image_url: width: 2000 }}"{% if phone %} data-gd-zoom-phone="{{ phone | image_url: width: 2000 }}"{% endif %} aria-label="Enlarge photo {{ forloop.index }}"><picture>
+            {%- if phone -%}<source media="(max-width:749px)" sizes="calc(100vw - 32px)" width="{{ phone.width }}" height="{{ phone.height }}" srcset="{% for w in phone_widths %}{{ phone | image_url: width: w }} {{ w }}w{% unless forloop.last %}, {% endunless %}{% endfor %}">{%- endif -%}
+            {{- m | image_url: width: 2000 | image_tag: widths: '375,550,750,990,1200,1600,2000', sizes: '(min-width:1334px) 660px, (min-width:750px) 50vw, calc(100vw - 32px)', loading: load, fetchpriority: first, alt: alt -}}
+          </picture></button>{%- else -%}{{ m | media_tag: controls: true }}{%- endif -%}</div>
         {%- else -%}{%- for i in (1..6) -%}<div class="gd-slide gd-slide--empty"><span>Product photo {{ i }}</span></div>{%- endfor -%}{%- endfor -%}
       </div>
       {%- if media.size != 1 -%}<button type="button" class="fd-arrow" data-fd-step="-1" aria-label="Previous photo">‹</button><button type="button" class="fd-arrow fd-arrow--next" data-fd-step="1" aria-label="Next photo">›</button>{%- endif -%}
     </div>
     <div class="gd-thumbs">
-      {%- for m in media -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}>{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}</button>
+      {%- for m in media -%}<button type="button" aria-label="Show photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}><picture>{% assign key = 'phone_' | append: forloop.index %}{% assign phone = section.settings[key] %}{% if phone %}<source media="(max-width:749px)" srcset="{{ phone | image_url: width: 200 }}">{% endif %}{{ m.preview_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '' }}</picture></button>
       {%- else -%}{%- for i in (1..6) -%}<button type="button" aria-label="Show photo {{ i }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{%- endfor -%}{%- endfor -%}
     </div>
   </div>
@@ -233,5 +249,5 @@
 </div></div>
 <dialog class="gd-zoom" aria-label="Enlarged photo"><button type="button" aria-label="Close">×</button><img alt="" width="1000" height="1000"></dialog>
 {% schema %}
-{"name":"Flex dog product","settings":[{"type":"text","id":"pill","label":"Label above the title"},{"type":"text","id":"bundle_title","label":"Bundle heading","default":"BUNDLE & SAVE"},{"type":"text","id":"flag_2","label":"Banner on the 2-unit card"},{"type":"text","id":"flag_3","label":"Banner on the 3-unit card"},{"type":"text","id":"gift","label":"Free gift name","info":"One per unit. A gift must really ship with every unit; it is printed on the order. Blank hides it."},{"type":"number","id":"days_min","label":"Fastest delivery, business days","info":"Processing plus delivery: 1 + 8 = 9."},{"type":"number","id":"days_max","label":"Slowest delivery, business days","info":"Processing plus delivery: 3 + 10 = 13. Use your supplier's real times."},{"type":"product","id":"addon_1","label":"Add-on 1"},{"type":"product","id":"addon_2","label":"Add-on 2"},{"type":"checkbox","id":"sample","label":"Show sample content on draft themes","default":true}],"blocks":[{"type":"bullet","name":"Bullet","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"trust","name":"Trust tile","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"row","name":"Accordion row","settings":[{"type":"text","id":"title","label":"Title"},{"type":"richtext","id":"body","label":"Body"}]}]}
+{"name":"Flex dog product","settings":[{"type":"text","id":"pill","label":"Label above the title"},{"type":"text","id":"bundle_title","label":"Bundle heading","default":"BUNDLE & SAVE"},{"type":"text","id":"flag_2","label":"Banner on the 2-unit card"},{"type":"text","id":"flag_3","label":"Banner on the 3-unit card"},{"type":"text","id":"gift","label":"Free gift name","info":"One per unit. A gift must really ship with every unit; it is printed on the order. Blank hides it."},{"type":"number","id":"days_min","label":"Fastest delivery, business days","info":"Processing plus delivery: 1 + 8 = 9."},{"type":"number","id":"days_max","label":"Slowest delivery, business days","info":"Processing plus delivery: 3 + 10 = 13. Use your supplier's real times."},{"type":"product","id":"addon_1","label":"Add-on 1"},{"type":"product","id":"addon_2","label":"Add-on 2"},{"type":"checkbox","id":"sample","label":"Show sample content on draft themes","default":true},{"type":"header","content":"Square photos for phones","info":"Photo 1 replaces product photo 1 on phones, and so on. Upload 1:1 images. Blank shows the product photo, cropped square."},{"type":"image_picker","id":"phone_1","label":"Phone photo 1"},{"type":"image_picker","id":"phone_2","label":"Phone photo 2"},{"type":"image_picker","id":"phone_3","label":"Phone photo 3"},{"type":"image_picker","id":"phone_4","label":"Phone photo 4"},{"type":"image_picker","id":"phone_5","label":"Phone photo 5"},{"type":"image_picker","id":"phone_6","label":"Phone photo 6"},{"type":"image_picker","id":"phone_7","label":"Phone photo 7"},{"type":"image_picker","id":"phone_8","label":"Phone photo 8"},{"type":"image_picker","id":"phone_9","label":"Phone photo 9"},{"type":"image_picker","id":"phone_10","label":"Phone photo 10"}],"blocks":[{"type":"bullet","name":"Bullet","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"trust","name":"Trust tile","settings":[{"type":"text","id":"icon","label":"Emoji"},{"type":"text","id":"text","label":"Text"}]},{"type":"row","name":"Accordion row","settings":[{"type":"text","id":"title","label":"Title"},{"type":"richtext","id":"body","label":"Body"}]}]}
 {% endschema %}

@@ -9,7 +9,7 @@
     items.forEach(i => io.observe(i));
   }
   const z = document.querySelector('.gd-zoom');
-  document.querySelectorAll('[data-gd-zoom]').forEach(b => b.addEventListener('click', () => { z.querySelector('img').src = b.dataset.gdZoom; z.showModal(); }));
+  document.querySelectorAll('[data-gd-zoom]').forEach(b => b.addEventListener('click', () => { z.querySelector('img').src = (matchMedia('(max-width:749px)').matches && b.dataset.gdZoomPhone) || b.dataset.gdZoom; z.showModal(); }));
   z && z.addEventListener('click', e => { if (e.target.tagName !== 'IMG') z.close(); });
   const form = document.getElementById('gd-form'), bar = document.querySelector('[data-gd-sticky]');
   if (!form || !bar) return;
