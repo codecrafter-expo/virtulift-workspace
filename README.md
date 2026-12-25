@@ -38,7 +38,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 ## Competitor research
 
-`Gym Shark` · `lululemon-scrape` · `leggings-research` · `supplement-listing-teardown` · `Product Page Build`
+`Gym Shark` · `lululemon-scrape` · `leggings-research` · `gethookd-video-ads` · `supplement-listing-teardown` · `Product Page Build`
 
 ## Video / content
 
