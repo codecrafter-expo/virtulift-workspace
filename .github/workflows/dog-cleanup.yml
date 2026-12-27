@@ -1,0 +1,112 @@
+# Deletes the cancelled dog-reel batch from Instagram, from GitHub's runners,
+# so it finishes whether or not the laptop is on.
+#
+# WHY A WORKFLOW
+# 556 dog reels published on 2026-12-24 before the run was cancelled. Meta has
+# no bulk delete, and each account carries its own undocumented per-DAY
+# deletion ceiling (code 9 / subcode 2207074, is_transient false). Once it
+# bites, only the next day clears it -- so this is inherently a multi-day job,
+# and a Windows scheduled task only advanced it on days the laptop happened to
+# be awake. See tools/dog_cleanup.py for the two distinct limits involved.
+#
+# WHAT IT NEEDS
+# The same single secret as the publisher: META_PUBLISH_TOKEN.
+#
+# THE SCHEDULE BLOCK BELOW IS NOT TRUSTED. GitHub's own scheduler has never
+# fired for this repository -- see the long note in instagram-publisher.yml.
+# The real trigger is checkDogCleanup() in
+# celeste-social-scheduler/tools/apps-script-trigger/Code.gs, running on
+# Google's servers. The cron is here so that if GitHub's scheduler ever starts
+# working, this keeps running without anyone's laptop or Google account.
+name: Dog reel cleanup
+
+on:
+  schedule:
+    # Once a day. The ceiling is per day, so more often buys nothing; :23 is
+    # off the hour for the same load reason documented in the publisher.
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Count what is left without deleting anything
+        type: boolean
+        default: false
+
+# One at a time. Two runs would each load deleted_dog.json, each pick the same
+# reels, and each spend the day's ceiling on them -- and the loser's write
+# would drop the winner's record of what it had already deleted.
+concurrency:
+  group: dog-cleanup
+  cancel-in-progress: false
+
+env:
+  STATE_BRANCH: scheduler-state
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the scheduler
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: celeste-social-scheduler
+
+      - name: Check out the cleanup state
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.STATE_BRANCH }}
+          path: .queue
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install --disable-pip-version-check --quiet "requests>=2.31"
+
+      - name: Put the state where the tool looks for it
+        run: |
+          mkdir -p celeste-social-scheduler/state
+          cp .queue/posted_dog.json  celeste-social-scheduler/state/
+          cp .queue/deleted_dog.json celeste-social-scheduler/state/ 2>/dev/null || true
+
+      - name: Delete what today's ceiling allows
+        working-directory: celeste-social-scheduler
+        env:
+          META_PUBLISH_TOKEN: ${{ secrets.META_PUBLISH_TOKEN }}
+          CELESTE_TZ: America/New_York
+          PYTHONUTF8: '1'
+          DOG_CLEANUP_DRY_RUN: ${{ inputs.dry_run }}
+          # Well inside timeout-minutes, so state is always written and pushed.
+          DOG_CLEANUP_BUDGET_S: '1500'
+        run: python tools/dog_cleanup.py
+
+      # Always. The tool writes its record every 25 deletions, so a run that
+      # died halfway has already recorded what it took down. Losing that write
+      # means the next run burns the ceiling on reels that are already gone.
+      - name: Save the record back
+        if: always() && inputs.dry_run != true
+        run: |
+          cp celeste-social-scheduler/state/deleted_dog.json .queue/deleted_dog.json
+          cd .queue
+          if git diff --quiet -- deleted_dog.json; then
+            echo "nothing deleted this run -- every account was already capped"
+            exit 0
+          fi
+          git config user.name  "celeste-scheduler"
+          git config user.email "celeste-scheduler@users.noreply.github.com"
+          git add deleted_dog.json
+          git commit -m "dog cleanup $(date -u '+%Y-%m-%d %H:%MZ')"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:${{ env.STATE_BRANCH }}; then exit 0; fi
+            echo "push rejected (attempt $attempt); rebasing onto the branch tip"
+            git pull --rebase --autostash origin ${{ env.STATE_BRANCH }} || exit 1
+          done
+          echo "could not push the record back after three attempts"
+          exit 1

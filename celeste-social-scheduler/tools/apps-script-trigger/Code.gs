@@ -62,6 +62,14 @@ var TARGETS = [
   }
 ];
 var WORKFLOW = 'instagram-publisher.yml';
+
+// The dog-reel cleanup runs on the SAME repositories but is a different
+// workflow and a different cadence: Meta's deletion ceiling is per account
+// per DAY, so dispatching it more than once a day buys nothing. It is also
+// not urgent -- nothing is live-wrong while reels wait to come down -- so it
+// gets none of the failover machinery below. Primary only; if the primary is
+// blocked the cleanup simply waits for the next day.
+var CLEANUP_WORKFLOW = 'dog-cleanup.yml';
 var REF = 'main';
 
 // How long to stop trying the primary after it turns out to be blocked.
@@ -474,10 +482,52 @@ function checkPublisher_() {
 // and still posts all 100. It just posts them in bursts.
 var TRIGGER_MINUTES = 10;
 
+/**
+ * The function to put on a DAILY trigger.
+ *
+ * Dispatches the cleanup at most once per calendar day UTC. The check is
+ * against GitHub's own run history, not a script property, so a run started
+ * by hand, by the cron, or by a previous firing of this trigger all count --
+ * which is what stops a retried trigger from spending the ceiling twice.
+ */
+function checkDogCleanup() {
+  var t = TARGETS[0];
+  var runs;
+  try {
+    var data = api_('repos/' + t.repo + '/actions/workflows/' +
+                    CLEANUP_WORKFLOW + '/runs?per_page=10', 'get', null,
+                    t.tokenProp);
+    runs = data.workflow_runs || [];
+  } catch (e) {
+    Logger.log('cleanup: could not read run history: %s', String(e));
+    return;
+  }
+  var today = new Date().toISOString().slice(0, 10);
+  for (var i = 0; i < runs.length; i++) {
+    if (String(runs[i].created_at).slice(0, 10) === today) {
+      Logger.log('cleanup: already ran today (%s, %s) -- standing down',
+                 runs[i].created_at, runs[i].status);
+      return;
+    }
+    if (runs[i].status !== 'completed') {
+      Logger.log('cleanup: a run is still in flight -- standing down');
+      return;
+    }
+  }
+  try {
+    api_('repos/' + t.repo + '/actions/workflows/' + CLEANUP_WORKFLOW +
+         '/dispatches', 'post', { ref: REF }, t.tokenProp);
+    Logger.log('cleanup: dispatched on %s', t.repo);
+  } catch (e) {
+    Logger.log('cleanup: dispatch failed: %s', String(e));
+  }
+}
+
 /** Run once by hand to install the trigger. Safe to re-run. */
 function installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'checkPublisher') {
+    var fn = t.getHandlerFunction();
+    if (fn === 'checkPublisher' || fn === 'checkDogCleanup') {
       ScriptApp.deleteTrigger(t);
     }
   });
@@ -485,6 +535,11 @@ function installTrigger() {
            .everyMinutes(TRIGGER_MINUTES).create();
   Logger.log('installed: checkPublisher every %s minutes',
              String(TRIGGER_MINUTES));
+  // Mid-afternoon UTC, so a day's ceiling is spent well before the UTC date
+  // rolls over and the guard above considers it a new day.
+  ScriptApp.newTrigger('checkDogCleanup').timeBased()
+           .everyDays(1).atHour(19).create();
+  Logger.log('installed: checkDogCleanup daily around 19:00 UTC');
   Logger.log('Triggers now on this project: %s',
              String(ScriptApp.getProjectTriggers().length));
   Logger.log('This file is not the source of truth -- the deployed trigger ' +
