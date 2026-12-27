@@ -504,6 +504,12 @@ function checkDogCleanup() {
   }
   var today = new Date().toISOString().slice(0, 10);
   for (var i = 0; i < runs.length; i++) {
+    // A dry run deletes nothing, so it must not count as the day's run --
+    // otherwise checking what is left silently costs a day of cleanup. The
+    // workflow's run-name marks them; see .github/workflows/dog-cleanup.yml.
+    if (String(runs[i].display_title || '').indexOf('dry run') !== -1) {
+      continue;
+    }
     if (String(runs[i].created_at).slice(0, 10) === today) {
       Logger.log('cleanup: already ran today (%s, %s) -- standing down',
                  runs[i].created_at, runs[i].status);
@@ -535,11 +541,22 @@ function installTrigger() {
            .everyMinutes(TRIGGER_MINUTES).create();
   Logger.log('installed: checkPublisher every %s minutes',
              String(TRIGGER_MINUTES));
-  // Mid-afternoon UTC, so a day's ceiling is spent well before the UTC date
-  // rolls over and the guard above considers it a new day.
+  // PINNED TO UTC ON PURPOSE. atHour() is read in the SCRIPT's timezone
+  // unless inTimezone() says otherwise, and this project runs on New York
+  // time -- so the obvious-looking atHour(19) meant 19:00 ET, which is
+  // 00:00 UTC, sitting exactly on the date boundary that checkDogCleanup's
+  // once-a-day guard compares against. Apps Script fires a daily trigger
+  // anywhere inside an hour-wide window, so that version would land either
+  // side of UTC midnight at random: one side sees the day's run already on
+  // record and stands down, losing a day; the other treats it as a new day
+  // and dispatches a second time, spending a ceiling that is not there.
+  //
+  // 14:00 UTC is the middle of the UTC day, hours from either edge, and it
+  // is 09:00 ET -- early enough that a day's ceiling is spent and pushed
+  // long before the date rolls over.
   ScriptApp.newTrigger('checkDogCleanup').timeBased()
-           .everyDays(1).atHour(19).create();
-  Logger.log('installed: checkDogCleanup daily around 19:00 UTC');
+           .everyDays(1).atHour(14).inTimezone('Etc/UTC').create();
+  Logger.log('installed: checkDogCleanup daily at 14:00 UTC (09:00 ET)');
   Logger.log('Triggers now on this project: %s',
              String(ScriptApp.getProjectTriggers().length));
   Logger.log('This file is not the source of truth -- the deployed trigger ' +
