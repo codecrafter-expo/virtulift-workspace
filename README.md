@@ -61,7 +61,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 ## Tooling
 
-`Claude Code` (pipelines + env) · `Developer-Related` (architecture notes, harnesses) · `scanner-saas` (Flipiz resale appraiser)
+`Claude Code` (pipelines + env) · `Developer-Related` (architecture notes, harnesses) · `devicefarm-proxy-import` (one-command proxy import, logins stay local) · `scanner-saas` (Flipiz resale appraiser)
 
 ## Separate repos
 
