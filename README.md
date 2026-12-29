@@ -61,7 +61,7 @@ and vendored binaries are hard-denied at any depth, so a leak takes an explicit 
 
 ## Tooling
 
-`Claude Code` (pipelines + env) · `Developer-Related` (architecture notes, harnesses) · `scanner-saas` (Flipiz resale appraiser)
+`Claude Code` (pipelines + env) · `Developer-Related` (architecture notes, harnesses) · `scanner-saas` (Flipiz resale appraiser) · `ai-learning-plan` (90-day AIS+ course planner: daily, weekly and monthly PDFs built around prayer times; `python render.py`)
 
 ## Separate repos
 
