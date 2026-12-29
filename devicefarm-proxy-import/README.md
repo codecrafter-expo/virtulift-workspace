@@ -7,8 +7,8 @@ the list file straight to DeviceFarm and are never printed.
 powershell -ExecutionPolicy Bypass -File import-proxies.ps1
 ```
 
-It opens a file picker, then asks for the DeviceFarm API key the first time only. The key
-is stored in `~\.devicefarm\apikey.dpapi`, encrypted for this Windows user.
+It opens a file picker, then a window to paste the DeviceFarm API key into, the first time
+only. The key is visible there so you can check it. Once DeviceFarm accepts it, it is stored in `~\.devicefarm\apikey.dpapi`, encrypted for this Windows user.
 
 **Keep the proxy list outside this repo.** `.gitignore` here also refuses `*.txt` and `*.csv`.
 

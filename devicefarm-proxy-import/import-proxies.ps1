@@ -54,17 +54,62 @@ function ConvertTo-ProxyEntry([string]$Line, [string]$DefaultType) {
     return $null
 }
 
+function Test-ApiKeyText([string]$Text) { $Text -match '^[\x21-\x7E]{12,}$' }
+
+# A window, not a console prompt: Ctrl+V works in it, the key is visible while you
+# check it, and nothing stays behind in the terminal history.
+function Read-ApiKeyFromWindow {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $form = New-Object Windows.Forms.Form -Property @{
+        Text = 'DeviceFarm API key'; ClientSize = New-Object Drawing.Size(640, 130)
+        StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'
+        MaximizeBox = $false; MinimizeBox = $false; TopMost = $true
+    }
+    $label = New-Object Windows.Forms.Label -Property @{
+        Text = 'Paste your DeviceFarm API key, check it, then click Save.'
+        Location = New-Object Drawing.Point(12, 14); AutoSize = $true
+    }
+    $box = New-Object Windows.Forms.TextBox -Property @{
+        Name = 'KeyBox'; Location = New-Object Drawing.Point(12, 40); Width = 616
+        Font = New-Object Drawing.Font('Consolas', 11)
+    }
+    $info = New-Object Windows.Forms.Label -Property @{
+        Text = '0 characters'; Location = New-Object Drawing.Point(12, 76); AutoSize = $true
+    }
+    $save = New-Object Windows.Forms.Button -Property @{
+        Name = 'SaveButton'; Text = 'Save'; Enabled = $false; DialogResult = 'OK'
+        Location = New-Object Drawing.Point(528, 88); Size = New-Object Drawing.Size(100, 30)
+    }
+    $box.Add_TextChanged({
+        $t = $box.Text.Trim()
+        $save.Enabled = Test-ApiKeyText $t
+        $info.Text = "$($t.Length) characters"
+    })
+    $form.Controls.AddRange(@($label, $box, $info, $save))
+    $form.AcceptButton = $save
+    $form.Add_Shown({ $form.Activate(); $box.Focus() | Out-Null })
+    try {
+        if ($form.ShowDialog() -ne 'OK') { Write-Host 'No API key was entered. Nothing was saved.'; exit 1 }
+        $box.Text.Trim()
+    } finally { $form.Dispose() }
+}
+
 function Get-ApiKey {
     if ((Test-Path $KeyFile) -and -not $ResetKey) {
-        $secure = Get-Content $KeyFile -Raw | ForEach-Object { $_.Trim() } | ConvertTo-SecureString
-    } else {
-        $secure = Read-Host 'Paste your DeviceFarm API key (hidden, asked only once)' -AsSecureString
-        if ($secure.Length -eq 0) { throw 'No API key was entered.' }
-        New-Item -ItemType Directory -Force (Split-Path $KeyFile) | Out-Null
-        # Windows encrypts this for the current user on this computer only.
-        $secure | ConvertFrom-SecureString | Out-File $KeyFile -Encoding ascii
+        try {
+            $secure = (Get-Content $KeyFile -Raw).Trim() | ConvertTo-SecureString
+            $stored = (New-Object Net.NetworkCredential('', $secure)).Password
+            if (Test-ApiKeyText $stored) { return $stored }
+        } catch { }
+        Write-Host 'The stored API key is not usable, so please enter it again.' -ForegroundColor Yellow
     }
-    (New-Object Net.NetworkCredential('', $secure)).Password
+    Read-ApiKeyFromWindow
+}
+
+function Save-ApiKey([string]$Key) {
+    New-Item -ItemType Directory -Force (Split-Path $KeyFile) | Out-Null
+    # Windows encrypts this for the current user on this computer only.
+    ConvertTo-SecureString $Key -AsPlainText -Force | ConvertFrom-SecureString | Out-File $KeyFile -Encoding ascii
 }
 
 function Get-ErrorText($ErrorRecord, $Entry) {
@@ -115,7 +160,8 @@ Write-Host "`n$($entries.Count) proxies found:"
 foreach ($e in $entries) { Write-Host "  $($e.type)  $($e.host):$($e.port)" }
 if ($DryRun) { Write-Host "`nDry run: nothing was sent."; exit 0 }
 
-$headers = @{ Authorization = "Bearer $(Get-ApiKey)" }
+$apiKey = Get-ApiKey
+$headers = @{ Authorization = "Bearer $apiKey" }
 try {
     $saved = @()
     do {
@@ -123,10 +169,19 @@ try {
         $saved += @($page.data)
     } while (@($page.data).Count -eq 200)
 } catch {
-    Write-Host "DeviceFarm refused the request: $(Get-ErrorText $_ $null)" -ForegroundColor Red
-    Write-Host 'Nothing was saved. If the API key is wrong, run this again with -ResetKey.'
+    $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+    if ($status -eq 401) {
+        if (Test-Path $KeyFile) { Remove-Item -LiteralPath $KeyFile }
+        Write-Host 'DeviceFarm did not accept that API key. Nothing was saved.' -ForegroundColor Red
+        Write-Host 'Run this again and it will ask for the key again.'
+    } else {
+        $text = (Get-ErrorText $_ $null).Replace($apiKey, '***')
+        Write-Host "Could not read your saved proxies: $text" -ForegroundColor Red
+        Write-Host 'Nothing was saved.'
+    }
     exit 1
 }
+Save-ApiKey $apiKey   # only once DeviceFarm has accepted it
 
 # Providers that put the session in the username reuse one host:port, so count
 # matches instead of treating every repeat of an address as a duplicate.
