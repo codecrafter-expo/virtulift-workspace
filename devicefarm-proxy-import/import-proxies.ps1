@@ -114,6 +114,18 @@ function Save-ApiKey([string]$Key) {
 
 function Get-ErrorText($ErrorRecord, $Entry) {
     $text = "$($ErrorRecord.ErrorDetails.Message)"
+    if (-not $text -and $ErrorRecord.Exception.Response) {
+        # Windows PowerShell does not always hand over the body, so read it directly.
+        try {
+            $stream = $ErrorRecord.Exception.Response.GetResponseStream()
+            if ($stream.CanSeek) { $stream.Position = 0 }
+            $text = (New-Object IO.StreamReader($stream)).ReadToEnd()
+        } catch { }
+    }
+    try {
+        $parsed = ($text | ConvertFrom-Json).error
+        if ($parsed.message) { $text = "$($parsed.code): $($parsed.message)" }
+    } catch { }
     if (-not $text) { $text = $ErrorRecord.Exception.Message }
     foreach ($secret in @($Entry.password, $Entry.username)) {
         if ($secret) { $text = $text.Replace($secret, '***') }
@@ -215,4 +227,7 @@ foreach ($e in $entries) {
     if ($BaseUrl -match '^https') { Start-Sleep -Milliseconds 2200 }   # limit: 30 saves a minute
 }
 Write-Host "`nSaved $ok, already there $skipped, failed $failed."
+if ($failed -gt 0 -and $ok -eq 0) {
+    Write-Host 'Every new proxy was refused. If the proxy password was changed, download a fresh list and use that file.' -ForegroundColor Yellow
+}
 if ($failed -gt 0) { Write-Host 'Running it again only retries the ones that are missing.'; exit 1 }

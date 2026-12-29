@@ -86,7 +86,7 @@ def test_import():
     saved.clear(); code, out = run("gate.example.com:7777:sess-a:pw\ngate.example.com:7777:sess-b:pw")
     assert [p["username"] for p in saved] == ["sess-a", "sess-b"], out
     saved.clear(); code, out = run("p.example.com:1:usr1:pw\ngarbage-secret"); assert code == 1 and not saved and "garbage" not in out, out
-    code, out = run("p.example.com:666:usr1:hunter2"); assert code == 1 and "hunter2" not in out and "usr1" not in out and "***" in out, out
+    code, out = run("p.example.com:666:usr1:hunter2"); assert code == 1 and "proxy_refused: bad login ***" in out and "fresh list" in out and "hunter2" not in out and "usr1" not in out and "***" in out, out
 
 def test_key():
     # The reported bug: Ctrl+V stored one control character. It must ask again and recover.
