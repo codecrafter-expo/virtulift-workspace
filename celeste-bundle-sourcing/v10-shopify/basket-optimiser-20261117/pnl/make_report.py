@@ -207,9 +207,14 @@ w("cost-per-item in Shopify, so there was no competing figure to contradict.")
 w("")
 w("## What is not in the margin")
 w("")
-w("- **Ad spend.** Meta is not included. At 24 orders this is the number that decides")
-w("  whether the window was actually profitable. See the companion traffic model:")
-w("  the measured traffic is organic Instagram, so there is little ad cost to charge.")
+# No longer a gap: the Graph API figure is in the margin-history section below.
+# This window IS the whole month, so the month's spend applies in full - no
+# apportioning, and no pretending it is zero.
+w("- **Ad spend — $102.23**, pulled from the Meta Graph API for this month. That takes")
+w("  the window from **%.1f%%** to **%.1f%%**. It is small because the ads had all but"
+  % ((rev - cost - fees) / rev * 100, (rev - cost - fees - 102.23) / rev * 100))
+w("  stopped, not because none ran — 1,230 impressions and 62 clicks. The five-month")
+w("  history is in the third section.")
 w("- **Payment processing — $%.2f**, read from `transactions.fees[]`, not estimated." % fees)
 w("  This is a **floor**: #1282 carries no fee record at all. After fees the window is")
 w("  **$%.2f, a %.1f%% margin**." % (round(profit - fees, 2), (profit - fees) / rev * 100))

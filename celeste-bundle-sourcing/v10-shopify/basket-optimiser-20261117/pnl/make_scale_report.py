@@ -117,6 +117,14 @@ w("with no campaign at all — that is the organic posting, not an ad. Sessions 
 w("4–43 a day through early December and jumped to 181 on the 13th, which lines up")
 w("with the scheduler rather than with spend.")
 w("")
+# Shopify's session attribution and the ad account disagree, and both are right
+# about their own thing. Saying "one paid session" without this reads as "no ads
+# ran", which the Graph API contradicts.
+w("Worth squaring with the ad account, which recorded **1,230 impressions and 62")
+w("clicks for $102.23** across December. Shopify attributed almost none of that to a")
+w("paid campaign. Both are true: the spend is real and tiny, and click-to-session")
+w("attribution loses most of it. Either way it is not what drove the traffic.")
+w("")
 w("That is why the profit figures above carry no ad cost: **there is almost none to")
 w("charge.** It also means the constraint on getting to $50,000 is content output and")
 w("reach, not budget. 20x the sessions means roughly 20x the organic reach.")

@@ -43,17 +43,27 @@ DEC_WINDOW = {"revenue": 1756.42, "cost": 706.35, "fees": 81.24,
 ALIBABA = {"2026-08": 164.71, "2026-09": 1746.26, "2026-10": 0.0,
            "2026-11": 0.0, "2026-12": 0.0}
 
-# Meta spend. August and September from the Graph API pull; October from the
-# audited daily export in the "Leggings profit goal analysis" session. November
-# was never pulled - and it is NOT zero: 473 of that month's 736 sessions arrived
-# on Facebook/Instagram paid placements.
-META = {"2026-08": 918.66, "2026-09": 5361.88, "2026-10": 5655.54,
-        "2026-11": None, "2026-12": None}
-META_NOTE = {"2026-08": "from 22 Aug only - the pull starts there",
+# Meta spend, straight from the Graph API (pnl/meta_spend.py, act_1197919442286046,
+# "Shopify: 5k20rb1r 1765515831 business's ad account"). Every month is now measured.
+#
+# This REPLACED two earlier figures. August was $918.66 from a pull that began on the
+# 22nd; the full month is $1,356.04, so $437.38 ran before that pull's window and
+# August's margin was overstated. November was a blank - it is $1,712.51.
+# October agrees with the audited export to 11 cents ($5,655.65 vs $5,655.54).
+#
+# Binned in the AD ACCOUNT's timezone, which is not the store's, so boundary days can
+# land in a different month from the Shopify revenue they drove.
+META = {"2026-08": 1356.04, "2026-09": 5361.88, "2026-10": 5655.65,
+        "2026-11": 1712.51, "2026-12": 102.23}
+IMPRESSIONS = {"2026-08": 24010, "2026-09": 85564, "2026-10": 76302,
+               "2026-11": 11042, "2026-12": 1230}
+CLICKS = {"2026-08": 1117, "2026-09": 3728, "2026-10": 3041,
+          "2026-11": 748, "2026-12": 62}
+META_NOTE = {"2026-08": "full month - supersedes the $918.66 part-month figure",
              "2026-09": "full month",
-             "2026-10": "full month, audited",
-             "2026-11": "NOT PULLED - paid traffic ran all month",
-             "2026-12": "no export; only 19 of 1,549 sessions were paid"}
+             "2026-10": "full month, agrees with the audited export to 11c",
+             "2026-11": "full month - was previously unpulled",
+             "2026-12": "full month, and not the nil it looked like"}
 
 MONTHS = ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]
 NAME = {"2026-08": "August", "2026-09": "September", "2026-10": "October",
@@ -93,28 +103,38 @@ def main():
           % ("TOTAL", sum(ORDERS[m] for m in MONTHS), tr, tc, tf, tb,
              tb / tr * 100, tm, "see below"))
     print("")
-    # Averaging an after-marketing margin across months whose spend is unknown
-    # would quietly treat that spend as zero, which flatters it. The two sides of
-    # the period are reported separately instead.
-    known = [m for m in MONTHS if META[m] is not None]
-    unknown = [m for m in MONTHS if META[m] is None]
-    kr = sum(REVENUE[m] for m in known)
-    kb = sum(REVENUE[m] - SUPPLIER[m] - FEES[m] for m in known)
     print("AVERAGE MARGIN, August to December")
-    print("   before marketing      %6.1f%%   $%s of profit on $%s of revenue,"
+    print("   before marketing      %6.1f%%   $%s of profit on $%s of revenue"
           % (tb / tr * 100, "{:,.2f}".format(tb), "{:,.2f}".format(tr)))
-    print("                                  all %d months" % len(MONTHS))
+    print("   after marketing       %6.1f%%   $%s - a real loss, not an accounting one"
+          % ((tb - tm) / tr * 100, "{:,.2f}".format(tb - tm)))
+    print("   ad spend / revenue     %5.2fx   $%s of ads bought $%s of revenue"
+          % (tm / tr, "{:,.2f}".format(tm), "{:,.2f}".format(tr)))
     print("")
-    print("   after marketing, %s only:" % " + ".join(NAME[m] for m in known))
-    print("                         %6.1f%%   $%s on $%s of revenue"
-          % ((kb - tm) / kr * 100, "{:,.2f}".format(kb - tm), "{:,.2f}".format(kr)))
-    print("                                  ad spend ran at %.2fx revenue" % (tm / kr))
+    print("WHAT THE ADS COST TO REACH PEOPLE")
+    print("%-11s %12s %12s %9s %9s %9s"
+          % ("month", "spend", "impressions", "CPM", "clicks", "CPC"))
+    print("-" * 68)
+    for m in MONTHS:
+        imp, clk = IMPRESSIONS[m], CLICKS[m]
+        print("%-11s %12.2f %12s %9.2f %9s %9.2f"
+              % (NAME[m], META[m], "{:,}".format(imp),
+                 META[m] / imp * 1000 if imp else 0, "{:,}".format(clk),
+                 META[m] / clk if clk else 0))
+    print("-" * 68)
+    ti = sum(IMPRESSIONS[m] for m in MONTHS)
+    tc2 = sum(CLICKS[m] for m in MONTHS)
+    print("%-11s %12.2f %12s %9.2f %9s %9.2f"
+          % ("TOTAL", tm, "{:,}".format(ti), tm / ti * 1000,
+             "{:,}".format(tc2), tm / tc2))
     print("")
-    print("   %s are before-marketing only - their ad spend"
-          % " and ".join(NAME[m] for m in unknown))
-    print("   was never pulled, so no honest after-marketing figure exists for them.")
-    print("   Do NOT read the blank as zero for November: 473 of its 736 sessions")
-    print("   came in on Facebook and Instagram paid placements.")
+    print("   November's CPM was $%.2f - %.1fx September's $%.2f. The same money"
+          % (META["2026-11"] / IMPRESSIONS["2026-11"] * 1000,
+             (META["2026-11"] / IMPRESSIONS["2026-11"])
+             / (META["2026-09"] / IMPRESSIONS["2026-09"]),
+             META["2026-09"] / IMPRESSIONS["2026-09"] * 1000))
+    print("   bought a fraction of the reach, which is most of why November lost")
+    print("   money on a month whose PRODUCT margin was the best of the five.")
     print("")
     print("WHAT EACH MONTH'S AD SPEND IS")
     for m in MONTHS:
@@ -137,9 +157,15 @@ def main():
     print("   processing fees         %10.2f" % d["fees"])
     print("   PROFIT BEFORE MARKETING %10.2f   %.1f%% margin"
           % (before, before / d["revenue"] * 100))
-    print("   ad spend                      ~nil   19 of 1,549 Dec sessions were paid")
-    print("   PROFIT AFTER MARKETING  %10.2f   %.1f%%, give or take that sliver"
-          % (before, before / d["revenue"] * 100))
+    # December ran $102.23 across the whole month. Apportioned to this window by
+    # revenue share, since daily spend was not pulled - it is small either way, but
+    # "~nil" was wrong and is now measured.
+    share = d["revenue"] / REVENUE["2026-12"]
+    ads = META["2026-12"] * share
+    print("   ad spend                %10.2f   %.0f%% of December's $%.2f, by revenue share"
+          % (ads, share * 100, META["2026-12"]))
+    print("   PROFIT AFTER MARKETING  %10.2f   %.1f%% margin"
+          % (before - ads, (before - ads) / d["revenue"] * 100))
     print("")
     print("THE CASH-BASIS CAVEAT ON Aug AND Sep")
     for m in MONTHS:
