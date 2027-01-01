@@ -7,7 +7,24 @@ import collections, io, json, os, sys
 
 PNL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PNL)
+import datetime
 rows = json.load(open(os.path.join(PNL, "pnl.json"), encoding="utf-8"))
+_shaped = json.load(open(os.path.join(PNL, "shaped.json"), encoding="utf-8"))
+_win = _shaped.get("window") or {}
+WIN_A = _win.get("from") or min(r["date"] for r in rows)
+WIN_B = _win.get("to") or max(r["date"] for r in rows)
+_MON = {"01": "January", "02": "February", "03": "March", "04": "April",
+        "05": "May", "06": "June", "07": "July", "08": "August",
+        "09": "September", "10": "October", "11": "November", "12": "December"}
+def _pretty(a, b):
+    da, db = a.split("-"), b.split("-")
+    if da[:2] == db[:2]:
+        return "%s-%s %s %s" % (da[2].lstrip("0"), db[2].lstrip("0"),
+                                _MON[db[1]], db[0])
+    return "%s %s - %s %s %s" % (da[2].lstrip("0"), _MON[da[1]],
+                                 db[2].lstrip("0"), _MON[db[1]], db[0])
+WINDOW = _pretty(WIN_A, WIN_B).replace("-", "\u2013", 1)
+TODAY = datetime.date.today().isoformat()
 sh = {o["name"]: o for o in
       json.load(open(os.path.join(PNL, "shaped.json"), encoding="utf-8"))["orders"]}
 
@@ -25,19 +42,20 @@ med = sorted(pm(r) for r in rows)[len(rows) // 2]
 
 L = []
 w = L.append
-w("# Celeste L'Amour — orders 11–22 December 2026")
+w("# Celeste L'Amour — orders %s" % WINDOW)
 w("")
-w("Two reports in one file:")
+w("Three reports in one file:")
 w("")
-w("1. **The P&L** — every order from 11–22 December, costed. **%d orders.**" % len(rows))
-w("2. **[Getting to $50,000 a month](#getting-to-50000-a-month-at-the-1322-december-rate)**")
-w("   — what that rate implies for sessions and profit. **24 orders**, 13–22 December.")
+w("1. **The P&L** — every order in %s, costed. **%d orders.**" % (WINDOW, len(rows)))
+w("2. **[Getting to $50,000 a month](#getting-to-50000-a-month-at-the-1331-december-rate)**")
+w("   — what that rate implies for sessions and profit. 13–31 December.")
+w("3. **[Margin before and after marketing](#margin-before-and-after-marketing--august-to-december-2026)**")
+w("   — the five months to date, and what ads did to them.")
 w("")
-w("The order counts differ on purpose. The traffic model has to pair orders with")
-w("session data, and the session window starts on the 13th — in store time #1274 is a")
-w("**12 December** order, so it counts in the P&L and not in the model.")
+w("The windows differ on purpose. The traffic model starts on the 13th because that")
+w("is where the session series it pairs against begins.")
 w("")
-w("Built 2026-12-22 from live Shopify. Leggings costed off `BASKET-BOOK.csv`, the same")
+w("Built %s from live Shopify. Leggings costed off `BASKET-BOOK.csv`, the same" % TODAY)
 w("ASIN-backed supplier book the rewrite automation buys from — per your instruction,")
 w("every legging in the window is priced at the tummy-control supplier's prices.")
 w("")
@@ -227,6 +245,7 @@ w("All %d orders in the window are still **UNFULFILLED**." % len(rows))
 # same run - two generators reading it separately is how the earlier pass ended up
 # quoting a 70.2% single-pair margin that the table no longer showed.
 import make_scale_report as SCALE  # noqa: E402
+import make_margin_report as MARGIN  # noqa: E402
 
 w("")
 w("---")
@@ -236,10 +255,18 @@ L.extend(SCALE.demoted())
 w("")
 w("---")
 w("")
-w("Rebuild, in order: `python -I pnl/pull_orders.py 2026-12-11 2026-12-22 && "
-  "python -I pnl/cost_window.py && python -I pnl/report.py && python -I pnl/make_report.py`")
+L.extend(MARGIN.demoted())
+
+w("")
+w("---")
+w("")
+# cost_window must be given the order file: its default still points at the very
+# first window this was built for, so omitting it silently re-costs the wrong days.
+w("Rebuild, in order: `python -I pnl/pull_orders.py %s %s && " % (WIN_A, WIN_B) +
+  "python -I pnl/cost_window.py pnl/orders-%s-%s.json && " % (WIN_A, WIN_B) +
+  "python -I pnl/report.py && python -I pnl/make_report.py`")
 w("")
 w("`make_report.py` writes this whole file, traffic model included.")
-io.open(os.path.join(PNL, "PNL-2026-12-11_to_2026-12-22.md"), "w",
+io.open(os.path.join(PNL, "PNL-%s_to_%s.md" % (WIN_A, WIN_B)), "w",
         encoding="utf-8").write("\n".join(L) + "\n")
 print("written: %d lines (P&L + traffic model)" % len(L))

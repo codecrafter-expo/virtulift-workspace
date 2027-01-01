@@ -9,9 +9,14 @@ import io, json, math, os
 
 PNL = os.path.dirname(os.path.abspath(__file__))
 TARGET = 50000.0
+# ShopifyQL, human only, The Bronx excluded. Now the full 13-31 Dec span. The
+# first pull caught 22 Dec mid-day at 30 sessions; the finished day was 109, which
+# is why that date's conversion rate looked impossibly high at the time.
 SESSIONS = {"2026-12-13": 181, "2026-12-14": 102, "2026-12-15": 46, "2026-12-16": 127,
-            "2026-12-17": 171, "2026-12-18": 57, "2026-12-19": 56, "2026-12-20": 42,
-            "2026-12-21": 45, "2026-12-22": 30}
+            "2026-12-17": 171, "2026-12-18": 57, "2026-12-19": 56, "2026-12-20": 44,
+            "2026-12-21": 45, "2026-12-22": 109, "2026-12-23": 142, "2026-12-24": 63,
+            "2026-12-25": 25, "2026-12-26": 32, "2026-12-27": 41, "2026-12-28": 40,
+            "2026-12-29": 56, "2026-12-30": 21, "2026-12-31": 22}
 rows = [r for r in json.load(open(os.path.join(PNL, "pnl.json"), encoding="utf-8"))
         if r["date"] in SESSIONS]
 sess, days, orders = sum(SESSIONS.values()), len(SESSIONS), len(rows)
@@ -35,17 +40,17 @@ n = lambda x: "{:,.0f}".format(x)
 m = lambda x: "{:,.2f}".format(x)
 
 L = []; w = L.append
-w("# Getting to $50,000 a month at the 13–22 December rate")
+w("# Getting to $50,000 a month at the 13–31 December rate")
 w("")
 w("Sessions are from ShopifyQL, **human only and with The Bronx excluded** (your own")
 w("traffic). Orders are binned by store time so they fall in the same days the session")
-w("figures do. 22 December was still running when this was measured.")
+w("figures do.")
 w("")
 w("## The base period")
 w("")
 w("| | |")
 w("|---|---:|")
-w("| Sessions (10 days) | %s |" % n(sess))
+w("| Sessions (%d days) | %s |" % (days, n(sess)))
 w("| Orders | %d |" % orders)
 w("| **Conversion rate** | **%.2f%%** |" % (cvr * 100))
 w("| Average order value | $%s |" % m(aov))

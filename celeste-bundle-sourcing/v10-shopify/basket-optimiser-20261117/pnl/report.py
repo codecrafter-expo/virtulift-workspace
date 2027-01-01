@@ -10,8 +10,17 @@ PNL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PNL)
 from cost_window import load_book, colour_set_key   # noqa: E402
 
-# Cost-per-item read live off the rewritten order's own supplier variant.
-SUPPLIER_LINE_COST = {"CLX-V10-P2-BKCB-L": 14.99}
+# A rewritten order's cost used to be read off a hardcoded SKU->cost dict. That
+# dict held ONE sku, so the other four supplier SKUs on December's rewritten orders
+# costed $0.00 and early December looked free. Shopify is no help either: only 2 of
+# the 9 supplier variants carry a cost-per-item at all.
+#
+# So the cost now always comes from the BOOK, modelled off the customer's original
+# lines, which a rewritten order keeps at quantity 0. That is the same basket the
+# rewrite actually bought - audit_baskets.py checks exactly that - and where
+# Shopify does have a cost-per-item the two agree to the cent (CLX-V10-S1-BK-3XL
+# $9.99, CLX-V10-P2-BKCB-L $14.99). Supplier lines are now only a cross-check.
+SUPPLIER_LINE_COST = {"CLX-V10-P2-BKCB-L": 14.99, "CLX-V10-S1-BK-3XL": 9.99}
 
 
 def basket_for(book, size, colours):
@@ -50,8 +59,12 @@ def main():
             cost += hit[0]
             naive += so if so is not None else hit[0]
             baskets.append("%s: %s" % (size, hit[1]))
-        actual = sum(SUPPLIER_LINE_COST.get(sku, 0.0) * q
-                     for sku, q in r["actual_supplier"])
+        # Cross-check only: priced where a cost-per-item exists, else None.
+        actual = None
+        if r["actual_supplier"]:
+            if all(sku in SUPPLIER_LINE_COST for sku, _ in r["actual_supplier"]):
+                actual = sum(SUPPLIER_LINE_COST[sku] * q
+                             for sku, q in r["actual_supplier"])
         fees = 0.0
         fees_known = True
         for t in r["transactions"]:
@@ -64,8 +77,9 @@ def main():
             "name": r["name"], "date": r["date"], "units": r["units"],
             "net": r["net"], "tax": r["tax"], "ship": r["ship"],
             "revenue": round(r["net"] - r["tax"], 2),
-            "cost": round(actual if r["actual_supplier"] else cost, 2),
-            "cost_src": "actual supplier line" if r["actual_supplier"] else "book",
+            "cost": round(cost, 2),
+            "cost_src": "book",
+            "supplier_line_cost": round(actual, 2) if actual is not None else None,
             "naive": round(naive, 2),
             "baskets": baskets, "missing": missing,
             "fees": round(fees, 2), "fees_known": fees_known,

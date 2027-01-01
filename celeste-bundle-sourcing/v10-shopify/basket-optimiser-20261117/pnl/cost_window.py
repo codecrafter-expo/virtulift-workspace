@@ -27,7 +27,7 @@ palette at all.
 Already-rewritten orders are NOT modelled. Their supplier lines are a decision
 already taken, so the cost is read off the line's own Shopify cost-per-item.
 """
-import collections, csv, datetime, json, os, sys
+import collections, csv, datetime, json, os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,7 +37,16 @@ LEGGING_PRODUCTS = {
     "8021469331507": "V3",
     "7844806524979": "Scrunch",
     "7844806492211": "Everyday",
+    # A FLARE leg, not the skinny/ankle cut the supplier book is built from.
+    # catalog.py is explicit that "All items are the FULL LENGTH / Regular (ankle)
+    # style. Capri is never substituted." - so pricing a flare off this book is an
+    # assumption, not a lookup. It is costed because the owner's instruction was to
+    # source every legging at the tummy-control prices, and leaving #1300's $144.84
+    # uncosted would distort the month more than the assumption does. Flagged per
+    # order so it is never mistaken for a real ASIN match.
+    "7847409844275": "Flare",
 }
+ASSUMED_SILHOUETTE = {"7847409844275"}
 NO_COST = {"8066080047155": "Package Protection"}   # ships nothing: real $0
 
 # Celeste colour -> supplier colour. Identity where the book already has it.
@@ -52,8 +61,23 @@ COLOUR_MAP = {
     "Deep Woodland Green": "Grass Grey Green",
     "Pink Power": "Evening Red",          # APPROXIMATE - no pink in the palette
     "Aura Orange": "Hot Fudge",           # APPROXIMATE - no orange in the palette
+    # Appeared in the 23-30 Dec orders, one unit each. Mapped on the same hue rule.
+    "Thick Earthy Brown": "Hot Fudge",    # brown -> Brown, exact
+    "Woodsmoke": "Volcanic Ash",          # dark grey -> Grey, exact
+    "Night's Purple": "Evening Red",      # APPROXIMATE - no purple in the palette
+    "June Bug": "Grass Grey Green",       # APPROXIMATE - deep green/bronze
+    "Blue Flower Gray": "Volcanic Ash",   # APPROXIMATE - grey with a blue cast
+    # The flare legging's own colourways (#1300).
+    "Silent Storm": "Volcanic Ash",       # grey -> Grey, exact
+    "Icelandic Blue": "Carbon",           # blue -> Navy, exact
+    "Sepia": "Hot Fudge",                 # brown -> Brown, exact
 }
-APPROX = {"Pink Power", "Aura Orange"}
+# Cost-wise these are low risk: Volcanic Ash, Carbon, Grass Grey Green and Hot Fudge
+# all price at $9.99 single / $14.99 pair at every size, so picking between them
+# moves nothing. Only Black is cheaper, and only Evening Red has no pack at all -
+# which is why the purple/pink mappings are the ones that actually bite.
+APPROX = {"Pink Power", "Aura Orange", "Night's Purple", "June Bug",
+          "Blue Flower Gray"}
 
 SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"]
 SIZE_ALIAS = {"X-SMALL": "XS", "SMALL": "S", "MEDIUM": "M", "LARGE": "L",
@@ -146,6 +170,9 @@ def main():
                 if colour in APPROX:
                     notes.append("%s priced as %s (approximate - no such hue at the supplier)"
                                  % (colour, mapped))
+                if pid in ASSUMED_SILHOUETTE:
+                    notes.append("%s is a FLARE leg priced off the ankle-cut book - "
+                                 "assumption, not an ASIN match" % (ln["name"] or "")[:40])
                 garments[size][mapped] += qty
                 units += qty
                 continue
@@ -175,7 +202,11 @@ def main():
             "transactions": o["transactions"],
         })
 
-    json.dump({"book_rows": len(book), "orders": out},
+    mw = re.search(r"orders-(\d{4}-\d\d-\d\d)-(\d{4}-\d\d-\d\d)\.json$",
+                   path.replace("\\", "/"))
+    json.dump({"book_rows": len(book),
+               "window": {"from": mw.group(1), "to": mw.group(2)} if mw else None,
+               "orders": out},
               open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "shaped.json"), "w", encoding="utf-8"), indent=1)
     for r in out:
