@@ -50,7 +50,8 @@ query($q: String!, $after: String) {
 
 def main():
     a, b = sys.argv[1], sys.argv[2]
-    q = "created_at:>=%sT00:00:00-05:00 created_at:<=%sT23:59:59-05:00" % (a, b)
+    q = ("status:any created_at:>=%sT00:00:00-05:00 "
+         "created_at:<=%sT23:59:59-05:00" % (a, b))
     after, rows = None, []
     while True:
         r = W.gql(Q, {"q": q, "after": after})["orders"]

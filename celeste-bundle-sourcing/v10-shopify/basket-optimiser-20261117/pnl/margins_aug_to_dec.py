@@ -12,14 +12,22 @@ PNL = os.path.dirname(os.path.abspath(__file__))
 
 # Net paid minus sales tax, from the Shopify Admin API, store time, cancelled and
 # test orders excluded. pnl/monthly_fees.py.
-REVENUE = {"2026-08": 1647.67, "2026-09": 4914.53, "2026-10": 3064.63,
+# August CORRECTED: +1 order, +$9.40 revenue, +$1.13 fees. #1072 is a live,
+# partially refunded 28 Aug order that Shopify's `created_at:` search filter will
+# not return in any August range, status:any or not. monthly_fees.py now pulls the
+# whole history unfiltered and bins in code.
+REVENUE = {"2026-08": 1657.07, "2026-09": 4914.53, "2026-10": 3064.63,
            "2026-11": 1236.87, "2026-12": 1994.21}
-ORDERS  = {"2026-08": 55, "2026-09": 80, "2026-10": 71, "2026-11": 18,
+ORDERS  = {"2026-08": 56, "2026-09": 80, "2026-10": 71, "2026-11": 18,
            "2026-12": 48}
+# New customers = first live order in that month, judged over all 289 orders the
+# store has ever taken. CAC is spend per NEW customer, not per order - though here
+# they are nearly the same: only 12 of 273 orders came from a repeat buyer.
+NEW = {"2026-08": 55, "2026-09": 79, "2026-10": 63, "2026-11": 16, "2026-12": 48}
 
 # transactions.fees[] - the real rate and flat fee per leg, never a rate guess.
 # A FLOOR: this many orders carry no fee record at all.
-FEES    = {"2026-08": 64.58, "2026-09": 152.68, "2026-10": 78.51,
+FEES    = {"2026-08": 65.71, "2026-09": 152.68, "2026-10": 78.51,
            "2026-11": 24.68, "2026-12": 90.07}
 FEE_GAP = {"2026-08": (12, 55), "2026-09": (12, 80), "2026-10": (30, 71),
            "2026-11": (5, 18), "2026-12": (1, 48)}

@@ -44,13 +44,15 @@ L = []
 w = L.append
 w("# Celeste L'Amour — orders %s" % WINDOW)
 w("")
-w("Three reports in one file:")
+w("Four reports in one file:")
 w("")
 w("1. **The P&L** — every order in %s, costed. **%d orders.**" % (WINDOW, len(rows)))
 w("2. **[Getting to $50,000 a month](#getting-to-50000-a-month-at-the-1331-december-rate)**")
 w("   — what that rate implies for sessions and profit. 13–31 December.")
 w("3. **[Margin before and after marketing](#margin-before-and-after-marketing--august-to-december-2026)**")
 w("   — the five months to date, and what ads did to them.")
+w("4. **[Customer acquisition cost](#customer-acquisition-cost-and-what-a-17-net-margin-would-take)**")
+w("   — what a customer cost each month, and what a 17% net margin would take.")
 w("")
 w("The windows differ on purpose. The traffic model starts on the 13th because that")
 w("is where the session series it pairs against begins.")
@@ -261,6 +263,13 @@ w("")
 w("---")
 w("")
 L.extend(MARGIN.demoted())
+
+import make_cac_report as CAC  # noqa: E402
+
+w("")
+w("---")
+w("")
+L.extend(CAC.demoted())
 
 w("")
 w("---")
